@@ -6,6 +6,7 @@ import { usePeoplePlan } from '@/scene/People'
 import { t, tn } from '@/i18n'
 import { isApartment } from '@/model/apartment'
 import { useLayout } from '@/model/layoutStore'
+import HouseholdEditor from './HouseholdEditor'
 import { usePanel } from './panelState'
 
 // Key names (Q, F, Esc, ...) stay untranslated
@@ -82,14 +83,12 @@ const STREET_ROWS: [keyof StreetKinds, string][] = [
 ]
 
 /**
- * People in the home (scene/People.tsx, model/people.ts): show / hide, household size (people at home when there is no
- * motion) and the current state: mode, how many people, rooms with motion.
+ * People in the home (scene/People.tsx, model/people.ts): show / hide, the household and the pets (ui/HouseholdEditor.tsx:
+ * names, genders, beds) and the current state: mode, how many people, rooms with motion.
  */
 function PeoplePanel({ onClose }: { onClose: () => void }) {
   const show = useView((s) => s.people)
   const setShow = useView((s) => s.setPeople)
-  const residents = useView((s) => s.residents)
-  const setResidents = useView((s) => s.setResidents)
   const street = useView((s) => s.street)
   const setStreet = useView((s) => s.setStreet)
   const { plan, level } = usePeoplePlan()
@@ -98,7 +97,7 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
   const litNames = (plan?.lit ?? []).map(nameOf).filter(Boolean)
   const seg = (on: boolean) => `min-h-9 flex-1 rounded-lg text-[12.5px] font-semibold ${on ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`
   return (
-    <div className="glass absolute right-[52px] top-0 grid w-[280px] gap-3 rounded-2xl p-4" id="people-panel">
+    <div className="glass absolute right-[52px] top-0 grid max-h-[calc(100dvh-7rem)] w-[340px] grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto overscroll-contain rounded-2xl p-4" id="people-panel">
       <div className="flex items-center justify-between">
         <p className="text-[13px] font-semibold">{t('People')}</p>
         <button type="button" onClick={onClose} className="grid size-7 place-items-center rounded-lg text-ink-3 hover:bg-surface-2" title={t('Close')}>
@@ -113,16 +112,7 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
           {t('Hide')}
         </button>
       </div>
-      <div className="grid gap-1.5">
-        <span className="text-[12px] font-semibold text-ink-2">{t('Household')}</span>
-        <div className="flex gap-1.5">
-          {[1, 2, 3, 4].map((n) => (
-            <button key={n} type="button" className={seg(residents === n)} onClick={() => setResidents(n)}>
-              {n}
-            </button>
-          ))}
-        </div>
-      </div>
+      <HouseholdEditor />
       {plan && (
         <p className="rounded-xl bg-surface-2 px-3 py-2 text-[12px] leading-relaxed text-ink-2" id="people-status">
           <b className="text-ink">{MODE_LABEL[plan.mode]}</b> · {tn(plan.count, '{count} person', '{count} people')}

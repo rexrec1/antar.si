@@ -603,6 +603,13 @@ export interface ChooseInput {
   sillOk?: (p: PetPlace) => boolean
   /** Whether it may go outside (garden) */
   outdoor?: boolean
+  /**
+   * Id of the item it sleeps in (Item.bed: its bed, dog house or a person's bed): it always sleeps there when free, also
+   * outside at night when it is a dog house in the garden. Without it, the nearest bed nobody else has (claimed).
+   */
+  bed?: string
+  /** Beds given to the other pets: a pet without its own bed leaves them free */
+  claimed?: string[]
   rnd: () => number
 }
 
@@ -641,7 +648,10 @@ export function chooseGoal(c: ChooseInput): PetGoal {
   }
   const sleepGoal = (long: boolean) => {
     const stay = long ? range(rnd, 70, 160) : range(rnd, 25, 60)
-    const beds = of('bed', 'house')
+    // its own bed first (a short nap is sometimes elsewhere)
+    const own = c.bed ? c.places.find((p) => p.itemId === c.bed && (p.kind === 'bed' || p.kind === 'house' || p.kind === 'nap') && free(p)) : undefined
+    if (own && (long || rnd() < 0.85)) return at(own, 'sleep', stay, 'walk', cat ? 'curl' : own.pose === 'curl' ? 'curl' : 'lie')
+    const beds = of('bed', 'house').filter((p) => !c.claimed?.includes(p.itemId))
     const naps = of('nap')
     const sun = of('sun')
     const p = beds.length && rnd() < 0.7 ? nearest(beds) : naps.length && rnd() < (cat ? 0.75 : 0.45) ? pick(naps) : sun.length && rnd() < 0.6 ? pick(sun) : beds.length ? nearest(beds) : null

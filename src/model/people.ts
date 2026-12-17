@@ -38,6 +38,13 @@ export interface Spot {
   activity?: Activity
   /** Height the hand reaches to when pressing a device (m) */
   reach?: number
+  /** The bed item of a spot in bed */
+  bedId?: string
+  /**
+   * Who takes this spot: the index of the person in the household (guests after them). Set at night, so everyone goes to
+   * their own bed (Layout.household); otherwise the nearest person takes the spot (scene/People.tsx).
+   */
+  who?: number
 }
 export type PeopleMode = 'home' | 'sleep' | 'away'
 export interface PeoplePlan {
@@ -50,6 +57,11 @@ export interface PeoplePlan {
   /** Rooms with a computer on: someone sits at it (also in active) */
   desk: string[]
   spots: Spot[]
+  /**
+   * At night: the people of the household (by index) who are asleep, in a bed on this floor (their spot has `who`) or on
+   * another floor (no spot here). Whoever is up is someone else.
+   */
+  asleep?: number[]
 }
 
 /** Motion and presence sensors */
@@ -290,7 +302,7 @@ function bedSpots(level: Level): Spot[] {
   for (const it of level.items.filter((i) => i.kind === 'bed')) {
     const roomId = roomAt(level.rooms, it.x, it.z)?.id ?? null
     const lx = sizeOf('bed', it.len)[0] >= 1.3 ? [-0.38, 0.38] : [0]
-    for (const x of lx) out.push({ ...local(it, x, 0), y: 0.56, rot: it.rot, pose: 'lie', roomId, use: 'bed' })
+    for (const x of lx) out.push({ ...local(it, x, 0), y: 0.56, rot: it.rot, pose: 'lie', roomId, use: 'bed', bedId: it.id })
   }
   return out
 }
@@ -608,8 +620,13 @@ export interface PeopleInput {
   /** State of the alarm (alarm_control_panel) */
   alarm?: string
   now: number
-  /** Household size (from the settings; default 2) */
+  /** Household size (Layout.household, else the setting; default 2) */
   residents: number
+  /**
+   * Each person's bed (Layout.household; by index): the id of their bed, elsewhere when it is on another floor (they sleep
+   * there, so at night they are not on this one). Without an entry, any free bed.
+   */
+  beds?: ({ bed?: string; elsewhere?: boolean } | undefined)[]
   /**
    * A flat (Layout.apartment): its entrance door opens onto the stairwell, so nobody waits outside it while the home is
    * empty (they are simply not home).
@@ -618,7 +635,7 @@ export interface PeopleInput {
 }
 
 /** Plan of the people: mode, how many, who is where. */
-export function planPeople({ level, entities, registry, alarm, now, residents, apartment = false }: PeopleInput): PeoplePlan {
+export function planPeople({ level, entities, registry, alarm, now, residents, beds, apartment = false }: PeopleInput): PeoplePlan {
   const signals = roomSignals(level, entities, registry, now)
   const anchorOf = new Map(signals.map((s) => [s.roomId, s.anchor]))
   // Someone sits at a computer that is on: strong activity; that room's motion and light are the same person
@@ -685,12 +702,43 @@ export function planPeople({ level, entities, registry, alarm, now, residents, a
       take(s)
     }
   }
-  const rest = mode === 'sleep' ? [...bedSpots(level), ...idleSpots(level)] : idleSpots(level)
-  for (const s of rest) {
-    if (spots.length >= count) break
-    if (!used.has(key(s))) take(s)
+  const asleep = mode === 'sleep' ? sleepInBeds(level, spots, used, count, residents, beds) : undefined
+  if (mode !== 'sleep')
+    for (const s of idleSpots(level)) {
+      if (spots.length >= count) break
+      if (!used.has(key(s))) take(s)
+    }
+  return { mode, count, active, lit, desk, asleep, spots: spots.map((s, k) => ({ ...s, activity: s.activity ?? activityFor(s, k, level, entities, now) })) }
+}
+
+/**
+ * At night: as many people as there are spots taken so far are up (the last ones of the household, then guests); the first
+ * ones sleep, each in their own bed (Layout.household) when it is on this floor, not on this floor at all when it is on
+ * another, else in a free bed nobody else has (then any free bed, then an idle spot). Their spots carry `who`
+ * (scene/People.tsx gives each to that person; whoever is up takes the nearest of the others). Returns who is asleep.
+ */
+function sleepInBeds(level: Level, spots: Spot[], used: Set<string>, count: number, residents: number, beds: PeopleInput['beds']): number[] {
+  const sleepers = Math.max(0, Math.min(residents, count) - spots.length)
+  const inBed = bedSpots(level)
+  const take = (s: Spot, who: number) => {
+    used.add(key(s))
+    spots.push({ ...s, who })
   }
-  return { mode, count, active, lit, desk, spots: spots.map((s, k) => ({ ...s, activity: s.activity ?? activityFor(s, k, level, entities, now) })) }
+  const later: number[] = []
+  for (let i = 0; i < sleepers; i++) {
+    const b = beds?.[i]
+    if (b?.elsewhere) continue
+    const own = b?.bed ? inBed.find((s) => s.bedId === b.bed && !used.has(key(s))) : undefined
+    if (own) take(own, i)
+    else later.push(i)
+  }
+  const claimed = new Set((beds ?? []).flatMap((b) => (b?.bed ? [b.bed] : [])))
+  for (const i of later) {
+    const free = (s: Spot) => !used.has(key(s))
+    const s = inBed.find((q) => free(q) && !claimed.has(q.bedId!)) ?? inBed.find(free) ?? idleSpots(level).find(free)
+    if (s) take(s, i)
+  }
+  return Array.from({ length: sleepers }, (_, i) => i)
 }
 
 /** Whether the TV is on (player or plug; not off, standby or unavailable) */

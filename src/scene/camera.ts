@@ -37,6 +37,7 @@ const INNER_KEY = 'homescape-inner-walls'
 const PEOPLE_KEY = 'homescape-people'
 const STREET_KEY = 'homescape-street'
 const LABELS_KEY = 'homescape-labels'
+const NAMES_KEY = 'homescape-names'
 
 export interface StreetKinds {
   cars: boolean
@@ -112,12 +113,17 @@ interface ViewState {
    * pedestrians and dog walkers on the sidewalk, children on the playground. Remembered.
    */
   street: StreetKinds
-  /** Household: number of people at home when there is no motion (1-4, default 2). Remembered. */
+  /**
+   * Household size when the plan has no household of its own (Layout.household; model/residents.ts): number of people at
+   * home when there is no motion (1-6, default 2). Remembered.
+   */
   residents: number
   /** Whether lower floors are drawn below the active floor (building view in a multi-storey home). Remembered. */
   lowerFloors: boolean
   /** Room names on the 3D view in view mode (remembered); edit mode always shows them with their size */
   labels: boolean
+  /** Names above the people and pets that have one (Layout.household, a pet item's name) in view mode. Remembered. */
+  names: boolean
   /** Roof display (scene/Roofs.tsx). Remembered. */
   roof: RoofMode
   /** Roof type of the homes (by home id; tile when missing). Remembered. */
@@ -140,6 +146,7 @@ interface ViewState {
   setResidents: (n: number) => void
   setLowerFloors: (on: boolean) => void
   setLabels: (on: boolean) => void
+  setNames: (on: boolean) => void
   setRoof: (mode: RoofMode) => void
   setRoofStyle: (homeId: string, style: RoofStyle) => void
   setFps: (on: boolean) => void
@@ -156,9 +163,10 @@ export const useView = create<ViewState>()((set, get) => ({
   innerWalls: readPref(INNER_KEY) === 'low' ? 'low' : 'full',
   people: readPref(PEOPLE_KEY) !== '0',
   street: readStreet(),
-  residents: Math.min(4, Math.max(1, Number(readPref(RESIDENTS_KEY)) || 2)),
+  residents: Math.min(6, Math.max(1, Number(readPref(RESIDENTS_KEY)) || 2)),
   lowerFloors: readPref(LOWER_KEY) !== '0',
   labels: readPref(LABELS_KEY) !== '0',
+  names: readPref(NAMES_KEY) !== '0',
   roof: (['auto', 'on', 'off'] as const).find((m) => m === readPref(ROOF_KEY)) ?? 'auto',
   roofStyle: readRoofStyle(),
   fps: false,
@@ -200,6 +208,10 @@ export const useView = create<ViewState>()((set, get) => ({
   setLabels: (labels) => {
     writePref(LABELS_KEY, labels ? '1' : '0')
     set({ labels })
+  },
+  setNames: (names) => {
+    writePref(NAMES_KEY, names ? '1' : '0')
+    set({ names })
   },
   setRoof: (roof) => {
     writePref(ROOF_KEY, roof)

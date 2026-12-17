@@ -51,6 +51,44 @@ export const LOOKS: Look[] = [
   { skin: '#b98262', hair: '#3a281d', hairStyle: 'tousled', accent: '#d65f4a', top: '#efeae0', topStyle: 'tee', overshirt: '#687a3e', pants: '#3d5068', jeans: true, shoes: '#2d2f36', sole: '#f0f0f0', eyes: '#2f2219', blanket: '#e5edd8', build: 1 },
 ]
 
+/**
+ * Looks by gender for a household of up to six (model/residents.ts): women wear the bun or the ponytail, men the spiky or
+ * tousled hair; the first two of each are the default looks above (so a home without a household looks as before), the
+ * rest the same styles in other colors. Constant objects: humanParts caches the geometry per look.
+ */
+const FEMALE_LOOKS: Look[] = [
+  LOOKS[0],
+  LOOKS[1],
+  { skin: '#f3d2b8', hair: '#d8b46a', hairStyle: 'ponytail', accent: '#f0c65a', top: '#c75b6b', topStyle: 'tee', pants: '#3d4a63', jeans: true, shoes: '#f5f5f5', sole: '#d9d9d9', eyes: '#3f5f7a', blanket: '#f2dde2', build: 0.9 },
+  { skin: '#8d5a3c', hair: '#1f1a17', hairStyle: 'bun', accent: '#e8754f', top: '#5aa38a', topStyle: 'sweater', pants: '#e8e1d2', jeans: false, shoes: '#f3f2ee', sole: '#e3ddd0', eyes: '#2a1d15', blanket: '#dcefe7', build: 0.93 },
+  { skin: '#f4d7c4', hair: '#a8452a', hairStyle: 'ponytail', accent: '#7fc3b0', top: '#7d5ba6', topStyle: 'hoodie', pants: '#2c3442', jeans: false, shoes: '#2d2f36', sole: '#f0f0f0', eyes: '#41603a', blanket: '#e7def2', build: 0.92 },
+  { skin: '#c99272', hair: '#8a6a52', hairStyle: 'bun', accent: '#5b8fab', top: '#e6eef5', topStyle: 'tee', overshirt: '#b5576a', pants: '#59708f', jeans: true, shoes: '#6b4a35', sole: '#efe8da', eyes: '#3b2b20', blanket: '#f0e4d6', build: 0.94 },
+]
+const MALE_LOOKS: Look[] = [
+  LOOKS[2],
+  LOOKS[3],
+  { skin: '#d6a27f', hair: '#211a16', hairStyle: 'spiky', accent: '#e3b04a', top: '#8a3f45', topStyle: 'hoodie', pants: '#2a2d35', jeans: false, shoes: '#f5f5f5', sole: '#cfd2da', eyes: '#2f2219', blanket: '#efe0dc', build: 1.04 },
+  { skin: '#f2cfb3', hair: '#c9a35c', hairStyle: 'tousled', accent: '#5b8fab', top: '#3e6b8a', topStyle: 'sweater', pants: '#c9b896', jeans: false, shoes: '#6b4a35', sole: '#efe8da', eyes: '#3f5f7a', blanket: '#dde7f0', build: 1.02 },
+  { skin: '#7a4a32', hair: '#5a3b28', hairStyle: 'spiky', accent: '#d65f4a', top: '#f0f0ea', topStyle: 'tee', overshirt: '#2f5f8a', pants: '#34465e', jeans: true, shoes: '#2d2f36', sole: '#f0f0f0', eyes: '#2a1d15', blanket: '#e2e8dc', build: 1.08 },
+  { skin: '#e9c2a2', hair: '#9a9590', hairStyle: 'tousled', accent: '#e8754f', top: '#4f6b4a', topStyle: 'sweater', pants: '#3a3a40', jeans: false, shoes: '#f3f2ee', sole: '#e3ddd0', eyes: '#4a3526', blanket: '#e9e4d6', build: 1 },
+]
+
+/**
+ * Looks of the household by gender (in order) followed by the guests' looks (those not worn by anyone in the household),
+ * `slots` in all.
+ */
+export function residentLooks(genders: ('female' | 'male')[], slots: number): Look[] {
+  const next = { female: 0, male: 0 }
+  const out = genders.map((g) => (g === 'female' ? FEMALE_LOOKS : MALE_LOOKS)[next[g]++ % 6])
+  // guests alternate between the women's and men's looks nobody in the household wears
+  const women = FEMALE_LOOKS.slice(next.female)
+  const men = MALE_LOOKS.slice(next.male)
+  const spare: Look[] = []
+  for (let k = 0; k < 6; k++) spare.push(...(k < men.length ? [men[k]] : []), ...(k < women.length ? [women[k]] : []))
+  for (let k = 0; out.length < slots; k++) out.push(spare[k % Math.max(1, spare.length)] ?? LOOKS[k % LOOKS.length])
+  return out
+}
+
 /* ---------- merging ---------- */
 
 type V3 = [number, number, number]

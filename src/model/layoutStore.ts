@@ -12,7 +12,7 @@ import { edgePatch, shiftItemsWithEdge, type Edge } from './resize'
 import { uid } from './ids'
 import { buildingBase, clampFloor } from './apartment'
 import { isSide, withWalls, type WallState } from './walls'
-import type { DashboardLayout, Item, ItemKind, Layout, Level, Rect, Room, Selection } from './types'
+import type { DashboardLayout, Item, ItemKind, Layout, Level, Rect, Resident, Room, Selection } from './types'
 
 /*
  * House plan state: plan, selection, mode, tool and undo / redo history.
@@ -210,6 +210,15 @@ interface LayoutState {
   setBearing: (deg: number) => void
   /** Makes the home a flat on this building floor, or a house again with null (Layout.apartment; one undo step). */
   setApartment: (apartment: { floor: number } | null) => void
+  /**
+   * Who lives in this home (Layout.household: names, genders, beds; one undo step). null removes it: the household is then
+   * the size chosen in the People panel with the default looks.
+   */
+  setHousehold: (people: Resident[] | null) => void
+  /** Changes an item on any floor (pets and beds listed in the household panel; one undo step) */
+  updateItemAnywhere: (id: string, patch: Partial<Item>) => void
+  /** Deletes an item on any floor (a pet removed in the household panel; one undo step) */
+  deleteItemAnywhere: (id: string) => void
   /** Deletes a level with everything on it (not the last one). */
   deleteLevel: (id: string) => void
 }
@@ -600,6 +609,29 @@ export const useLayout = create<LayoutState>()(
           if ((layout.apartment?.floor ?? null) === (next?.floor ?? null)) return
           const { apartment: _, ...rest } = layout
           set({ layout: next ? { ...rest, apartment: next } : rest, past: [...past, layout].slice(-HISTORY), future: [] })
+        },
+        setHousehold: (people) => {
+          const { layout, past } = get()
+          if (!layout) return
+          if (JSON.stringify(layout.household?.people ?? null) === JSON.stringify(people)) return
+          const { household: _, ...rest } = layout
+          set({ layout: people ? { ...rest, household: { people } } : rest, past: [...past, layout].slice(-HISTORY), future: [] })
+        },
+        updateItemAnywhere: (id, patch) => {
+          const { layout, past } = get()
+          if (!layout) return
+          const owner = layout.levels.find((l) => l.items.some((i) => i.id === id))
+          if (!owner) return
+          const levels = layout.levels.map((l) => (l === owner ? { ...l, items: l.items.map((it) => (it.id === id ? { ...it, ...patch } : it)) } : l))
+          set({ layout: { ...layout, levels }, past: [...past, layout].slice(-HISTORY), future: [] })
+        },
+        deleteItemAnywhere: (id) => {
+          const { layout, past, selection } = get()
+          if (!layout) return
+          const owner = layout.levels.find((l) => l.items.some((i) => i.id === id))
+          if (!owner) return
+          const levels = layout.levels.map((l) => (l === owner ? { ...l, items: dropLoneGroups(l.items.filter((it) => it.id !== id)) } : l))
+          set({ layout: { ...layout, levels }, past: [...past, layout].slice(-HISTORY), future: [], ...(selection?.id === id ? { selection: null } : {}) })
         },
         deleteLevel: (id) => {
           const { layout, past, levelId } = get()

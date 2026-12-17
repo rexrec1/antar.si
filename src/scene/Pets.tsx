@@ -51,6 +51,7 @@ import { usePetLive, petKey } from './petLive'
 import { petsDebug } from './petsDebug'
 import { birdParts, butterflyParts, CAT_LOOKS, DOG_LOOKS, FRAME, petLook, petMaterial, squirrelParts, type BirdKind, type PetLook } from './petModel'
 import { rng } from './kit/primitives'
+import { nameTagMaterial, placeNameTag } from './nameTag'
 
 /*
  * Pets and animals passing by outside. Cats and dogs in the home move on their own like NPCs and can be interacted with.
@@ -164,6 +165,10 @@ interface Agent {
   id: string
   species: Species
   variant: string
+  /** Name given in the household panel or on the item card (shown above it), '' when none */
+  name: string
+  /** Id of the item it sleeps in (Item.bed); none: it picks a bed */
+  bed?: string
   look: PetLook
   home: { x: number; z: number; rot: number }
   x: number
@@ -213,6 +218,8 @@ function newAgent(it: Item, i: number): Agent {
     id: it.id,
     species,
     variant: it.variant ?? '',
+    name: it.name?.trim() ?? '',
+    bed: it.bed,
     look: petLook(species, it.variant),
     home: { x: it.x, z: it.z, rot: it.rot },
     x: it.x,
@@ -359,8 +366,15 @@ function PetsLive({ level, pets, mode, day, feeding }: { level: Level; pets: Ite
   const refs = useRef(new Map<string, PetRefs>())
   const proxies = useRef(new Map<string, THREE.Object3D>())
   const bubbles = useRef(new Map<string, { group: THREE.Sprite; mat: THREE.SpriteMaterial; key: string }>())
+  const tags = useRef(new Map<string, { sprite: THREE.Sprite; mat: THREE.SpriteMaterial }>())
+  const showNames = useView((s) => s.names)
+  const namesOn = useRef(showNames)
   const camera = useThree((s) => s.camera)
   const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => {
+    namesOn.current = showNames
+    invalidate()
+  }, [showNames, invalidate])
   const lite = useView((s) => s.lite)
   const fps = useView((s) => s.fps)
   const grids = useMemo(() => ({ cat: buildPetGrid(level, 'cat'), dog: buildPetGrid(level, 'dog') }), [level])
@@ -382,6 +396,12 @@ function PetsLive({ level, pets, mode, day, feeding }: { level: Level; pets: Ite
       if (a.variant !== (it.variant ?? '')) {
         a.variant = it.variant ?? ''
         a.look = petLook(a.species, it.variant)
+      }
+      a.name = it.name?.trim() ?? ''
+      if (a.bed !== it.bed) {
+        // a new bed: on its way there now if it is sleeping
+        a.bed = it.bed
+        if (a.goal?.action === 'sleep') a.until = 0
       }
       if (a.home.x !== it.x || a.home.z !== it.z || a.home.rot !== it.rot) {
         a.home = { x: it.x, z: it.z, rot: it.rot }
@@ -416,8 +436,11 @@ function PetsLive({ level, pets, mode, day, feeding }: { level: Level; pets: Ite
   const think = (a: Agent, t: number, forced?: PetGoal) => {
     const w = world.current
     const grid = w.grids[a.species]
-    const outdoor = a.species === 'dog' && w.mode === 'home'
+    // a dog whose own bed is a dog house in the garden goes out to it at night too
+    const ownOutside = a.species === 'dog' && Boolean(a.bed) && w.places.dog.some((p) => p.itemId === a.bed && p.outdoor)
+    const outdoor = a.species === 'dog' && (w.mode === 'home' || ownOutside)
     const people = (peopleDebug.persons ?? []).map((p) => ({ x: p.x, z: p.z, sitting: p.pose !== 'stand', walking: p.walking }))
+    const claimed = [...agents.current.values()].flatMap((o) => (o !== a && o.bed ? [o.bed] : []))
     const taken = [...agents.current.values()].filter((o) => o !== a && o.goal).map((o) => ({ x: o.goal!.x, z: o.goal!.z }))
     const player = fps && useView.getState().fps ? { x: fpsDebug.x, z: fpsDebug.z } : null
     const room = gridRoom(grid, a.x, a.z)
@@ -448,6 +471,8 @@ function PetsLive({ level, pets, mode, day, feeding }: { level: Level; pets: Ite
         wander,
         sillOk: (p) => sillVisible(p),
         outdoor,
+        bed: a.bed,
+        claimed,
         rnd: a.rnd,
       })
       path = findPath(grid, { x: a.x, z: a.z }, { x: goal.x, z: goal.z }, outdoor)
@@ -577,6 +602,7 @@ function PetsLive({ level, pets, mode, day, feeding }: { level: Level; pets: Ite
       refs: (id, r) => void (r ? refs.current.set(id, r) : refs.current.delete(id)),
       proxy: (id, o) => void (o ? proxies.current.set(id, o) : proxies.current.delete(id)),
       bubble: (id, b) => void (b ? bubbles.current.set(id, { ...b, key: '' }) : bubbles.current.delete(id)),
+      tag: (id, b) => void (b ? tags.current.set(id, b) : tags.current.delete(id)),
       poke: (id) => {
         const ag = agents.current.get(id)
         if (ag) pokeRef.current(ag, performance.now() / 1000)
@@ -906,6 +932,10 @@ function PetsLive({ level, pets, mode, day, feeding }: { level: Level; pets: Ite
         s.earFlick = t < a.earUntil ? 1 : 0
         animatePet(r, s, a.species)
       }
+      // name above it (scene/nameTag.ts); the bubble goes above the name
+      const tag = tags.current.get(a.id)
+      const named = namesOn.current && Boolean(a.name)
+      if (tag) placeNameTag(tag.sprite, tag.mat, named ? a.name : '', a.x, bubbleY(a), a.z, state.camera, state.size)
       // bubble: words during a reaction, "z z" when asleep
       const bb = bubbles.current.get(a.id)
       if (bb) {
@@ -924,8 +954,11 @@ function PetsLive({ level, pets, mode, day, feeding }: { level: Level; pets: Ite
           const fov = (state.camera as THREE.PerspectiveCamera).fov ?? 50
           // smaller on narrow screens (phones), where the home itself looks small
           const narrow = Math.min(1, (state.size.width / Math.max(1, state.size.height)) * 1.1)
-          const k = 2 * Math.tan((fov * Math.PI) / 360) * (text === 'zz' ? 0.045 : 0.08) * bob * narrow
+          const share = (text === 'zz' ? 0.045 : 0.08) * bob
+          const k = 2 * Math.tan((fov * Math.PI) / 360) * share * narrow
           bb.group.scale.set(k * 2, k, 1)
+          // lifted by the name tag's height (a share of its own height: both keep their screen size)
+          bb.group.center.set(0.5, named ? -0.034 / Math.max(0.02, share) : 0)
         }
       }
       out.push({
@@ -1041,6 +1074,7 @@ interface NpcHooks {
   refs: (id: string, r: PetRefs | null) => void
   proxy: (id: string, o: THREE.Object3D | null) => void
   bubble: (id: string, b: { group: THREE.Sprite; mat: THREE.SpriteMaterial } | null) => void
+  tag: (id: string, b: { sprite: THREE.Sprite; mat: THREE.SpriteMaterial } | null) => void
   poke: (id: string) => void
 }
 
@@ -1053,6 +1087,8 @@ function PetNpc({ id, look, hooks }: { id: string; look: PetLook; hooks: NpcHook
   // always the same size on screen (readable from afar, does not grow in walk mode); drawn in front of walls (readable like a label)
   const bubbleMat = useMemo(() => new THREE.SpriteMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false, sizeAttenuation: false }), [])
   useEffect(() => () => bubbleMat.dispose(), [bubbleMat])
+  const tagMat = useMemo(() => nameTagMaterial(), [])
+  useEffect(() => () => tagMat.dispose(), [tagMat])
   const P = PROXY[look.species]
   return (
     <>
@@ -1081,6 +1117,7 @@ function PetNpc({ id, look, hooks }: { id: string; look: PetLook; hooks: NpcHook
         </mesh>
       </PetBody>
       <sprite ref={(o) => hooks.bubble(id, o ? { group: o, mat: bubbleMat } : null)} material={bubbleMat} center={[0.5, 0]} raycast={noRay} renderOrder={14} visible={false} />
+      <sprite ref={(o) => hooks.tag(id, o ? { sprite: o, mat: tagMat } : null)} material={tagMat} center={[0.5, 0]} raycast={noRay} renderOrder={13} visible={false} />
     </>
   )
 }

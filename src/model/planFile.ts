@@ -1,6 +1,6 @@
 import { CATALOG } from './catalog'
 import { STORE_VERSION } from './layoutStore'
-import type { FloorMaterial, Layout, RoomType } from './types'
+import type { FloorMaterial, Gender, Layout, RoomType } from './types'
 
 /*
  * Reading a plan file (ha/planSync.ts > importPlanFile) before anything reaches the store. A file is either all homes
@@ -63,6 +63,7 @@ const ITEM_TEXTS = [
   'dishwasher',
   'group',
   'powerSource',
+  'bed',
 ] as const
 
 type Obj = Record<string, unknown>
@@ -105,10 +106,18 @@ function dashboard(d: unknown) {
   return d.rows === undefined || (isObj(d.rows) && Object.values(d.rows).every((r) => isObj(r) && texts(r.order) && texts(r.hidden)))
 }
 
+const GENDERS: Record<Gender, true> = { female: true, male: true }
+/** Layout.household: people with an id, a name, a known gender and optionally a bed id */
+function household(h: unknown) {
+  if (h == null) return true
+  if (!isObj(h) || !Array.isArray(h.people)) return false
+  return h.people.every((p) => isObj(p) && typeof p.id === 'string' && typeof p.name === 'string' && has(GENDERS, p.gender) && optText(p.bed))
+}
+
 /** A plan the scene can draw (Layout version 1) */
 export function isPlan(v: unknown): v is Layout {
   if (!isObj(v) || v.version !== 1 || !Array.isArray(v.levels) || !v.levels.length || !v.levels.every(level)) return false
-  return dashboard(v.dashboard) && optNum(v.up) && (v.apartment == null || (isObj(v.apartment) && num(v.apartment.floor)))
+  return dashboard(v.dashboard) && optNum(v.up) && (v.apartment == null || (isObj(v.apartment) && num(v.apartment.floor))) && household(v.household)
 }
 
 /** A plan from a newer Homescape: a higher Layout version */

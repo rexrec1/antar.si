@@ -7,25 +7,29 @@ import { useHa } from '@/ha/store'
 import { isApartment } from '@/model/apartment'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { arrivalPoint, planPeople, route, type Activity, type PeoplePlan, type Pose, type Spot } from '@/model/people'
+import { levelOfItem, MAX_RESIDENTS, residentsOf } from '@/model/residents'
 import type { Level } from '@/model/types'
+import * as THREE from 'three'
 import { useView } from './camera'
 import { markShadows } from './frame'
 import { Human } from './Human'
 import { animateHuman, type HumanRefs } from './humanAnim'
-import { LOOKS } from './humanModel'
+import { residentLooks, type Look } from './humanModel'
 import { useAmbient } from './kit/effects'
+import { nameTagMaterial, placeNameTag } from './nameTag'
 
 /*
  * People in the home (logic in model/people.ts): one person per spot of the plan; when the spot changes they walk through
- * the doors and, on arrival, sit, lie down or stand. In view mode and when enabled (useView.people). Four person slots are
- * always drawn; visibility and position are set every frame through refs (no React state). Clicks pass through.
+ * the doors and, on arrival, sit, lie down or stand. In view mode and when enabled (useView.people). Six person slots are
+ * always drawn: slot i is person i of the household (Layout.household: their look by gender and their name above the head),
+ * guests after them; visibility and position are set every frame through refs (no React state). Clicks pass through.
  * Motion: they speed up when walking and slow down in bends and on arrival, the body turns smoothly toward the heading
  * (stepping when turning in place); they stop in front of the seat, turn around and sit down, and stand up first when
  * leaving; once settled they do their activity (humanAnim.ts), look around and blink. At the ambient rate when idle
  * (24 fps; none in light mode), every frame while walking.
  */
 
-const MAX = 4
+const MAX = MAX_RESIDENTS
 /** Walking speed (m/s), acceleration (m/s²), step cycle (m; two steps) */
 const SPEED = 1.25
 const ACCEL = 3
@@ -231,24 +235,65 @@ function step(w: Walker, dt: number, t: number): boolean {
   return busy
 }
 
-function Crowd({ plan, level, apartment }: { plan: PeoplePlan; level: Level; apartment: boolean }) {
+function Crowd({ plan, level, apartment, looks, names }: { plan: PeoplePlan; level: Level; apartment: boolean; looks: Look[]; names: string[] }) {
   const walkers = useRef<(Walker | null)[]>(Array(MAX).fill(null))
   const refs = useRef<(HumanRefs | null)[]>(Array(MAX).fill(null))
   const registers = useMemo(() => Array.from({ length: MAX }, (_, i) => (r: HumanRefs | null) => void (refs.current[i] = r)), [])
+  // Name tags above the heads (scene/nameTag.ts)
+  const tags = useRef<(THREE.Sprite | null)[]>(Array(MAX).fill(null))
+  const tagMats = useMemo(() => Array.from({ length: MAX }, () => nameTagMaterial()), [])
+  useEffect(() => () => tagMats.forEach((m) => m.dispose()), [tagMats])
+  const namesRef = useRef(names)
   const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => {
+    namesRef.current = names
+    invalidate()
+  }, [names, invalidate])
   // Idle people still breathe, look around and do their activity: frames at the ambient rate
   useAmbient(true)
 
-  // When the plan changes: give each spot to the nearest person (someone already there stays), set up a walking route if needed
+  // When the plan changes: a spot with an owner (`who`: at night everyone's own bed) goes to that person, every other spot to
+  // the nearest person who is not asleep (someone already there stays); set up a walking route if needed
   useEffect(() => {
     const ws = walkers.current
     const firstTime = ws.every((w) => !w)
     // People arriving later come in through the front door (model/people.ts > arrivalPoint; inside it in a flat)
     const door = arrivalPoint(level, apartment)
     const spots = plan.spots.slice(0, MAX)
-    const free = new Set(ws.map((w, i) => (w ? i : -1)).filter((i) => i >= 0))
+    const owned = (s: Spot) => s.who != null && s.who >= 0 && s.who < MAX
+    // the people asleep (in bed here or on another floor) are not the ones up
+    const reserved = new Set([...spots.filter(owned).map((s) => s.who!), ...(plan.asleep ?? [])])
+    const free = new Set(ws.map((w, i) => (w && !reserved.has(i) ? i : -1)).filter((i) => i >= 0))
     const assigned = new Set<number>()
+    // New person: in place on first load, entering through the front door when arriving later
+    const spawn = (i: number, s: Spot) => {
+      const start = firstTime || !door ? { x: s.x, z: s.z } : door
+      const w = newWalker(s, start, firstTime || !door, i)
+      if (!firstTime && door) w.path = route(level, start, { ...s, ...w.app })
+      ws[i] = w
+    }
+    const moveTo = (w: Walker, s: Spot) => {
+      if (same(w.target, s)) {
+        w.target = s
+        return
+      }
+      // Someone getting up from the toilet flushes it
+      if (w.target.use === 'toilet' && w.sit > 0.5) play('flush', { x: w.target.x, y: 0.5, z: w.target.z })
+      // If sitting, sets off from the point where they stand up
+      const from = w.from && (w.sit > 0 || w.lie > 0) ? w.from : { x: w.x, z: w.z }
+      w.target = s
+      w.app = approach(s, from)
+      w.path = route(level, from, { ...s, ...w.app })
+    }
     for (const s of spots) {
+      if (owned(s)) {
+        const i = s.who!
+        if (assigned.has(i)) continue
+        if (ws[i]) moveTo(ws[i]!, s)
+        else spawn(i, s)
+        assigned.add(i)
+        continue
+      }
       let best = -1
       let bd = Infinity
       for (const i of free) {
@@ -260,25 +305,12 @@ function Crowd({ plan, level, apartment }: { plan: PeoplePlan; level: Level; apa
         }
       }
       if (best < 0) {
-        // New person: in place on first load, entering through the front door when arriving later
-        best = ws.findIndex((w, i) => !w && !assigned.has(i))
+        best = ws.findIndex((w, i) => !w && !assigned.has(i) && !reserved.has(i))
         if (best < 0) continue
-        const start = firstTime || !door ? { x: s.x, z: s.z } : door
-        const w = newWalker(s, start, firstTime || !door, best)
-        if (!firstTime && door) w.path = route(level, start, { ...s, ...w.app })
-        ws[best] = w
+        spawn(best, s)
       } else {
         free.delete(best)
-        const w = ws[best]!
-        if (!same(w.target, s)) {
-          // Someone getting up from the toilet flushes it
-          if (w.target.use === 'toilet' && w.sit > 0.5) play('flush', { x: w.target.x, y: 0.5, z: w.target.z })
-          // If sitting, sets off from the point where they stand up
-          const from = w.from && (w.sit > 0 || w.lie > 0) ? w.from : { x: w.x, z: w.z }
-          w.target = s
-          w.app = approach(s, from)
-          w.path = route(level, from, { ...s, ...w.app })
-        } else w.target = s
+        moveTo(ws[best]!, s)
       }
       assigned.add(best)
     }
@@ -299,7 +331,10 @@ function Crowd({ plan, level, apartment }: { plan: PeoplePlan; level: Level; apa
       const r = refs.current[i]
       if (!r) return
       r.root.visible = Boolean(w)
-      if (!w) return
+      if (!w) {
+        if (tags.current[i]) tags.current[i]!.visible = false
+        return
+      }
       moving = step(w, dt, t) || moving
       // Footstep sound: on each half of the walk cycle (quieter when turning in place)
       const foot = Math.floor(w.stride / Math.PI)
@@ -309,6 +344,13 @@ function Crowd({ plan, level, apartment }: { plan: PeoplePlan; level: Level; apa
       }
       r.root.position.set(w.x, 0, w.z)
       r.root.rotation.y = w.heading
+      // Name above the head: lower while seated, above the pillow in bed
+      const tag = tags.current[i]
+      if (tag) {
+        const lying = ease(w.lie)
+        const headTop = (1.98 - 0.48 * ease(w.sit)) * (1 - lying) + ((w.seat?.y ?? 0.56) + 0.5) * lying
+        placeNameTag(tag, tagMats[i], namesRef.current[i] ?? '', w.x, headTop, w.z, state.camera, state.size)
+      }
       const seat = w.seat ?? { y: w.target.y, lean: w.target.lean ?? 0 }
       animateHuman(r, {
         t: t + w.seed * 10,
@@ -359,8 +401,11 @@ function Crowd({ plan, level, apartment }: { plan: PeoplePlan; level: Level; apa
 
   return (
     <>
-      {LOOKS.slice(0, MAX).map((look, i) => (
+      {looks.slice(0, MAX).map((look, i) => (
         <Human key={i} look={look} register={registers[i]} />
+      ))}
+      {tagMats.map((m, i) => (
+        <sprite key={`tag-${i}`} ref={(o) => void (tags.current[i] = o)} material={m} center={[0.5, 0]} raycast={() => {}} renderOrder={13} visible={false} />
       ))}
     </>
   )
@@ -368,8 +413,22 @@ function Crowd({ plan, level, apartment }: { plan: PeoplePlan; level: Level; apa
 
 /** The people plan (alarm mode, motion sensors, household, time). Used by the scene and the People panel in the toolbar. */
 export function usePeoplePlan() {
-  const residents = useView((s) => s.residents)
+  const count = useView((s) => s.residents)
+  const household = useLayout((s) => s.layout?.household)
+  const layout = useLayout((s) => s.layout)
+  const people = useMemo(() => residentsOf({ household }, count), [household, count])
+  const residents = people.length
   const level = useLayout((s) => activeLevel(s))
+  // Each person's bed: on this floor, on another floor (they sleep there), or none (any free bed)
+  const beds = useMemo(
+    () =>
+      people.map((p) => {
+        const on = levelOfItem(layout, p.bed)
+        if (!on) return undefined
+        return on.id === level?.id ? { bed: p.bed } : { elsewhere: true }
+      }),
+    [people, layout, level?.id],
+  )
   const entities = useHa((s) => s.entities)
   const registry = useHa((s) => s.registry)
   // Clock for the wait after motion ends and for bedtime (every 15 s)
@@ -380,15 +439,21 @@ export function usePeoplePlan() {
   }, [])
   const alarm = useMemo(() => Object.values(entities).find((e) => e.entity_id.startsWith('alarm_control_panel.'))?.state, [entities])
   const apartment = useLayout((s) => isApartment(s.layout))
-  const plan = useMemo(() => (level ? planPeople({ level, entities, registry, alarm, now, residents, apartment }) : null), [level, entities, registry, alarm, now, residents, apartment])
-  return { plan, level, apartment }
+  const plan = useMemo(() => (level ? planPeople({ level, entities, registry, alarm, now, residents, beds, apartment }) : null), [level, entities, registry, alarm, now, residents, beds, apartment])
+  return { plan, level, apartment, people, named: Boolean(household) }
 }
 
 /** Draws the people (in view mode, when enabled). */
 export function People() {
   const show = useView((s) => s.people)
   const mode = useLayout((s) => s.mode)
-  const { plan, level, apartment } = usePeoplePlan()
+  const { plan, level, apartment, people, named } = usePeoplePlan()
+  const showNames = useView((s) => s.names)
+  const genders = people.map((p) => p.gender).join()
+  const looks = useMemo(() => residentLooks(genders ? (genders.split(',') as ('female' | 'male')[]) : [], MAX), [genders])
+  // Names only for a household the user set up (not "Person 1"); guests have none
+  const nameKey = named && showNames ? people.map((p) => p.name.trim()).join('\u0001') : ''
+  const names = useMemo(() => (nameKey ? nameKey.split('\u0001') : []), [nameKey])
   const visible = show && mode === 'view' && Boolean(plan && level)
   useEffect(() => {
     if (visible) return
@@ -396,5 +461,5 @@ export function People() {
     peopleDebug.persons = []
   }, [visible, show, plan])
   if (!visible || !plan || !level) return null
-  return <Crowd plan={plan} level={level} apartment={apartment} />
+  return <Crowd plan={plan} level={level} apartment={apartment} looks={looks} names={names} />
 }

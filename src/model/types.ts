@@ -412,6 +412,11 @@ export interface Item {
   tilt?: number
   /** Power source of a garden light (wired when not set): an unbound solar light turns on by itself at night */
   powerSource?: 'wired' | 'solar' | 'battery'
+  /**
+   * Cat or dog: the id of the item it sleeps in (a cat bed, dog bed, dog house or a person's bed on the same floor). When not
+   * set, or when that item is gone, it picks a bed itself (model/pets.ts > chooseGoal).
+   */
+  bed?: string
 }
 
 /** A level (floor). */
@@ -456,6 +461,27 @@ export interface Layout {
    * its entrance door opens onto the stairwell: nobody waits outside it.
    */
   apartment?: { floor: number }
+  /**
+   * Who lives here (model/household.ts): each person's name, gender (their look) and bed. When not set, the household is the
+   * size chosen in the People panel (useView.residents) with the default looks and any free bed.
+   */
+  household?: Household
+}
+
+/** Gender of a household member: picks their look (hair, clothes) in scene/humanModel.ts > residentLooks */
+export type Gender = 'female' | 'male'
+
+/** A person living in the home (Layout.household) */
+export interface Resident {
+  id: string
+  name: string
+  gender: Gender
+  /** Id of the bed (a `bed` item on any floor) they sleep in; any free bed when not set or when that bed is gone */
+  bed?: string
+}
+
+export interface Household {
+  people: Resident[]
 }
 
 /** wall: a wall of room id (wall: its Room.open key, the neighbor room's id or the side facing open space) */
