@@ -1,4 +1,4 @@
-import { CloudSun, Code, Download, EllipsisVertical, Eye, Feather, House, Languages, LayoutDashboard, Maximize, Minimize, Moon, Pencil, PersonStanding, Search, Sun, SunMoon, Tag, Wifi, WifiOff } from 'lucide-react'
+import { CloudSun, Code, Download, EllipsisVertical, Eye, Feather, House, Languages, LayoutDashboard, Maximize, Minimize, Moon, Pencil, PersonStanding, Search, Sun, SunMoon, Tag, Users, Wifi, WifiOff } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useHa } from '@/ha/store'
 import { useLayout, type Theme } from '@/model/layoutStore'
@@ -13,6 +13,8 @@ import { currentLang, LANGUAGES, t } from '@/i18n'
 import { LanguageButton, LanguageList } from './LanguageMenu'
 import { REPO_URL, SITE } from '@/site'
 import { openSiteIntro } from './siteIntroState'
+import { usePeoplePanel } from './peoplePanelState'
+import { useFloorPlanActive } from '@/model/floorPlanActive'
 
 const THEMES: { id: Theme; label: string; Icon: typeof Sun }[] = [
   { id: 'auto', label: t('Automatic (follows the sun)'), Icon: SunMoon },
@@ -100,6 +102,8 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
   const row = 'flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-[13px] text-ink hover:bg-surface-2'
   const fullscreen = useFullscreen()
   const labels = useView((s) => s.labels)
+  // The People panel lives in the tool column, which narrow screens do not have: here it opens as a sheet (ui/MapControls.tsx)
+  const floorPlan = useFloorPlanActive((s) => s.workspace !== null)
   return (
     <div ref={ref} className="relative lg:hidden">
       <button
@@ -147,6 +151,24 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
             <div className="px-1 pb-1">
               <WeatherPicker />
             </div>
+          )}
+          {!floorPlan && (
+            <button
+              type="button"
+              id="people-open-mobile"
+              className={row}
+              onClick={() => {
+                setOpen(false)
+                // The sheet belongs to the scene view: leave the Dashboard and the walk first
+                const view = useView.getState()
+                if (view.dashboard) view.setDashboard(false)
+                if (view.fps) view.setFps(false)
+                usePeoplePanel.getState().setOpen(true)
+              }}
+            >
+              <Users size={16} className="text-brand" />
+              {t('People and pets')}
+            </button>
           )}
           <button type="button" id="labels-toggle-mobile" className={row} aria-pressed={labels} onClick={() => useView.getState().setLabels(!labels)}>
             <Tag size={16} className={labels ? 'text-brand' : 'text-ink-3'} />

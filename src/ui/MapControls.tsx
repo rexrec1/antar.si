@@ -1,6 +1,7 @@
 import { formatThickness, useUnits, type Units } from '@/model/units'
 import { Box, BrickWall, CircleHelp, Hand, House, Map, Minus, PanelRightClose, PanelRightOpen, Plus, Rotate3d, RotateCcw, RotateCw, Tag, Users, Warehouse, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { cameraApi, type StreetKinds, toggleRoof, useView } from '@/scene/camera'
 import { usePeoplePlan } from '@/scene/People'
 import { t, tn } from '@/i18n'
@@ -8,6 +9,8 @@ import { isApartment } from '@/model/apartment'
 import { useLayout } from '@/model/layoutStore'
 import HouseholdEditor from './HouseholdEditor'
 import { usePanel } from './panelState'
+import { usePeoplePanel } from './peoplePanelState'
+import { useWide } from './useWide'
 
 // Key names (Q, F, Esc, ...) stay untranslated
 const KEYS: [string, string][] = [
@@ -84,9 +87,10 @@ const STREET_ROWS: [keyof StreetKinds, string][] = [
 
 /**
  * People in the home (scene/People.tsx, model/people.ts): show / hide, the household and the pets (ui/HouseholdEditor.tsx:
- * names, genders, beds) and the current state: mode, how many people, rooms with motion.
+ * names, genders, beds) and the current state: mode, how many people, rooms with motion. Next to the tool column on wide
+ * screens; a sheet at the bottom on phones and tablets (`sheet`, opened from the top bar's "More" menu).
  */
-function PeoplePanel({ onClose }: { onClose: () => void }) {
+function PeoplePanel({ onClose, sheet = false }: { onClose: () => void; sheet?: boolean }) {
   const show = useView((s) => s.people)
   const setShow = useView((s) => s.setPeople)
   const street = useView((s) => s.street)
@@ -97,11 +101,21 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
   const litNames = (plan?.lit ?? []).map(nameOf).filter(Boolean)
   const seg = (on: boolean) => `min-h-9 flex-1 rounded-lg text-[12.5px] font-semibold ${on ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`
   return (
-    <div className="glass absolute right-[52px] top-0 grid max-h-[calc(100dvh-7rem)] w-[340px] grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto overscroll-contain rounded-2xl p-4" id="people-panel">
+    <div
+      className={`glass grid grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto overscroll-contain rounded-2xl p-4 ${
+        sheet
+          ? 'absolute inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] mx-auto max-h-[min(85dvh,calc(100dvh-1rem))] max-w-[460px]'
+          : 'absolute right-[52px] top-0 max-h-[calc(100dvh-7rem)] w-[340px]'
+      }`}
+      id="people-panel"
+      role={sheet ? 'dialog' : undefined}
+      aria-label={sheet ? t('People') : undefined}
+      onPointerDown={sheet ? (e) => e.stopPropagation() : undefined}
+    >
       <div className="flex items-center justify-between">
         <p className="text-[13px] font-semibold">{t('People')}</p>
-        <button type="button" onClick={onClose} className="grid size-7 place-items-center rounded-lg text-ink-3 hover:bg-surface-2" title={t('Close')}>
-          <X size={15} />
+        <button type="button" id="people-close" onClick={onClose} className={`grid place-items-center rounded-lg text-ink-3 hover:bg-surface-2 ${sheet ? 'size-10' : 'size-7'}`} title={t('Close')} aria-label={t('Close')}>
+          <X size={sheet ? 18 : 15} />
         </button>
       </div>
       <div className="flex gap-1.5">
@@ -154,12 +168,32 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
   )
 }
 
+const closePeople = () => usePeoplePanel.getState().setOpen(false)
+
+/** The People panel on phones and tablets: a sheet over the scene; a tap beside it or Esc closes it */
+function PeopleSheet({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return createPortal(
+    <div className="fixed inset-0 z-50 bg-black/25" id="people-sheet" onPointerDown={onClose}>
+      <PeoplePanel onClose={onClose} sheet />
+    </div>,
+    document.body,
+  )
+}
+
 export default function MapControls() {
   const plan = useView((s) => s.plan)
   const setPlan = useView((s) => s.setPlan)
   const request = useView((s) => s.request)
   const [help, setHelp] = useState(false)
-  const [people, setPeople] = useState(false)
+  // Shared with the top bar's "More" menu, which opens it on narrow screens (ui/peoplePanelState.ts)
+  const people = usePeoplePanel((s) => s.open)
+  const setPeople = usePeoplePanel((s) => s.setOpen)
+  const wide = useWide()
   const leftDrag = useView((s) => s.leftDrag)
   const innerWalls = useView((s) => s.innerWalls)
   const roof = useView((s) => s.roof)
@@ -249,7 +283,7 @@ export default function MapControls() {
           <Tag size={16} />
         </button>
         <div className="mx-2 h-px bg-line [@media(max-height:820px)]:hidden" />
-        <button type="button" className={`${btn} ${people ? 'text-brand' : ''}`} onClick={() => (setPeople((v) => !v), setHelp(false))} title={t('People: at home and outside (cars, pedestrians)')} aria-pressed={people}>
+        <button type="button" className={`${btn} ${people ? 'text-brand' : ''}`} onClick={() => (setPeople(!people), setHelp(false))} title={t('People: at home and outside (cars, pedestrians)')} aria-pressed={people}>
           <Users size={16} />
         </button>
         <button type="button" className={`${btn} ${help ? 'text-brand' : ''}`} onClick={() => (setHelp((h) => !h), setPeople(false))} title={t('Controls and shortcuts')}>
@@ -257,7 +291,8 @@ export default function MapControls() {
         </button>
       </div>
       {help && <Help onClose={() => setHelp(false)} />}
-      {people && <PeoplePanel onClose={() => setPeople(false)} />}
+      {people && wide && <PeoplePanel onClose={closePeople} />}
+      {people && !wide && <PeopleSheet onClose={closePeople} />}
     </div>
   )
 }

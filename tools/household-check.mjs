@@ -184,6 +184,39 @@ await p.evaluate(() => window.__homescape.loadDemo('american', true))
 await p.waitForTimeout(500)
 ok(!(await layout()).household, 'The sample home was rebuilt without the test household')
 
+// --- Phones and tablets: no tool column, so the People panel opens from the "More" menu as a sheet ---
+for (const [name, size] of [
+  ['portrait', { width: 390, height: 844 }],
+  ['landscape', { width: 915, height: 412 }],
+]) {
+  const ctx = await b.newContext({ viewport: size, locale: 'en-US', hasTouch: true, isMobile: true })
+  const q = await ctx.newPage()
+  q.on('pageerror', (e) => errors.push(`${name}: ${e.message}`))
+  await q.goto(BASE)
+  await q.waitForSelector('body[data-ready="1"]')
+  await q.click('#more-menu')
+  await q.click('#people-open-mobile')
+  const sheet = await q.waitForSelector('#people-sheet #people-panel', { timeout: 30000 }).catch(() => null)
+  const box = await sheet?.boundingBox()
+  const inside = !!box && box.x >= 0 && box.y >= 0 && box.x + box.width <= size.width + 1 && box.y + box.height <= size.height + 1
+  ok(!!sheet && inside && (await q.$$('#people-panel')).length === 1, `${name}: the "More" menu opens the People panel as a sheet inside the screen (${box ? `${Math.round(box.width)} x ${Math.round(box.height)}` : 'none'})`)
+  await q.tap('#resident-add')
+  const n = await q.evaluate(() => window.__homescape.getState().layout.layout.household?.people.length ?? 0)
+  ok(n > 0 && (await q.isVisible('#pet-add-cat')), `${name}: people can be added there and the pet buttons are reachable (${n} people)`)
+  await q.screenshot({ path: `shots/household-phone-${name}.png` })
+  await q.keyboard.press('Escape')
+  await q.waitForTimeout(200)
+  const shut = !(await q.$('#people-sheet'))
+  await q.click('#more-menu')
+  await q.click('#people-open-mobile')
+  await q.waitForSelector('#people-sheet')
+  await q.mouse.click(size.width / 2, 8)
+  await q.waitForTimeout(200)
+  ok(shut && !(await q.$('#people-sheet')), `${name}: Esc and a tap beside the sheet close it`)
+  await q.evaluate(() => window.__homescape.getState().layout.setHousehold(null))
+  await ctx.close()
+}
+
 const errs = errors.filter((e) => !/THREE\.Clock|deprecated/i.test(e))
 ok(errs.length === 0, `No page errors${errs.length ? `: ${errs.slice(0, 3).join(' | ')}` : ''}`)
 
