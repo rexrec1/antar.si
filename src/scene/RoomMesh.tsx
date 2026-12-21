@@ -11,6 +11,7 @@ import { magnetRoom, overlapsRoom } from '@/model/rules'
 import type { FloorMaterial, Layout, Level, Rect, Room } from '@/model/types'
 import { isApartment, isStreetRoom } from '@/model/apartment'
 import { cameraApi, cameraKey, DRAG_PX, roofView, useView } from './camera'
+import { addWhole } from './cameraFeed'
 import { markShadows } from './frame'
 import { useAmbient } from './kit/effects'
 import { C } from './kit/palette'
@@ -83,6 +84,18 @@ const pickWall = (e: ThreeEvent<MouseEvent>, roomId: string, key: string) => {
 }
 const pickedWallMat = mat(C.brandLight)
 
+/** Cuts the wall pieces at height h */
+function raise(parts: Piece[], meshes: (THREE.Mesh | null)[], h: number) {
+  parts.forEach((p, i) => {
+    const m = meshes[i]
+    if (!m) return
+    const top = Math.min(p.y1, h)
+    m.visible = top - p.y0 > 0.005
+    m.scale.y = Math.max(0.001, top - p.y0)
+    m.position.y = (p.y0 + top) / 2
+  })
+}
+
 /**
  * Wall height: all low in the plan view; an interior wall, depending on the setting, full height (not cut while the camera
  * turns, hides what is behind; default) or low (floor plan); an exterior wall is cut when facing the camera, else full.
@@ -106,6 +119,15 @@ function Wall({ run, interior, plan, innerFull, still, fps, roomId, picked }: { 
     settled.current = false
     invalidate()
   }, [parts, interior, half, plan, innerFull, invalidate])
+  // A camera in the home sees the wall whole, also while it is cut here (scene/CameraFeeds.tsx)
+  useEffect(
+    () =>
+      addWhole(() => {
+        raise(parts, refs.current, half ? HALF_WALL_H : WALL_H)
+        return () => raise(parts, refs.current, h.current)
+      }),
+    [parts, half],
+  )
 
   useFrame((state, dt) => {
     const { camera } = state
@@ -130,14 +152,7 @@ function Wall({ run, interior, plan, innerFull, still, fps, roomId, picked }: { 
     // Update the shadows too while the height changes; request frames until done.
     markShadows(1)
     if (!settled.current) state.invalidate()
-    parts.forEach((p, i) => {
-      const m = refs.current[i]
-      if (!m) return
-      const top = Math.min(p.y1, h.current)
-      m.visible = top - p.y0 > 0.005
-      m.scale.y = Math.max(0.001, top - p.y0)
-      m.position.y = (p.y0 + top) / 2
-    })
+    raise(parts, refs.current, h.current)
   })
 
   return (

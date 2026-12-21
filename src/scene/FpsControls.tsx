@@ -7,10 +7,12 @@ import { useHa } from '@/ha/store'
 import { t } from '@/i18n'
 import { toggle } from '@/ha/actions'
 import type { HassEntity } from '@/ha/types'
+import { cameraIdOf, opensCamera } from '@/model/cameras'
 import { roomAt } from '@/model/geometry'
 import { activeLevel, FLOOR_H, levelName, useLayout } from '@/model/layoutStore'
 import { isApartment } from '@/model/apartment'
 import { itemName, itemStateLabel } from '@/ui/Bindings'
+import { useCameras } from '@/ui/cameraState'
 import { cameraApi, useView } from './camera'
 import { useBins } from './bins'
 import { OPENS } from '@/model/containers'
@@ -127,6 +129,11 @@ function FpsRig() {
       const it = lv?.items.find((i) => i.id === aim.itemId)
       if (!it) return
       const ents = useHa.getState().entities
+      // A camera: its live picture (the pointer is released so its buttons can be used)
+      if (opensCamera(it)) {
+        if (document.pointerLockElement) document.exitPointerLock()
+        return useCameras.getState().show(cameraIdOf(it) ?? it.id)
+      }
       const target = quickTarget(it.entityId ? ents[it.entityId] : undefined, (it.extras ?? []).map((id) => ents[id]).filter((e): e is HassEntity => Boolean(e)))
       if (target) void toggle(target)
       // Cabinet, drawer: opens and closes the door
@@ -317,7 +324,8 @@ function FpsRig() {
       const e = it?.entityId ? ents[it.entityId] : undefined
       const related = (it?.extras ?? []).map((x) => ents[x]).filter((x): x is HassEntity => Boolean(x))
       const shown = e ?? quickTarget(undefined, related)
-      if (it && shown) useFps.getState().setAim({ itemId: it.id, name: itemName(it, e), state: itemStateLabel(it, shown), toggle: Boolean(quickTarget(e, related)) })
+      if (it && opensCamera(it)) useFps.getState().setAim({ itemId: it.id, name: itemName(it, e), state: t('Live picture'), toggle: true })
+      else if (it && shown) useFps.getState().setAim({ itemId: it.id, name: itemName(it, e), state: itemStateLabel(it, shown), toggle: Boolean(quickTarget(e, related)) })
       else if (bin && first!.distance < 2.5) useFps.getState().setAim({ itemId: bin.id, name: itemName(bin, undefined), state: useBins.getState().open[bin.id] ? t('Open') : t('Closed'), toggle: true })
       else if (it && localDomain(it)) useFps.getState().setAim({ itemId: it.id, name: itemName(it, undefined), state: isLocalOn(it) ? t('On') : t('Off'), toggle: true })
       else useFps.getState().setAim(null)

@@ -1,9 +1,11 @@
-import { DoorOpen, Lightbulb, type LucideIcon, Plug, ShieldHalf, Thermometer } from 'lucide-react'
+import { Cctv, DoorOpen, Lightbulb, type LucideIcon, Plug, ShieldHalf, Thermometer } from 'lucide-react'
 import { useState } from 'react'
 import { stateLabel } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import { t } from '@/i18n'
 import { AlarmControl, alarmTone } from './AlarmControl'
+import { useCameras } from './cameraState'
+import { useCameraList } from './useCameraList'
 import { fmt, type HomeTotals } from './useHome'
 import { WeatherTile } from './WeatherTile'
 
@@ -49,6 +51,29 @@ function SecurityTile() {
   )
 }
 
+/** Cameras tile: opens the live pictures (one camera large, several side by side). Hidden without a camera. */
+function CamerasTile() {
+  const cameras = useCameraList()
+  if (!cameras.length) return null
+  return (
+    <button
+      type="button"
+      id="kpi-cameras"
+      onClick={() => (cameras.length === 1 ? useCameras.getState().show(cameras[0].key) : useCameras.getState().showAll())}
+      className="glass flex items-center gap-2.5 rounded-2xl py-2 pl-2 pr-3 text-left xl:gap-3 xl:py-2.5 xl:pl-2.5 xl:pr-4"
+    >
+      <div className="icon-tile grid size-9 place-items-center rounded-xl xl:size-11">
+        <Cctv className="size-[18px] xl:size-5" strokeWidth={2.2} />
+      </div>
+      <div className="leading-tight">
+        <p className="text-[12px] font-medium text-ink-2">{t('Cameras')}</p>
+        <p className="font-mono text-[16px] font-semibold tabular-nums xl:text-[19px]">{cameras.length}</p>
+        <p className="hidden text-[11px] text-ink-3 xl:block">{t('watch live')}</p>
+      </div>
+    </button>
+  )
+}
+
 export default function KpiTiles({ totals }: { totals: HomeTotals }) {
   return (
     // Also shown at laptop widths (1024-1280): smaller tiles that wrap without running into the right panel and the controls.
@@ -61,6 +86,7 @@ export default function KpiTiles({ totals }: { totals: HomeTotals }) {
       <Tile icon={DoorOpen} label={t('Doors / windows')} value={totals.openings ? t('{count} open', { count: totals.openings }) : t('Closed')} sub={t('the ones with sensors')} hot={totals.openings > 0} />
       <Tile icon={Plug} label={t('Devices running')} value={String(totals.devicesOn)} sub={t('plugs, TVs, climate')} />
       <SecurityTile />
+      <CamerasTile />
     </div>
   )
 }

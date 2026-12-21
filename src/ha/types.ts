@@ -21,7 +21,12 @@ export interface HaRegistry {
   skip: string[]
   /** Manufacturer and model of the entity's device ("Apple HomePod Mini"): tells the device type when the name does not */
   entityModel?: Record<string, string>
+  /** Device of the entity: entities of one device belong together (a camera with its siren, light and pan buttons) */
+  entityDevice?: Record<string, string>
 }
+
+/** A Home Assistant WebSocket command */
+export type HaMessage = { type: string; [key: string]: unknown }
 
 /** Home Assistant snapshot for the demo source and tests. Same shape as the live source provides. */
 export interface HaSnapshot {
@@ -40,6 +45,12 @@ export interface HaSource {
   registry(): Promise<HaRegistry>
   /** Live only: Home Assistant's length unit setting ("km" or "mi"); read-only */
   lengthUnit?(): Promise<string | null>
+  /** Live only: full address of a Home Assistant path ("/api/..."), for pictures and video (ha/camera.ts) */
+  url?(path: string): string
+  /** Live only: sends one WebSocket command and returns its answer (camera streams, history) */
+  message?<T>(msg: HaMessage): Promise<T>
+  /** Live only: a WebSocket subscription; the returned function ends it. once: not repeated after a reconnect */
+  listen?<T>(msg: HaMessage, cb: (event: T) => void, once?: boolean): Promise<() => void>
   close(): void
   /** Demo only: adds or updates an entity in the local state (tests; never touches a real home) */
   inject?(e: HassEntity): void

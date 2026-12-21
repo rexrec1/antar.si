@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { useHa } from '@/ha/store'
 
 export default function Toast() {
@@ -10,11 +11,13 @@ export default function Toast() {
     return () => clearTimeout(t)
   }, [notice, clear])
   if (!notice) return null
-  return (
-    <div className="pointer-events-none absolute inset-x-0 top-20 z-50 flex justify-center px-4">
+  // Above every window (the live camera, dialogs)
+  return createPortal(
+    <div className="pointer-events-none fixed inset-x-0 top-20 z-[90] flex justify-center px-4">
       <p className="glass pointer-events-auto rounded-xl px-4 py-2.5 text-[13px] font-medium" role="status">
         {notice}
       </p>
-    </div>
+    </div>,
+    document.body,
   )
 }

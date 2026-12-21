@@ -10,6 +10,7 @@ import type { HassEntity } from '@/ha/types'
 import { toggle } from '@/ha/actions'
 import { t } from '@/i18n'
 import { isBound } from '@/model/bindings'
+import { cameraIdOf, opensCamera } from '@/model/cameras'
 import { localDomain, toggleLocal } from '@/model/localDevices'
 import { CATALOG, isLightKind, sizeOf, SOLAR_LIGHT } from '@/model/catalog'
 import { backOnWall, doorSides, HALF_WALL_H, isAperture, isOutdoor, openingOnHalfWall, snap, wallSnap } from '@/model/geometry'
@@ -23,6 +24,7 @@ import type { Item } from '@/model/types'
 import { cameraApi, cameraKey, clickSlop, DRAG_PX, isTouchPointer, pointerKind } from './camera'
 import { DEFAULT_Y, KIT } from './kit/registry'
 import { useFps } from './fps'
+import { useCameras } from '@/ui/cameraState'
 import { pointAt, quickTarget, useQuick } from '@/ui/quickState'
 import { quickObjects } from './hoverTargets'
 import { ItemSelection } from './Selection'
@@ -91,8 +93,10 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   // In view mode only linked (controllable) items are clickable
   // Cabinets and drawers are clickable in view mode too: opens and closes the door (scene/bins.ts), and so is an unbound
   // light, plug, fan, TV or cover: it switches on and off here only (model/localDevices.ts)
+  // A camera opens its live picture (ui/CameraViewer.tsx)
   const opensKind = OPENS(item.kind)
-  const interactive = !still && (edit || isBound(item) || opensKind || localDomain(item) !== null)
+  const live = opensCamera(item)
+  const interactive = !still && (edit || isBound(item) || opensKind || live || localDomain(item) !== null)
   // In first person walk mode the item under the crosshair is highlighted
   const aimed = useFps((s) => s.aim?.itemId === item.id)
   const hingeRight = item.hinge === 'right'
@@ -113,12 +117,13 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   // If the quick on/off pill opens on this item, it is placed by this group's body (scene/QuickAnchor.tsx)
   useEffect(() => {
     const o = inner.current
-    if (!o || still || !interactive) return
+    // Cameras on every drawn floor: their view of the 3D home is drawn from here (scene/CameraFeeds.tsx)
+    if (!o || (!live && (still || !interactive))) return
     quickObjects.set(item.id, o)
     return () => {
       if (quickObjects.get(item.id) === o) quickObjects.delete(item.id)
     }
-  }, [item.id, still, interactive])
+  }, [item.id, still, interactive, live])
   // py: height of the drag plane, the floor it stood on when grabbed (a street item is dragged on the street)
   const drag = useRef<{ ox: number; oz: number; sx: number; sy: number; started: boolean; py: number } | null>(null)
   // Cabinets and drawers (model/containers.ts): whether the cabinet itself is open and which compartments hold items; if
@@ -301,6 +306,11 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
             return
           }
           if (s.mode === 'view' && opens) return useBins.getState().toggle(item.id)
+          // A camera: its live picture opens, growing out of the camera
+          if (s.mode === 'view' && live) {
+            useQuick.getState().hide()
+            return useCameras.getState().show(cameraIdOf(item) ?? item.id, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })
+          }
           if (s.mode === 'view' && localDomain(item)) return toggleLocal(item)
           // On touch in view mode a tap toggles the item directly; the pill stays for a few seconds with "Details".
           // A mouse click does the same on the demo home's locally simulated devices; in other homes a click opens the detail

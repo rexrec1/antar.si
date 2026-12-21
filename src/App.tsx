@@ -30,6 +30,8 @@ import { applyPanelVars, usePanel } from '@/ui/panelState'
 import HomeScreenGuide from '@/ui/HomeScreenGuide'
 import { isStandalone } from '@/ui/fullscreen'
 import QuickPill from '@/ui/QuickPill'
+import { useCameras } from '@/ui/cameraState'
+import { useDoorbell } from '@/ui/doorbell'
 import PlanHistory from '@/ui/PlanHistory'
 import SyncPrompt from '@/ui/SyncPrompt'
 import SearchPalette from '@/ui/SearchPalette'
@@ -49,6 +51,7 @@ import { isWallMounted } from '@/model/rules'
 import { wallKey, wallRuns } from '@/model/geometry'
 
 const Scene = lazy(() => import('@/scene/Scene'))
+const CameraViewer = lazy(() => import('@/ui/CameraViewer'))
 /** In the home screen app the connection dialog opened once by itself (once closed, it does not open again) */
 const STANDALONE_ASKED = 'homescape-standalone-asked'
 function askStandalone() {
@@ -120,6 +123,8 @@ function useShortcuts() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (isField(e.target)) return
+      // An open camera window has its own keys (ui/CameraViewer.tsx); the small floating one leaves them to the home
+      if (['single', 'grid'].includes(useCameras.getState().view ?? '')) return
       // In first-person walk FpsControls handles the keys (WASD walks, Esc exits)
       if (useView.getState().fps) return
       // The 2D floor plan workspace has its own keys (ui/FloorPlanWorkspace.tsx); the hidden 3D editor must not undo, delete or move anything
@@ -458,6 +463,8 @@ export default function App() {
   useShortcuts()
   useFirstHint()
   usePlacementInput()
+  useDoorbell()
+  const camera = useCameras((c) => c.view !== null)
 
   // Lite mode marks the body (CSS turns off the frosted glass).
   const lite = useView((s) => s.lite)
@@ -544,6 +551,8 @@ export default function App() {
       fakeLive: (areas) => import('@/dev/fakeLive').then((m) => m.fakeLive(areas)),
       doorTraffic: () => import('@/scene/doorTraffic').then((m) => Object.keys(m.useDoorTraffic.getState().open)),
       fakeLiveCalls: () => import('@/dev/fakeLive').then((m) => [...m.fakeCalls]),
+      fakeHome: (patch) => import('@/dev/fakeLive').then((m) => (Object.assign(m.fakeHome, patch ?? {}), [...m.fakeHome.messages])),
+      fakeEntity: (e) => import('@/dev/fakeLive').then((m) => m.fakeEntity(e)),
       sync: () => import('@/ha/planSync').then((m) => JSON.parse(JSON.stringify(m.syncDebug()))),
       fakeUser: (patch) => import('@/dev/fakeLive').then((m) => void Object.assign(m.fakeUserData, patch)),
       fakeBackups: () => import('@/dev/fakeLive').then((m) => m.fakeUserData.get('homescape-plan-backups')),
@@ -625,6 +634,11 @@ export default function App() {
       {mode === 'edit' && !floorPlanWorkspace && <EmptyHint />}
       {mode === 'edit' && !floorPlanWorkspace && <MultiBar />}
       <AlarmBanner />
+      {camera && (
+        <Suspense fallback={null}>
+          <CameraViewer />
+        </Suspense>
+      )}
       <SearchPalette />
       <SyncPrompt />
       <PlanHistory />

@@ -49,6 +49,10 @@ interface Window {
     /** Plan backups in the fake live source */
     fakeBackups: () => Promise<unknown>
     fakeLiveCalls: () => Promise<{ domain: string; service: string; data: Record<string, unknown> }[]>
+    /** Settings of the fake live source (dev/fakeLive.ts > fakeHome): entities, devices, areas, camera streams, answers to commands. Returns the commands received */
+    fakeHome: (patch?: Record<string, unknown>) => Promise<{ type: string; [key: string]: unknown }[]>
+    /** A state change in the fake live home */
+    fakeEntity: (e: { entity_id: string; state: string; attributes: Record<string, unknown>; last_changed?: string }) => Promise<void>
     demo: () => Promise<void>
     /** Ray in the scene: height, distance and item of the first visible hit (dev/sceneProbe.ts) */
     pick: (x: number, y: number, z: number, dx: number, dy: number, dz: number) => Promise<{ y: number; distance: number; itemId: string | null } | null>
@@ -89,4 +93,10 @@ interface Window {
     /** Test: Home Assistant service call on the demo source (applied locally); on a live connection it does not call and returns false */
     call: (domain: string, service: string, data: Record<string, unknown>) => Promise<boolean>
   }
+}
+
+/** The build without subtitles, DRM and alternate audio (ha/camera.ts loads it only when a camera needs it); the package has no types for it */
+declare module 'hls.js/light' {
+  export * from 'hls.js'
+  export { default } from 'hls.js'
 }

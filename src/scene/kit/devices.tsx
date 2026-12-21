@@ -13,7 +13,7 @@ import type { Room } from '@/model/types'
 import { useView } from '../camera'
 import { doorKey, useDoorTraffic } from '../doorTraffic'
 import { markShadows } from '../frame'
-import { Airflow, Glow, Mist, MusicNotes, Ripple, Spin, StripGlow, useAmbient, useEased, useLitMaterial, Wash } from './effects'
+import { Airflow, Glow, Mist, MusicNotes, Ripple, Spin, StripGlow, useAmbient, useEased, useLitMaterial, useWhole, Wash } from './effects'
 import { C } from './palette'
 import { bandGlowTexture, glowTexture, siriTexture, softRectTexture, woodGrainTexture } from './textures'
 import { Ball, Box, Cyl, mat } from './primitives'
@@ -1348,6 +1348,7 @@ function useWallHeight(ref: React.RefObject<THREE.Group | null>, interior: boole
   const invalidate = useThree((s) => s.invalidate)
   const innerFull = useView((s) => s.innerWalls === 'full')
   useEffect(() => invalidate(), [interior, innerFull, invalidate])
+  useWhole(h, FULL_H, apply)
   useFrame((state, dt) => {
     const { camera } = state
     const g = ref.current

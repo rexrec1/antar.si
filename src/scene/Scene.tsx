@@ -13,6 +13,7 @@ import { rectsOf } from '@/model/geometry'
 import { setGridHoles } from '@/model/pets'
 import { stairwellsOf } from '@/model/stairwell'
 import { cameraApi, FOV, useView } from './camera'
+import { CameraFeeds } from './CameraFeeds'
 import { CameraRig } from './CameraRig'
 import { Ground, RoomHandles } from './EditLayer'
 import { ApartmentFacade } from './Apartment'
@@ -597,6 +598,7 @@ function Contents() {
         </Suspense>
       )}
       <Roofs />
+      <CameraFeeds />
       <RoomHandles />
       <Ghost />
     </>

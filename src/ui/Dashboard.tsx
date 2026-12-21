@@ -44,8 +44,10 @@ import type { DashboardLayout, Item, Level, Room } from '@/model/types'
 import { useView } from '@/scene/camera'
 import { AlarmControl, alarmTone } from './AlarmControl'
 import { itemName } from './Bindings'
-import { CameraSnapshot } from './Controls'
+import { CameraPreview } from './CameraPreview'
+import { useCameras } from './cameraState'
 import { KIND_ICON } from './kindIcons'
+import { useCameraList } from './useCameraList'
 import { fmt } from './useHome'
 
 /*
@@ -549,7 +551,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
   const alarm = all.find((e) => e.entity_id.startsWith('alarm_control_panel.'))
   const scenes = all.filter((e) => e.entity_id.startsWith('scene.') || e.entity_id.startsWith('script.')).slice(0, 16)
   const locks = all.filter((e) => e.entity_id.startsWith('lock.'))
-  const cameras = all.filter((e) => e.entity_id.startsWith('camera.'))
+  const cameras = useCameraList()
   const safety = all.filter((e) => e.entity_id.startsWith('binary_sensor.') && ['smoke', 'gas', 'carbon_monoxide', 'moisture', 'safety', 'problem'].includes(deviceClass(e)))
   const openings = all.filter((e) => e.entity_id.startsWith('binary_sensor.') && ['door', 'window', 'opening', 'garage_door'].includes(deviceClass(e)) && e.state === 'on')
   const power = all.filter((e) => e.entity_id.startsWith('sensor.') && deviceClass(e) === 'power' && num(e.state) != null)
@@ -706,13 +708,16 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
       node: (
         <SideCard title={t('Cameras')} Icon={Camera}>
           <div className="grid grid-cols-2 gap-2">
-            {cameras.slice(0, 6).map((e) => (
-              <figure key={e.entity_id} className="grid gap-1">
-                <CameraSnapshot e={e} />
-                <figcaption className="truncate text-[11.5px] text-ink-2">{friendlyName(e)}</figcaption>
-              </figure>
+            {cameras.slice(0, 6).map((c) => (
+              <CameraPreview key={c.key} e={c.e} itemId={c.item?.id} name={c.name} className={cameras.length === 1 ? 'col-span-2' : ''} />
             ))}
           </div>
+          {cameras.length > 1 && (
+            <button type="button" id="dash-cameras" onClick={() => useCameras.getState().showAll()} className="mt-1.5 flex min-h-11 touch-manipulation items-center justify-center gap-2 rounded-xl bg-surface-2 text-[13px] font-semibold text-ink hover:bg-brand-50 hover:text-brand">
+              <Camera size={15} />
+              {t('All cameras')}
+            </button>
+          )}
         </SideCard>
       ),
     })

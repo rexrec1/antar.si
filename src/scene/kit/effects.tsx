@@ -2,6 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useView } from '../camera'
+import { addWhole } from '../cameraFeed'
 import { ambientEnter, ambientLeave, markShadows } from '../frame'
 import { glowTexture, lineGlowTexture, washTexture } from './textures'
 
@@ -269,4 +270,21 @@ export function useEased(target: number, speed = 6) {
     state.invalidate()
   })
   return ref
+}
+
+/** A door, window or garage door that is cut with its wall: a camera in the home sees it whole (scene/CameraFeeds.tsx) */
+export function useWhole(h: React.RefObject<number>, full: number, apply: (h: number) => void) {
+  const last = useRef(apply)
+  useEffect(() => {
+    last.current = apply
+  })
+  useEffect(
+    () =>
+      addWhole(() => {
+        if (h.current === full) return () => {}
+        last.current(full)
+        return () => last.current(h.current)
+      }),
+    [h, full],
+  )
 }

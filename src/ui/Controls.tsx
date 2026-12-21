@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Crosshair, House, Pause, Play, Power, Scissors, SkipBack, SkipForward, Square, Volume2, VolumeX } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   canToggle,
   coverCommand,
@@ -31,6 +31,7 @@ import { domainOf, isActive, isReading, lightColor, num, stateLabel, supportsBri
 import type { HassEntity } from '@/ha/types'
 import { t, tc } from '@/i18n'
 import { AlarmControl } from './AlarmControl'
+import { CameraPreview } from './CameraPreview'
 import { ClimateControl } from './ClimateControl'
 
 /* Controls by entity domain. All of them go to the active source: demo or a real HA. */
@@ -132,7 +133,7 @@ export function EntityControls({ e }: { e: HassEntity }) {
   const on = isActive(e)
 
   if (['number', 'input_number', 'select', 'input_select'].includes(d)) return <ValueControl e={e} />
-  if (d === 'camera') return <CameraSnapshot e={e} />
+  if (d === 'camera') return <CameraPreview e={e} live />
   if (isReading(e)) {
     return <p className="rounded-xl bg-surface-2 px-4 py-3 font-mono text-[22px] font-semibold tabular-nums">{stateLabel(e)}</p>
   }
@@ -349,19 +350,4 @@ export function ValueControl({ e }: { e: HassEntity }) {
     )
   }
   return null
-}
-
-/**
- * Camera image: HA's entity_picture URL (camera_proxy, carries an access token) is proxied through the same origin and
- * refreshed every 10 seconds. No image in demo mode.
- */
-export function CameraSnapshot({ e }: { e: HassEntity }) {
-  const [tick, setTick] = useState(0)
-  useEffect(() => {
-    const id = setInterval(() => setTick((n) => n + 1), 10_000)
-    return () => clearInterval(id)
-  }, [])
-  const src = typeof e.attributes.entity_picture === 'string' ? e.attributes.entity_picture : null
-  if (!src) return <p className="grid aspect-video place-items-center rounded-xl bg-surface-2 text-[12px] text-ink-3">{t('No image')}</p>
-  return <img src={`${src}${src.includes('?') ? '&' : '?'}t=${tick}`} alt={String(e.attributes.friendly_name ?? t('Camera'))} className="aspect-video w-full rounded-xl bg-surface-2 object-cover" />
 }

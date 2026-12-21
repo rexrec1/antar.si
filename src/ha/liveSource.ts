@@ -85,7 +85,7 @@ export async function connectLive(opts: { hassUrl: string; token?: string }): Pr
     throw err
   }
 
-  return sourceFromConnection(conn, hostLabel(hassUrl), true)
+  return sourceFromConnection(conn, hostLabel(hassUrl), true, hassUrl)
 }
 
 const hostLabel = (hassUrl: string) => {
@@ -104,11 +104,14 @@ export async function connectEmbedded(): Promise<HaSource | null> {
   const host = hostConnection()
   if (!host) return null
   const { auth, conn } = await host
-  return sourceFromConnection(conn, `${t('Home Assistant')} · ${hostLabel(auth.data.hassUrl)}`, false)
+  return sourceFromConnection(conn, `${t('Home Assistant')} · ${hostLabel(auth.data.hassUrl)}`, false, auth.data.hassUrl)
 }
 
-/** A source on an open connection; `owned` connections are closed with the source (the frontend's own one is not) */
-function sourceFromConnection(conn: Connection, label: string, owned: boolean): HaSource {
+/**
+ * A source on an open connection; `owned` connections are closed with the source (the frontend's own one is not). hassUrl:
+ * Home Assistant's address, for pictures and video (the app may be opened from another origin).
+ */
+function sourceFromConnection(conn: Connection, label: string, owned: boolean, hassUrl: string): HaSource {
   return {
     kind: 'live',
     label,
@@ -131,11 +134,24 @@ function sourceFromConnection(conn: Connection, label: string, owned: boolean): 
         entityArea: Object.fromEntries(ents.map((e) => [e.entity_id, e.area_id ?? (e.device_id ? deviceArea.get(e.device_id) ?? null : null)])),
         skip: ents.filter((e) => e.hidden_by || e.disabled_by || e.entity_category).map((e) => e.entity_id),
         entityModel: Object.fromEntries(ents.flatMap((e) => (e.device_id && deviceModel.has(e.device_id) ? [[e.entity_id, deviceModel.get(e.device_id)!]] : []))),
+        entityDevice: Object.fromEntries(ents.flatMap((e) => (e.device_id ? [[e.entity_id, e.device_id]] : []))),
       }
     },
     async lengthUnit() {
       const config = await conn.sendMessagePromise<{ unit_system?: { length?: string } } | null>({ type: 'get_config' })
       return config?.unit_system?.length ?? null
+    },
+    url(path) {
+      try {
+        return new URL(path, hassUrl).href
+      } catch {
+        return path
+      }
+    },
+    message: (msg) => conn.sendMessagePromise(msg),
+    async listen(msg, cb, once = false) {
+      const off = await conn.subscribeMessage(cb, msg, { resubscribe: !once })
+      return () => void off().catch(() => {})
     },
     userData: {
       async get(key) {

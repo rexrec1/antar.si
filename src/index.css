@@ -280,3 +280,53 @@ textarea.field-bare:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Live cameras (ui/CameraViewer.tsx): the window grows out of the camera that was clicked; the live dot breathes */
+@keyframes cam-in {
+  from {
+    opacity: 0;
+    transform: scale(0.25);
+  }
+}
+.cam-in {
+  animation: cam-in 320ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+.cam-shade {
+  animation: dash-fade-in 220ms ease-out both;
+}
+@keyframes live-dot {
+  50% {
+    opacity: 0.35;
+  }
+}
+.live-dot {
+  animation: live-dot 1.6s ease-in-out infinite;
+}
+@keyframes ring-shake {
+  0%,
+  60%,
+  100% {
+    transform: rotate(0);
+  }
+  10%,
+  30%,
+  50% {
+    transform: rotate(16deg);
+  }
+  20%,
+  40% {
+    transform: rotate(-16deg);
+  }
+}
+.ring-shake {
+  animation: ring-shake 1.2s ease-in-out infinite;
+  transform-origin: 50% 10%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cam-in,
+  .cam-shade,
+  .live-dot,
+  .ring-shake {
+    animation: none;
+  }
+}

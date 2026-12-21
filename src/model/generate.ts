@@ -143,7 +143,7 @@ const MOTORCYCLE = kw(/motosiklet|motor|scooter|vespa|\bmoto\b|motocic|motocykl|
 const SCOOTER = kw(/scooter|vespa|roller|skuter|скутер|スクーター|스쿠터|踏板|स्कूटर/)
 const CAR =
   kw(/araba|araç|arac|\bcar\b|\bauto\b|coche|carro|voiture|samoch[oó]d|машина|автомобил|クルマ|自動車|자동차|汽车|爱车|गाड़ी|tesla|bmw|audi|mercedes|toyota|renault|fiat|volkswagen|\bvw\b|togg|hyundai|\bkia\b|ford|peugeot|skoda|honda|volvo|polestar|byd/)
-const DOORBELL = kw(/kapı zili|kapi zili|doorbell|\bzil\b|türklingel|klingel|timbre|sonnette|campanello|deurbel|dzwonek|campainha|звонок|ドアホン|インターホン|呼び鈴|초인종|도어벨|门铃|डोरबेल/)
+export const DOORBELL = kw(/kapı zili|kapi zili|doorbell|\bzil\b|türklingel|klingel|timbre|sonnette|campanello|deurbel|dzwonek|campainha|звонок|ドアホン|インターホン|呼び鈴|초인종|도어벨|门铃|डोरबेल/)
 const GATE =
   kw(/bahçe kapı|bahce kapi|\bgate\b|kapı motoru|kapi motoru|\btor\b|gartentor|einfahrtstor|hoftor|port[oó]n|cancela|portail|cancello|\bpoort\b|brama|portão|portao|ворота|ゲート|門扉|대문|게이트|大门|गेट|फाटक/)
 const AWNING = kw(/tente|awning|markise|markies|markiz|toldo|banne|tenda da sole|zonnescherm|маркиз|オーニング|어닝|遮阳篷|शामियाना/)

@@ -1,10 +1,10 @@
 import { useHa } from '@/ha/store'
-import type { Entities, HaArea, HaSource } from '@/ha/types'
+import type { Entities, HaArea, HaMessage, HaSource, HassEntity } from '@/ha/types'
 
 /*
  * Test hook (window.__homescape.fakeLive): a source that imitates a live HA connection. It connects to no real home; it
  * records the service calls it receives (to check that the sample home's commands never reach the real HA). It carries a
- * single "real" light. demo() switches back to the demo connection.
+ * single "real" light and whatever fakeHome adds. demo() switches back to the demo connection.
  */
 
 export const fakeCalls: { domain: string; service: string; data: Record<string, unknown> }[] = []
@@ -29,21 +29,103 @@ export const fakeUserData = {
   },
 }
 
+/** What the fake home has besides its lamp: entities, the device of each, and the answers to WebSocket commands by type */
+export const fakeHome = {
+  entities: {} as Entities,
+  devices: {} as Record<string, string>,
+  areas: {} as Record<string, string>,
+  /** Stream kinds its cameras offer, as Home Assistant reports them; webrtc: whether the offered WebRTC stream works */
+  camera: { types: ['web_rtc'] as string[], webrtc: true },
+  /** Answers to other commands; a missing one fails like an unknown command */
+  answers: {} as Record<string, unknown>,
+  /** Commands received, newest last */
+  messages: [] as HaMessage[],
+}
+let notify: ((e: Entities) => void) | null = null
+const LAMP: Entities = { 'light.real_lamp': { entity_id: 'light.real_lamp', state: 'off', attributes: { friendly_name: 'Real lamp' } } }
+/** Changes or adds an entity of the fake home, like a state change in Home Assistant */
+export function fakeEntity(e: HassEntity) {
+  fakeHome.entities = { ...fakeHome.entities, [e.entity_id]: e }
+  notify?.({ ...LAMP, ...fakeHome.entities })
+}
+
+/** A WebRTC camera inside the page: answers the offer with a moving test picture */
+async function fakeCameraAnswer(offer: string, send: (ev: unknown) => void) {
+  const c = document.createElement('canvas')
+  c.width = 640
+  c.height = 360
+  const g = c.getContext('2d')!
+  let n = 0
+  const timer = window.setInterval(() => {
+    g.fillStyle = `hsl(${(n++ * 4) % 360} 70% 45%)`
+    g.fillRect(0, 0, 640, 360)
+    g.fillStyle = '#fff'
+    g.fillRect((n * 9) % 600, 160, 40, 40)
+  }, 60)
+  const pc = new RTCPeerConnection()
+  const stream = c.captureStream(15)
+  pc.onicecandidate = (ev) => ev.candidate && send({ type: 'candidate', candidate: ev.candidate.toJSON() })
+  await pc.setRemoteDescription({ type: 'offer', sdp: offer })
+  stream.getTracks().forEach((track) => pc.addTrack(track, stream))
+  await pc.setLocalDescription(await pc.createAnswer())
+  send({ type: 'session', session_id: 'fake' })
+  send({ type: 'answer', answer: pc.localDescription!.sdp })
+  return {
+    candidate: (init: RTCIceCandidateInit) => pc.addIceCandidate(init).catch(() => {}),
+    stop: () => {
+      window.clearInterval(timer)
+      stream.getTracks().forEach((track) => track.stop())
+      pc.close()
+    },
+  }
+}
+let fakePeer: Awaited<ReturnType<typeof fakeCameraAnswer>> | null = null
+
 export async function fakeLive(areas: HaArea[] = []) {
   fakeCalls.length = 0
-  const entities: Entities = { 'light.real_lamp': { entity_id: 'light.real_lamp', state: 'off', attributes: { friendly_name: 'Real lamp' } } }
+  fakeHome.messages.length = 0
   const source: HaSource = {
     kind: 'live',
     label: 'Test',
     subscribe(cb) {
-      cb(entities)
-      return () => {}
+      notify = cb
+      cb({ ...LAMP, ...fakeHome.entities })
+      return () => {
+        notify = null
+      }
+    },
+    url: (path) => new URL(path, location.origin).href,
+    async message<T>(msg: HaMessage) {
+      fakeHome.messages.push(msg)
+      const answer = (v: unknown) => v as T
+      if (msg.type === 'camera/capabilities') return answer({ frontend_stream_types: fakeHome.camera.types })
+      if (msg.type === 'camera/webrtc/get_client_config') return answer({ configuration: {} })
+      if (msg.type === 'camera/webrtc/candidate') return answer(await fakePeer?.candidate(msg.candidate as RTCIceCandidateInit))
+      if (msg.type in fakeHome.answers) return answer(fakeHome.answers[msg.type])
+      throw new Error(`Unknown command: ${msg.type}`)
+    },
+    async listen<T>(msg: HaMessage, cb: (ev: T) => void) {
+      fakeHome.messages.push(msg)
+      if (msg.type === 'camera/webrtc/offer') {
+        if (!fakeHome.camera.webrtc) {
+          queueMicrotask(() => cb({ type: 'error', code: 'webrtc_offer_failed', message: 'no stream' } as T))
+          return () => {}
+        }
+        fakePeer = await fakeCameraAnswer(String(msg.offer), (ev) => cb(ev as T))
+        const peer = fakePeer
+        return () => peer.stop()
+      }
+      if (msg.type in fakeHome.answers) {
+        queueMicrotask(() => cb(fakeHome.answers[msg.type] as T))
+        return () => {}
+      }
+      throw new Error(`Unknown command: ${msg.type}`)
     },
     async callService(domain, service, data) {
       fakeCalls.push({ domain, service, data })
     },
     async registry() {
-      return { areas, entityArea: {}, skip: [] }
+      return { areas, entityArea: { ...fakeHome.areas }, skip: [], entityDevice: { ...fakeHome.devices } }
     },
     async lengthUnit() {
       return 'km'

@@ -6,6 +6,7 @@ import { isOutdoor } from '@/model/geometry'
 import { activeHomeId, activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import type { Level } from '@/model/types'
 import { cameraApi, roofView, useView } from './camera'
+import { addWhole } from './cameraFeed'
 import { markShadows } from './frame'
 import { roofGeometry, type RoofGeo } from './roof'
 import { weatherLight } from './weatherState'
@@ -112,6 +113,30 @@ export function Roofs() {
   const alpha = useRef(new Map<string, number>())
   const near = useRef(false)
   const snowShown = useRef<{ entries: Entry[]; snow: number } | null>(null)
+
+  // A camera in the home sees the house with its roof on, also while it is lifted here (scene/CameraFeeds.tsx)
+  const hidden = flat || pref === 'off'
+  useEffect(
+    () =>
+      addWhole(() => {
+        const undo: (() => void)[] = []
+        for (const en of entries) {
+          const g = groups.current.get(en.id)
+          if (!g || hidden || en.elevation > e0) continue
+          const was = { visible: g.visible, y: g.position.y, opacity: en.top.opacity }
+          g.visible = true
+          g.position.y = (en.elevation - e0) * FLOOR_H
+          en.top.opacity = en.trim.opacity = en.brick.opacity = 1
+          undo.push(() => {
+            g.visible = was.visible
+            g.position.y = was.y
+            en.top.opacity = en.trim.opacity = en.brick.opacity = was.opacity
+          })
+        }
+        return () => undo.forEach((fn) => fn())
+      }),
+    [entries, hidden, e0],
+  )
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.1)

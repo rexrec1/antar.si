@@ -1,8 +1,9 @@
-import { ChevronRight, DoorClosed, DoorOpen } from 'lucide-react'
+import { Cctv, ChevronRight, DoorClosed, DoorOpen } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { isActive } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
+import { cameraIdOf } from '@/model/cameras'
 import { OPENS } from '@/model/containers'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { useBins } from '@/scene/bins'
@@ -10,6 +11,7 @@ import { useView } from '@/scene/camera'
 import { kick } from '@/scene/frame'
 import { itemName, itemStateLabel, quickReadings } from './Bindings'
 import { t } from '@/i18n'
+import { useCameras } from './cameraState'
 import { QuickExtras, QuickMain } from './QuickActions'
 import { quickPill, quickTarget, resetPill, useQuick, useQuickId } from './quickState'
 
@@ -96,6 +98,7 @@ export default function QuickPill() {
         </div>
         {target && <QuickExtras target={target} />}
         {OPENS(item.kind) && <DoorsButton id={item.id} />}
+        {cameraIdOf(item) && <CameraButton id={cameraIdOf(item)!} />}
         <button
           type="button"
           onClick={details}
@@ -107,6 +110,25 @@ export default function QuickPill() {
         </button>
       </div>
     </div>
+  )
+}
+
+/** The live picture of an item that has a camera among its entities (a floodlight, a video intercom) */
+function CameraButton({ id }: { id: string }) {
+  return (
+    <button
+      type="button"
+      data-quick-camera
+      onClick={(e) => {
+        useQuick.getState().hide()
+        useCameras.getState().show(id, { x: e.clientX, y: e.clientY })
+      }}
+      className="grid size-8 shrink-0 touch-manipulation place-items-center rounded-full text-brand hover:bg-surface-2 pointer-coarse:size-11"
+      aria-label={t('Live picture')}
+      title={t('Live picture')}
+    >
+      <Cctv size={16} />
+    </button>
   )
 }
 

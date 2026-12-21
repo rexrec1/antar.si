@@ -10,7 +10,7 @@ import { APERTURE_INSET, WALL_CUT_H, WALL_H, WALL_INNER_H, WALL_T } from '@/mode
 import { U_FLIGHT, U_GAP, U_LANDING, U_SIZE, wallSides } from '@/model/stairs'
 import { roofView, useView } from '../camera'
 import { markShadows } from '../frame'
-import { Glow, Mist, Spin, useAmbient, useEased, useLitMaterial } from './effects'
+import { Glow, Mist, Spin, useAmbient, useEased, useLitMaterial, useWhole } from './effects'
 import { C } from './palette'
 import { Ball, Box, Cyl, mat, rng } from './primitives'
 import { glowTexture, pegboardTexture, woodGrainTexture } from './textures'
@@ -2565,6 +2565,7 @@ function useWallHeight(ref: React.RefObject<THREE.Group | null>, interior: boole
   const invalidate = useThree((s) => s.invalidate)
   const innerFull = useView((s) => s.innerWalls === 'full')
   useEffect(() => invalidate(), [interior, innerFull, invalidate])
+  useWhole(h, full, apply)
   useFrame((state, dt) => {
     const g = ref.current
     if (!g) return
