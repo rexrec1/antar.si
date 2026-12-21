@@ -5,8 +5,11 @@ import { useHa } from '@/ha/store'
 import { t } from '@/i18n'
 import { AlarmControl, alarmTone } from './AlarmControl'
 import { useCameras } from './cameraState'
+import { usePeoplePanel } from './peoplePanelState'
+import { PersonAvatar } from './PersonAvatar'
 import { useCameraList } from './useCameraList'
 import { fmt, type HomeTotals } from './useHome'
+import { useWhereabouts } from './useHousehold'
 import { WeatherTile } from './WeatherTile'
 
 function Tile({ icon: Icon, label, value, sub, hot }: { icon: LucideIcon; label: string; value: string; sub: string; hot?: boolean }) {
@@ -74,6 +77,35 @@ function CamerasTile() {
   )
 }
 
+/** Who is home: the photos of Home Assistant's people (dimmed while away); opens the People panel. Hidden without a person entity. */
+function PeopleTile() {
+  const people = useWhereabouts().filter((w) => w.entity)
+  const open = usePeoplePanel((s) => s.open)
+  if (!people.length) return null
+  const home = people.filter((w) => !w.away).length
+  return (
+    <button
+      type="button"
+      id="kpi-people"
+      aria-expanded={open}
+      onClick={() => usePeoplePanel.getState().setOpen(!open)}
+      title={people.map((w) => `${w.person.name}: ${w.label || t('Not known')}`).join('\n')}
+      className="glass flex items-center gap-2.5 rounded-2xl py-2 pl-2 pr-3 text-left xl:gap-3 xl:py-2.5 xl:pl-2.5 xl:pr-4"
+    >
+      <span className="flex -space-x-2.5">
+        {people.slice(0, 4).map((w, i) => (
+          <PersonAvatar key={w.person.id} name={w.person.name} photo={w.photo} index={i} away={w.away} className="size-9 rounded-full text-[12px] ring-2 ring-surface xl:size-10" />
+        ))}
+      </span>
+      <div className="leading-tight">
+        <p className="text-[12px] font-medium text-ink-2">{t('At home')}</p>
+        <p className="font-mono text-[16px] font-semibold tabular-nums xl:text-[19px]">{home ? `${home}/${people.length}` : t('Nobody')}</p>
+        <p className="hidden text-[11px] text-ink-3 xl:block">{t('who is where')}</p>
+      </div>
+    </button>
+  )
+}
+
 export default function KpiTiles({ totals }: { totals: HomeTotals }) {
   return (
     // Also shown at laptop widths (1024-1280): smaller tiles that wrap without running into the right panel and the controls.
@@ -86,6 +118,7 @@ export default function KpiTiles({ totals }: { totals: HomeTotals }) {
       <Tile icon={DoorOpen} label={t('Doors / windows')} value={totals.openings ? t('{count} open', { count: totals.openings }) : t('Closed')} sub={t('the ones with sensors')} hot={totals.openings > 0} />
       <Tile icon={Plug} label={t('Devices running')} value={String(totals.devicesOn)} sub={t('plugs, TVs, climate')} />
       <SecurityTile />
+      <PeopleTile />
       <CamerasTile />
     </div>
   )

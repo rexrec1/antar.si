@@ -40,6 +40,7 @@ import { bindingsOf, itemLightIds } from '@/model/bindings'
 import { arrange, isHidden, isPinned, isRowHidden, place, roomKey, rowOrder, step, stepPin, stepRow, toggleHidden, togglePin, toggleRow } from '@/model/dashboardLayout'
 import { inRoom, isOutdoor, isStreetSurface, ownsItem } from '@/model/geometry'
 import { activeHomeId, homesOf, levelName, useLayout } from '@/model/layoutStore'
+import { isAway } from '@/model/persons'
 import type { DashboardLayout, Item, Level, Room } from '@/model/types'
 import { useView } from '@/scene/camera'
 import { AlarmControl, alarmTone } from './AlarmControl'
@@ -47,6 +48,7 @@ import { itemName } from './Bindings'
 import { CameraPreview } from './CameraPreview'
 import { useCameras } from './cameraState'
 import { KIND_ICON } from './kindIcons'
+import PeopleRows from './PeopleRows'
 import { useCameraList } from './useCameraList'
 import { fmt } from './useHome'
 
@@ -751,9 +753,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
       key: 'side:people',
       node: (
         <SideCard title={t('People')} Icon={Users}>
-          {people.map((e) => (
-            <DeviceRow key={e.entity_id} e={e} Icon={Users} />
-          ))}
+          <PeopleRows />
         </SideCard>
       ),
     })
@@ -839,7 +839,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
             {chip('chip:temperature', Thermometer, t('Average temperature'), avgTemp == null ? '-' : `${fmt(avgTemp)}°`)}
             {chip('chip:openings', House, t('Open doors / windows'), openings.length ? String(openings.length) : t('None'), openings.length > 0)}
             {chip('chip:power', Zap, t('Power now'), power.length ? (totalW >= 1000 ? `${fmt(totalW / 1000, 2)} kW` : `${fmt(totalW, 0)} W`) : '-')}
-            {alarm ? chip('chip:security', Shield, t('Security'), stateLabel(alarm), alarm.state === 'triggered') : chip('chip:people', Users, t('People at home'), people.length ? `${people.filter((p) => p.state === 'home').length}/${people.length}` : '-')}
+            {alarm ? chip('chip:security', Shield, t('Security'), stateLabel(alarm), alarm.state === 'triggered') : chip('chip:people', Users, t('People at home'), people.length ? `${people.filter((p) => !isAway(p)).length}/${people.length}` : '-')}
           </div>
 
           {arrange(topKeys, dash?.order).map((k) => (

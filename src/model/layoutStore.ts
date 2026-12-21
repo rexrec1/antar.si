@@ -212,9 +212,10 @@ interface LayoutState {
   setApartment: (apartment: { floor: number } | null) => void
   /**
    * Who lives in this home (Layout.household: names, genders, beds; one undo step). null removes it: the household is then
-   * the size chosen in the People panel with the default looks.
+   * the size chosen in the People panel with the default looks (or Home Assistant's people, model/persons.ts). ignored:
+   * person entities that are not added by themselves again; kept as they are when not given.
    */
-  setHousehold: (people: Resident[] | null) => void
+  setHousehold: (people: Resident[] | null, ignored?: string[]) => void
   /** Changes an item on any floor (pets and beds listed in the household panel; one undo step) */
   updateItemAnywhere: (id: string, patch: Partial<Item>) => void
   /** Deletes an item on any floor (a pet removed in the household panel; one undo step) */
@@ -610,12 +611,13 @@ export const useLayout = create<LayoutState>()(
           const { apartment: _, ...rest } = layout
           set({ layout: next ? { ...rest, apartment: next } : rest, past: [...past, layout].slice(-HISTORY), future: [] })
         },
-        setHousehold: (people) => {
+        setHousehold: (people, ignored = get().layout?.household?.ignored) => {
           const { layout, past } = get()
           if (!layout) return
-          if (JSON.stringify(layout.household?.people ?? null) === JSON.stringify(people)) return
+          const next = people ? { people, ...(ignored?.length ? { ignored } : {}) } : null
+          if (JSON.stringify(layout.household ?? null) === JSON.stringify(next)) return
           const { household: _, ...rest } = layout
-          set({ layout: people ? { ...rest, household: { people } } : rest, past: [...past, layout].slice(-HISTORY), future: [] })
+          set({ layout: next ? { ...rest, household: next } : rest, past: [...past, layout].slice(-HISTORY), future: [] })
         },
         updateItemAnywhere: (id, patch) => {
           const { layout, past } = get()

@@ -478,10 +478,14 @@ export interface Resident {
   gender: Gender
   /** Id of the bed (a `bed` item on any floor) they sleep in; any free bed when not set or when that bed is gone */
   bed?: string
+  /** Their person entity in Home Assistant (person.*): they are drawn only while it says they are home */
+  entity?: string
 }
 
 export interface Household {
   people: Resident[]
+  /** Person entities the user removed from the household: not added by themselves again (model/residents.ts > householdOf) */
+  ignored?: string[]
 }
 
 /** wall: a wall of room id (wall: its Room.open key, the neighbor room's id or the side facing open space) */

@@ -3,7 +3,7 @@ import { Box, BrickWall, CircleHelp, Hand, House, Map, Minus, PanelRightClose, P
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cameraApi, type StreetKinds, toggleRoof, useView } from '@/scene/camera'
-import { usePeoplePlan } from '@/scene/People'
+import { usePeoplePlan } from '@/scene/peoplePlan'
 import { t, tn } from '@/i18n'
 import { isApartment } from '@/model/apartment'
 import { useLayout } from '@/model/layoutStore'
@@ -49,7 +49,7 @@ const editKeys = (units: Units): [string, string][] => {
 function Help({ onClose }: { onClose: () => void }) {
   const units = useUnits()
   return (
-    <div className="glass absolute right-[52px] top-0 w-[300px] rounded-2xl p-4">
+    <div className="glass absolute right-[52px] top-0 max-h-[calc(100dvh-10.5rem)] w-[300px] overflow-y-auto overscroll-contain rounded-2xl p-4 [@media(max-height:820px)]:right-[88px]">
       <div className="mb-2 flex items-center justify-between">
         <p className="text-[13px] font-semibold">{t('Controls')}</p>
         <button type="button" onClick={onClose} className="grid size-7 place-items-center rounded-lg text-ink-3 hover:bg-surface-2" title={t('Close')}>
@@ -95,7 +95,8 @@ function PeoplePanel({ onClose, sheet = false }: { onClose: () => void; sheet?: 
   const setShow = useView((s) => s.setPeople)
   const street = useView((s) => s.street)
   const setStreet = useView((s) => s.setStreet)
-  const { plan, level } = usePeoplePlan()
+  const { plan, level, people } = usePeoplePlan()
+  const out = (plan?.out ?? []).map((i) => people[i]?.name).filter(Boolean)
   const nameOf = (id: string) => level?.rooms.find((r) => r.id === id)?.name
   const names = (plan?.active ?? []).map((id) => nameOf(id) && (plan?.desk.includes(id) ? t('{room} (at the computer)', { room: nameOf(id)! }) : nameOf(id))).filter(Boolean)
   const litNames = (plan?.lit ?? []).map(nameOf).filter(Boolean)
@@ -105,7 +106,7 @@ function PeoplePanel({ onClose, sheet = false }: { onClose: () => void; sheet?: 
       className={`glass grid grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto overscroll-contain rounded-2xl p-4 ${
         sheet
           ? 'absolute inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] mx-auto max-h-[min(85dvh,calc(100dvh-1rem))] max-w-[460px]'
-          : 'absolute right-[52px] top-0 max-h-[calc(100dvh-7rem)] w-[340px]'
+          : 'absolute right-[52px] top-0 max-h-[calc(100dvh-10.5rem)] w-[340px] [@media(max-height:820px)]:right-[88px]'
       }`}
       id="people-panel"
       role={sheet ? 'dialog' : undefined}
@@ -129,7 +130,8 @@ function PeoplePanel({ onClose, sheet = false }: { onClose: () => void; sheet?: 
       <HouseholdEditor />
       {plan && (
         <p className="rounded-xl bg-surface-2 px-3 py-2 text-[12px] leading-relaxed text-ink-2" id="people-status">
-          <b className="text-ink">{MODE_LABEL[plan.mode]}</b> · {tn(plan.count, '{count} person', '{count} people')}
+          <b className="text-ink">{MODE_LABEL[plan.mode]}</b> · {plan.count ? tn(plan.count, '{count} person', '{count} people') : t('nobody home')}
+          {plan.count && out.length ? ` · ${t('away: {names}', { names: out.join(', ') })}` : ''}
           {' · '}
           {names.length ? t('activity: {rooms}', { rooms: names.join(', ') }) : t('no activity right now')}
           {litNames.length ? ` · ${t('lights on: {rooms}', { rooms: litNames.join(', ') })}` : ''}
@@ -138,7 +140,8 @@ function PeoplePanel({ onClose, sheet = false }: { onClose: () => void; sheet?: 
       <p className="text-[11px] leading-relaxed text-ink-3">
         {t(
           'With the alarm set to Away everyone is out; set to Night (or with no motion between 23:00 and 07:00) everyone is in bed. Someone is in every room with motion or a light just turned on (20 min) and leaves when the light goes off. Someone sits at a computer that is on (Ping). With activity in more rooms at once the number of people grows up to 3. Shown in view mode.',
-        )}
+        )}{' '}
+        {t('People from Home Assistant are shown while they are home; when a sensor knows their room (Bermuda, ESPresense), they are in it.')}
       </p>
       <div className="grid gap-2 border-t border-line pt-3" id="street-panel">
         <span className="text-[12px] font-semibold text-ink-2">{t('Outside')}</span>

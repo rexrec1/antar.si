@@ -65,6 +65,7 @@ function readStreet(): StreetKinds {
   }
 }
 const RESIDENTS_KEY = 'homescape-residents'
+const AUTO_PEOPLE_KEY = 'homescape-auto-people'
 const LOWER_KEY = 'homescape-lower-floors'
 // v2: the old roof button switched to "Always" (which turned off lifting on approach); the new button toggles between Auto and Hidden
 const ROOF_KEY = 'homescape-roof-v2'
@@ -118,6 +119,8 @@ interface ViewState {
    * home when there is no motion (1-6, default 2). Remembered.
    */
   residents: number
+  /** Home Assistant's people (person.*) join the household by themselves (model/persons.ts). Remembered. */
+  autoPeople: boolean
   /** Whether lower floors are drawn below the active floor (building view in a multi-storey home). Remembered. */
   lowerFloors: boolean
   /** Room names on the 3D view in view mode (remembered); edit mode always shows them with their size */
@@ -144,6 +147,7 @@ interface ViewState {
   setPeople: (on: boolean) => void
   setStreet: (kind: keyof StreetKinds, on: boolean) => void
   setResidents: (n: number) => void
+  setAutoPeople: (on: boolean) => void
   setLowerFloors: (on: boolean) => void
   setLabels: (on: boolean) => void
   setNames: (on: boolean) => void
@@ -164,6 +168,7 @@ export const useView = create<ViewState>()((set, get) => ({
   people: readPref(PEOPLE_KEY) !== '0',
   street: readStreet(),
   residents: Math.min(6, Math.max(1, Number(readPref(RESIDENTS_KEY)) || 2)),
+  autoPeople: readPref(AUTO_PEOPLE_KEY) !== '0',
   lowerFloors: readPref(LOWER_KEY) !== '0',
   labels: readPref(LABELS_KEY) !== '0',
   names: readPref(NAMES_KEY) !== '0',
@@ -200,6 +205,10 @@ export const useView = create<ViewState>()((set, get) => ({
   setResidents: (residents) => {
     writePref(RESIDENTS_KEY, String(residents))
     set({ residents })
+  },
+  setAutoPeople: (autoPeople) => {
+    writePref(AUTO_PEOPLE_KEY, autoPeople ? '1' : '0')
+    set({ autoPeople })
   },
   setLowerFloors: (lowerFloors) => {
     writePref(LOWER_KEY, lowerFloors ? '1' : '0')

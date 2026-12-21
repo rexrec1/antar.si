@@ -2,7 +2,7 @@ import { t } from '@/i18n'
 import { CATALOG, stripWidth } from '@/model/catalog'
 import { APERTURE_INSET, isAperture, WALL_IN } from '@/model/geometry'
 import type { HassEntity } from '@/ha/types'
-import type { Item, ItemKind, Layout, Level, Rect, Room } from '@/model/types'
+import type { Item, ItemKind, Layout, Level, Rect, Resident, Room } from '@/model/types'
 
 /*
  * Sample home: an American suburban house and its street, a full demo home for testing. Hand-built plan: every item kind
@@ -741,10 +741,18 @@ function upperFloor(): Level {
 
 /** Plan of the American house (two floors, yards and street). A new object on every call. */
 export function americanLayout(): Layout {
-  return { version: 1, levels: [groundFloor(), upperFloor()], up: 0 }
+  return { version: 1, levels: [groundFloor(), upperFloor()], up: 0, household: { people: FAMILY.map((p) => ({ ...p })) } }
 }
 
 /* ---------- Home Assistant demo entities ---------- */
+
+/** The family of the house: the parents share the master bed, the children have their own rooms; linked to the person entities below */
+const FAMILY: Resident[] = [
+  { id: 'us-res-1', name: 'Emma', gender: 'female', bed: 'us-u-bed-1', entity: 'person.us_emma' },
+  { id: 'us-res-2', name: 'James', gender: 'male', bed: 'us-u-bed-1', entity: 'person.us_james' },
+  { id: 'us-res-3', name: 'Ethan', gender: 'male', bed: 'us-u-bed-2', entity: 'person.us_ethan' },
+  { id: 'us-res-4', name: 'Mia', gender: 'female', bed: 'us-u-bed-3', entity: 'person.us_mia' },
+]
 
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
 
@@ -1004,6 +1012,11 @@ export function americanEntities(): HassEntity[] {
     bin('us_hub_online', t('Hub Connected'), true, 'connectivity'),
     ent('update.us_hub_firmware', 'on', t('Hub Firmware'), { installed_version: '2.1', latest_version: '2.2' }),
     ent('device_tracker.us_phone', 'home', t('Phone'), { source_type: 'gps' }),
+    // the family (FAMILY): James is at work, the others are at home; now and then someone goes out or comes home (ha/demoSource.ts)
+    ent('person.us_emma', 'home', 'Emma', { device_trackers: ['device_tracker.us_phone'] }),
+    ent('person.us_james', t('Work'), 'James', {}),
+    ent('person.us_ethan', 'home', 'Ethan', {}),
+    ent('person.us_mia', 'home', 'Mia', {}),
     sensor('us_phone_battery', t('Phone Battery'), 64, 'battery', '%'),
     bin('us_phone_charging', t('Phone Charging'), true, 'battery_charging'),
     sw('us_server_rack', t('Server Rack'), true),

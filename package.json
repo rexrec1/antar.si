@@ -38,6 +38,7 @@
     "preview": "vite preview",
     "shot": "node tools/shot.mjs",
     "check:cameras": "node tools/cameras-check.mjs",
+    "check:persons": "node tools/persons-check.mjs",
     "check:controls": "node tools/controls-check.mjs",
     "check:windows": "node tools/windows-check.mjs",
     "check:apartment": "node tools/apartment-check.mjs",

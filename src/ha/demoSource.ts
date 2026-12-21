@@ -166,9 +166,21 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
     emit()
   }
 
+  // Now and then (about every two minutes) one of the people goes out or comes home; somebody always stays. Not in automated
+  // browsers: the tests count the people.
+  const comeAndGo = () => {
+    if (document.hidden || navigator.webdriver || Math.random() > 0.11) return false
+    const people = Object.values(entities).filter((e) => e.entity_id.startsWith('person.'))
+    const e = people[Math.floor(Math.random() * people.length)]
+    if (!e || (e.state === 'home' && people.filter((p) => p.state === 'home').length < 2)) return false
+    patch(e.entity_id, e.state === 'home' ? 'not_home' : 'home')
+    emit()
+    return true
+  }
   // Keep the scene alive: now and then a motion/occupancy or door sensor turns "on" briefly (the sample home's too).
   const timers: ReturnType<typeof setTimeout>[] = []
   const pulse = setInterval(() => {
+    if (comeAndGo()) return
     const lively = Object.values(entities).filter((e) => {
       const dc = e.attributes.device_class
       return e.entity_id.startsWith('binary_sensor.') && (dc === 'motion' || dc === 'occupancy' || dc === 'door' || dc === 'opening')

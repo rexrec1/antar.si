@@ -107,11 +107,11 @@ function dashboard(d: unknown) {
 }
 
 const GENDERS: Record<Gender, true> = { female: true, male: true }
-/** Layout.household: people with an id, a name, a known gender and optionally a bed id */
+/** Layout.household: people with an id, a name, a known gender and optionally a bed id and a person entity; removed person entities */
 function household(h: unknown) {
   if (h == null) return true
-  if (!isObj(h) || !Array.isArray(h.people)) return false
-  return h.people.every((p) => isObj(p) && typeof p.id === 'string' && typeof p.name === 'string' && has(GENDERS, p.gender) && optText(p.bed))
+  if (!isObj(h) || !Array.isArray(h.people) || !texts(h.ignored)) return false
+  return h.people.every((p) => isObj(p) && typeof p.id === 'string' && typeof p.name === 'string' && has(GENDERS, p.gender) && optText(p.bed) && optText(p.entity))
 }
 
 /** A plan the scene can draw (Layout version 1) */

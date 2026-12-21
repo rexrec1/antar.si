@@ -1,39 +1,70 @@
 import * as THREE from 'three'
+import { kick } from './frame'
 
 /*
- * Name tags above the people and pets (scene/People.tsx, scene/Pets.tsx): a small dark pill with the name in white, drawn
- * on a canvas and cached per name. Sprites without size attenuation, scaled every frame to a fixed share of the screen
+ * Name tags above the people and pets (scene/People.tsx, scene/Pets.tsx): a small dark pill with the name in white, for
+ * Home Assistant's people with their photo in front, drawn on a canvas and cached per name and photo. Sprites without size attenuation, scaled every frame to a fixed share of the screen
  * height (like the pets' speech bubbles), so the name stays readable at any zoom.
  */
 
 const cache = new Map<string, { tex: THREE.CanvasTexture; aspect: number }>()
 const FONT = `700 34px "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif`
+const H = 64
 
-/** Texture of the tag and its width / height */
-export function nameTagTexture(name: string) {
-  let hit = cache.get(name)
-  if (hit) return hit
-  const H = 64
+function draw(name: string, photo: HTMLImageElement | null) {
   const cv = document.createElement('canvas')
   const g = cv.getContext('2d')!
   g.font = FONT
   const text = name.length > 24 ? `${name.slice(0, 23)}…` : name
-  const W = Math.ceil(Math.min(512, g.measureText(text).width + 40))
+  // The photo's circle at the start of the pill
+  const lead = photo ? 48 : 0
+  const W = Math.ceil(Math.min(512, g.measureText(text).width + 40 + lead))
   cv.width = W
   cv.height = H
   g.font = FONT
-  g.fillStyle = 'rgba(27, 32, 66, 0.82)'
+  g.fillStyle = 'rgba(20, 24, 34, 0.86)'
   g.beginPath()
   g.roundRect(2, 6, W - 4, H - 12, (H - 12) / 2)
   g.fill()
+  if (photo) {
+    const r = 22
+    const cx = 6 + r + 2
+    // The middle square of the photo, cut to a circle
+    const side = Math.min(photo.naturalWidth, photo.naturalHeight)
+    g.save()
+    g.beginPath()
+    g.arc(cx, H / 2, r, 0, Math.PI * 2)
+    g.clip()
+    g.drawImage(photo, (photo.naturalWidth - side) / 2, (photo.naturalHeight - side) / 2, side, side, cx - r, H / 2 - r, r * 2, r * 2)
+    g.restore()
+  }
   g.fillStyle = '#ffffff'
   g.textAlign = 'center'
   g.textBaseline = 'middle'
-  g.fillText(text, W / 2, H / 2 + 1)
+  g.fillText(text, (W + lead) / 2, H / 2 + 1)
   const tex = new THREE.CanvasTexture(cv)
   tex.colorSpace = THREE.SRGBColorSpace
-  hit = { tex, aspect: W / H }
-  cache.set(name, hit)
+  return { tex, aspect: W / H }
+}
+
+/** Texture of the tag and its width / height. The photo joins it once loaded; a server that does not allow it stays without. */
+export function nameTagTexture(name: string, photo?: string | null) {
+  const key = photo ? `${name}\u0001${photo}` : name
+  let hit = cache.get(key)
+  if (hit) return hit
+  hit = draw(name, null)
+  cache.set(key, hit)
+  if (photo) {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      const old = cache.get(key)
+      cache.set(key, draw(name, img))
+      old?.tex.dispose()
+      kick()
+    }
+    img.src = photo
+  }
   return hit
 }
 
@@ -44,10 +75,10 @@ export const nameTagMaterial = () => new THREE.SpriteMaterial({ transparent: tru
  * Shows `name` on the sprite at (x, y, z), or hides it when name is empty. The tag is about 3% of the screen height (smaller
  * on narrow screens), the same at any field of view.
  */
-export function placeNameTag(sprite: THREE.Sprite, mat: THREE.SpriteMaterial, name: string, x: number, y: number, z: number, camera: THREE.Camera, size: { width: number; height: number }) {
+export function placeNameTag(sprite: THREE.Sprite, mat: THREE.SpriteMaterial, name: string, x: number, y: number, z: number, camera: THREE.Camera, size: { width: number; height: number }, photo?: string | null) {
   sprite.visible = Boolean(name)
   if (!name) return
-  const tag = nameTagTexture(name)
+  const tag = nameTagTexture(name, photo)
   if (mat.map !== tag.tex) {
     mat.map = tag.tex
     mat.needsUpdate = true
