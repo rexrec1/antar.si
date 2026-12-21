@@ -102,8 +102,8 @@ export const CATALOG: Record<ItemKind, KindMeta> = {
   // depth Item.len2; built-in sink (Item.sink) and dishwasher (Item.dishwasher) are optional. A bound plug or sensor drives
   // the dishwasher's light (on while it runs).
   kitchenIsland: { label: t('Kitchen island'), group: 'appliance', domains: ['switch', 'sensor', 'binary_sensor'], size: [1.8, 0.95], labelY: 1.2 },
-  fridge: { label: t('Fridge'), group: 'appliance', domains: [], size: [0.75, 0.7], labelY: 2.1, wall: true },
-  stove: { label: t('Stove'), group: 'appliance', domains: [], size: [0.75, 0.62], labelY: 1.2, wall: true },
+  fridge: { label: t('Fridge'), group: 'appliance', domains: ['binary_sensor', 'sensor', 'climate'], size: [0.75, 0.7], labelY: 2.1, wall: true },
+  stove: { label: t('Stove'), group: 'appliance', domains: ['switch', 'sensor', 'climate'], size: [0.75, 0.62], labelY: 1.2, wall: true },
   sink: { label: t('Sink'), group: 'appliance', domains: [], size: [1, 0.62], labelY: 1.2, wall: true },
   bathtub: { label: t('Bathtub'), group: 'bath', domains: [], size: [1.6, 0.75], labelY: 0.9, wall: true },
   toilet: { label: t('Toilet'), group: 'bath', domains: [], size: [0.4, 0.65], labelY: 0.9, wall: true },
@@ -405,21 +405,81 @@ export const TOP_COLORS: [string, string][] = [
 /** Body colors: drawers, legs, cabinet, panel, frame. */
 export const BODY_COLORS: [string, string][] = [
   [t('White'), '#ffffff'],
-  [t('Black'), '#1f2440'],
+  [t('Cashmere'), '#e2dcd2'],
   [t('Gray'), '#c3c8dc'],
+  [t('Sage'), '#93a195'],
+  [t('Anthracite'), '#3b4148'],
+  [t('Black'), '#1f2440'],
   [t('Light oak'), '#dcb98c'],
+  [t('Walnut'), '#8a5a3b'],
   [t('Blue'), '#3f56e0'],
   [t('Mint'), '#8fd8bd'],
 ]
 
+/** Upholstery and bedding: fabrics and two leathers (scene/kit/palette.ts > LOOK_OF knows which is which) */
+export const FABRIC_COLORS: [string, string][] = [
+  [t('Slate'), '#636c78'],
+  [t('Linen'), '#e3dccf'],
+  [t('Cream'), '#ece5d8'],
+  [t('Sage'), '#9aa695'],
+  [t('Terracotta'), '#b8654a'],
+  [t('Mustard'), '#c9993f'],
+  [t('Navy'), '#2f3f5c'],
+  [t('Charcoal'), '#3a3d43'],
+  [t('Caramel leather'), '#a9693f'],
+  [t('Black leather'), '#2f3136'],
+]
+const BEDDING_COLORS: [string, string][] = [[t('Dusty blue'), '#93a3ae'], ...FABRIC_COLORS.filter(([, hex]) => hex !== '#a9693f' && hex !== '#2f3136')]
+
+/** Door leaves; without a choice interior doors are oak, the front door anthracite */
+export const DOOR_COLORS: [string, string][] = [
+  [t('Light oak'), '#dcb98c'],
+  [t('Walnut'), '#8a5a3b'],
+  [t('White'), '#ffffff'],
+  [t('Cashmere'), '#e2dcd2'],
+  [t('Sage'), '#93a195'],
+  [t('Anthracite'), '#3b4148'],
+  [t('Black'), '#1f2440'],
+  [t('Red'), '#9b3b34'],
+]
+/** Window frames */
+/** White goods: washer, dryer, dishwasher */
+export const APPLIANCE_COLORS: [string, string][] = [
+  [t('White'), '#f7f5f1'],
+  [t('Steel'), '#a9adb2'],
+  [t('Anthracite'), '#3b4148'],
+  [t('Black'), '#26282c'],
+]
+export const FRAME_COLORS: [string, string][] = [
+  [t('White'), '#ffffff'],
+  [t('Anthracite'), '#3b4148'],
+  [t('Black'), '#1f2440'],
+  [t('Light oak'), '#dcb98c'],
+  [t('Walnut'), '#8a5a3b'],
+]
+/** Lamp bodies */
+export const LAMP_COLORS: [string, string][] = [
+  [t('Black'), '#26282c'],
+  [t('White'), '#f1f1ed'],
+  [t('Brass'), '#b59a56'],
+  [t('Copper'), '#b87333'],
+  [t('Nickel'), '#b8bcc8'],
+  [t('Sage'), '#93a195'],
+  [t('Terracotta'), '#c4704f'],
+]
+
 /** Bright accent colors (like the stripes of the gaming chair). */
 export const ACCENT_COLORS: [string, string][] = [
-  [t('Red'), '#e2564b'],
-  [t('Blue'), '#3f56e0'],
-  [t('Green'), '#2fbf71'],
-  [t('Orange'), '#f0a63a'],
-  [t('Purple'), '#8f6cf0'],
+  [t('Anthracite'), '#3b4148'],
   [t('White'), '#ffffff'],
+  [t('Sage'), '#93a195'],
+  [t('Navy'), '#2f4566'],
+  [t('Terracotta'), '#c4704f'],
+  [t('Red'), '#e2564b'],
+  [t('Orange'), '#f0a63a'],
+  [t('Green'), '#2fbf71'],
+  [t('Blue'), '#3f56e0'],
+  [t('Purple'), '#8f6cf0'],
 ]
 
 /** HomePod colors: the HomePod in white and midnight; the mini also in blue, yellow, orange. */
@@ -459,7 +519,7 @@ export const DOORMAT_COLORS: [string, string][] = [
 
 /** Rug colors: the ground of plain and round rugs, the spots of a cowhide, the stripes of a zebra hide, the wool of a sheepskin. */
 export const RUG_COLORS: [string, string][] = [
-  [t('Lilac'), '#dfe4ff'],
+  [t('Linen'), '#ddd6ca'],
   [t('Cream'), '#eee3cc'],
   [t('Gray'), '#bfc3cf'],
   [t('Anthracite'), '#3b3f4b'],
@@ -467,9 +527,10 @@ export const RUG_COLORS: [string, string][] = [
   [t('Terracotta'), '#c4714d'],
   [t('Sage'), '#a6bc9d'],
   [t('Navy'), '#34416c'],
+  [t('Lilac'), '#dfe4ff'],
 ]
-/** Without a chosen color: plain rugs lilac (the old look), hides in their natural color. */
-export const RUG_DEFAULT: Record<string, string> = { rect: '#dfe4ff', round: '#dfe4ff', cowhide: '#2b2421', zebra: '#22201d', sheep: '#f2ede2' }
+/** Without a chosen color: plain rugs linen, hides in their natural color. */
+export const RUG_DEFAULT: Record<string, string> = { rect: '#ddd6ca', round: '#ddd6ca', cowhide: '#2b2421', zebra: '#22201d', sheep: '#f2ede2' }
 
 /** Blade and body colors of the ceiling fan. */
 export const FAN_BLADE_COLORS: [string, string][] = [
@@ -487,6 +548,10 @@ export const FAN_BODY_COLORS: [string, string][] = [
 
 /** Pastel colors of pet items (bed, bowl base, litter box, cat tree; kit/pets.tsx). */
 export const PET_COLORS: [string, string][] = [
+  [t('Sand'), '#c9c2b7'],
+  [t('Sage'), '#93a195'],
+  [t('Anthracite'), '#3b4148'],
+  [t('Stone'), '#c9c5bc'],
   [t('Lilac'), '#c9c2ee'],
   [t('Blue'), '#9fb0e8'],
   [t('Coral'), '#ff8a7a'],
@@ -568,6 +633,8 @@ export const OPTIONS: Partial<
     ],
     ledHint: t('The TV follows its own entity (the bindings above), the backlight follows the light chosen here. Without one it glows like Ambilight while the TV is on.'),
   },
+  // The leaf of a hinged door; without a choice an interior door is oak and the front door anthracite
+  door: { body: t('Door color'), bodyList: DOOR_COLORS },
   window: {
     variantLabel: t('Curtain'),
     variants: [
@@ -578,7 +645,12 @@ export const OPTIONS: Partial<
       ['none', t('None')],
     ],
     variantDef: 'curtain',
+    top: t('Frame color'),
+    topList: FRAME_COLORS,
+    topDef: '#3b4148',
     body: t('Curtain color'),
+    bodyList: FABRIC_COLORS.filter(([, hex]) => hex !== '#a9693f' && hex !== '#2f3136').concat([[t('White'), '#ffffff'], [t('Lilac'), '#dfe4ff']]),
+    bodyDef: '#e3dccf',
     note: t('Bind the curtain motor (Home Assistant cover) to this window: its open percentage (current_position) opens and closes the curtain; the slat angle of a venetian blind and the stripe alignment of a zebra blind follow current_tilt_position. With a window sensor bound, the sash opens.'),
   },
   // Three seats, a two-seat loveseat or an L-shaped sectional (corner left or right, model/sofa.ts): the width (Item.len)
@@ -593,7 +665,19 @@ export const OPTIONS: Partial<
     ],
     variantDef: '3',
     variantLen: { 3: 2.2, 2: 1.6, lLeft: 2.6, lRight: 2.6 },
+    body: t('Upholstery'),
+    bodyList: FABRIC_COLORS,
+    bodyDef: '#636c78',
   },
+  armchair: { body: t('Upholstery'), bodyList: FABRIC_COLORS, bodyDef: '#a9693f' },
+  chair: { body: t('Upholstery'), bodyList: FABRIC_COLORS, bodyDef: '#e3dccf' },
+  coffeeTable: { top: t('Top color'), topDef: '#8a5a3b' },
+  roundTable: { top: t('Top color'), topDef: '#dcb98c' },
+  diningTable: { top: t('Top color'), topDef: '#dcb98c' },
+  nightstand: { top: t('Body color'), topDef: '#dcb98c', body: t('Drawer color'), bodyDef: '#e2dcd2' },
+  bookshelf: { body: t('Frame color'), bodyDef: '#dcb98c', top: t('Back color'), topList: BODY_COLORS, topDef: '#e2dcd2' },
+  shoeCabinet: { top: t('Top color'), topDef: '#dcb98c', body: t('Front color'), bodyDef: '#e2dcd2' },
+  washbasin: { body: t('Cabinet color'), bodyDef: '#dcb98c' },
   bed: {
     // Single, double or king size: the width (Item.len); from 1.3 m two people sleep in it (people.ts)
     variantLabel: t('Size'),
@@ -604,6 +688,11 @@ export const OPTIONS: Partial<
     ],
     variantDef: 'double',
     variantLen: { single: 1, double: 1.7, king: 2 },
+    top: t('Frame color'),
+    topDef: '#dcb98c',
+    body: t('Bedding color'),
+    bodyList: BEDDING_COLORS,
+    bodyDef: '#93a3ae',
     ledLabel: t('Headboard light'),
     ledEntityLabel: t('Headboard light entity'),
     led: [
@@ -720,6 +809,9 @@ export const OPTIONS: Partial<
     ledHint: t("Pick the fan's light separately: the bowl under the blades lights up with it and lights the room like a pendant light. Without one, the first light bound to the fan."),
     note: t("Bind the fan's own entity (fan) or its plug: while it is on the blades spin, faster at a higher percentage."),
   },
+  washer: { body: t('Color'), bodyList: APPLIANCE_COLORS, bodyDef: '#f7f5f1' },
+  dryer: { body: t('Color'), bodyList: APPLIANCE_COLORS, bodyDef: '#f7f5f1' },
+  dishwasher: { body: t('Color'), bodyList: APPLIANCE_COLORS, bodyDef: '#a9adb2' },
   oven: { variantLabel: t('Placement'), variants: [['under', t('Under the counter')], ['tall', t('Tall unit (eye level)')]] },
   tallCabinet: {
     variantLabel: t('Type'),
@@ -732,13 +824,13 @@ export const OPTIONS: Partial<
     body: t('Cabinet color'),
     note: t('Its doors open like the kitchen cabinets and things can go on its shelves. Bind the oven to see the oven column glow while it is on.'),
   },
-  desk: { top: t('Top color'), body: t('Leg and drawer color'), drawers: true },
+  desk: { top: t('Top color'), topDef: '#dcb98c', body: t('Leg and drawer color'), drawers: true },
   gamingChair: { body: t('Seat color'), bodyDef: '#1f2440', top: t('Stripe color'), topList: ACCENT_COLORS, topDef: '#e2564b' },
-  tvUnit: { top: t('Door color'), body: t('Body color') },
+  tvUnit: { top: t('Door color'), topList: BODY_COLORS, topDef: '#e2dcd2', body: t('Body color'), bodyDef: '#8a5a3b' },
   drawerUnit: { top: t('Top color'), body: t('Body color') },
-  wardrobe: { top: t('Door color'), body: t('Body color') },
-  wardrobeSingle: { top: t('Door color'), body: t('Body color') },
-  dresser: { top: t('Top color'), body: t('Body color') },
+  wardrobe: { top: t('Door color'), topList: BODY_COLORS, topDef: '#e2dcd2', body: t('Body color') },
+  wardrobeSingle: { top: t('Door color'), topList: BODY_COLORS, topDef: '#e2dcd2', body: t('Body color') },
+  dresser: { top: t('Top color'), topDef: '#dcb98c', body: t('Body color') },
   shower: { shape: true, corner: true },
   fishbowl: {},
   homepod: {
@@ -752,6 +844,66 @@ export const OPTIONS: Partial<
     bodyList: HOMEPOD_COLORS,
     bodyDef: '#efeeea',
     note: t('Bind the HomePod media player in Home Assistant (Apple TV integration): while playing, music notes rise from it and a colored wave spins on the touch surface, stronger as the volume goes up; it fades when paused.'),
+  },
+  // Lamps: the model and the color of its body (kit/lamps.tsx)
+  pendant: {
+    variantLabel: t('Model'),
+    variants: [
+      ['dome', t('Dome')],
+      ['globe', t('Globe')],
+      ['cluster', t('Three globes')],
+      ['ring', t('LED ring')],
+      ['bar', t('LED bar')],
+      ['rattan', t('Rattan')],
+    ],
+    variantDef: 'dome',
+    body: t('Fixture color'),
+    bodyList: LAMP_COLORS,
+    bodyDef: '#26282c',
+  },
+  floorLamp: {
+    variantLabel: t('Model'),
+    variants: [
+      ['shade', t('Fabric shade')],
+      ['tripod', t('Tripod')],
+      ['column', t('LED column')],
+      ['uplight', t('Uplighter')],
+    ],
+    variantDef: 'shade',
+    body: t('Fixture color'),
+    bodyList: LAMP_COLORS,
+    bodyDef: '#26282c',
+  },
+  deskLamp: {
+    variantLabel: t('Model'),
+    variants: [
+      ['led', t('LED arm')],
+      ['classic', t('Classic')],
+    ],
+    variantDef: 'led',
+    body: t('Fixture color'),
+    bodyList: LAMP_COLORS,
+    bodyDef: '#26282c',
+  },
+  trackLight: { body: t('Fixture color'), bodyList: LAMP_COLORS, bodyDef: '#26282c' },
+  mirrorLight: { body: t('Frame color'), bodyList: LAMP_COLORS, bodyDef: '#26282c' },
+  // A camera's housing; all of them look the way the item faces
+  camera: {
+    variantLabel: t('Model'),
+    variants: [
+      ['bullet', t('Bullet')],
+      ['turret', t('Turret')],
+      ['dome', t('Dome')],
+      ['ptz', t('Pan and tilt')],
+    ],
+    variantDef: 'bullet',
+    body: t('Color'),
+    bodyList: [
+      [t('White'), '#f4f4f6'],
+      [t('Black'), '#26282f'],
+    ],
+    bodyDef: '#f4f4f6',
+    note: t('Bind the camera: a click on it shows its live picture. Its light glows green while it watches and red while it records or streams.'),
   },
   wallLight: {
     variantLabel: t('Type'),
@@ -782,6 +934,7 @@ export const OPTIONS: Partial<
     variants: [
       ['classic', t('Classic')],
       ['globe', t('Globe')],
+      ['mushroom', t('Mushroom')],
     ],
     variantDef: 'classic',
     top: t('Shade color'),
@@ -794,6 +947,7 @@ export const OPTIONS: Partial<
     ],
     topDef: '#f3e7cf',
     body: t('Stand color'),
+    bodyList: LAMP_COLORS,
   },
   speaker: {
     variantLabel: t('Model'),
@@ -848,9 +1002,14 @@ export const OPTIONS: Partial<
     variantLabel: t('Type'),
     variants: [
       ['oak', t('Deciduous')],
-      ['pine', t('Pine')],
-      ['palm', t('Palm')],
+      ['birch', t('Birch')],
+      ['maple', t('Maple')],
+      ['blossom', t('Cherry blossom')],
+      ['fruit', t('Apple tree')],
       ['olive', t('Olive')],
+      ['palm', t('Palm')],
+      ['pine', t('Pine')],
+      ['cypress', t('Cypress')],
     ],
     variantDef: 'oak',
   },
@@ -859,15 +1018,16 @@ export const OPTIONS: Partial<
   lounger: {
     body: t('Cushion color'),
     bodyList: [
-      [t('Lilac'), '#dfe4ff'],
+      [t('Linen'), '#ddd6ca'],
       [t('Cream'), '#eee3cc'],
       [t('Navy'), '#34416c'],
       [t('Terracotta'), '#c4714d'],
       [t('Sage'), '#a6bc9d'],
+      [t('Lilac'), '#dfe4ff'],
     ],
-    bodyDef: '#dfe4ff',
+    bodyDef: '#ddd6ca',
   },
-  mailbox: { body: t('Color'), bodyList: ACCENT_COLORS },
+  mailbox: { variantLabel: t('Type'), variants: [['modern', t('Modern')], ['classic', t('Classic')]], variantDef: 'modern', body: t('Color'), bodyList: ACCENT_COLORS, bodyDef: '#3b4148' },
   toolWall: { body: t('Board color'), bodyDef: '#e2c08f' },
   gardenLight: {
     variantLabel: t('Model'),
@@ -904,25 +1064,29 @@ export const OPTIONS: Partial<
     ],
     bodyDef: '#f4efe6',
   },
-  gate: { variantLabel: t('Material'), variants: [['wood', tc('material', 'Wood')], ['metal', t('Metal')]], variantDef: 'wood', note: t("Bind the gate's motor (cover), lock or door sensor: the gate swings open while it is open.") },
+  gate: { variantLabel: t('Material'), variants: [['slats', t('Horizontal boards')], ['wood', tc('material', 'Wood')], ['metal', t('Metal')]], variantDef: 'slats', note: t("Bind the gate's motor (cover), lock or door sensor: the gate swings open while it is open.") },
   fence: {
     variantLabel: t('Type'),
     variants: [
+      ['slats', t('Horizontal boards')],
       ['wood', tc('material', 'Wood')],
       ['metal', t('Metal')],
       ['glass', t('Glass railing')],
+      ['hedge', t('Hedge')],
     ],
-    variantDef: 'wood',
+    variantDef: 'slats',
   },
   awning: {
     body: t('Stripe color'),
     bodyList: [
-      [t('Blue'), '#3f56e0'],
+      [t('Anthracite'), '#3b4148'],
       [t('Terracotta'), '#c4714d'],
-      [t('Green'), '#2fbf71'],
+      [t('Sage'), '#93a195'],
       [t('Gray'), '#8d93ae'],
+      [t('Blue'), '#3f56e0'],
+      [t('Green'), '#2fbf71'],
     ],
-    bodyDef: '#3f56e0',
+    bodyDef: '#3b4148',
     note: t("Bind the awning's motor (cover): it extends as far as it is open."),
   },
   pool: { note: t("Bind the pool pump's plug, the pool light, heater or water temperature sensor: the water ripples while the pump runs, and the light lights the water in its own color.") },
@@ -930,8 +1094,12 @@ export const OPTIONS: Partial<
     variantLabel: t('Body style'),
     variants: [
       ['sedan', t('Sedan')],
+      ['wagon', t('Estate car')],
       ['suv', 'SUV'],
       ['hatch', t('Hatchback')],
+      ['sport', t('Sports car')],
+      ['van', t('Van')],
+      ['pickup', t('Pickup')],
     ],
     variantDef: 'sedan',
     body: t('Color'),
@@ -940,13 +1108,15 @@ export const OPTIONS: Partial<
       [t('White'), '#f2f2f2'],
       [t('Black'), '#23252b'],
       [t('Silver'), '#b8bcc8'],
+      [t('Graphite'), '#4b5058'],
       [t('Blue'), '#2f5bd6'],
       [t('Navy'), '#1f2a4d'],
+      [t('Green'), '#3f5a4c'],
     ],
     bodyDef: '#c8323c',
     note: t("Bind the car's location (device_tracker), lock, battery or charging sensor: it looks see-through while away, the charging port glows green while charging, and the indicators glow yellow while unlocked."),
   },
-  bicycle: { variantLabel: t('Type'), variants: [['bike', t('Bicycle')], ['ebike', t('E-bike')]], variantDef: 'bike', body: t('Bike frame color'), bodyList: ACCENT_COLORS },
+  bicycle: { variantLabel: t('Type'), variants: [['bike', t('Bicycle')], ['ebike', t('E-bike')]], variantDef: 'bike', body: t('Bike frame color'), bodyList: ACCENT_COLORS, bodyDef: '#2f4566' },
   motorcycle: { variantLabel: t('Type'), variants: [['motorbike', t('Motorcycle')], ['scooter', t('Scooter')]], variantDef: 'motorbike', body: t('Color'), bodyList: ACCENT_COLORS },
   // Straight (1 x 3.2 m) or U-shaped with a half landing (2.1 x 2.6 m; model/stairs.ts), turning left or right on the landing
   stairs: {
@@ -961,7 +1131,7 @@ export const OPTIONS: Partial<
     variantLen2: { straight: 3.2, uLeft: 2.6, uRight: 2.6 },
     note: t('Put the stairs on the lower level: in first-person walk mode you climb them to the level above. The room with the stairs is drawn without a ceiling.'),
   },
-  garageDoor: { note: t("Bind the garage door's motor (cover) or door sensor: the panels slide up as far as it is open.") },
+  garageDoor: { body: t('Door color'), bodyList: DOOR_COLORS, bodyDef: '#3b4148', note: t("Bind the garage door's motor (cover) or door sensor: the panels slide up as far as it is open.") },
   pegboard: { body: t('Panel color') },
   deskPalm: { body: t('Pot color'), bodyDef: '#ffffff' },
   painting: { body: t('Frame color') },
@@ -989,8 +1159,8 @@ export const OPTIONS: Partial<
     variantDef: 'golden',
     note: t("This is the dog's home. In view mode it wanders on its own: to its bowl, its bed or its dog house, plays with its toy and follows the people at home; it sleeps at night. Click it and it barks and wags its tail."),
   },
-  catBed: { body: t('Color'), bodyList: PET_COLORS, bodyDef: '#c9c2ee' },
-  dogBed: { body: t('Color'), bodyList: PET_COLORS, bodyDef: '#9fb0e8' },
+  catBed: { body: t('Color'), bodyList: PET_COLORS, bodyDef: '#c9c2b7' },
+  dogBed: { body: t('Color'), bodyList: PET_COLORS, bodyDef: '#93a195' },
   petBowl: {
     variantLabel: t('Bowl'),
     variants: [
@@ -1001,23 +1171,23 @@ export const OPTIONS: Partial<
     variantDef: 'double',
     body: t('Base color'),
     bodyList: PET_COLORS,
-    bodyDef: '#ff8a7a',
+    bodyDef: '#3b4148',
   },
   petFeeder: { body: t('Body color'), note: t("Bind the smart feeder's switch, button or sensor: when it feeds, the cat and the dog run to the bowl.") },
-  litterBox: { variantLabel: t('Type'), variants: [['open', t('Open')], ['covered', t('Covered')]], variantDef: 'open', body: t('Color'), bodyList: PET_COLORS, bodyDef: '#bfe3d4' },
+  litterBox: { variantLabel: t('Type'), variants: [['open', t('Open')], ['covered', t('Covered')]], variantDef: 'open', body: t('Color'), bodyList: PET_COLORS, bodyDef: '#c9c5bc' },
   catTree: { body: t('Carpet color'), bodyList: PET_COLORS, bodyDef: '#efe4cf' },
   dogHouse: { body: t('Wood color'), bodyList: TOP_COLORS, bodyDef: '#dcb98c' },
   petToy: { variantLabel: t('Toy'), variants: [['ball', t('Ball')], ['bone', t('Bone')], ['mouse', t('Plush mouse')]], variantDef: 'ball' },
   // household items (kit/household.tsx)
   neonSign: { variantLabel: t('Shape'), variants: [['heart', t('Heart')], ['wave', t('Wave')], ['bolt', t('Lightning bolt')]], variantDef: 'heart', body: t('Color'), bodyList: ACCENT_COLORS, bodyDef: '#e2564b' },
-  ironingBoard: { body: t('Cover color'), bodyList: BODY_COLORS, bodyDef: '#8fd8bd' },
+  ironingBoard: { body: t('Cover color'), bodyList: BODY_COLORS, bodyDef: '#93a195' },
   barStool: { body: t('Color'), bodyList: BODY_COLORS, bodyDef: '#1f2440' },
   crib: { body: t('Color'), bodyList: BODY_COLORS, bodyDef: '#ffffff' },
   multicooker: { variantLabel: t('Type'), variants: [['multicooker', t('Multicooker')], ['rice', t('Rice cooker')]], variantDef: 'multicooker' },
-  pouf: { variantLabel: t('Type'), variants: [['pouf', t('Pouf')], ['beanbag', t('Bean bag')], ['ottoman', t('Ottoman')]], variantDef: 'pouf', body: t('Color'), bodyList: BODY_COLORS, bodyDef: '#8fd8bd' },
-  yogaMat: { variantLabel: t('Type'), variants: [['flat', t('Rolled out')], ['rolled', t('Rolled up')]], variantDef: 'flat', body: t('Color'), bodyList: ACCENT_COLORS, bodyDef: '#8f6cf0' },
+  pouf: { variantLabel: t('Type'), variants: [['pouf', t('Pouf')], ['beanbag', t('Bean bag')], ['ottoman', t('Ottoman')]], variantDef: 'pouf', body: t('Upholstery'), bodyList: FABRIC_COLORS.concat([[t('Mint'), '#8fd8bd']]), bodyDef: '#b8654a' },
+  yogaMat: { variantLabel: t('Type'), variants: [['flat', t('Rolled out')], ['rolled', t('Rolled up')]], variantDef: 'flat', body: t('Color'), bodyList: ACCENT_COLORS, bodyDef: '#93a195' },
   piano: { variantLabel: t('Type'), variants: [['upright', t('Upright')], ['digital', t('Digital')]], variantDef: 'upright' },
-  officeChair: { body: t('Seat color'), bodyList: BODY_COLORS, bodyDef: '#c3c8dc' },
+  officeChair: { body: t('Seat color'), bodyList: BODY_COLORS, bodyDef: '#3b4148' },
   christmasTree: {
     variantLabel: t('Stand'),
     variants: [

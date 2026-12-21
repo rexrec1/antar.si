@@ -1,5 +1,5 @@
 import { useFrame, useThree, type ThreeElements, type ThreeEvent } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useContext, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { HALF_WALL_H, inRoom, isOutdoor, rectBounds, rectsOf, runOpenings, shiftRoom, snap, WALL_CUT_H, WALL_H, WALL_IN, WALL_INNER_H, WALL_T, wallKey, wallRuns, type Opening, type Side, type WallRun } from '@/model/geometry'
@@ -14,9 +14,11 @@ import { cameraApi, cameraKey, DRAG_PX, roofView, useView } from './camera'
 import { addWhole } from './cameraFeed'
 import { markShadows } from './frame'
 import { useAmbient } from './kit/effects'
+import { BatchCtx, type Unit } from './kit/batch'
 import { C } from './kit/palette'
 import { mat, rng } from './kit/primitives'
-import { floorTexture, waterGlintTexture } from './kit/textures'
+import { advanceSurface, floorMaterial, floorSlab } from './kit/surface'
+import { markedFloor } from './kit/textures'
 import { roadSub, roadTexture, type NetPiece, type RoadTexture } from './kit/roads'
 import { StairwellRail } from './kit/outdoor'
 import { ceilingHoles, railEdges, stairwellsOf, subtractRects, type Stairwell } from '@/model/stairwell'
@@ -28,6 +30,8 @@ import { ceilingHoles, railEdges, stairwellsOf, subtractRects, type Stairwell } 
  */
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1)
+// Walls and railings are drawn through the batch (kit/batch.ts)
+unitBox.userData.unit = { shape: 'box', dim: [0.5, 0.5, 0.5, 0] } satisfies Unit
 const NORMAL: Record<Side, [number, number]> = { back: [0, -1], front: [0, 1], left: [-1, 0], right: [1, 0] }
 const OUT: Record<Side, number> = { back: -1, front: 1, left: -1, right: 1 }
 const UP = new THREE.Vector3(0, 1, 0)
@@ -102,6 +106,7 @@ function raise(parts: Piece[], meshes: (THREE.Mesh | null)[], h: number) {
  */
 function Wall({ run, interior, plan, innerFull, still, fps, roomId, picked }: { run: RunData; interior: boolean; plan: boolean; innerFull: boolean; still?: boolean; fps?: boolean; roomId: string; picked: boolean }) {
   const refs = useRef<(THREE.Mesh | null)[]>([])
+  const batch = useContext(BatchCtx)
   const h = useRef(WALL_H)
   const { horizontal, side, line, a0, a1, cx, cz, openings } = run
   // The wall is centered on the room boundary: an exterior wall has full thickness (half of it outside), a shared interior
@@ -165,6 +170,7 @@ function Wall({ run, interior, plan, innerFull, still, fps, roomId, picked }: { 
             key={`${p.a0.toFixed(3)}-${p.y0}`}
             ref={(m) => {
               refs.current[i] = m
+              return batch?.add(m)
             }}
             geometry={unitBox}
             material={picked ? pickedWallMat : fps ? wallFpsMat : mat(C.wall)}
@@ -350,35 +356,13 @@ export function GroundEdging({ runs, floor }: { runs: WallRun[]; floor: FloorMat
   )
 }
 
-/** Glint drifting over the pond water (slow ambient animation; stops on statically drawn lower floors and in lite mode). */
-function WaterGlint({ rect, y, still }: { rect: Rect; y: number; still: boolean }) {
-  const ref = useRef<THREE.Mesh>(null)
-  const m = useMemo(() => {
-    const t = waterGlintTexture().clone()
-    t.needsUpdate = true
-    t.repeat.set(rect.w / 2.4, rect.d / 2.4)
-    return new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.6, depthWrite: false })
-  }, [rect.w, rect.d])
-  useEffect(
-    () => () => {
-      m.map?.dispose()
-      m.dispose()
-    },
-    [m],
-  )
+/** Keeps the water's ripples moving (kit/surface.ts > water) while a pond is on the active floor */
+function WaterMotion({ still }: { still: boolean }) {
   useAmbient(!still, true)
   useFrame((_, dt) => {
-    const map = (ref.current?.material as THREE.MeshBasicMaterial | undefined)?.map
-    if (still || !map) return
-    const s = Math.min(dt, 0.1)
-    map.offset.x = (map.offset.x + s * 0.03) % 1
-    map.offset.y = (map.offset.y + s * 0.017) % 1
+    if (!still) advanceSurface(Math.min(dt, 0.1))
   })
-  return (
-    <mesh ref={ref} position={[rect.x + rect.w / 2, y, rect.z + rect.d / 2]} rotation-x={-Math.PI / 2} material={m} renderOrder={2} raycast={noRaycast}>
-      <planeGeometry args={[rect.w, rect.d]} />
-    </mesh>
-  )
+  return null
 }
 
 /** Road grounds whose traffic flow connects: road and crosswalk. */
@@ -411,27 +395,40 @@ function subTex(t: THREE.Texture, full: Rect, r: Rect) {
 }
 
 /** Floor slab of a part. Overlapping parts are raised a millimeter each so they do not z-fight. full: the whole part when split by a hole */
-function Floor({ rect, full, floor, index, handlers, still, flow, road }: { rect: Rect; full?: Rect; floor: Room['floor']; index: number; handlers: ThreeElements['mesh']; still: boolean; flow?: 'x' | 'z' | null; road?: RoadTexture | null }) {
-  // On a road the texture comes from the room's road network canvas (kit/roads.ts): the part samples its own region
+function Floor({ rect, full, origin, floor, index, handlers, still, flow, road }: { rect: Rect; full?: Rect; origin: Rect; floor: Room['floor']; index: number; handlers: ThreeElements['mesh']; still: boolean; flow?: 'x' | 'z' | null; road?: RoadTexture | null }) {
+  // Road, crosswalk and parking: a canvas texture with the markings; on a road it comes from the room's road network canvas
+  // (kit/roads.ts), of which the part samples its own region. Every other floor is drawn by a shader (kit/surface.ts)
+  const surface = floorMaterial(floor)
   const tex = useMemo(
-    () => (road ? roadSub(road, rect) : full ? subTex(floorTexture(floor, full.w, full.d, flow), full, rect) : floorTexture(floor, rect.w, rect.d, flow)),
-    [road, floor, rect, full, flow],
+    () => {
+      if (surface) return null
+      if (road) return roadSub(road, rect)
+      const whole = markedFloor(floor, (full ?? rect).w, (full ?? rect).d, flow ?? null)
+      return whole && full ? subTex(whole, full, rect) : whole
+    },
+    [surface, road, floor, rect, full, flow],
   )
-  useEffect(() => () => tex.dispose(), [tex])
+  useEffect(() => () => tex?.dispose(), [tex])
+  const { x, z, w, d } = rect
+  const ox = x - origin.x
+  const oz = z - origin.z
+  // By size and place in the room: moving the room does not rebuild it
+  const slab = useMemo(() => floorSlab({ x: ox, z: oz, w, d }, 0, 0), [ox, oz, w, d])
+  useEffect(() => () => slab.dispose(), [slab])
   const water = floor === 'water'
   const top = (water ? WATER_Y : 0) + index * 0.001
+  const side = mat(C.concrete)
   return (
     <>
-      <mesh position={[rect.x + rect.w / 2, top - 0.06, rect.z + rect.d / 2]} receiveShadow {...handlers}>
-        <boxGeometry args={[rect.w, 0.12, rect.d]} />
-        <meshStandardMaterial attach="material-0" color={C.white} />
-        <meshStandardMaterial attach="material-1" color={C.white} />
-        <meshStandardMaterial attach="material-2" map={tex} roughness={water ? 0.12 : 0.85} metalness={water ? 0.08 : 0} />
-        <meshStandardMaterial attach="material-3" color={C.white} />
-        <meshStandardMaterial attach="material-4" color={C.white} />
-        <meshStandardMaterial attach="material-5" color={C.white} />
+      <mesh position={[x + w / 2, top - 0.06, z + d / 2]} geometry={slab} receiveShadow {...handlers}>
+        <primitive object={side} attach="material-0" />
+        <primitive object={side} attach="material-1" />
+        {surface ? <primitive object={surface} attach="material-2" /> : <meshStandardMaterial attach="material-2" map={tex} roughness={0.85} />}
+        <primitive object={side} attach="material-3" />
+        <primitive object={side} attach="material-4" />
+        <primitive object={side} attach="material-5" />
       </mesh>
-      {water && <WaterGlint rect={rect} y={top + 0.004} still={still} />}
+      {water && index === 0 && <WaterMotion still={still} />}
     </>
   )
 }
@@ -611,8 +608,8 @@ export function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { r
       {rects.map((r, i) => {
         const pieces = wells.length && !road ? subtractRects(r, wells.map((w) => w.r)) : null
         if (!pieces || (pieces.length === 1 && pieces[0].w === r.w && pieces[0].d === r.d))
-          return <Floor key={i} rect={road?.rects[i] ?? r} floor={room.floor} index={i} handlers={handlers} still={still} flow={flows[i]} road={road} />
-        return pieces.map((p, k) => <Floor key={`${i}-${k}`} rect={p} full={r} floor={room.floor} index={i} handlers={handlers} still={still} flow={flows[i]} road={null} />)
+          return <Floor key={i} rect={road?.rects[i] ?? r} origin={rects[0]} floor={room.floor} index={i} handlers={handlers} still={still} flow={flows[i]} road={road} />
+        return pieces.map((p, k) => <Floor key={`${i}-${k}`} rect={p} full={r} origin={rects[0]} floor={room.floor} index={i} handlers={handlers} still={still} flow={flows[i]} road={null} />)
       })}
       {/* Stairwell railing (except the arrival end and edges along a wall) */}
       {wells

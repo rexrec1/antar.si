@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { sceneRef } from '@/scene/frame'
+import { BATCH_LAYER } from '@/scene/kit/batch'
 
 /*
  * Scene probes for the test hooks (window.__homescape.pick, itemObject): first visible hit and an item's group in the
@@ -22,6 +23,7 @@ export function pick(x: number, y: number, z: number, dx: number, dy: number, dz
   const s = scene()
   if (!s) return null
   const r = new THREE.Raycaster(new THREE.Vector3(x, y, z), new THREE.Vector3(dx, dy, dz).normalize())
+  r.layers.enable(BATCH_LAYER)
   // Meshes only (raycasting a Sprite needs a camera)
   const meshes: THREE.Object3D[] = []
   s.traverse((o) => {

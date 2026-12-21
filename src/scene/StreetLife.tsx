@@ -17,7 +17,7 @@ import { Human } from './Human'
 import { animateHuman, type AnimState, type HumanRefs } from './humanAnim'
 import type { Look } from './humanModel'
 import { useAmbient } from './kit/effects'
-import { Car } from './kit/outdoor'
+import { Car } from './kit/car'
 import { rng } from './kit/primitives'
 import { OFF_VISUAL, type Visual } from './kit/visual'
 import { PetBody } from './PetBody'
@@ -73,7 +73,7 @@ const DOG_LEAD = 0.55
 const DOG_STRIDE = 0.62
 const STRIDE = 1.3
 
-const CAR_VARIANTS = ['sedan', 'suv', 'hatch']
+const CAR_VARIANTS = ['sedan', 'suv', 'hatch', 'wagon', 'van', 'pickup', 'sport']
 const CAR_COLORS = ['#c8323c', '#2f4566', '#e8e6df', '#3a3d46', '#4f7c99', '#d9b04f', '#687a3e', '#8a8f9c', '#1f2126']
 
 /** Passers-by: eight adults dressed differently from the household */

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { stepAt } from '@/audio/floor'
 import { passDoors } from './doorTraffic'
+import { BATCH_LAYER } from './kit/batch'
 import { useHa } from '@/ha/store'
 import { t } from '@/i18n'
 import { toggle } from '@/ha/actions'
@@ -42,6 +43,8 @@ const LOOK_TOUCH = 0.006
 const center = new THREE.Vector2(0, 0)
 /** Crosshair ray (module level: not rebuilt every frame) */
 const ray = new THREE.Raycaster()
+// The kit's primitives are drawn in batches, their meshes are on a layer of their own (kit/batch.ts)
+ray.layers.enable(BATCH_LAYER)
 ray.far = 6
 
 /** Whether the object and all its ancestors are visible (hidden item parts must not be aimed at). */

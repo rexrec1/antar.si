@@ -8,7 +8,8 @@ import type { FloorMaterial, ItemKind } from '@/model/types'
 import { C } from './kit/palette'
 import { Box } from './kit/primitives'
 import { KIT } from './kit/registry'
-import { floorTexture } from './kit/textures'
+import { floorMaterial, floorSlab } from './kit/surface'
+import { markedFloor } from './kit/textures'
 import { OFF_VISUAL, type Visual } from './kit/visual'
 import { GroundEdging } from './RoomMesh'
 import { withoutRoomLights } from './roomLights'
@@ -61,22 +62,24 @@ function MiniRoomL() {
   )
 }
 
-/** Ground slab: the ground texture on top, white sides; a curb in front of the sidewalk, stones around the pond. */
+/** Ground slab: the floor on top, white sides; a curb in front of the sidewalk, stones around the pond. */
 function MiniGround({ floor }: { floor: FloorMaterial }) {
   const [w, d] = GROUND_THUMB[floor] ?? [2.4, 1.8]
-  const tex = useMemo(() => floorTexture(floor, w, d), [floor, w, d])
-  useEffect(() => () => tex.dispose(), [tex])
+  const surface = floorMaterial(floor)
+  const tex = useMemo(() => markedFloor(floor, w, d, null), [floor, w, d])
+  useEffect(() => () => tex?.dispose(), [tex])
+  const slab = useMemo(() => floorSlab({ x: -w / 2, z: -d / 2, w, d }, 0, 0), [w, d])
+  useEffect(() => () => slab.dispose(), [slab])
   const runs = useMemo(() => {
     const all = wallRuns({ id: 'thumb', name: '', floor, x: -w / 2, z: -d / 2, w, d, type: 'garden' }, [])
     return floor === 'sidewalk' ? all.filter((r) => r.side === 'front') : all
   }, [floor, w, d])
   return (
     <group>
-      <mesh position={[0, -0.06, 0]}>
-        <boxGeometry args={[w, 0.12, d]} />
+      <mesh position={[0, -0.06, 0]} geometry={slab}>
         <meshStandardMaterial attach="material-0" color={C.white} />
         <meshStandardMaterial attach="material-1" color={C.white} />
-        <meshStandardMaterial attach="material-2" map={tex} roughness={floor === 'water' ? 0.15 : 0.85} />
+        {surface ? <primitive object={surface} attach="material-2" /> : <meshStandardMaterial attach="material-2" map={tex} roughness={0.85} />}
         <meshStandardMaterial attach="material-3" color={C.white} />
         <meshStandardMaterial attach="material-4" color={C.white} />
         <meshStandardMaterial attach="material-5" color={C.white} />

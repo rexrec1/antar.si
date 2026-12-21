@@ -132,7 +132,7 @@ await set(person('marko', 'Marko', 'not_home'))
 v = await until((q) => q.leaving.some((s) => s.slot === 2), 4000)
 const left = v.leaving.length > 0
 let door = null
-for (let k = 0; k < 120; k++) {
+for (const end = Date.now() + 30000; Date.now() < end; ) {
   v = await people()
   if (!v.leaving.length) break
   door = v.leaving[0]

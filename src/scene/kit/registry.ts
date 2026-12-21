@@ -2,24 +2,28 @@ import { DEFAULT_MOUNT_Y } from '@/model/rules'
 import type { ComponentType } from 'react'
 import type { ItemKind } from '@/model/types'
 import * as A from './appliances'
+import * as Cm from './cameras'
+import { Car } from './car'
 import * as Dc from './decor'
 import * as D from './devices'
 import * as F from './furniture'
 import * as H from './household'
+import * as L from './lamps'
 import * as O from './outdoor'
 import * as Pt from './pets'
+import * as Pl from './plants'
 import * as S from './smart'
 import * as St from './street'
 import type { Visual } from './visual'
 
 /** Item kind → 3D component. A new kind needs types.ts, catalog.ts, this map (and generate.ts if needed). */
 export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
-  pendant: D.Pendant,
-  floorLamp: D.FloorLamp,
-  deskLamp: D.DeskLamp,
+  pendant: L.Pendant,
+  floorLamp: L.FloorLamp,
+  deskLamp: L.DeskLamp,
   wallLight: D.WallLight,
   ledStrip: D.LedStrip,
-  mirrorLight: D.MirrorLight,
+  mirrorLight: L.MirrorLight,
   downlight: D.Downlight,
   ceilingStrip: D.CeilingStrip,
   utilityLight: D.UtilityLight,
@@ -34,9 +38,9 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   plug: D.Plug,
   powerStrip: D.PowerStrip,
   wallSwitch: D.WallSwitch,
-  camera: D.Camera,
+  camera: Cm.Camera,
   homepod: D.HomePod,
-  deskCamera: D.DeskCamera,
+  deskCamera: Cm.DeskCamera,
   robotVacuum: D.RobotVacuum,
   stickVacuum: D.StickVacuum,
   alarmPanel: D.AlarmPanel,
@@ -92,14 +96,14 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   mouse: Dc.Mouse,
   mousePad: Dc.MousePad,
   monitorV: Dc.MonitorV,
-  deskPlant: Dc.DeskPlant,
+  deskPlant: Pl.DeskPlant,
   deskPalm: Dc.DeskPalm,
   pegboard: Dc.Pegboard,
   painting: Dc.Painting,
   aquarium: Dc.Aquarium,
-  ceilingLight: S.CeilingLight,
-  trackLight: S.TrackLight,
-  tableLamp: S.TableLamp,
+  ceilingLight: L.CeilingLight,
+  trackLight: L.TrackLight,
+  tableLamp: L.TableLamp,
   thermostat: S.Thermostat,
   airPurifier: S.AirPurifier,
   humidifier: S.Humidifier,
@@ -115,7 +119,7 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   projector: S.Projector,
   projectorScreen: S.ProjectorScreen,
   computer: S.Computer,
-  doorbell: S.Doorbell,
+  doorbell: Cm.Doorbell,
   smokeDetector: S.SmokeDetector,
   siren: S.Siren,
   leakSensor: S.LeakSensor,
@@ -133,9 +137,9 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   airFryer: S.AirFryer,
   waterValve: S.WaterValve,
   homeBattery: S.HomeBattery,
-  tree: O.Tree,
-  bush: O.Bush,
-  flowerBed: O.FlowerBed,
+  tree: Pl.Tree,
+  bush: Pl.Bush,
+  flowerBed: Pl.FlowerBed,
   gardenLight: O.GardenLight,
   stringLights: O.StringLights,
   sprinkler: O.Sprinkler,
@@ -154,7 +158,7 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   swing: O.Swing,
   clothesRack: O.ClothesRack,
   awning: O.Awning,
-  car: O.Car,
+  car: Car,
   evCharger: O.EvCharger,
   bicycle: O.Bicycle,
   motorcycle: O.Motorcycle,
@@ -176,14 +180,14 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   busStop: St.BusStop,
   steppingStones: St.SteppingStones,
   rock: St.Rock,
-  planter: St.Planter,
+  planter: Pl.Planter,
   pergola: St.Pergola,
   fountain: St.Fountain,
   birdBath: St.BirdBath,
   slide: St.Slide,
   trampoline: St.Trampoline,
   sandbox: St.Sandbox,
-  streetTree: St.StreetTree,
+  streetTree: Pl.StreetTree,
   utilityPole: St.UtilityPole,
   outdoorShower: St.OutdoorShower,
   manhole: St.Manhole,
@@ -243,12 +247,12 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   officeChair: H.OfficeChair,
   wallClock: H.WallClock,
   alarmClock: H.AlarmClock,
-  vase: H.Vase,
+  vase: Pl.Vase,
   photoFrame: H.PhotoFrame,
   candles: H.Candles,
-  christmasTree: H.ChristmasTree,
+  christmasTree: Pl.ChristmasTree,
   wallShelf: H.WallShelf,
-  hangingPlant: H.HangingPlant,
+  hangingPlant: Pl.HangingPlant,
   chevalMirror: H.ChevalMirror,
   whiteboard: H.Whiteboard,
   petFountain: H.PetFountain,

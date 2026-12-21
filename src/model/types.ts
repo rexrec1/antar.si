@@ -8,7 +8,7 @@
  * sidewalk (paving stones, a curb on the edge facing the road and the grass), crosswalk, parking (bay lines), gravel,
  * water (a pond: below the ground, stone rim, drifting glints).
  */
-export type FloorMaterial = 'wood' | 'tile' | 'carpet' | 'concrete' | 'grass' | 'deck' | 'paving' | 'road' | 'sidewalk' | 'crosswalk' | 'parking' | 'gravel' | 'water'
+export type FloorMaterial = 'wood' | 'tile' | 'carpet' | 'concrete' | 'grass' | 'deck' | 'paving' | 'road' | 'sidewalk' | 'crosswalk' | 'parking' | 'gravel' | 'water' | 'herringbone' | 'walnut' | 'marble' | 'terrazzo' | 'slate'
 
 /**
  * Room type, for homes with a garden, a balcony or several floors: room (default) and garage have walls; balcony and

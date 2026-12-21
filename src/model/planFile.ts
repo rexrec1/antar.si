@@ -36,6 +36,11 @@ const FLOORS: Record<FloorMaterial, true> = {
   parking: true,
   gravel: true,
   water: true,
+  herringbone: true,
+  walnut: true,
+  marble: true,
+  terrazzo: true,
+  slate: true,
 }
 const ROOM_TYPES: Record<RoomType, true> = { room: true, garage: true, balcony: true, terrace: true, garden: true }
 /** Optional item fields read as numbers and as text */

@@ -26,168 +26,6 @@ function base(key: string, draw: (g: CanvasRenderingContext2D, size: number) => 
   return t
 }
 
-/**
- * Floor texture; returns a copy with its repeat set for the room size. flow: traffic direction of a road (from the road
- * pieces it connects to, computed by RoomMesh); without it the road runs along the long side of the area.
- */
-export function floorTexture(kind: FloorMaterial, w: number, d: number, flow?: 'x' | 'z' | null) {
-  // Road, crosswalk and parking markings follow the area's orientation (below, markedFloor)
-  if (kind === 'road' || kind === 'crosswalk' || kind === 'parking') return markedFloor(kind, w, d, flow ?? null)
-  const src = base(`floor-${kind}`, (g, s) => {
-    if (kind === 'wood') {
-      g.fillStyle = C.woodFloor
-      g.fillRect(0, 0, s, s)
-      g.strokeStyle = C.woodLine
-      g.lineWidth = 2
-      for (let i = 0; i < 8; i++) {
-        const y = i * 32
-        g.beginPath()
-        g.moveTo(0, y + 1)
-        g.lineTo(s, y + 1)
-        g.stroke()
-        const seam = ((i * 97) % s) + 0.5
-        g.beginPath()
-        g.moveTo(seam, y)
-        g.lineTo(seam, y + 32)
-        g.stroke()
-      }
-    } else if (kind === 'tile') {
-      g.fillStyle = C.tile
-      g.fillRect(0, 0, s, s)
-      g.strokeStyle = C.tileLine
-      g.lineWidth = 4
-      for (let i = 0; i <= 2; i++) {
-        g.beginPath()
-        g.moveTo(0, i * (s / 2))
-        g.lineTo(s, i * (s / 2))
-        g.moveTo(i * (s / 2), 0)
-        g.lineTo(i * (s / 2), s)
-        g.stroke()
-      }
-    } else if (kind === 'carpet') {
-      g.fillStyle = C.carpet
-      g.fillRect(0, 0, s, s)
-      const img = g.getImageData(0, 0, s, s)
-      for (let i = 0; i < img.data.length; i += 4) {
-        const n = ((i * 2654435761) % 255) / 255 - 0.5
-        img.data[i] += n * 10
-        img.data[i + 1] += n * 10
-        img.data[i + 2] += n * 10
-      }
-      g.putImageData(img, 0, 0)
-    } else if (kind === 'grass') {
-      // Grass: green ground, short light and dark blade strokes
-      g.fillStyle = '#93c46f'
-      g.fillRect(0, 0, s, s)
-      let seed = 3
-      const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280
-      g.lineWidth = 1.4
-      for (let i = 0; i < 1400; i++) {
-        const x = rnd() * s
-        const y = rnd() * s
-        g.strokeStyle = rnd() > 0.5 ? 'rgba(70, 130, 50, 0.45)' : 'rgba(190, 230, 140, 0.4)'
-        g.beginPath()
-        g.moveTo(x, y)
-        g.lineTo(x + (rnd() - 0.5) * 3, y - 3 - rnd() * 4)
-        g.stroke()
-      }
-    } else if (kind === 'deck') {
-      // Wooden deck: wide dark boards with gaps between them
-      g.fillStyle = '#b98a5c'
-      g.fillRect(0, 0, s, s)
-      for (let i = 0; i < 4; i++) {
-        const y = i * (s / 4)
-        g.fillStyle = i % 2 ? '#c49668' : '#b48558'
-        g.fillRect(0, y + 3, s, s / 4 - 6)
-        g.fillStyle = 'rgba(60, 35, 15, 0.55)'
-        g.fillRect(0, y, s, 3)
-      }
-    } else if (kind === 'paving') {
-      // Paving: staggered rows of square stones, light joints
-      g.fillStyle = '#c9c4ba'
-      g.fillRect(0, 0, s, s)
-      const n = 4
-      const t = s / n
-      for (let r = 0; r < n; r++)
-        for (let c = -1; c < n; c++) {
-          const x = c * t + (r % 2 ? t / 2 : 0)
-          g.fillStyle = (r * 7 + c * 3) % 3 === 0 ? '#d8d4cb' : (r + c) % 2 ? '#d1ccc2' : '#dcd8d0'
-          g.fillRect(x + 3, r * t + 3, t - 6, t - 6)
-        }
-    } else if (kind === 'sidewalk') {
-      // Sidewalk: 40 cm light gray square tiles, dark joints, slight tone change from tile to tile
-      g.fillStyle = '#b4b8c5'
-      g.fillRect(0, 0, s, s)
-      const n = 4
-      const t = s / n
-      const tones = ['#dcdee6', '#d3d6df', '#e2e4ea', '#d7d9e1']
-      for (let r = 0; r < n; r++)
-        for (let c = 0; c < n; c++) {
-          g.fillStyle = tones[(r * 3 + c * 5 + ((r * c) % 3)) % tones.length]
-          g.fillRect(c * t + 2, r * t + 2, t - 4, t - 4)
-        }
-      speckle(g, s, 5, 900, 'rgba(90, 96, 120, 0.08)', 'rgba(255, 255, 255, 0.18)')
-    } else if (kind === 'gravel') {
-      // Gravel: warm beige ground, small overlapping round stones (stones crossing an edge continue on the opposite side)
-      g.fillStyle = '#cdc3b1'
-      g.fillRect(0, 0, s, s)
-      let seed = 21
-      const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280
-      const stones = ['#e9e3d7', '#d9d0bf', '#c2b8a5', '#f3efe7', '#b5aa96', '#dcd6cc']
-      for (let i = 0; i < 1500; i++) {
-        const x = rnd() * s
-        const y = rnd() * s
-        const rx = 1.6 + rnd() * 2.8
-        const ry = rx * (0.6 + rnd() * 0.35)
-        const a = rnd() * Math.PI
-        const col = stones[Math.floor(rnd() * stones.length)]
-        for (const ox of [-s, 0, s])
-          for (const oy of [-s, 0, s]) {
-            if (x + ox < -6 || x + ox > s + 6 || y + oy < -6 || y + oy > s + 6) continue
-            g.fillStyle = 'rgba(80, 66, 46, 0.22)'
-            g.beginPath()
-            g.ellipse(x + ox + 0.6, y + oy + 0.9, rx, ry, a, 0, Math.PI * 2)
-            g.fill()
-            g.fillStyle = col
-            g.beginPath()
-            g.ellipse(x + ox, y + oy, rx, ry, a, 0, Math.PI * 2)
-            g.fill()
-          }
-      }
-    } else if (kind === 'water') {
-      // Water (pond): wavy bands from deep to light blue and light wave crests; integer frequencies tile seamlessly
-      const img = g.createImageData(s, s)
-      const deep = [61, 143, 214]
-      const light = [124, 196, 238]
-      const P2 = Math.PI * 2
-      for (let y = 0; y < s; y++)
-        for (let x = 0; x < s; x++) {
-          const u = x / s
-          const v = y / s
-          const w1 = Math.sin(P2 * (2 * v + 0.18 * Math.sin(P2 * (3 * u + 0.4 * Math.sin(P2 * v)))))
-          const w2 = Math.sin(P2 * (3 * u + 2 * v + 0.25 * Math.sin(P2 * 2 * v)))
-          const t = 0.5 + 0.32 * w1 + 0.18 * w2
-          const crest = Math.max(0, w1 * 0.6 + w2 * 0.4 - 0.72) * 2.2
-          const i = (y * s + x) * 4
-          for (let k = 0; k < 3; k++) img.data[i + k] = Math.min(255, Math.round(deep[k] + (light[k] - deep[k]) * t + (255 - light[k]) * crest))
-          img.data[i + 3] = 255
-        }
-      g.putImageData(img, 0, 0)
-    } else {
-      g.fillStyle = C.concrete
-      g.fillRect(0, 0, s, s)
-      g.strokeStyle = '#d8d9e2'
-      g.lineWidth = 3
-      g.strokeRect(1.5, 1.5, s - 3, s - 3)
-    }
-  })
-  const scale = kind === 'tile' ? 1.2 : kind === 'wood' ? 1.6 : kind === 'grass' ? 2.5 : kind === 'deck' ? 1.4 : kind === 'sidewalk' ? 1.6 : kind === 'gravel' ? 1.4 : kind === 'water' ? 3 : 2
-  const t = src.clone()
-  t.needsUpdate = true
-  t.repeat.set(w / scale, d / scale)
-  return t
-}
-
 /** Seeded fine grain (sidewalk, asphalt): n dots of 1-2 px, half dark and half light. */
 function speckle(g: CanvasRenderingContext2D, s: number, seed: number, n: number, dark: string, light: string, h = s) {
   let k = seed
@@ -207,8 +45,8 @@ function speckle(g: CanvasRenderingContext2D, s: number, seed: number, n: number
  * area is turned (depth larger than width) the same drawing is rotated by 90°.
  */
 
-/** Asphalt and road marking colors: soft dark gray blue that suits the pastel scene, off-white paint. */
-const ASPHALT = '#6d7286'
+/** Asphalt and road marking colors: dark gray, off-white paint. */
+const ASPHALT = '#565a62'
 const MARK = '#f2f3f8'
 /** Pixels per meter in marked floor textures. */
 const MPX = 64
@@ -223,7 +61,7 @@ const PERIOD: Record<MarkKind, number> = { road: 3, crosswalk: 1, parking: 2.5 }
  * line, four lanes (9 m and up) a double solid center line plus dashed lines between lanes. Roads under 2.5 m are plain asphalt.
  */
 function drawMarks(kind: MarkKind, g: CanvasRenderingContext2D, P: number, A: number, across: number) {
-  g.fillStyle = kind === 'parking' ? '#757a8d' : ASPHALT
+  g.fillStyle = kind === 'parking' ? '#62666e' : ASPHALT
   g.fillRect(0, 0, P, A)
   speckle(g, P, kind.length * 13, Math.round((P * A) / 70), 'rgba(24, 28, 44, 0.12)', 'rgba(255, 255, 255, 0.08)', A)
   g.fillStyle = MARK
@@ -258,8 +96,13 @@ function drawMarks(kind: MarkKind, g: CanvasRenderingContext2D, P: number, A: nu
 }
 
 const markCache = new Map<string, THREE.CanvasTexture>()
-/** Road, crosswalk and parking texture: a centered copy that repeats along the flow (or long side) and covers the width once. */
-function markedFloor(kind: MarkKind, w: number, d: number, flow: 'x' | 'z' | null) {
+/**
+ * Road, crosswalk and parking texture: a centered copy that repeats along the flow (or long side) and covers the width once.
+ * flow: traffic direction (from the road pieces it connects to, computed by RoomMesh). Null for the other floors, which are
+ * drawn by a shader (kit/surface.ts).
+ */
+export function markedFloor(kind: FloorMaterial, w: number, d: number, flow: 'x' | 'z' | null) {
+  if (kind !== 'road' && kind !== 'crosswalk' && kind !== 'parking') return null
   // Axis the pattern repeats along: traffic direction for a road, crossing direction for a crosswalk (across traffic); long side if unknown
   const alongX = flow && kind !== 'parking' ? (kind === 'road') === (flow === 'x') : w >= d
   const across = Math.max(0.5, Math.round((alongX ? d : w) * 4) / 4)
@@ -297,22 +140,6 @@ function markedFloor(kind: MarkKind, w: number, d: number, flow: 'x' | 'z' | nul
     t.repeat.set(1, len / period)
     t.offset.set(0, off)
   }
-  return t
-}
-
-/**
- * Glint sliding over pond water: light wave crests (white, alpha only), integer frequencies: seamless.
- * RoomMesh slides it slowly over the water.
- */
-export function waterGlintTexture() {
-  const t = dataTexture('water-glint', 128, (u, v) => {
-    const P2 = Math.PI * 2
-    const a = Math.sin(P2 * (3 * u + 0.35 * Math.sin(P2 * (2 * v + 0.2 * Math.sin(P2 * u)))))
-    const b = Math.sin(P2 * (2 * v - u + 0.3 * Math.sin(P2 * 3 * u)))
-    const c = Math.exp(-((a / 0.14) ** 2)) * 0.55 + Math.exp(-((b / 0.12) ** 2)) * 0.4
-    return [1, 1, 1, Math.min(1, c) * 0.5]
-  })
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
   return t
 }
 

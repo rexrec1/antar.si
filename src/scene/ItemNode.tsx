@@ -174,7 +174,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   })
 
   const v: Visual = useMemo(() => {
-    const opening = { related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, at: { x: item.x, z: item.z, rot: item.rot, y: item.y } }
+    const opening = { main: entity, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, at: { x: item.x, z: item.z, rot: item.rot, y: item.y } }
     if (!entity) {
       // An unbound solar garden light turns on by itself at night (roomLights.ts lights the garden)
       const solar = item.kind === 'gardenLight' && opts.powerSource === 'solar' && !item.entityId && night

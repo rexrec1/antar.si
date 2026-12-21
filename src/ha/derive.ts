@@ -53,6 +53,51 @@ export function isActive(e?: HassEntity): boolean {
   }
 }
 
+/**
+ * Whether a device is running: isActive always counts sensors as on (so the card shows a value); here a power sensor
+ * above 8 W or a current above 0.05 A means running, other sensors (battery, temperature) do not count. A binary sensor
+ * of class "running", "power", "plug" or "moving" means running when on.
+ */
+export function isRunning(e?: HassEntity) {
+  if (!e) return false
+  const d = domainOf(e.entity_id)
+  if (d === 'sensor') {
+    const v = Number(e.state)
+    const dc = deviceClass(e)
+    if (!Number.isFinite(v)) return false
+    return dc === 'power' ? v > 8 : dc === 'current' ? v > 0.05 : false
+  }
+  if (d === 'binary_sensor') return RUN_CLASSES.includes(deviceClass(e) ?? '') && e.state === 'on'
+  return isActive(e)
+}
+const RUN_CLASSES = ['running', 'power', 'plug', 'moving', 'heat', 'sound', 'vibration']
+const AT_WORK = /^(run|running|washing|drying|rinsing|spinning|active|heating|preheating|cooking|baking|on)$/i
+
+/**
+ * A plugged-in machine at work (washer, dryer, dishwasher, stick vacuum): a plug that is on does not mean it runs (for a
+ * vacuum it is the charger). With a power sensor, above 8 W; else the machine's own state ("run", "washing" as in Home
+ * Connect; "cleaning" for a vacuum).
+ */
+export function isBusy(all: HassEntity[]) {
+  const power = all.find((e) => domainOf(e.entity_id) === 'sensor' && deviceClass(e) === 'power' && Number.isFinite(Number(e.state)))
+  if (power) return Number(power.state) > 8
+  return all.some((e) => {
+    const d = domainOf(e.entity_id)
+    if (d === 'vacuum') return e.state === 'cleaning'
+    if (d === 'sensor' || d === 'binary_sensor' || d === 'select') return isRunning(e) || (d !== 'binary_sensor' && AT_WORK.test(e.state))
+    return false
+  })
+}
+
+/** Whether one of the entities tells if the machine runs (a power sensor, a state in words, a "running" contact), not only its plug */
+export const tellsWork = (all: HassEntity[]) =>
+  all.some((e) => {
+    const d = domainOf(e.entity_id)
+    if (d === 'binary_sensor') return RUN_CLASSES.includes(deviceClass(e) ?? '')
+    if (d === 'vacuum' || d === 'select') return true
+    return d === 'sensor' && !isUnavailable(e) && (deviceClass(e) === 'power' || !Number.isFinite(Number(e.state)))
+  })
+
 /** Light intensity 0-1 (0 when off). 1 when on without brightness info. */
 export function lightLevel(e?: HassEntity) {
   if (!isActive(e)) return 0

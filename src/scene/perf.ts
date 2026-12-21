@@ -2,6 +2,7 @@
  * Performance counters (for tests and diagnostics): frames drawn, draw calls and triangles of the last frame.
  * PerfProbe fills them every frame; window.__homescape.perf() reads them. Also scene state for tests: the position in the
  * day/night transition (skyBlend: 0 day, 1 night) and the number of outline shells added to the selected item (outlines).
+ * batched: kit primitives drawn through the batch's instanced meshes (kit/batch.ts).
  */
 export const perf = {
   frames: 0,
@@ -14,4 +15,5 @@ export const perf = {
   ambient: 0,
   skyBlend: -1,
   outlines: 0,
+  batched: 0,
 }

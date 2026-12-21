@@ -4,6 +4,8 @@ import * as THREE from 'three'
 import { useView } from '../camera'
 import { addWhole } from '../cameraFeed'
 import { ambientEnter, ambientLeave, markShadows } from '../frame'
+import { shadeOf } from './palette'
+import { lit } from './surface'
 import { glowTexture, lineGlowTexture, washTexture } from './textures'
 
 /* Effects that make state visible: glow, light, mist, airflow, motion ripple. */
@@ -11,13 +13,8 @@ import { glowTexture, lineGlowTexture, washTexture } from './textures'
 /** Surface material that glows when on (bulb, display, LED). One per item; disposed when the component unmounts. */
 export function useLitMaterial(base: string, on: boolean, color: string, level = 1, strength = 1.6) {
   const m = useMemo(() => {
-    const lit = on && level > 0
-    return new THREE.MeshStandardMaterial({
-      color: lit ? color : base,
-      emissive: lit ? color : '#000000',
-      emissiveIntensity: lit ? 0.35 + level * strength : 0,
-      roughness: 0.45,
-    })
+    if (!on || level <= 0) return new THREE.MeshStandardMaterial({ color: shadeOf(base), roughness: 0.45 })
+    return lit(new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35 + level * strength, roughness: 0.45 }))
   }, [base, on, color, level, strength])
   useEffect(() => () => m.dispose(), [m])
   return m
@@ -91,10 +88,11 @@ export function useAmbient(active: boolean, slow = false) {
   }, [active, lite, slow])
 }
 
-/** Diffuser mist: spheres that rise and fade. */
+/** Mist, steam and smoke: soft puffs that rise, spread and fade. */
 export function Mist({ active, y = 0.3, color = '#ffffff', size = 1 }: { active: boolean; y?: number; color?: string; size?: number }) {
   const group = useRef<THREE.Group>(null)
-  const seeds = useMemo(() => Array.from({ length: 7 }, (_, i) => ({ phase: i / 7, dx: Math.sin(i * 2.1) * 0.05, dz: Math.cos(i * 1.7) * 0.05 })), [])
+  const tex = useMemo(() => glowTexture(), [])
+  const seeds = useMemo(() => Array.from({ length: 9 }, (_, i) => ({ phase: (i * 0.618) % 1, dx: Math.sin(i * 2.1) * 0.05, dz: Math.cos(i * 1.7) * 0.05 })), [])
   useAmbient(active)
   useFrame(({ clock }) => {
     const g = group.current
@@ -103,23 +101,23 @@ export function Mist({ active, y = 0.3, color = '#ffffff', size = 1 }: { active:
     if (!active) return
     g.children.forEach((child, i) => {
       const s = seeds[i]
-      const t = (clock.elapsedTime * 0.35 + s.phase) % 1
-      child.position.set(s.dx * size * (1 + t * 3), y + t * 0.7 * Math.sqrt(size), s.dz * size * (1 + t * 3))
-      child.scale.setScalar((0.05 + t * 0.12) * size)
-      ;((child as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.55
+      const t = (clock.elapsedTime * 0.3 + s.phase) % 1
+      child.position.set(s.dx * size * (1 + t * 3.4), y + t * 0.75 * Math.sqrt(size), s.dz * size * (1 + t * 3.4))
+      child.scale.setScalar((0.16 + t * 0.44) * size)
+      ;((child as THREE.Sprite).material as THREE.SpriteMaterial).opacity = (1 - t) ** 1.4 * Math.min(1, t * 6) * 0.5
     })
   })
   return (
     <group ref={group} visible={false}>
       {seeds.map((_, i) => (
-        <mesh key={i}>
-          <sphereGeometry args={[1, 10, 10]} />
-          <meshBasicMaterial color={color} transparent opacity={0} depthWrite={false} />
-        </mesh>
+        <sprite key={i} raycast={noHit} renderOrder={8}>
+          <spriteMaterial map={tex} color={color} transparent opacity={0} depthWrite={false} />
+        </sprite>
       ))}
     </group>
   )
 }
+const noHit = () => null
 
 /**
  * Music note shapes (♪ single, ♫ beamed pair): flat shape geometry, centered, about 1 unit tall. Built once.
@@ -255,17 +253,30 @@ export function Spin({ speed, axis = 'z', name, children }: { speed: number; axi
   )
 }
 
-/** Rotation that eases toward a value (like a door opening). Requests frames and shadows until done. */
-export function useEased(target: number, speed = 6) {
+const stepClock = (time: { value: number }, dt: number) => {
+  time.value += Math.min(dt, 0.1)
+}
+/** Clock of the water in a basin (kit/surface.ts > waterMaterial): runs while its pump or jets do */
+export function useWaterClock(on: boolean) {
+  const time = useMemo(() => ({ value: 3 }), [])
+  useAmbient(on, true)
+  useFrame((_, dt) => {
+    if (on) stepClock(time, dt)
+  })
+  return time
+}
+
+/** Rotation about one axis that eases toward a value (like a door opening). Requests frames and shadows until done. */
+export function useEased(target: number, speed = 6, axis: 'x' | 'y' = 'y') {
   const ref = useRef<THREE.Group>(null)
   const invalidate = useThree((s) => s.invalidate)
   useEffect(() => invalidate(), [target, invalidate])
   useFrame((state, dt) => {
     const g = ref.current
     if (!g) return
-    const d = target - g.rotation.y
+    const d = target - g.rotation[axis]
     if (Math.abs(d) < 0.0005) return
-    g.rotation.y += d * Math.min(1, dt * speed)
+    g.rotation[axis] += d * Math.min(1, dt * speed)
     markShadows(1)
     state.invalidate()
   })

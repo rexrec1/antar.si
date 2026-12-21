@@ -5,21 +5,23 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { deviceClass, domainOf, isActive, lightColor, lightLevel, num } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
-import { GARAGE_DOOR, gardenLightDimensions, gardenLightScale, regularTreeScale } from '@/model/catalog'
+import { GARAGE_DOOR, gardenLightDimensions, gardenLightScale } from '@/model/catalog'
 import { APERTURE_INSET, WALL_CUT_H, WALL_H, WALL_INNER_H, WALL_T } from '@/model/geometry'
 import { U_FLIGHT, U_GAP, U_LANDING, U_SIZE, wallSides } from '@/model/stairs'
 import { roofView, useView } from '../camera'
 import { markShadows } from '../frame'
-import { Glow, Mist, Spin, useAmbient, useEased, useLitMaterial, useWhole } from './effects'
-import { C } from './palette'
+import { Glow, Mist, Spin, useAmbient, useEased, useLitMaterial, useWaterClock, useWhole } from './effects'
+import { C, shadeOf } from './palette'
+import { FenceHedge } from './plants'
 import { Ball, Box, Cyl, mat, rng } from './primitives'
+import { pane, waterMaterial } from './surface'
 import { glowTexture, pegboardTexture, woodGrainTexture } from './textures'
 import { gainOf, type Visual } from './visual'
 
 /*
- * Garden, balcony, garage and building items: tree, bush, flower bed, garden lamp, string lights, sprinkler, robot mower,
- * barbecue, parasol, lounger, garden table, pool, hot tub, garden gate, fence, mailbox, solar panel, weather station,
- * swing, drying rack, awning; car, charging station, bicycle, motorcycle, workbench, tool board, metal shelf; stairs,
+ * Garden, balcony, garage and building items (plants are in plants.tsx, cars in car.tsx): garden lamp, string lights,
+ * sprinkler, robot mower, barbecue, parasol, lounger, garden table, pool, hot tub, garden gate, fence, mailbox, solar panel, weather station,
+ * swing, drying rack, awning; charging station, bicycle, motorcycle, workbench, tool board, metal shelf; stairs,
  * garage door. Local convention: origin at the center of the base on the floor, front faces +z, wall items have their back
  * at -z. Heavily repeated parts (leaves, fence boards, flowers, bulbs, steps) are one cached merged geometry: the selection
  * outline and box are measured from mesh geometry, so InstancedMesh is used only for effects outside the selection (drops,
@@ -59,7 +61,7 @@ function merge(parts: Part[], uv = false) {
     x.applyMatrix4(_m.compose(_p.set(...p), q ?? _q.setFromEuler(_e.set(...r)), _s))
     // A part that already has colors (merged earlier) keeps them
     if (colored && (c || !x.attributes.color)) {
-      _col.set(c ?? '#ffffff')
+      _col.set(shadeOf(c ?? '#ffffff'))
       const n = x.attributes.position.count
       const arr = new Float32Array(n * 3)
       for (let i = 0; i < n; i++) {
@@ -166,10 +168,6 @@ function pixelTexture(key: string, w: number, h: number, f: (u: number, v: numbe
   return t
 }
 
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
-  return t * t * (3 - 2 * t)
-}
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
 /**
@@ -217,220 +215,6 @@ function tintLight(v: Visual) {
 
 /** Effect mesh: excluded from the selection box and from clicks. */
 const AID = { userData: { selectionAid: true }, raycast: () => null } as const
-
-/* ---------- tree ---------- */
-
-const TRUNK = '#8b6545'
-const TREE_KINDS = ['oak', 'pine', 'palm', 'olive']
-
-/** Palm frond: a long leaf along local +x that arches and droops, folded along the middle; length 1, sized by scale. */
-function frondGeometry() {
-  return cached('frond', () => {
-    const N = 12
-    const pos: number[] = []
-    const idx: number[] = []
-    for (let i = 0; i <= N; i++) {
-      const t = i / N
-      const y = 0.3 * Math.sin(t * Math.PI * 0.7) - 0.55 * t * t
-      const hw = 0.13 * Math.pow(Math.sin(Math.min(1, t * 1.6) * (Math.PI / 2)), 0.8) * (1 - t * 0.85) + 0.01
-      pos.push(t, y - hw * 0.25, -hw, t, y + hw * 0.18, 0, t, y - hw * 0.25, hw)
-    }
-    for (let i = 0; i < N; i++) {
-      const a = i * 3
-      const b = a + 3
-      idx.push(a, b, a + 1, a + 1, b, b + 1, a + 1, b + 1, a + 2, a + 2, b + 1, b + 2)
-    }
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-    g.setIndex(idx)
-    g.computeVertexNormals()
-    return g
-  })
-}
-
-/** The whole tree (trunk, branches, leaves) as one vertex colored geometry; once per kind, seeded (always the same). */
-function treeGeometry(kind: string) {
-  return cached(`tree-${kind}`, () => {
-    const r = rng(17 + kind.length * 31)
-    const parts: Part[] = []
-    if (kind === 'pine') {
-      parts.push({ g: cylG(0.13, 1.3, 9, 0.08), p: [0, 0.65, 0], c: TRUNK })
-      const greens = ['#2f7d5b', C.leafDark, '#357f60', '#46a477', '#3a8f68']
-      for (let i = 0; i < 5; i++) {
-        const t = i / 4
-        const rad = 0.78 - t * 0.52
-        const h = 1.05 - t * 0.3
-        parts.push({ g: new THREE.ConeGeometry(rad, h, 9), p: [0, 1.0 + i * 0.62 + h / 2, 0], r: [0, i * 0.7, 0], c: greens[i] })
-      }
-    } else if (kind === 'palm') {
-      // Ringed, slightly curved trunk: segments alternate between two tones
-      const pt = (t: number): V3 => [0.35 * t * t, 3.75 * t, 0]
-      const n = 10
-      for (let i = 0; i < n; i++) parts.push(rod(pt(i / n), pt((i + 1) / n), 0.13 - (i / n) * 0.045, i % 2 ? '#8a6a46' : '#a3825a', 9))
-      const top = pt(1)
-      const fr = frondGeometry()
-      for (let i = 0; i < 9; i++) {
-        const az = i * 2.39996 + r() * 0.3
-        const up = 0.25 + r() * 0.35
-        const len = 1.45 + r() * 0.35
-        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, az, up, 'YZX'))
-        parts.push({ g: fr, p: [top[0], top[1] + 0.05, top[2]], q, s: len, c: i % 3 ? C.leaf : C.leafDark })
-      }
-      for (let i = 0; i < 3; i++) parts.push({ g: icoG(0.075, 1), p: [top[0] + Math.cos(i * 2.1) * 0.1, top[1] - 0.08, Math.sin(i * 2.1) * 0.1], c: '#7a5532' })
-    } else if (kind === 'olive') {
-      // Short, twisted trunk that forks in two; flattened gray green crown
-      const bark = '#7d6a58'
-      parts.push(rod([0, 0, 0], [0.08, 0.5, 0.03], 0.11, bark, 8), rod([0.08, 0.5, 0.03], [-0.04, 0.95, -0.05], 0.095, bark, 8))
-      parts.push(rod([-0.04, 0.95, -0.05], [-0.32, 1.55, 0.14], 0.065, bark, 7), rod([-0.04, 0.95, -0.05], [0.3, 1.5, -0.1], 0.065, bark, 7), rod([-0.04, 0.95, -0.05], [0.04, 1.65, 0.05], 0.06, bark, 7))
-      const greys = ['#8fa58a', '#a7b8a0', '#7b9276', '#98ad91']
-      const blobs: [number, number, number, number][] = [[0, 1.95, 0, 0.55], [-0.38, 1.75, 0.18, 0.42], [0.36, 1.72, -0.12, 0.42], [0.1, 2.2, -0.15, 0.38], [-0.15, 2.15, 0.25, 0.35], [0.3, 2.0, 0.3, 0.33]]
-      blobs.forEach(([x, y, z, rad], i) => parts.push({ g: icoG(rad, 1), p: [x, y, z], s: [1, 0.72, 1], r: [0, r() * 3, 0], c: greys[i % greys.length] }))
-    } else {
-      // Deciduous (oak style): thick trunk, two branches, clustered foliage balls
-      parts.push({ g: cylG(0.17, 2.1, 10, 0.1), p: [0, 1.05, 0], c: TRUNK })
-      parts.push(rod([0, 1.5, 0], [0.5, 2.25, 0.12], 0.06, TRUNK, 7), rod([0, 1.7, 0], [-0.45, 2.35, -0.15], 0.055, TRUNK, 7))
-      const greens = [C.leaf, C.leafDark, '#4fae80', C.mint, '#45a173']
-      parts.push({ g: icoG(0.8, 1), p: [0, 2.95, 0], c: greens[0] })
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2 + r() * 0.4
-        const rad = 0.5 + r() * 0.14
-        parts.push({ g: icoG(rad, 1), p: [Math.cos(a) * 0.62, 2.45 + r() * 0.5, Math.sin(a) * 0.62], r: [r() * 3, r() * 3, 0], c: greens[(i + 1) % greens.length] })
-      }
-      parts.push({ g: icoG(0.55, 1), p: [0.2, 3.55, -0.12], c: greens[3] }, { g: icoG(0.48, 1), p: [-0.28, 3.45, 0.22], c: greens[1] }, { g: icoG(0.42, 1), p: [0.05, 3.85, 0.05], c: greens[2] })
-    }
-    return merge(parts)
-  })
-}
-
-/**
- * Tree (about 2.6-4.3 m; the crown may extend past the footprint). Kind Item.variant: 'oak' deciduous (trunk, branches,
- * clustered low poly foliage balls), 'pine' (stacked cones), 'palm' (ringed curved trunk, drooping fronds, coconuts),
- * 'olive' (short twisted trunk, gray green crown). One merged mesh, seeded: the same on every load.
- */
-/**
- * Regular trees with adjustable height.
- * Supports deciduous, pine, palm and olive.
- */
-export function Tree({ v }: P) {
-  const kind = TREE_KINDS.includes(v.opts.variant ?? '')
-    ? v.opts.variant!
-    : 'oak'
-
-  const scale = regularTreeScale(v.opts.len)
-
-  return (
-    <group scale={[scale, scale, scale]}>
-      <M
-        g={treeGeometry(kind)}
-        m={vcMat(0.85, true, kind === 'palm')}
-      />
-    </group>
-  )
-}
-
-/* ---------- bush ---------- */
-
-/** Round bush: a few foliage balls with small flowers on top (built once). */
-function roundBushGeometry() {
-  return cached('bush-round', () => {
-    const balls: [number, number, number, number, string][] = [
-      [-0.2, 0.3, 0.02, 0.29, C.leaf],
-      [0.2, 0.28, -0.03, 0.28, C.leafDark],
-      [0, 0.42, 0, 0.32, '#4fae80'],
-      [-0.08, 0.62, 0.04, 0.22, C.mint],
-      [0.12, 0.56, -0.05, 0.2, C.leaf],
-    ]
-    const parts: Part[] = balls.map(([x, y, z, r, c], i) => ({ g: icoG(r, 1), p: [x, y, z], r: [i, i * 2, 0], c }))
-    const r = rng(5)
-    for (let i = 0; i < 7; i++) {
-      const a = r() * Math.PI * 2
-      const t = 0.3 + r() * 0.9
-      parts.push({ g: icoG(0.035, 0), p: [Math.cos(a) * 0.28, 0.3 + t * 0.32, Math.sin(a) * 0.24 + 0.04], c: i % 2 ? '#ffffff' : '#ff8fc4' })
-    }
-    return merge(parts)
-  })
-}
-
-/** Trimmed hedge: rounded box body with slight bumps on top and sides (once per length). */
-function hedgeGeometry(L: number) {
-  return cached(`hedge-${L.toFixed(2)}`, () => {
-    const r = rng(Math.round(L * 100) + 3)
-    const parts: Part[] = [{ g: rboxG(L, 1.0, 0.54, 0.09), p: [0, 0.52, 0], c: C.leafDark }]
-    const greens = [C.leaf, '#4fae80', '#45a173', C.leafDark]
-    const pick = () => greens[Math.floor(r() * greens.length)]
-    // two rows on top and two layers on each side of irregular leaf clusters: the box shape stays, the surface looks bumpy
-    const n = Math.max(2, Math.round((L - 0.1) / 0.2))
-    for (let i = 0; i < n; i++) {
-      const x = -L / 2 + 0.12 + (i * (L - 0.24)) / Math.max(1, n - 1)
-      for (const z of [-0.13, 0.13]) parts.push({ g: icoG(0.17 + r() * 0.05, 1), p: [x + (r() - 0.5) * 0.08, 0.99 + r() * 0.03, z + (r() - 0.5) * 0.04], r: [0, r() * 3, 0], s: [1.1, 0.45, 1], c: pick() })
-      for (const z of [-0.25, 0.25]) for (const y of [0.3, 0.68]) parts.push({ g: icoG(0.16 + r() * 0.05, 1), p: [x + (r() - 0.5) * 0.1, y + (r() - 0.5) * 0.12, z], r: [0, 0, r() * 3], s: [1.1, 1, 0.28], c: pick() })
-    }
-    return merge(parts)
-  })
-}
-
-/**
- * Bush. Item.variant 'round' (default): a round bush of a few foliage balls with small flowers on top (~0.8 m).
- * 'hedge': trimmed hedge, length Item.len (default 1.5 m, along x), height ~1.1 m, depth 0.6 m.
- */
-export function Bush({ v }: P) {
-  if (v.opts.variant === 'hedge') return <M g={hedgeGeometry(v.opts.len ?? 1.5)} m={vcMat(0.9, true)} />
-  return <M g={roundBushGeometry()} m={vcMat(0.9, true)} />
-}
-
-/* ---------- flower bed ---------- */
-
-const BLOSSOMS = ['#ff6fae', C.coral, C.sun, '#b58cff', '#ffffff', '#ff8a3d', C.brandLight]
-
-/** Flower bed flowers: two rows, each a stem, leaves at the base and a colored head (once per length, seeded). */
-function flowersGeometry(L: number) {
-  return cached(`flowers-${L.toFixed(2)}`, () => {
-    const r = rng(Math.round(L * 100) + 11)
-    const parts: Part[] = []
-    const n = Math.max(3, Math.round((L - 0.16) / 0.14))
-    for (const [row, z] of [[0, -0.11], [1, 0.11]] as const)
-      for (let i = 0; i < n; i++) {
-        const x = -L / 2 + 0.1 + ((i + row * 0.5) * (L - 0.2)) / n
-        const h = 0.16 + r() * 0.14
-        const top: V3 = [x + (r() - 0.5) * 0.05, 0.12 + h, z + (r() - 0.5) * 0.05]
-        parts.push(rod([x, 0.12, z], top, 0.007, C.leafDark, 5))
-        parts.push({ g: icoG(0.05, 0), p: [x, 0.14, z], s: [1, 0.45, 1], c: r() > 0.5 ? C.leaf : '#4fae80' })
-        parts.push({ g: icoG(0.038, 1), p: top, s: [1, 0.7, 1], c: BLOSSOMS[Math.floor(r() * BLOSSOMS.length)] })
-      }
-    return merge(parts)
-  })
-}
-
-/** Flower bed border: four low boards or stones (once per length and kind). */
-function bedBorderGeometry(L: number, stone: boolean) {
-  return cached(`bed-border-${L.toFixed(2)}-${stone}`, () => {
-    const h = 0.18
-    const t = 0.05
-    const g = (w: number, d: number) => (stone ? rboxG(w, h, d, 0.02) : boxG(w, h, d))
-    return merge([
-      { g: g(L, t), p: [0, h / 2, 0.3 - t / 2] },
-      { g: g(L, t), p: [0, h / 2, -0.3 + t / 2] },
-      { g: g(t, 0.6 - 2 * t), p: [L / 2 - t / 2, h / 2, 0] },
-      { g: g(t, 0.6 - 2 * t), p: [-L / 2 + t / 2, h / 2, 0] },
-    ])
-  })
-}
-
-/**
- * Flower bed: length Item.len (default 1.5 m, along x), depth 0.6 m. Low border (Item.variant 'wood' or 'stone'), soil,
- * two rows of colorful flowers (stem, base leaves, head; one merged mesh).
- */
-export function FlowerBed({ v }: P) {
-  const L = v.opts.len ?? 1.5
-  const stone = v.opts.variant === 'stone'
-  return (
-    <group>
-      <M g={bedBorderGeometry(L, stone)} m={mat(stone ? '#cdd0da' : C.kraftDark, { roughness: 0.9 })} />
-      <Box size={[L - 0.1, 0.12, 0.5]} position={[0, 0.06, 0]} color="#7a5a3c" />
-      <M g={flowersGeometry(L)} m={vcMat(0.75, true)} />
-    </group>
-  )
-}
 
 /* ---------- garden lamp ---------- */
 
@@ -959,10 +743,10 @@ export function Parasol({ v }: P) {
 
 /**
  * Sun lounger: wooden frame (side rails, legs, wheels at the head end), slatted base, cushion; raised backrest with a small
- * pillow at the -z end. Cushion color Item.body (default light blue).
+ * pillow at the -z end. Cushion color Item.body (default sand).
  */
 export function Lounger({ v }: P) {
-  const cushion = v.opts.body ?? C.brandPale
+  const cushion = v.opts.body ?? '#ddd6ca'
   const wood = C.kraft
   return (
     <group>
@@ -1036,39 +820,6 @@ export function OutdoorTable() {
 
 const COPING = 0.15
 
-/** Pool water texture: dark blue in the middle, lighter towards the edges, a light tile band at the edge, a dark lane line on the bottom (once per size). */
-function poolTexture(w: number, d: number) {
-  const W = w >= d ? 256 : Math.max(32, Math.round((256 * w) / d))
-  const H = w >= d ? Math.max(32, Math.round((256 * d) / w)) : 256
-  const deep = rgb01('#1f6fd1')
-  const light = rgb01('#86d6f5')
-  const tile = rgb01('#d9f3fb')
-  const lane = rgb01('#1650a8')
-  return pixelTexture(`pool-${w.toFixed(1)}x${d.toFixed(1)}`, W, H, (u, v) => {
-    const x = u * w
-    const z = v * d
-    const e = Math.min(x, w - x, z, d - z)
-    if (e < 0.05) return [...tile, 1]
-    const t = smooth(0.05, 0.9, e)
-    const long = w >= d
-    const across = long ? Math.abs(z - d / 2) : Math.abs(x - w / 2)
-    const along = long ? Math.min(x, w - x) : Math.min(z, d - z)
-    const k = across < 0.05 && along > 0.6 ? 0.85 : 0
-    return [mix(mix(light[0], deep[0], t), lane[0], k), mix(mix(light[1], deep[1], t), lane[1], k), mix(mix(light[2], deep[2], t), lane[2], k), 1]
-  })
-}
-
-/** Underwater caustics: wavy, crossing light lines; tiles seamlessly (built once). */
-function causticTexture() {
-  return pixelTexture('caustic', 256, 256, (u, v) => {
-    const P2 = Math.PI * 2
-    const n1 = Math.sin(P2 * (2 * u + 0.35 * Math.sin(P2 * (2 * v + 0.3 * Math.sin(P2 * u)))))
-    const n2 = Math.sin(P2 * (2 * v + 0.35 * Math.sin(P2 * (2 * u + 0.25 * Math.sin(P2 * v)))))
-    const c = Math.exp(-((n1 / 0.2) ** 2)) + Math.exp(-((n2 / 0.2) ** 2))
-    return [1, 1, 1, Math.min(1, c) * 0.6]
-  })
-}
-
 /** Pool coping (stone edge), once per size. */
 function copingGeometry(w: number, d: number) {
   return cached(`coping-${w.toFixed(2)}x${d.toFixed(2)}`, () =>
@@ -1100,9 +851,9 @@ function poolLadderGeometry() {
 
 /**
  * Pool: width Item.len (default 4 m, x), length Item.len2 (2.5 m, z). The ground cannot be cut, so it sits flush with the
- * surface: ~15 cm stone coping (top at ~5 cm), the water surface (dark middle, light blue edges, lane line), caustics and a
- * ladder on top. While the pump runs (main entity a switch that is on, or an extra switch that is on) the caustics drift
- * slowly. With a light bound (main entity a light that is on, or an extra light that is on) the water glows in that
+ * surface: ~15 cm stone coping (top at ~5 cm), the water (kit/surface.ts > waterMaterial: tiles and a web of light seen
+ * through waves) and a ladder on top. While the pump runs (main entity a switch that is on, or an extra switch that is on)
+ * the water moves. With a light bound (main entity a light that is on, or an extra light that is on) the water glows in that
  * light's color; a halo above it at night.
  */
 export function Pool({ v }: P) {
@@ -1114,49 +865,13 @@ export function Pool({ v }: P) {
   const light = tintLight(v)
   const lc = light?.color
   const ll = light?.level ?? 0
-  const tex = poolTexture(w, d)
-  const water = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        map: tex,
-        roughness: 0.12,
-        metalness: 0.1,
-        emissive: lc ?? '#000000',
-        emissiveMap: lc ? tex : null,
-        emissiveIntensity: lc ? ll * (v.night ? 0.9 : 0.45) : 0,
-      }),
-    [tex, lc, ll, v.night],
-  )
-  const caustic = useMemo(() => {
-    const t = causticTexture().clone()
-    t.needsUpdate = true
-    t.repeat.set(iw / 1.4, id / 1.4)
-    return { t, m: new THREE.MeshBasicMaterial({ map: t, color: '#e8fbff', transparent: true, opacity: 0.5, depthWrite: false }) }
-  }, [iw, id])
+  const time = useWaterClock(pump)
+  const water = useMemo(() => waterMaterial({ half: [iw / 2, id / 2], a: '#1b8fc4', b: '#7fd6e8', tiles: true, glow: lc, level: ll * (v.night ? 1.5 : 0.5), time }), [iw, id, lc, ll, v.night, time])
   useEffect(() => () => water.dispose(), [water])
-  useEffect(
-    () => () => {
-      caustic.t.dispose()
-      caustic.m.dispose()
-    },
-    [caustic],
-  )
-  const overlay = useRef<THREE.Mesh>(null)
-  useAmbient(pump, true)
-  useFrame((_, dt) => {
-    const map = (overlay.current?.material as THREE.MeshBasicMaterial | undefined)?.map
-    if (!pump || !map) return
-    const s = Math.min(dt, 0.1)
-    map.offset.x = (map.offset.x + s * 0.035) % 1
-    map.offset.y = (map.offset.y + s * 0.022) % 1
-  })
   return (
     <group>
-      <M g={copingGeometry(w, d)} m={mat('#e8e4da', { roughness: 0.9 })} />
+      <M g={copingGeometry(w, d)} m={mat('#dedad2', { finish: 'stone', roughness: 0.85 })} />
       <mesh rotation-x={-Math.PI / 2} position-y={0.02} material={water} receiveShadow>
-        <planeGeometry args={[iw, id]} />
-      </mesh>
-      <mesh ref={overlay} rotation-x={-Math.PI / 2} position-y={0.024} material={caustic.m} renderOrder={3} {...AID}>
         <planeGeometry args={[iw, id]} />
       </mesh>
       <M g={poolLadderGeometry()} m={mat(C.steel, { roughness: 0.25, metalness: 0.6 })} position={[w / 2 - 0.7, 0, -d / 2 + COPING]} />
@@ -1199,19 +914,8 @@ export function HotTub({ v }: P) {
   const bubbles = useRef<THREE.InstancedMesh>(null)
   const bubbleGeo = cached('bubble', () => new THREE.SphereGeometry(1, 8, 6))
   const foam = useMemo(() => new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75, depthWrite: false }), [])
-  const water = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: '#3aa9e6',
-        roughness: 0.1,
-        metalness: 0.1,
-        transparent: true,
-        opacity: 0.88,
-        emissive: lc ?? '#000000',
-        emissiveIntensity: lc ? ll * (v.night ? 1 : 0.3) : 0,
-      }),
-    [lc, ll, v.night],
-  )
+  const time = useWaterClock(on)
+  const water = useMemo(() => waterMaterial({ half: [0.8, 0.8], a: '#4aa8c4', b: '#a5dfe8', glow: lc, level: ll * (v.night ? 1.4 : 0.4), time }), [lc, ll, v.night, time])
   useEffect(
     () => () => {
       foam.dispose()
@@ -1236,12 +940,19 @@ export function HotTub({ v }: P) {
     })
     m.instanceMatrix.needsUpdate = true
   })
-  const shell = v.unavailable ? mat(DIM) : woodMat('#a07c5a')
+  const shell = v.unavailable ? mat(DIM) : mat(C.walnut)
   return (
     <group>
-      <Box size={[1.96, 0.78, 1.96]} position={[0, 0.39, 0]} material={shell} radius={0.12} />
-      <M g={tubRimGeometry()} m={mat('#eef0f5', { roughness: 0.4 })} />
-      <Box size={[1.6, 0.01, 1.6]} position={[0, 0.785, 0]} color="#bfe6f5" shadow={false} />
+      <Box size={[1.86, 0.78, 1.86]} position={[0, 0.39, 0]} color="#2b2d30" radius={0.1} />
+      {/* cladding of horizontal boards */}
+      {[0, 1, 2, 3, 4].map((i) => (
+        <group key={i} position={[0, 0.09 + i * 0.148, 0]}>
+          {[0, 1, 2, 3].map((k) => (
+            <Box key={k} size={[1.8, 0.134, 0.035]} position={[k === 1 ? 0.94 : k === 3 ? -0.94 : 0, 0, k === 0 ? 0.94 : k === 2 ? -0.94 : 0]} rotation-y={(k * Math.PI) / 2} material={shell} radius={0.006} />
+          ))}
+        </group>
+      ))}
+      <M g={tubRimGeometry()} m={mat('#ecebe8', { roughness: 0.35 })} />
       <mesh rotation-x={-Math.PI / 2} position-y={TUB_WATER} material={water} renderOrder={3}>
         <planeGeometry args={[1.6, 1.6]} />
       </mesh>
@@ -1285,53 +996,64 @@ function gateOpen(v: Visual) {
   return lock === 'unlocked' || lock === 'open'
 }
 
-/** Gate leaf (hinge at local x 0, 0.98 m wide): wood has a frame, vertical boards and a diagonal brace; metal a frame and bars (built once). */
-function gateLeafGeometry(metal: boolean) {
-  return cached(`gate-${metal}`, () => {
+/** Board fence parts between two x: horizontal boards with shadow gaps, up to y1 */
+const slats = (x0: number, x1: number, y1: number, c: string, z = 0): Part[] => {
+  const n = 7
+  const pitch = (y1 - 0.08) / n
+  return Array.from({ length: n }, (_, i): Part => ({ g: rboxG(x1 - x0, pitch - 0.02, 0.022, 0.003), p: [(x0 + x1) / 2, 0.08 + pitch * (i + 0.5), z], c: i % 3 === 1 ? '#8a6244' : c }))
+}
+const IRONWORK = '#2f3236'
+
+/**
+ * Gate leaf (hinge at local x 0, 0.98 m wide), built once per kind: 'slats' horizontal boards in a dark frame, 'wood' a
+ * frame, vertical boards and a diagonal brace, 'metal' a frame and bars.
+ */
+function gateLeafGeometry(kind: string) {
+  return cached(`gate-${kind}`, () => {
     const W = 0.98
     const parts: Part[] = []
-    if (metal) {
-      const c = '#2f3442'
+    if (kind === 'metal' || kind === 'slats') {
+      const c = IRONWORK
       parts.push({ g: boxG(0.04, 1.0, 0.04), p: [0.02, 0.55, 0], c }, { g: boxG(0.04, 1.0, 0.04), p: [W - 0.02, 0.55, 0], c })
-      parts.push({ g: boxG(W, 0.04, 0.04), p: [W / 2, 0.07, 0], c }, { g: boxG(W, 0.04, 0.04), p: [W / 2, 1.03, 0], c }, { g: boxG(W, 0.03, 0.03), p: [W / 2, 0.85, 0], c })
-      for (let i = 1; i < 10; i++) {
-        const x = (i * W) / 10
-        parts.push({ g: cylG(0.009, 0.96, 6), p: [x, 0.55, 0], c }, { g: new THREE.ConeGeometry(0.018, 0.05, 6), p: [x, 1.075, 0], c })
-      }
+      parts.push({ g: boxG(W, 0.04, 0.04), p: [W / 2, 0.07, 0], c }, { g: boxG(W, 0.04, 0.04), p: [W / 2, 1.03, 0], c })
+      if (kind === 'slats') parts.push(...slats(0.045, W - 0.045, 1.0, C.walnut))
+      else for (let i = 1; i < 10; i++) parts.push({ g: boxG(0.016, 0.94, 0.016), p: [(i * W) / 10, 0.55, 0], c })
     } else {
       const c = C.kraft
       const dark = C.kraftDark
-      for (let i = 0; i < 8; i++) parts.push({ g: boxG(0.105, 0.98, 0.022), p: [0.06 + i * 0.123, 0.56, 0.012], c: i % 2 ? c : '#e0b47c' })
+      for (let i = 0; i < 8; i++) parts.push({ g: boxG(0.105, 0.98, 0.022), p: [0.06 + i * 0.123, 0.56, 0.012], c: i % 2 ? c : '#d3a673' })
       parts.push({ g: boxG(W, 0.08, 0.03), p: [W / 2, 0.22, -0.014], c: dark }, { g: boxG(W, 0.08, 0.03), p: [W / 2, 0.9, -0.014], c: dark })
       parts.push({ g: boxG(Math.hypot(W - 0.1, 0.6), 0.07, 0.028), p: [W / 2, 0.56, -0.014], r: [0, 0, Math.atan2(0.6, W - 0.1)], c: dark })
     }
-    parts.push({ g: boxG(0.05, 0.03, 0.06), p: [W - 0.04, 0.8, 0.03], c: C.ink })
+    parts.push({ g: boxG(0.03, 0.03, 0.05), p: [W - 0.05, 0.8, 0.035], c: C.ink }, { g: rboxG(0.13, 0.018, 0.018, 0.004), p: [W - 0.1, 0.8, 0.06], c: C.steel })
     return merge(parts)
   })
 }
 
+const FENCE_KINDS = ['slats', 'wood', 'metal', 'glass', 'hedge']
+
 /**
- * Garden gate (1.2 m): two posts and a single leaf swinging on the hinge at -x (Item.variant 'wood' boards, 'metal' bars).
- * Open: cover open / opening or position > 0; lock unlocked / open; binary_sensor on (an extra door sensor or motor takes
- * precedence). The leaf swings smoothly ~85° forward (+z).
+ * Garden gate (1.2 m): two posts and a single leaf swinging on the hinge at -x (Item.variant 'slats' horizontal boards in a
+ * dark frame (default), 'wood' upright boards, 'metal' bars). Open: cover open / opening or position > 0; lock unlocked /
+ * open; binary_sensor on (an extra door sensor or motor takes precedence). The leaf swings smoothly ~85° forward (+z).
  */
 export function Gate({ v }: P) {
-  const metal = v.opts.variant === 'metal'
+  const kind = v.opts.variant === 'metal' || v.opts.variant === 'wood' ? v.opts.variant : 'slats'
   const leaf = useEased(gateOpen(v) ? -1.48 : 0, 3)
-  const post = metal ? '#2f3442' : C.kraftDark
+  const post = kind === 'wood' ? C.kraftDark : IRONWORK
   return (
     <group>
       {[-1, 1].map((sx) => (
         <group key={sx} position={[sx * 0.55, 0, 0]}>
           <Box size={[0.1, 1.2, 0.1]} position={[0, 0.6, 0]} color={post} />
-          {metal ? <Ball r={0.045} position={[0, 1.24, 0]} color={post} detail={1} shadow={false} /> : <Cyl r={0.075} rTop={0.01} h={0.07} position={[0, 1.235, 0]} rotation-y={Math.PI / 4} color={post} segments={4} shadow={false} />}
+          {kind === 'wood' ? <Cyl r={0.075} rTop={0.01} h={0.07} position={[0, 1.235, 0]} rotation-y={Math.PI / 4} color={post} segments={4} shadow={false} /> : <Box size={[0.115, 0.015, 0.115]} position={[0, 1.205, 0]} color={post} shadow={false} />}
         </group>
       ))}
       {[0.25, 0.85].map((y) => (
         <Box key={y} size={[0.05, 0.06, 0.04]} position={[-0.49, y, 0]} color={C.ink} shadow={false} />
       ))}
       <group ref={leaf} position={[-0.495, 0, 0]}>
-        <M g={gateLeafGeometry(metal)} m={vcMat(metal ? 0.45 : 0.8, false, false, metal ? 0.4 : 0)} />
+        <M g={gateLeafGeometry(kind)} m={vcMat(kind === 'metal' ? 0.45 : 0.8, false, false, kind === 'metal' ? 0.3 : 0)} />
       </group>
     </group>
   )
@@ -1339,64 +1061,100 @@ export function Gate({ v }: P) {
 
 /* ---------- fence ---------- */
 
-/** Fence parts, once per kind and length: wood has posts, rails and pointed boards; metal posts, rails and bars; glass steel posts and a handrail. */
+/** Fence parts, once per kind and length: boards between dark posts, upright pointed boards, bars, or glass with a handrail. */
 function fenceGeometry(kind: string, L: number) {
   return cached(`fence-${kind}-${L.toFixed(2)}`, () => {
-    const posts = Math.max(1, Math.round(L / 1.2))
+    const posts = Math.max(1, Math.round(L / (kind === 'slats' ? 1.7 : 1.2)))
     const postX = Array.from({ length: posts + 1 }, (_, i) => -L / 2 + 0.035 + (i * (L - 0.07)) / posts)
     if (kind === 'glass') {
       const steel = merge([...postX.map((x): Part => ({ g: boxG(0.05, 1.0, 0.05), p: [x, 0.5, 0] })), { g: rboxG(L, 0.04, 0.07, 0.015), p: [0, 1.02, 0] }])
       const glass = merge(postX.slice(1).map((x, i): Part => ({ g: boxG(x - postX[i] - 0.07, 0.86, 0.014), p: [(x + postX[i]) / 2, 0.52, 0] })))
       return { a: steel, b: glass }
     }
+    if (kind === 'slats') {
+      const c = IRONWORK
+      const parts: Part[] = postX.map((x) => ({ g: boxG(0.07, 1.1, 0.07), p: [x, 0.55, 0], c }))
+      for (let i = 0; i < posts; i++) parts.push(...slats(postX[i] + 0.038, postX[i + 1] - 0.038, 1.07, C.walnut))
+      return { a: merge(parts), b: null }
+    }
     if (kind === 'metal') {
-      const c = '#2f3442'
-      const parts: Part[] = [...postX.map((x): Part => ({ g: boxG(0.06, 1.06, 0.06), p: [x, 0.53, 0] })), { g: boxG(L, 0.04, 0.03), p: [0, 0.1, 0] }, { g: boxG(L, 0.04, 0.03), p: [0, 0.95, 0] }]
+      const c = IRONWORK
+      const parts: Part[] = [...postX.map((x): Part => ({ g: boxG(0.06, 1.06, 0.06), p: [x, 0.53, 0] })), { g: boxG(L, 0.04, 0.03), p: [0, 0.1, 0] }, { g: boxG(L, 0.04, 0.03), p: [0, 0.97, 0] }]
       const n = Math.max(2, Math.round(L / 0.11))
-      for (let i = 0; i < n; i++) {
-        const x = -L / 2 + ((i + 0.5) * L) / n
-        parts.push({ g: cylG(0.009, 0.85, 6), p: [x, 0.525, 0] }, { g: icoG(0.018, 0), p: [x, 0.985, 0] })
-      }
+      for (let i = 0; i < n; i++) parts.push({ g: boxG(0.016, 0.86, 0.016), p: [-L / 2 + ((i + 0.5) * L) / n, 0.53, 0] })
       return { a: merge(parts.map((p) => ({ ...p, c }))), b: null }
     }
     const parts: Part[] = [...postX.map((x): Part => ({ g: boxG(0.07, 1.05, 0.07), p: [x, 0.525, 0], c: C.kraftDark })), { g: boxG(L, 0.06, 0.025), p: [0, 0.3, -0.012], c: C.kraftDark }, { g: boxG(L, 0.06, 0.025), p: [0, 0.8, -0.012], c: C.kraftDark }]
     const n = Math.max(2, Math.round(L / 0.12))
     for (let i = 0; i < n; i++) {
       const x = -L / 2 + ((i + 0.5) * L) / n
-      parts.push({ g: boxG(0.08, 0.9, 0.02), p: [x, 0.5, 0.012], c: '#e2c08f' }, { g: new THREE.ConeGeometry(0.0566, 0.07, 4), p: [x, 0.985, 0.012], r: [0, Math.PI / 4, 0], s: [1, 1, 0.25], c: '#e2c08f' })
+      parts.push({ g: boxG(0.08, 0.9, 0.02), p: [x, 0.5, 0.012], c: '#cfa474' }, { g: new THREE.ConeGeometry(0.0566, 0.07, 4), p: [x, 0.985, 0.012], r: [0, Math.PI / 4, 0], s: [1, 1, 0.25], c: '#cfa474' })
     }
     return { a: merge(parts), b: null }
   })
 }
 
 /**
- * Fence: length Item.len (default 2 m, along x), ~1 m high. Item.variant 'wood' (default): posts, two rails, pointed
- * boards; 'metal': dark posts, rails, bars with ball tips; 'glass': balcony glass panels, steel posts and a top handrail.
- * Repeated parts are one merged mesh per kind and length.
+ * Fence: length Item.len (default 2 m, along x), ~1 m high. Item.variant 'slats' (default): horizontal boards between dark
+ * posts; 'wood': posts, two rails, pointed boards; 'metal': dark posts, rails, bars; 'glass': balcony glass panels, steel
+ * posts and a top handrail; 'hedge': a clipped hedge. Repeated parts are one merged mesh per kind and length.
  */
 export function Fence({ v }: P) {
   const L = v.opts.len ?? 2
-  const kind = v.opts.variant === 'metal' || v.opts.variant === 'glass' ? v.opts.variant : 'wood'
+  const kind = FENCE_KINDS.includes(v.opts.variant ?? '') ? v.opts.variant! : 'slats'
+  if (kind === 'hedge') return <FenceHedge length={L} />
   const g = fenceGeometry(kind, L)
   if (kind === 'glass')
     return (
       <group>
-        <M g={g.a} m={mat(C.steel, { roughness: 0.25, metalness: 0.6 })} />
-        <M g={g.b!} m={mat(C.glass, { roughness: 0.08, opacity: 0.32 })} shadow={false} />
+        <M g={g.a} m={mat(C.steel, { roughness: 0.25, metalness: 0.5 })} />
+        <M g={g.b!} m={pane('#c3dbe6', 0.22)} shadow={false} />
       </group>
     )
-  return <M g={g.a} m={vcMat(kind === 'metal' ? 0.45 : 0.85, false, false, kind === 'metal' ? 0.4 : 0)} />
+  return <M g={g.a} m={vcMat(kind === 'metal' ? 0.45 : 0.8, false, false, kind === 'metal' ? 0.3 : 0)} />
 }
 
 /* ---------- mailbox ---------- */
 
+/** Modern mailbox (~1.15 m): a slim box on a plinth with a house number; with mail in it a letter shows in the slot and a line of light glows below it */
+function ModernMailbox({ v }: P) {
+  const body = v.unavailable ? DIM : (v.opts.body ?? '#3b4148')
+  const paint = mat(body, { roughness: 0.5 })
+  const letter = useRef<THREE.Group>(null)
+  useFollow(v.on ? 1 : 0, (k) => {
+    if (!letter.current) return
+    letter.current.position.z = 0.02 + k * 0.07
+    letter.current.visible = k > 0.02
+  })
+  const line = useLitMaterial('#26282c', v.on, '#ffc98a', 1, 2.2)
+  return (
+    <group>
+      <Box size={[0.28, 0.02, 0.2]} position={[0, 0.01, 0]} color="#26282c" shadow={false} />
+      <Box size={[0.24, 0.72, 0.13]} position={[0, 0.38, -0.01]} color={C.walnut} radius={0.004} />
+      <Box size={[0.3, 0.42, 0.18]} position={[0, 0.94, 0]} material={paint} radius={0.008} />
+      <Box size={[0.32, 0.02, 0.21]} position={[0, 1.155, 0.008]} material={paint} radius={0.004} />
+      <Box size={[0.23, 0.03, 0.006]} position={[0, 1.09, 0.09]} color="#101113" shadow={false} />
+      <Box size={[0.24, 0.27, 0.006]} position={[0, 0.91, 0.091]} material={mat(body, { roughness: 0.42 })} radius={0.002} shadow={false} />
+      <Box size={[0.24, 0.008, 0.006]} position={[0, 1.058, 0.0915]} material={line} shadow={false} />
+      <Cyl r={0.009} h={0.008} position={[0.085, 0.93, 0.096]} rotation-x={Math.PI / 2} color={C.steel} segments={16} shadow={false} />
+      <group ref={letter} visible={false}>
+        <Box size={[0.19, 0.012, 0.13]} position={[0, 1.092, 0]} rotation-x={-0.1} color="#f4efe4" shadow={false} />
+      </group>
+      {v.on && <Glow position={[0, 1.05, 0.13]} color="#ffd29a" opacity={v.night ? 0.5 : 0.18} size={0.35} />}
+    </group>
+  )
+}
+
 /**
- * Mailbox (~1.1 m): post, box with a half cylinder roof, door and handle at the front, red flag on the right side. When
- * there is mail (v.on) the flag rises smoothly and a small warm halo appears in front of the door. Body color Item.body
- * (default brand blue).
+ * Mailbox (~1.1 m), body color Item.body (default anthracite). Item.variant 'modern' (default) or 'classic': a post with a
+ * round-roofed box and a red flag on its right side, which rises while there is mail (v.on), with a small warm halo.
  */
 export function Mailbox({ v }: P) {
-  const body = v.unavailable ? DIM : (v.opts.body ?? C.brand)
+  return v.opts.variant === 'classic' ? <ClassicMailbox v={v} /> : <ModernMailbox v={v} />
+}
+
+function ClassicMailbox({ v }: P) {
+  const body = v.unavailable ? DIM : (v.opts.body ?? '#3b4148')
   const flag = useRef<THREE.Group>(null)
   useFollow(v.on ? 0 : -Math.PI / 2, (a) => {
     if (flag.current) flag.current.rotation.x = a
@@ -1581,7 +1339,7 @@ function clothesGeometry() {
     merge([
       { g: boxG(0.34, 0.34, 0.015), p: [-0.35, 0.72, -0.18], c: C.coral },
       { g: boxG(0.5, 0.1, 0.016), p: [-0.35, 0.85, -0.18], c: C.coral },
-      { g: boxG(0.45, 0.48, 0.02), p: [0.25, 0.65, 0.09], c: C.brandLight },
+      { g: boxG(0.45, 0.48, 0.02), p: [0.25, 0.65, 0.09], c: '#5f7f9b' },
       { g: boxG(0.452, 0.04, 0.022), p: [0.25, 0.48, 0.09], c: C.white },
       { g: boxG(0.3, 0.28, 0.015), p: [0.45, 0.76, -0.09], c: C.mint },
       { g: boxG(0.3, 0.2, 0.012), p: [-0.05, 0.8, 0.27], c: C.white },
@@ -1645,14 +1403,14 @@ function placeArm(m: THREE.Object3D | null, a: THREE.Vector3, b: THREE.Vector3) 
 
 /**
  * Awning (wall item, back at -z): cassette on the wall at ~2.3-2.5 m, striped fabric (stripe color Item.body, default
- * brand blue), front profile and valance, two folding arms. The fabric extends up to 1.35 m towards +z (~1.4 m along the
+ * anthracite), front profile and valance, two folding arms. The fabric extends up to 1.35 m towards +z (~1.4 m along the
  * slope) with a slight downward slope: for a cover current_position / 100, for other entities fully out while on and
  * retracted while off; out when there is no entity (thumbnail). It extends and retracts smoothly, the arms fold at the
  * elbow.
  */
 export function Awning({ v }: P) {
   const L = v.opts.len ?? 3
-  const color = v.opts.body ?? C.brand
+  const color = v.opts.body ?? '#3b4148'
   const pos = num(v.attrs.current_position)
   const ext = v.domain === 'cover' ? (pos != null ? Math.min(1, Math.max(0, pos / 100)) : coverOpen(v.state, v.attrs) ? 1 : 0) : v.domain ? (v.on ? 1 : 0) : 1
   const g = awningGeometry(L)
@@ -1707,223 +1465,6 @@ export function Awning({ v }: P) {
           <boxGeometry args={[ARM, 0.03, 0.03]} />
         </mesh>
       ))}
-    </group>
-  )
-}
-
-/* ---------- car ---------- */
-
-type CarSpec = {
-  /** width, wheel radius and center height, half wheelbase, wheel arch, underside */
-  W: number
-  wr: number
-  wy: number
-  wb: number
-  arch: number
-  bottom: number
-  /** outline of the lower body: from front bottom to rear bottom (side profile, u = z, v = y) */
-  outline: [number, number][]
-  cabin: [number, number][]
-  roof: [number, number][]
-  /** [y, z] position of the headlight, tail light and grille */
-  head: [number, number]
-  tail: [number, number]
-  grille: [number, number]
-  /** B pillar and (on the SUV) roof rails */
-  bPillar: number
-  rails?: boolean
-}
-
-const CARS: Record<string, CarSpec> = {
-  sedan: {
-    W: 1.8,
-    wr: 0.33,
-    wy: 0.33,
-    wb: 1.36,
-    arch: 0.4,
-    bottom: 0.2,
-    outline: [[2.15, 0.2], [2.2, 0.42], [2.18, 0.6], [2.04, 0.76], [1.4, 0.87], [0.8, 0.93], [-1.45, 0.96], [-2.0, 0.94], [-2.18, 0.84], [-2.2, 0.45], [-2.15, 0.2]],
-    cabin: [[0.82, 0.92], [-0.08, 1.38], [-0.95, 1.4], [-1.5, 0.95]],
-    roof: [[0.0, 1.36], [-0.1, 1.45], [-0.95, 1.47], [-1.08, 1.38]],
-    head: [0.66, 2.16],
-    tail: [0.82, -2.18],
-    grille: [0.46, 2.22],
-    bPillar: -0.5,
-  },
-  suv: {
-    W: 1.9,
-    wr: 0.38,
-    wy: 0.38,
-    wb: 1.4,
-    arch: 0.46,
-    bottom: 0.3,
-    outline: [[2.18, 0.3], [2.24, 0.52], [2.22, 0.8], [2.1, 0.98], [1.3, 1.06], [0.95, 1.08], [-2.05, 1.1], [-2.22, 1.0], [-2.24, 0.45], [-2.18, 0.3]],
-    cabin: [[0.95, 1.07], [0.12, 1.66], [-1.95, 1.68], [-2.12, 1.1]],
-    roof: [[0.15, 1.63], [0.05, 1.72], [-1.95, 1.74], [-2.06, 1.63]],
-    head: [0.88, 2.21],
-    tail: [0.95, -2.26],
-    grille: [0.64, 2.27],
-    bPillar: -0.55,
-    rails: true,
-  },
-  hatch: {
-    W: 1.76,
-    wr: 0.31,
-    wy: 0.31,
-    wb: 1.25,
-    arch: 0.39,
-    bottom: 0.19,
-    outline: [[1.92, 0.19], [1.98, 0.42], [1.96, 0.6], [1.8, 0.76], [1.25, 0.85], [0.72, 0.91], [-1.75, 0.95], [-1.97, 0.86], [-1.98, 0.45], [-1.92, 0.19]],
-    cabin: [[0.74, 0.9], [-0.1, 1.44], [-1.45, 1.47], [-1.82, 0.95]],
-    roof: [[-0.06, 1.41], [-0.15, 1.51], [-1.45, 1.53], [-1.62, 1.43]],
-    head: [0.66, 1.94],
-    tail: [0.8, -1.99],
-    grille: [0.45, 2.0],
-    bPillar: -0.45,
-  },
-}
-
-/** Extrudes a side profile along x (the width) with rounded edges; centered. */
-function extrudeSide(shape: THREE.Shape, width: number, bevel: number) {
-  const g = new THREE.ExtrudeGeometry(shape, { depth: width - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.75, bevelSegments: 2, curveSegments: 10 })
-  g.rotateY(-Math.PI / 2)
-  g.translate((width - 2 * bevel) / 2, 0, 0)
-  g.computeVertexNormals()
-  return g
-}
-const polyShape = (pts: [number, number][]) => new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)))
-
-/** Car parts, once per kind: lower body (with wheel arches), glass cabin, roof, pillars and mirrors, wheels. */
-function carGeometry(kind: string) {
-  return cached(`car-${kind}`, () => {
-    const s = CARS[kind]
-    const lower = new THREE.Shape()
-    const start = s.outline[s.outline.length - 1]
-    lower.moveTo(start[0], start[1])
-    for (const zc of [-s.wb, s.wb]) {
-      lower.lineTo(zc - s.arch, s.bottom)
-      lower.lineTo(zc - s.arch, s.wy)
-      lower.absarc(zc, s.wy, s.arch, Math.PI, 0, true)
-      lower.lineTo(zc + s.arch, s.bottom)
-    }
-    for (const [x, y] of s.outline.slice(0, -1)) lower.lineTo(x, y)
-    const Wc = s.W - 0.28
-    const xc = Wc / 2 + 0.005
-    const [ws, wt] = [s.cabin[0], s.cabin[1]]
-    const [rt, rb] = [s.cabin[2], s.cabin[3]]
-    const trim: Part[] = [
-      // A, B and C pillars on both sides
-      ...[-1, 1].flatMap((sx) => [
-        rod([sx * xc, ws[1], ws[0]], [sx * xc, wt[1], wt[0]], 0.035, undefined, 6),
-        rod([sx * xc, rt[1], rt[0]], [sx * xc, rb[1], rb[0]], 0.045, undefined, 6),
-        { g: boxG(0.03, wt[1] - ws[1], 0.08), p: [sx * xc, (wt[1] + ws[1]) / 2, s.bPillar] as V3 },
-        // side mirror
-        { g: rboxG(0.12, 0.08, 0.07, 0.02), p: [sx * (s.W / 2 + 0.05), ws[1] + 0.07, ws[0] - 0.08] as V3 },
-        { g: boxG(0.08, 0.025, 0.03), p: [sx * (s.W / 2 - 0.0), ws[1] + 0.05, ws[0] - 0.08] as V3 },
-      ]),
-    ]
-    if (s.rails) for (const sx of [-1, 1]) trim.push({ g: boxG(0.04, 0.04, (rt[0] - wt[0]) * -0.85), p: [sx * (Wc / 2 - 0.12), s.roof[2][1] + 0.025, (wt[0] + rt[0]) / 2] })
-    const wheelX = s.W / 2 - 0.13
-    const wheels: Part[] = []
-    for (const sx of [-1, 1])
-      for (const sz of [-1, 1]) {
-        const p: V3 = [sx * wheelX, s.wy, sz * s.wb]
-        wheels.push({ g: cylG(s.wr, 0.22, 20), p, r: [0, 0, Math.PI / 2], c: '#23262e' })
-        wheels.push({ g: cylG(s.wr * 0.62, 0.226, 16), p, r: [0, 0, Math.PI / 2], c: '#c3c8dc' })
-        wheels.push({ g: cylG(s.wr * 0.22, 0.232, 10), p, r: [0, 0, Math.PI / 2], c: '#5a6072' })
-      }
-    return {
-      lower: extrudeSide(lower, s.W, 0.07),
-      cabin: extrudeSide(polyShape(s.cabin), Wc, 0.03),
-      roof: extrudeSide(polyShape(s.roof), Wc + 0.04, 0.025),
-      trim: merge(trim),
-      wheels: merge(wheels),
-    }
-  })
-}
-
-const CAR_KINDS = ['sedan', 'suv', 'hatch']
-const isAway = (domain: string, state: string) => (domain === 'device_tracker' || domain === 'person') && !['home', 'unavailable', 'unknown', ''].includes(state)
-
-/**
- * Car (1.9 × 4.6 m; length along z, front with headlights at +z, rear with red tail lights at -z). Item.variant 'sedan'
- * (default), 'suv', 'hatch'; body color Item.body (default red). Lower body with rounded edges, wheel arches, dark glass
- * cabin, roof, pillars, mirrors, four wheels with rims.
- * States: away (main or extra device_tracker / person not 'home') the car becomes a faint transparent ghost and parking
- * lines appear on the ground; while charging (extra binary_sensor battery_charging on, or the main switch on) a green
- * pulsing light at the rear left charge port; while unlocked (main or extra lock 'unlocked') the side indicators glow amber.
- */
-export function Car({ v }: P) {
-  const kind = CAR_KINDS.includes(v.opts.variant ?? '') ? v.opts.variant! : 'sedan'
-  const s = CARS[kind]
-  const g = carGeometry(kind)
-  const color = v.opts.body ?? '#c8323c'
-  const away = isAway(v.domain, v.state) || v.related.some((e) => isAway(domainOf(e.entity_id), e.state))
-  const charging =
-    (v.domain === 'switch' && v.on) ||
-    (v.domain === 'binary_sensor' && v.attrs.device_class === 'battery_charging' && v.on) ||
-    v.related.some((e) => domainOf(e.entity_id) === 'binary_sensor' && deviceClass(e) === 'battery_charging' && isActive(e))
-  const unlocked = (v.domain === 'lock' && v.state === 'unlocked') || v.related.some((e) => domainOf(e.entity_id) === 'lock' && e.state === 'unlocked')
-  const paint = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.25 }), [color])
-  const ghost = useMemo(() => new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.18, depthWrite: false, roughness: 0.5 }), [color])
-  useEffect(
-    () => () => {
-      paint.dispose()
-      ghost.dispose()
-    },
-    [paint, ghost],
-  )
-  const amber = useLitMaterial('#d9c7a5', unlocked && !away, C.warn, 1, 2.2)
-  const port = useLitMaterial('#3a3f4c', charging && !away, C.ok, 1, 2.4)
-  const pulse = useRef<THREE.SpriteMaterial>(null)
-  const pulsing = charging && !away
-  useAmbient(pulsing)
-  useFrame(({ clock }) => {
-    if (!pulsing || !pulse.current) return
-    pulse.current.opacity = (v.night ? 0.55 : 0.3) + 0.3 * Math.sin(clock.elapsedTime * 3.2)
-  })
-  const m = (x: THREE.Material) => (away ? ghost : x)
-  const sh = !away
-  const glass = mat('#2a3550', { roughness: 0.12, metalness: 0.4 })
-  const dark = mat(C.ink, { roughness: 0.6 })
-  const headM = mat('#fdf6e3', { emissive: '#fff1c9', emissiveIntensity: 0.45, roughness: 0.2 })
-  const tailM = mat(C.alarm, { emissive: '#ff3b30', emissiveIntensity: 0.35, roughness: 0.3 })
-  const hx = s.W / 2 - 0.3
-  // rear plate: slightly behind the bumper's lower corner (outside the rounded edge)
-  const plate = s.outline[s.outline.length - 2]
-  const portAt: V3 = [-(s.W / 2 + 0.003), s.outline[6][1] - 0.13, -s.wb - s.arch - 0.08]
-  return (
-    <group>
-      <M g={g.lower} m={m(paint)} shadow={sh} />
-      <M g={g.cabin} m={m(glass)} shadow={sh} />
-      <M g={g.roof} m={m(paint)} shadow={sh} />
-      <M g={g.trim} m={m(paint)} shadow={sh} />
-      <M g={g.wheels} m={away ? ghost : vcMat(0.6)} shadow={sh} />
-      {[-1, 1].map((sx) => (
-        <group key={sx}>
-          <Box size={[0.36, 0.09, 0.06]} position={[sx * hx, s.head[0], s.head[1]]} material={m(headM)} shadow={false} radius={0.02} />
-          <Box size={[0.34, 0.08, 0.05]} position={[sx * hx, s.tail[0], s.tail[1]]} material={m(tailM)} shadow={false} radius={0.02} />
-          <Box size={[0.016, 0.04, 0.12]} position={[sx * (s.W / 2 + 0.004), s.head[0] + 0.04, s.wb + s.arch + 0.12]} material={m(amber)} shadow={false} />
-          <Box size={[0.02, 0.022, 0.05]} position={[sx * (s.W / 2 + 0.11), s.cabin[0][1] + 0.05, s.cabin[0][0] - 0.06]} material={m(amber)} shadow={false} />
-        </group>
-      ))}
-      <Box size={[s.W * 0.42, 0.13, 0.04]} position={[0, s.grille[0], s.grille[1]]} material={m(dark)} shadow={false} radius={0.015} />
-      <Box size={[0.42, 0.1, 0.015]} position={[0, (s.tail[0] + plate[1]) / 2, plate[0] - 0.06]} material={m(mat(C.white))} shadow={false} />
-      <Box size={[0.012, 0.08, 0.1]} position={portAt} material={m(port)} shadow={false} />
-      {pulsing && (
-        <sprite position={[portAt[0] - 0.08, portAt[1], portAt[2]]} scale={[0.6, 0.6, 0.6]} renderOrder={10}>
-          <spriteMaterial ref={pulse} map={glowTexture()} color={C.ok} transparent opacity={0.4} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
-        </sprite>
-      )}
-      {away && (
-        <>
-          {/* parking lines: show the spot and the selection box while the car is away */}
-          {[-1, 1].map((sx) => (
-            <Box key={sx} size={[0.06, 0.004, 4.5]} position={[sx * 0.92, 0.002, 0]} color={C.white} shadow={false} />
-          ))}
-          <Box size={[1.9, 0.004, 0.06]} position={[0, 0.002, -2.27]} color={C.white} shadow={false} />
-        </>
-      )}
     </group>
   )
 }
@@ -2040,14 +1581,14 @@ function bikeGeometry(ebike: boolean) {
 const BIKE_LED: V3 = [0, 0.667, 0.232]
 
 /**
- * Bicycle (0.6 × 1.75 m, along z, front +z): spoked wheels, frame tubes (color Item.body, default brand blue), saddle,
+ * Bicycle (0.6 × 1.75 m, along z, front +z): spoked wheels, frame tubes (color Item.body, default navy), saddle,
  * handlebar, cranks and pedals, kickstand. Item.variant 'ebike': battery on the down tube, rear hub motor, display on the
  * handlebar; the battery LED glows green while an extra battery sensor (device_class battery) is bound.
  */
 export function Bicycle({ v }: P) {
   const ebike = v.opts.variant === 'ebike'
   const g = bikeGeometry(ebike)
-  const color = v.opts.body ?? C.brand
+  const color = v.opts.body ?? '#2f4566'
   const battery = ebike && (v.attrs.device_class === 'battery' || v.related.some((e) => deviceClass(e) === 'battery'))
   const led = useLitMaterial('#5a5f70', battery, C.ok, 1, 2.4)
   return (
@@ -2125,7 +1666,7 @@ function motoGeometry(scooter: boolean) {
 export function Motorcycle({ v }: P) {
   const scooter = v.opts.variant === 'scooter'
   const g = motoGeometry(scooter)
-  const color = v.opts.body ?? (scooter ? C.mint : '#d94a3d')
+  const color = v.opts.body ?? (scooter ? C.sage : '#c8323c')
   return (
     <group rotation-z={scooter ? 0 : 0.06}>
       <M g={g.body} m={mat(color, { roughness: 0.3, metalness: 0.25 })} />
@@ -2166,8 +1707,8 @@ function benchPartsGeometry() {
       { g: boxG(0.012, 0.04, 0.012), p: [0.43, 1.025, -0.16], c: C.ink },
     ]
     // drawer cabinet: on the right, three drawers
-    parts.push({ g: boxG(0.5, 0.5, 0.52), p: [0.45, 0.55, 0], c: C.brand })
-    for (const y of [0.39, 0.55, 0.71]) parts.push({ g: boxG(0.46, 0.14, 0.012), p: [0.45, y, 0.265], c: C.brandLight }, { g: boxG(0.14, 0.018, 0.02), p: [0.45, y + 0.03, 0.276], c: steel })
+    parts.push({ g: boxG(0.5, 0.5, 0.52), p: [0.45, 0.55, 0], c: C.entry })
+    for (const y of [0.39, 0.55, 0.71]) parts.push({ g: boxG(0.46, 0.14, 0.012), p: [0.45, y, 0.265], c: '#4d555e' }, { g: boxG(0.14, 0.018, 0.02), p: [0.45, y + 0.03, 0.276], c: steel })
     return merge(parts)
   })
 }
@@ -2226,7 +1767,7 @@ function toolsGeometry() {
       { g: cylG(0.045, 0.03, 18), p: [0.2, 1.76, 0.0], r: [Math.PI / 2, 0, 0], c: C.sun },
     ]
     // screwdrivers
-    ;[C.sun, C.brand, C.alarm].forEach((c, i) => {
+    ;[C.sun, '#2f6f9f', C.alarm].forEach((c, i) => {
       const x = 0.42 + i * 0.06
       parts.push({ g: cylG(0.014, 0.08, 10), p: [x, 1.7, 0.0], c }, { g: cylG(0.004, 0.11, 6), p: [x, 1.605, 0.0], c: steel })
     })
@@ -2280,7 +1821,7 @@ function storageRackGeometry() {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push({ g: boxG(0.035, 1.9, 0.035), p: [sx * 0.58, 0.95, sz * 0.2], c: '#4a5060' })
     const shelves = [0.1, 0.65, 1.2, 1.75]
     for (const y of shelves) parts.push({ g: boxG(1.2, 0.025, 0.45), p: [0, y, 0], c: C.steel }, { g: boxG(1.2, 0.04, 0.012), p: [0, y - 0.005, 0.222], c: '#9aa0b8' })
-    const bins = ['#8f9ef0', C.mint, '#c3c8dc', C.coral]
+    const bins = ['#5f7f9b', C.sage, '#c9cacc', C.entry]
     shelves.forEach((y, k) => {
       let x = -0.56
       while (x < 0.4) {
@@ -2514,21 +2055,24 @@ function trackAt(s: number, out: { y: number; z: number }) {
   }
 }
 
-/**
- * Door panel W wide: main slab with raised panels on both faces, one per 1.2 m or so (a dark glass band on the top panel)
- * (built once per width).
- */
+/** Door panel W wide: flat boards with a shadow gap between them, the third board of the glass panel left out (built once per width). */
+const GD_BOARDS = 3
+const GD_GAP = 0.014
 function garagePanelGeometry(glass: boolean, W: number) {
   return cached(`gd-panel-${glass}-${W}`, () => {
-    const parts: Part[] = [{ g: boxG(W - 0.02, GD_PH - 0.012, 0.045), c: '#f3f4fb' }]
-    const n = Math.max(2, Math.round(W / 1.2))
-    const pitch = W / n
-    for (const z of [-0.025, 0.025])
-      for (let i = 0; i < n; i++) {
-        const x = -W / 2 + pitch * (i + 0.5)
-        if (glass) for (const dx of [-0.21, 0.21]) parts.push({ g: boxG(pitch / 3, GD_PH * 0.42, 0.006), p: [x + dx * pitch, 0, z], c: '#2a3550' })
-        else parts.push({ g: boxG(pitch - 0.2, GD_PH * 0.55, 0.006), p: [x, 0, z], c: '#e1e4ee' })
-      }
+    const h = GD_PH / GD_BOARDS
+    const parts: Part[] = [{ g: boxG(W - 0.02, GD_PH - 0.006, 0.026) }]
+    for (let i = 0; i < GD_BOARDS; i++) if (!glass || i !== 1) parts.push({ g: rboxG(W - 0.02, h - GD_GAP, 0.046, 0.005), p: [0, -GD_PH / 2 + h * (i + 0.5), 0] })
+    return merge(parts)
+  })
+}
+/** The band of glass in the top panel: one pane per 0.6 m or so */
+function garageGlassGeometry(W: number) {
+  return cached(`gd-glass-${W}`, () => {
+    const n = Math.max(3, Math.round(W / 0.62))
+    const pitch = (W - 0.06) / n
+    const parts: Part[] = []
+    for (let i = 0; i < n; i++) parts.push({ g: boxG(pitch - 0.045, GD_PH / GD_BOARDS - 0.03, 0.036), p: [-W / 2 + 0.03 + pitch * (i + 0.5), 0, 0] })
     return merge(parts)
   })
 }
@@ -2593,7 +2137,7 @@ function useWallHeight(ref: React.RefObject<THREE.Group | null>, interior: boole
 /**
  * Garage door (wall opening like Door; footprint (W + 0.2) × 0.2, opening W × 2.25 m, W 2.4 m unless its card sets another
  * width (Item.len): a double door for two cars is 4.8 m): frame (two sides and top), threshold,
- * sectional door of four horizontal panels (glass band on the top panel), vertical tracks, curved and horizontal tracks
+ * sectional door of four panels of flat boards in Item.body (default anthracite; a band of glass in the top one), vertical tracks, curved and horizontal tracks
  * at the ceiling, motorized opener. Opening: the cover's current_position / 100, else fully open for open / opening,
  * otherwise closed; v.on (a door sensor) also counts as open. While opening the panels slide up, turn inwards (+z) through
  * the arc and run below the ceiling, settling smoothly. While moving (opening / closing) the opener LED glows. When the
@@ -2633,14 +2177,17 @@ export function GarageDoor({ v }: P) {
     },
     1.2,
   )
-  const frame = v.unavailable ? DIM : C.white
-  const steel = mat('#9aa0b8', { roughness: 0.4, metalness: 0.5 })
+  const color = v.unavailable ? DIM : (v.opts.body ?? '#3b4148')
+  const paint = mat(color, { roughness: 0.5 })
+  const frame = mat(color === '#ffffff' || v.unavailable ? color : '#2f3338', { roughness: 0.5 })
+  const steel = mat('#a9abae', { roughness: 0.4, metalness: 0.4 })
+  const glass = mat('#1f262e', { roughness: 0.08, metalness: 0.2 })
   return (
     <group ref={root}>
       <group ref={tall}>
-        <Box size={[0.1, GD_H + 0.04, 0.24]} position={[-W / 2 - 0.05, (GD_H + 0.04) / 2, GD_EDGE]} color={frame} />
-        <Box size={[0.1, GD_H + 0.04, 0.24]} position={[W / 2 + 0.05, (GD_H + 0.04) / 2, GD_EDGE]} color={frame} />
-        <Box size={[W + 0.2, 0.1, 0.24]} position={[0, GD_H + 0.05, GD_EDGE]} color={frame} />
+        <Box size={[0.1, GD_H + 0.04, 0.24]} position={[-W / 2 - 0.05, (GD_H + 0.04) / 2, GD_EDGE]} material={frame} />
+        <Box size={[0.1, GD_H + 0.04, 0.24]} position={[W / 2 + 0.05, (GD_H + 0.04) / 2, GD_EDGE]} material={frame} />
+        <Box size={[W + 0.2, 0.1, 0.24]} position={[0, GD_H + 0.05, GD_EDGE]} material={frame} />
         {[-1, 1].map((sx) => (
           <Box key={sx} size={[0.04, GD_H, 0.05]} position={[sx * (W / 2 + 0.015), GD_H / 2, GD_Z]} material={steel} shadow={false} />
         ))}
@@ -2652,10 +2199,12 @@ export function GarageDoor({ v }: P) {
                 panels.current[i] = m
               }}
               geometry={garagePanelGeometry(i === GD_PANELS - 1, W)}
-              material={vcMat(0.55)}
+              material={paint}
               castShadow
               receiveShadow
-            />
+            >
+              {i === GD_PANELS - 1 && <mesh geometry={garageGlassGeometry(W)} material={glass} />}
+            </mesh>
           ))}
         </group>
       </group>

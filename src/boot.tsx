@@ -8,11 +8,12 @@ import App from './App.tsx'
 import Recovery from './ui/Recovery'
 
 // Developer labs (src/dev): #characters shows only the people (HumanLab), #pets the cat, dog, visitors and their props
-// (PetLab), #sounds every sound (SoundLab)
+// (PetLab), #sounds every sound (SoundLab), #models the 3D models of the items (KitLab)
 const petLab = location.hash.startsWith('#pets')
 const soundLab = location.hash.startsWith('#sounds')
-const Lab = lazy(() => (soundLab ? import('./dev/SoundLab') : petLab ? import('./dev/PetLab') : import('./dev/HumanLab')))
-const lab = location.hash.startsWith('#characters') || petLab || soundLab
+const kitLab = location.hash.startsWith('#models')
+const Lab = lazy(() => (soundLab ? import('./dev/SoundLab') : petLab ? import('./dev/PetLab') : kitLab ? import('./dev/KitLab') : import('./dev/HumanLab')))
+const lab = location.hash.startsWith('#characters') || petLab || soundLab || kitLab
 
 // Development: writes the active plan to a local file for debugging (src/dev/planDump.ts)
 if (import.meta.env.DEV && !lab) void import('./dev/planDump')

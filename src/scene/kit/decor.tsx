@@ -56,20 +56,6 @@ export function MonitorV({ v }: P) {
   )
 }
 
-/** Desk plant: a succulent and a tiny cactus in a small white pot. */
-export function DeskPlant() {
-  return (
-    <group>
-      <Cyl r={0.055} rTop={0.065} h={0.09} position={[0, 0.045, 0]} color={C.white} segments={20} />
-      <Cyl r={0.058} h={0.008} position={[0, 0.087, 0]} color={C.kraftDark} segments={20} shadow={false} />
-      <Ball r={0.035} position={[-0.02, 0.11, 0.01]} color={C.leaf} flat detail={1} />
-      <Ball r={0.028} position={[0.025, 0.105, -0.015]} color={C.mint} flat detail={1} />
-      <Cyl r={0.016} h={0.09} position={[0.01, 0.14, 0.02]} color={C.leafDark} segments={10} />
-      <Ball r={0.012} position={[0.01, 0.19, 0.02]} color={C.coral} shadow={false} />
-    </group>
-  )
-}
-
 /**
  * SKÅDIS style pegboard (76 × 56 cm): perforated board texture, small shelf with a pot, pen cup, headphones on a hook,
  * small basket. Hangs on the wall above the desk (center at 1.3 m).
@@ -87,11 +73,11 @@ export function Pegboard({ v }: P) {
       <Box size={[0.3, 0.012, 0.1]} position={[-0.18, 1.42, B + 0.05]} color={C.white} />
       <Cyl r={0.035} h={0.06} position={[-0.25, 1.456, B + 0.05]} color={C.terracotta} segments={14} />
       <Ball r={0.035} position={[-0.25, 1.51, B + 0.05]} color={C.leaf} flat detail={1} />
-      <Box size={[0.06, 0.08, 0.05]} position={[-0.12, 1.466, B + 0.05]} color={C.brandPale} />
+      <Box size={[0.06, 0.08, 0.05]} position={[-0.12, 1.466, B + 0.05]} color={C.linen} />
       {/* pen cup */}
       <Cyl r={0.03} h={0.09} position={[0.2, 1.2, B + 0.035]} color={C.sun} segments={14} />
       <Cyl r={0.004} h={0.09} position={[0.19, 1.27, B + 0.035]} color={C.ink} segments={6} shadow={false} />
-      <Cyl r={0.004} h={0.08} position={[0.21, 1.265, B + 0.03]} color={C.brand} segments={6} shadow={false} />
+      <Cyl r={0.004} h={0.08} position={[0.21, 1.265, B + 0.03]} color="#2f6f9f" segments={6} shadow={false} />
       {/* hook and headphones */}
       <Box size={[0.012, 0.012, 0.06]} position={[0.2, 1.47, B + 0.03]} color={C.steel} shadow={false} />
       <mesh position={[0.2, 1.4, B + 0.06]} rotation={[0, 0, 0]}>
@@ -101,7 +87,7 @@ export function Pegboard({ v }: P) {
       <Box size={[0.03, 0.06, 0.05]} position={[0.13, 1.37, B + 0.06]} color={C.ink} shadow={false} />
       <Box size={[0.03, 0.06, 0.05]} position={[0.27, 1.37, B + 0.06]} color={C.ink} shadow={false} />
       {/* basket */}
-      <Box size={[0.18, 0.07, 0.07]} position={[-0.15, 1.12, B + 0.04]} color={C.mint} radius={0.01} />
+      <Box size={[0.18, 0.07, 0.07]} position={[-0.15, 1.12, B + 0.04]} color={C.sage} radius={0.01} />
     </group>
   )
 }
@@ -157,7 +143,7 @@ export function Mirror({ v }: P) {
 export function SoapDispenser() {
   return (
     <group>
-      <Cyl r={0.028} rTop={0.024} h={0.1} position={[0, 0.05, 0]} color={C.mint} segments={16} />
+      <Cyl r={0.028} rTop={0.024} h={0.1} position={[0, 0.05, 0]} color={C.sage} segments={16} />
       <Cyl r={0.012} h={0.02} position={[0, 0.11, 0]} color={C.white} segments={10} shadow={false} />
       <Cyl r={0.006} h={0.035} position={[0, 0.135, 0]} color={C.white} segments={8} shadow={false} />
       <Box size={[0.012, 0.01, 0.04]} position={[0, 0.15, 0.015]} color={C.white} shadow={false} />

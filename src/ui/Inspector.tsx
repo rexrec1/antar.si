@@ -815,7 +815,7 @@ function FurnitureOptions({ item }: { item: Item }) {
           <Swatches list={opt.topList ?? TOP_COLORS} value={item.top ?? opt.topDef ?? '#ffffff'} onPick={(hex) => updateItem(item.id, { top: hex })} />
         </div>
       )}
-      {opt?.body && (
+      {opt?.body && doorRange === HINGED_DOOR && (
         <div className="grid gap-1.5">
           <span className="text-[12px] font-semibold text-ink-2">{opt.body}</span>
           <Swatches list={opt.bodyList ?? BODY_COLORS} value={item.body ?? opt.bodyDef} onPick={(hex) => updateItem(item.id, { body: hex })} />
@@ -1363,7 +1363,12 @@ function ItemEdit({ item, room }: { item: Item; room?: Room }) {
 
 const FLOORS: [FloorMaterial, string][] = [
   ['wood', t('Wood')],
+  ['herringbone', t('Herringbone')],
+  ['walnut', t('Walnut')],
   ['tile', t('Tile')],
+  ['slate', t('Slate')],
+  ['marble', t('Marble')],
+  ['terrazzo', t('Terrazzo')],
   ['carpet', t('Carpet')],
   ['concrete', t('Concrete')],
   ['paving', t('Stone')],

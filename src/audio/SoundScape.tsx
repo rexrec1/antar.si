@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { deviceClass, domainOf, isActive } from '@/ha/derive'
+import { deviceClass, domainOf, isActive, isBusy, isRunning } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { Entities, HassEntity } from '@/ha/types'
 import { currentWeather } from '@/ha/weather'
@@ -53,43 +53,9 @@ function tvState(main: HassEntity | undefined, rel: HassEntity[]) {
 
 const isRainy = (w?: string) => Boolean(w && /rain|pouring|lightning|hail/.test(w))
 
-/**
- * Whether a device is running (for sound): isActive always counts sensors as on (so the card shows a value); here a power
- * sensor above 8 W or a current above 0.05 A means running, other sensors (battery, temperature) do not count. A binary
- * sensor of class "running", "power", "plug" or "moving" means running when on.
- */
-function running(e?: HassEntity) {
-  if (!e) return false
-  const d = domainOf(e.entity_id)
-  if (d === 'sensor') {
-    const v = Number(e.state)
-    const dc = deviceClass(e)
-    if (!Number.isFinite(v)) return false
-    return dc === 'power' ? v > 8 : dc === 'current' ? v > 0.05 : false
-  }
-  if (d === 'binary_sensor') return ['running', 'power', 'plug', 'moving', 'heat', 'sound', 'vibration'].includes(deviceClass(e) ?? '') && e.state === 'on'
-  return isActive(e)
-}
-
-/**
- * A plugged-in machine at work (washer, dryer, dishwasher, stick vacuum): a plug that is on does not mean it runs (for a
- * vacuum it is the charger). With a power sensor, above 8 W; else the machine's own state ("run", "washing" as in Home
- * Connect; "cleaning" for a vacuum).
- */
-function busy(all: HassEntity[]) {
-  const power = all.find((e) => domainOf(e.entity_id) === 'sensor' && deviceClass(e) === 'power' && Number.isFinite(Number(e.state)))
-  if (power) return Number(power.state) > 8
-  return all.some((e) => {
-    const d = domainOf(e.entity_id)
-    if (d === 'vacuum') return e.state === 'cleaning'
-    if (d === 'sensor' || d === 'binary_sensor' || d === 'select') return running(e) || /^(run|running|washing|drying|rinsing|spinning|active)$/i.test(e.state)
-    return false
-  })
-}
-
 /** Continuous sound of an item: which sound, its level and parameter (null: none) */
 function itemVoice(it: Item, main: HassEntity | undefined, rel: HassEntity[]): { voice: VoiceName; gain?: number; p?: number; ref?: number } | null {
-  const on = running(main) || rel.some(running)
+  const on = isRunning(main) || rel.some(isRunning)
   const all = [main, ...rel].filter(Boolean) as HassEntity[]
   // Alerting sensors (smoke, water leak): when the binary sensor is on
   const alert = isActive(main) || rel.some(isActive)
@@ -152,11 +118,11 @@ function itemVoice(it: Item, main: HassEntity | undefined, rel: HassEntity[]): {
     case 'towelWarmer':
       return on ? { voice: 'tick', gain: 0.6 } : null
     case 'washer':
-      return busy(all) ? { voice: 'washer', gain: 0.8 } : null
+      return isBusy(all) ? { voice: 'washer', gain: 0.8 } : null
     case 'dryer':
-      return busy(all) ? { voice: 'dryer', gain: 0.8 } : null
+      return isBusy(all) ? { voice: 'dryer', gain: 0.8 } : null
     case 'dishwasher':
-      return busy(all) ? { voice: 'dishwasher', gain: 0.7 } : null
+      return isBusy(all) ? { voice: 'dishwasher', gain: 0.7 } : null
     case 'microwave':
       return on ? { voice: 'microwave', gain: 0.7 } : null
     case 'blender':
@@ -171,7 +137,7 @@ function itemVoice(it: Item, main: HassEntity | undefined, rel: HassEntity[]): {
     case 'robotVacuum':
       return st === 'cleaning' || st === 'returning' ? { voice: 'vacuumBot', gain: 0.8 } : null
     case 'stickVacuum':
-      return busy(all) ? { voice: 'vacuum', gain: 0.8 } : null
+      return isBusy(all) ? { voice: 'vacuum', gain: 0.8 } : null
     case 'lawnMower':
       return on ? { voice: 'mower', gain: 0.9, ref: 3 } : null
     case 'shower':
@@ -476,7 +442,7 @@ function onEntities(prev: Entities, next: Entities) {
     else if (['switch', 'input_boolean', 'fan', 'humidifier', 'water_heater'].includes(dom)) shot = 'relay'
     // Device finished its job
     if (['washer', 'dryer', 'dishwasher'].includes(it.kind)) {
-      if (busy([a]) && !busy([b])) shot = 'done'
+      if (isBusy([a]) && !isBusy([b])) shot = 'done'
       else if (dom === 'switch') shot = 'relay'
     } else if (was && !is) {
       if (it.kind === 'microwave') shot = 'microDone'

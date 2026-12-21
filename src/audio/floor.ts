@@ -23,6 +23,11 @@ const MATERIAL: Record<FloorMaterial, string> = {
   parking: 'hard',
   gravel: 'gravel',
   water: 'water',
+  herringbone: 'wood',
+  walnut: 'wood',
+  marble: 'hard',
+  terrazzo: 'hard',
+  slate: 'hard',
 }
 
 export function floorAt(level: Level, x: number, z: number): string {

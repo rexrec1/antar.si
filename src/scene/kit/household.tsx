@@ -1,17 +1,20 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { deviceClass, domainOf, isActive, num } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
 import { formatNumber } from '@/i18n'
-import { treeScale } from '@/model/catalog'
 import { WALL_H } from '@/model/geometry'
 import { assistRing, clockHands, clockText, distanceM, parkingBar, phoneState } from '@/model/household'
 import { markShadows } from '../frame'
-import { Airflow, Glow, Mist, MusicNotes, Ripple, Spin, useAmbient, useLitMaterial } from './effects'
+import { Airflow, Glow, Mist, MusicNotes, Ripple, Spin, useAmbient, useLitMaterial, useWaterClock } from './effects'
 import { C } from './palette'
-import { Ball, Box, Cyl, mat } from './primitives'
+import { GreenhouseCrops } from './plants'
+import { Ball, Box, Cyl, lathe, mat, ring, Shape, shape, tube } from './primitives'
 import { Flames } from './smart'
+import { rockShape } from './street'
+import { waterMaterial } from './surface'
 import { artTexture } from './textures'
 import type { Visual } from './visual'
 
@@ -920,7 +923,7 @@ export function IroningBoard({ v }: P) {
   const on = v.on
   const H = 0.86
   const metal = mat('#c9ccd4', { metalness: 0.45, roughness: 0.4 })
-  const cover = mat(bodyOf(v, '#8fd8bd'), { roughness: 0.95 })
+  const cover = mat(bodyOf(v, C.sage), { roughness: 0.95 })
   const lean = Math.atan2(0.65, H - 0.02)
   return (
     <group>
@@ -1048,7 +1051,7 @@ export function Crib({ v }: P) {
       <group position={[(W - 0.05) / 2 - 0.15, 1.42, -L / 2 + 0.2]}>
         <Spin speed={v.on ? 0.8 : 0} axis="y">
           {[0, 1, 2, 3].map((i) => (
-            <Ball key={i} r={0.03} position={[Math.sin((i / 4) * TAU) * 0.13, -0.12, Math.cos((i / 4) * TAU) * 0.13]} color={['#f2b8c6', '#8fd8bd', '#f5c04a', '#8f9ef0'][i]} />
+            <Ball key={i} r={0.03} position={[Math.sin((i / 4) * TAU) * 0.13, -0.12, Math.cos((i / 4) * TAU) * 0.13]} color={['#e3b7b0', '#a9c4b4', '#e2c071', '#9fb3c8'][i]} />
           ))}
           <Box size={[0.3, 0.008, 0.008]} position={[0, 0, 0]} color={C.white} shadow={false} />
           <Box size={[0.008, 0.008, 0.3]} position={[0, 0, 0]} color={C.white} shadow={false} />
@@ -1059,8 +1062,39 @@ export function Crib({ v }: P) {
 }
 
 /** Pouf, bean bag or ottoman (Item.variant) in the fabric color (Item.body). */
+/** Knitted pouf: a soft drum whose stitches run up in rows, drawn together in the middle of the top */
+const knitted = () =>
+  shape('pouf-knit', () => {
+    const [N, M] = [128, 40]
+    const pos: number[] = []
+    const idx: number[] = []
+    for (let j = 0; j <= M; j++) {
+      const a = (j / M) * Math.PI
+      for (let i = 0; i <= N; i++) {
+        const b = (i / N) * TAU
+        const rib = Math.abs(Math.sin(b * 8)) * Math.sin(a) ** 0.5
+        const stitch = 0.5 + 0.5 * Math.cos(j * 1.57 + (Math.floor((i / N) * 32) % 2) * 1.57)
+        const k = 1 - 0.05 * (1 - rib) - 0.012 * stitch * Math.sin(a)
+        const [cy, sy] = [Math.cos(a), Math.sin(a)]
+        const r = 0.26 * Math.sign(sy) * Math.abs(sy) ** 0.55 * k
+        const y = 0.2 * Math.sign(cy) * Math.abs(cy) ** 0.6 * k - (cy > 0 ? 0.03 * Math.exp(-((r / 0.03) ** 2)) : 0)
+        pos.push(Math.cos(b) * r, 0.2 + y, Math.sin(b) * r)
+      }
+    }
+    for (let j = 0; j < M; j++)
+      for (let i = 0; i < N; i++) {
+        const p = j * (N + 1) + i
+        idx.push(p, p + 1, p + N + 1, p + 1, p + N + 2, p + N + 1)
+      }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setIndex(idx)
+    g.computeVertexNormals()
+    return g
+  })
+
 export function Pouf({ v }: P) {
-  const fabric = mat(v.opts.body ?? '#8fd8bd', { roughness: 0.95 })
+  const fabric = mat(v.opts.body ?? '#b8654a', { roughness: 0.95, finish: 'fabric' })
   if (v.opts.variant === 'beanbag')
     return (
       <group>
@@ -1075,7 +1109,7 @@ export function Pouf({ v }: P) {
         <Box size={[0.5, 0.3, 0.5]} position={[0, 0.25, 0]} material={fabric} radius={0.05} />
       </group>
     )
-  return <Cyl r={0.24} rTop={0.22} h={0.42} position={[0, 0.21, 0]} material={fabric} segments={28} />
+  return <Shape g={knitted()} material={fabric} />
 }
 
 const COAT_COLORS = ['#34416c', '#a87a45', '#8a3b3b', '#5a6e5a']
@@ -1297,7 +1331,7 @@ export function RowingMachine({ v }: P) {
 
 /** Yoga mat: flat on the floor (walked on like a rug) or rolled up (Item.variant 'rolled'), in its color (Item.body). */
 export function YogaMat({ v }: P) {
-  const color = v.opts.body ?? '#8f6cf0'
+  const color = v.opts.body ?? C.sage
   if (v.opts.variant === 'rolled') return <Cyl r={0.07} h={0.61} position={[0, 0.07, 0]} rotation={[0, 0, Math.PI / 2]} color={color} segments={20} />
   return <Box size={[0.61, 0.006, 1.83]} position={[0, 0.003, 0]} color={color} radius={0.002} shadow={false} />
 }
@@ -1336,8 +1370,36 @@ export function Piano({ v }: P) {
 }
 
 /** Office chair: a five-star base on casters, gas lift, padded seat, a tall back and armrests (seat and back in Item.body). */
+/** Point on the office chair's back: x -1..1 across, y 0..1 up; it wraps around the sitter and curves at the waist */
+const backAt = (x: number, y: number): [number, number, number] => [x * (0.225 - 0.035 * y * y), 0.6 + y * 0.56, -0.29 + 0.045 * x * x + 0.05 * Math.exp(-(((y - 0.24) / 0.22) ** 2)) - 0.05 * y]
+const backRest = (half: number, thick: number) =>
+  shape(`officechair-back-${half}`, () => {
+    const g = new THREE.PlaneGeometry(2, 1, 14, 18)
+    const pos = g.attributes.position
+    const tall = half > 0.1
+    const at = (i: number, z: number) => {
+      const p = backAt(pos.getX(i) * (tall ? 0.97 : 0.8), tall ? 0.02 + (pos.getY(i) + 0.5) * 0.96 : 0.12 + (pos.getY(i) + 0.5) * 0.2)
+      return [p[0], p[1], p[2] - z] as const
+    }
+    const back = g.clone()
+    for (let i = 0; i < pos.count; i++) back.attributes.position.setXYZ(i, ...at(i, 0.012 + thick))
+    for (let i = 0; i < pos.count; i++) pos.setXYZ(i, ...at(i, 0))
+    const idx = Array.from(back.index!.array)
+    for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]]
+    back.setIndex(idx)
+    g.computeVertexNormals()
+    back.computeVertexNormals()
+    return mergeGeometries([g, back])
+  })
+const backFrame = (): [number, number, number][] => [
+  ...Array.from({ length: 7 }, (_, i) => backAt(1, i / 6)),
+  ...[0.5, 0, -0.5].map((x) => backAt(x, 1.03)),
+  ...Array.from({ length: 7 }, (_, i) => backAt(-1, 1 - i / 6)),
+  ...[-0.5, 0, 0.5, 1].map((x) => backAt(x, x === 1 ? 0 : -0.03)),
+]
+
 export function OfficeChair({ v }: P) {
-  const fabric = mat(v.opts.body ?? '#c3c8dc', { roughness: 0.9 })
+  const fabric = mat(v.opts.body ?? '#3b4148', { roughness: 0.9, finish: 'fabric' })
   const frame = mat('#2a2c33', { roughness: 0.5, metalness: 0.2 })
   const chrome = mat('#c9ccd4', { roughness: 0.3, metalness: 0.5 })
   return (
@@ -1350,9 +1412,13 @@ export function OfficeChair({ v }: P) {
       ))}
       <Cyl r={0.025} h={0.34} position={[0, 0.26, 0]} material={chrome} segments={12} />
       <Box size={[0.2, 0.04, 0.2]} position={[0, 0.42, 0]} material={frame} />
-      <Box size={[0.5, 0.07, 0.48]} position={[0, 0.465, 0.02]} material={fabric} radius={0.03} />
-      <Box size={[0.06, 0.26, 0.035]} position={[0, 0.58, -0.235]} material={frame} />
-      <Box size={[0.46, 0.5, 0.06]} position={[0, 0.88, -0.25]} rotation={[-0.1, 0, 0]} material={fabric} radius={0.04} />
+      <Box size={[0.5, 0.025, 0.48]} position={[0, 0.438, 0.02]} material={frame} radius={0.012} />
+      <Box size={[0.5, 0.06, 0.48]} position={[0, 0.475, 0.02]} material={fabric} radius={0.028} />
+      {/* spine, a curved mesh back in a frame, lumbar pad */}
+      <Shape g={tube('officechair-spine', [[0, 0.42, -0.14], [0, 0.45, -0.27], [0, 0.62, -0.31], [0, 0.84, -0.31]], 0.022, 20, 10)} material={frame} />
+      <Shape g={backRest(0.21, 0)} material={fabric} />
+      <Shape g={tube('officechair-frame', backFrame(), 0.012, 72, 8)} material={frame} />
+      <Shape g={backRest(0.075, 0.02)} position={[0, 0.045, -0.012]} material={frame} shadow={false} />
       {[-1, 1].map((s) => (
         <group key={s} position={[s * 0.265, 0, 0]}>
           <Box size={[0.025, 0.2, 0.025]} position={[0, 0.58, -0.02]} material={frame} />
@@ -1399,25 +1465,6 @@ export function AlarmClock({ v }: P) {
       <mesh position={[0, 0.045, 0.0405]} geometry={plane(0.1, 0.035)} material={screen} />
       <Ball r={0.045} position={[0, 0.09, -0.005]} scale={[1, 0.6, 0.8]} material={lit ? glowing(v.color, true, 0.6 + v.level) : mat('#f7f4ea')} />
       {lit && <Glow position={[0, 0.12, 0]} color={v.color} opacity={v.night ? 0.7 : 0.3} size={0.5} />}
-    </group>
-  )
-}
-
-/** Vase with flowers (on a surface or the floor): tulips, bare branches or dried grasses (Item.variant), the vase in Item.body. */
-export function Vase({ v }: P) {
-  const kind = v.opts.variant ?? 'tulips'
-  const vase = mat(v.opts.body ?? '#ffffff', { roughness: 0.3 })
-  const stems = kind === 'branches' ? '#7a5236' : kind === 'dried' ? '#c9a26a' : '#3e9e72'
-  return (
-    <group>
-      <Cyl r={0.05} rTop={0.035} h={0.2} position={[0, 0.1, 0]} material={vase} segments={24} />
-      {[-0.4, -0.15, 0.1, 0.35].map((a, i) => (
-        <group key={i} position={[0, 0.2, 0]} rotation={[Math.sin(a * 3) * 0.25, 0, a]}>
-          <Cyl r={0.004} h={kind === 'tulips' ? 0.2 : 0.32} position={[0, kind === 'tulips' ? 0.1 : 0.16, 0]} color={stems} segments={6} shadow={false} />
-          {kind === 'tulips' && <Ball r={0.022} position={[0, 0.21, 0]} scale={[1, 1.4, 1]} color={['#e2564b', '#f2b8c6', '#f5c04a', '#ff8a7a'][i]} />}
-          {kind === 'dried' && <Box size={[0.02, 0.08, 0.004]} position={[0, 0.34, 0]} color="#e3cfa2" shadow={false} />}
-        </group>
-      ))}
     </group>
   )
 }
@@ -1475,63 +1522,6 @@ export function Candles({ v }: P) {
   )
 }
 
-/** Bulbs spiralling up the tree (model space, a 2 m tree); taller trees get more of them so they do not look sparse. */
-function treeBulbs(n: number) {
-  return Array.from({ length: n }, (_, i) => {
-    const y = 0.35 + (i / n) * 1.3
-    const r = 0.48 * (1 - (y - 0.3) / 1.55)
-    const a = i * 2.4
-    return { x: Math.sin(a) * r, y, z: Math.cos(a) * r, color: ['#ff4f5e', '#f5c04a', '#4fc3ff', '#8fd8bd'][i % 4] }
-  })
-}
-
-/**
- * Christmas tree: stacked green cones, baubles and a star; while on (a bound plug or light) the lights twinkle and the star
- * glows. Drawn as a 2 m tree and scaled to its height (Item.len, catalog TREE_DEF_H). Stand Item.variant: 'pot' (default)
- * or 'ground' (planted outdoors: a bare trunk in a mound of earth).
- */
-export function ChristmasTree({ v }: P) {
-  const bulbs = useRef<THREE.Group>(null)
-  const k = treeScale(v.opts.len)
-  const planted = v.opts.variant === 'ground'
-  const list = useMemo(() => treeBulbs(k > 1.4 ? 40 : 22), [k])
-  useAmbient(v.on, true)
-  useFrame(({ clock }) => {
-    const g = bulbs.current
-    if (!g || !v.on) return
-    const t = clock.elapsedTime
-    for (let i = 0; i < g.children.length; i++) g.children[i].visible = Math.sin(t * 2.2 + i * 1.3) > -0.5
-  })
-  return (
-    <group scale={k}>
-      {planted ? (
-        <>
-          <Cyl r={0.34} rTop={0.3} h={0.03} position={[0, 0.015, 0]} color="#4a3a2c" segments={20} />
-          <Cyl r={0.05} h={0.36} position={[0, 0.2, 0]} color="#6b4a34" segments={10} />
-        </>
-      ) : (
-        <>
-          <Cyl r={0.2} rTop={0.24} h={0.25} position={[0, 0.125, 0]} color="#8a3b3b" segments={20} />
-          <Cyl r={0.04} h={0.2} position={[0, 0.3, 0]} color="#6b4a34" segments={10} />
-        </>
-      )}
-      {[0, 1, 2].map((i) => (
-        <mesh key={i} position={[0, 0.65 + i * 0.4, 0]} castShadow>
-          <coneGeometry args={[0.5 - i * 0.13, 0.7, 18]} />
-          <meshStandardMaterial color="#2f6b46" roughness={0.9} />
-        </mesh>
-      ))}
-      <group ref={bulbs}>
-        {list.map((b, i) => (
-          <Ball key={i} r={0.025} position={[b.x, b.y, b.z]} material={glowing(b.color, v.on, 2)} detail={1} shadow={false} />
-        ))}
-      </group>
-      <Ball r={0.06} position={[0, 1.95, 0]} material={glowing('#f5c04a', v.on, 2.2)} detail={0} flat />
-      {v.on && <Glow position={[0, 1.0, 0]} color="#ffd76a" opacity={v.night ? 0.5 : 0.2} size={1.6} />}
-    </group>
-  )
-}
-
 /** Wall shelf (on the wall, top at 1.52 m): a floating board on two brackets; small items stand on it (rules.ts > surfaceAt). */
 export function WallShelf({ v }: P) {
   const wood = mat(v.opts.body ?? '#c9a26a', { roughness: 0.6 })
@@ -1541,23 +1531,6 @@ export function WallShelf({ v }: P) {
       {[-0.3, 0.3].map((x) => (
         <Box key={x} size={[0.02, 0.12, 0.16]} position={[x, 1.43, -0.02]} color="#2a2c33" />
       ))}
-    </group>
-  )
-}
-
-/** Hanging plant: a pot in a macrame hanger on cords from the ceiling, trailing leaves. */
-export function HangingPlant() {
-  const leaf = mat(C.leaf, { roughness: 0.8 })
-  return (
-    <group>
-      {[0, 1, 2].map((i) => (
-        <Cyl key={i} r={0.003} h={0.62} position={[Math.sin((i / 3) * TAU) * 0.06, WALL_H - 0.31, Math.cos((i / 3) * TAU) * 0.06]} rotation={[Math.cos((i / 3) * TAU) * 0.1, 0, -Math.sin((i / 3) * TAU) * 0.1]} color="#e9dcc4" segments={4} shadow={false} />
-      ))}
-      <Cyl r={0.12} rTop={0.14} h={0.14} position={[0, WALL_H - 0.7, 0]} color="#e98b6d" segments={20} />
-      {Array.from({ length: 7 }, (_, i) => {
-        const a = (i / 7) * TAU
-        return <Ball key={i} r={0.07} position={[Math.sin(a) * 0.12, WALL_H - 0.72 - (i % 3) * 0.12, Math.cos(a) * 0.12]} scale={[1, 1.6, 0.6]} material={leaf} detail={1} />
-      })}
     </group>
   )
 }
@@ -1613,14 +1586,20 @@ export function ChevalMirror({ v }: P) {
 
 /** Pet water fountain (on the floor): a bowl with a dome spout; water ripples while the pump is on. */
 export function PetFountain({ v }: P) {
+  const time = useWaterClock(v.on)
+  const water = useMemo(() => waterMaterial({ half: [0.104, 0.104], round: true, a: '#7fb8c4', b: '#c3e2e4', time }), [time])
+  useEffect(() => () => water.dispose(), [water])
+  const led = useLitMaterial('#5a5d61', v.on, '#8fd0ff', 1, 2)
+  const body = mat(bodyOf(v, '#f1efec'), { roughness: 0.4 })
   return (
     <group>
-      <Cyl r={0.12} rTop={0.11} h={0.08} position={[0, 0.04, 0]} color={bodyOf(v, '#e9ebf0')} segments={28} />
-      <mesh position={[0, 0.081, 0]} rotation-x={-Math.PI / 2} geometry={disc(0.1, 28)} material={clear('#7fc0ff', 0.55, 0.05)} />
-      <Ball r={0.04} position={[0, 0.1, 0]} scale={[1, 0.7, 1]} color={bodyOf(v, '#e9ebf0')} />
+      <Shape g={lathe('pet-fountain', [[0, 0], [0.112, 0], [0.122, 0.012], [0.125, 0.05], [0.118, 0.088], [0.108, 0.09], [0.103, 0.08], [0.1, 0.06], [0, 0.055]], 40)} material={body} />
+      <mesh position={[0, 0.079, 0]} rotation-x={-Math.PI / 2} geometry={disc(0.104, 36)} material={water} />
+      <Shape g={lathe('pet-fountain-petals', [[0, 0.07], [0.03, 0.072], [0.05, 0.088], [0.046, 0.096], [0.02, 0.1], [0, 0.112]], 32)} material={body} />
+      <Ball r={0.004} position={[0, 0.03, 0.1245]} material={led} shadow={false} />
       {/* small rings on the water while the pump runs (Ripple is room sized: scaled down) */}
       <group position={[0, 0.085, 0]} scale={0.07}>
-        <Ripple active={v.on} color="#bfe3ff" at={[0, 0, 0]} />
+        <Ripple active={v.on} color="#dff1f5" at={[0, 0, 0]} />
       </group>
     </group>
   )
@@ -1671,7 +1650,8 @@ export function PetCage({ v }: P) {
   if (kind === 'small')
     return (
       <group>
-        <Box size={[0.6, 0.1, 0.4]} position={[0, 0.05, 0]} color="#8fd8bd" />
+        <Box size={[0.6, 0.1, 0.4]} position={[0, 0.05, 0]} color={C.sage} radius={0.02} />
+        <Box size={[0.56, 0.02, 0.36]} position={[0, 0.1, 0]} color="#d9bf93" shadow={false} />
         <Box size={[0.6, 0.3, 0.4]} position={[0, 0.25, 0]} material={clear('#d9dde6', 0.18, 0.3)} shadow={false} />
         <group position={[0.15, 0.2, 0]}>
           <Spin speed={v.on ? 4 : 0} axis="z">
@@ -1683,34 +1663,148 @@ export function PetCage({ v }: P) {
     )
   return (
     <group>
-      <Cyl r={0.18} h={0.04} position={[0, 0.02, 0]} color="#f2f2ee" segments={24} />
-      {Array.from({ length: 12 }, (_, i) => (
-        <Cyl key={i} r={0.003} h={0.4} position={[Math.sin((i / 12) * TAU) * 0.17, 0.24, Math.cos((i / 12) * TAU) * 0.17]} material={wire} segments={4} shadow={false} />
+      <Shape g={lathe('birdcage-tray', [[0, 0], [0.18, 0], [0.19, 0.012], [0.19, 0.045], [0.18, 0.05], [0.175, 0.02], [0, 0.016]], 40)} color="#33373b" />
+      {/* wires: up the side and together under the ring at the top */}
+      {Array.from({ length: 20 }, (_, i) => (
+        <Shape key={i} g={tube('birdcage-wire', [[0.175, 0.04, 0], [0.175, 0.2, 0], [0.175, 0.36, 0], [0.155, 0.45, 0], [0.1, 0.52, 0], [0.012, 0.555, 0]], 0.0022, 28, 5)} rotation-y={(i / 20) * TAU} material={wire} shadow={false} />
       ))}
-      <Ball r={0.17} position={[0, 0.44, 0]} scale={[1, 0.45, 1]} material={clear('#c9ccd4', 0.35, 0.3)} detail={1} />
-      <Box size={[0.24, 0.006, 0.006]} position={[0, 0.25, 0]} color="#a87a45" shadow={false} />
-      <Ball r={0.035} position={[0.02, 0.29, 0]} scale={[0.8, 1, 1.3]} color="#f5c04a" />
+      {[0.2, 0.36].map((y) => (
+        <Shape key={y} g={ring(0.175, 0.0026, 48, 6)} position={[0, y, 0]} rotation-x={Math.PI / 2} material={wire} shadow={false} />
+      ))}
+      <Shape g={ring(0.022, 0.003, 20, 6)} position={[0, 0.578, 0]} material={wire} shadow={false} />
+      <Cyl r={0.005} h={0.32} position={[0, 0.25, 0]} rotation-z={Math.PI / 2} color={C.oak} segments={10} shadow={false} />
+      <Cyl r={0.004} h={0.16} position={[0.02, 0.38, 0.05]} rotation-z={Math.PI / 2} color={C.oak} segments={10} shadow={false} />
+      <CageBird />
+    </group>
+  )
+}
+
+/** Canary on its perch: looks around, hops along and flutters now and then */
+function CageBird() {
+  const bird = useRef<THREE.Group>(null)
+  const wings = useRef<THREE.Group>(null)
+  useAmbient(true, true)
+  useFrame(({ clock }) => {
+    const g = bird.current
+    if (!g || !wings.current) return
+    const s = clock.elapsedTime / 2.6
+    const k = Math.floor(s)
+    const f = Math.min(1, (s - k) * 6)
+    const at = (n: number) => 0.09 * Math.sin(n * 2.4)
+    g.position.x = at(k) + (at(k + 1) - at(k)) * f
+    g.position.y = 0.255 + Math.sin(f * Math.PI) * 0.025
+    g.rotation.y = Math.PI / 2 + 1.1 * Math.sin(k * 1.9)
+    const flap = f < 1 ? Math.sin(f * 40) * 0.7 : 0
+    wings.current.children.forEach((w, i) => (w.rotation.z = (i ? 1 : -1) * (0.12 + Math.abs(flap))))
+  })
+  const body = mat('#ecc64f', { roughness: 0.9 })
+  return (
+    <group ref={bird} position={[0, 0.255, 0]}>
+      <Ball r={0.024} position={[0, 0.026, 0]} scale={[0.85, 1, 1.25]} rotation-x={-0.5} material={body} detail={3} />
+      <Ball r={0.016} position={[0, 0.052, 0.014]} material={body} detail={3} />
+      <Cyl r={0.004} rTop={0.0005} h={0.012} position={[0, 0.051, 0.033]} rotation-x={Math.PI / 2} color="#d9835a" segments={8} shadow={false} />
+      {[-1, 1].map((x) => (
+        <Ball key={x} r={0.002} position={[x * 0.0125, 0.056, 0.022]} color="#1b1a18" detail={1} shadow={false} />
+      ))}
+      <Box size={[0.012, 0.003, 0.034]} position={[0, 0.012, -0.036]} rotation-x={0.5} color="#d9b03c" shadow={false} />
+      <group ref={wings} position={[0, 0.034, -0.004]}>
+        {[-1, 1].map((x) => (
+          <group key={x} position={[x * 0.017, 0, 0]}>
+            <Box size={[0.004, 0.022, 0.036]} position={[x * 0.002, -0.008, -0.004]} radius={0.002} color="#d9b03c" shadow={false} />
+          </group>
+        ))}
+      </group>
     </group>
   )
 }
 
 /** Chicken coop (in the garden): a raised wooden house with a ramp; its door slides up as far as a bound cover is open. */
 export function ChickenCoop({ v }: P) {
-  const wood = mat(v.opts.body ?? '#b0663a', { roughness: 0.8 })
+  const wood = mat(v.opts.body ?? '#a87d58', { roughness: 0.75, finish: 'wood' })
+  const dark = mat('#33373b', { roughness: 0.6 })
   const pos = v.domain === 'cover' ? (num(v.attrs.current_position) ?? (v.state === 'open' ? 100 : 0)) : v.on ? 100 : 0
   const door = useRef<THREE.Group>(null)
-  useEase((pos / 100) * 0.22, (y) => {
+  useEase((pos / 100) * 0.27, (y) => {
     if (door.current) door.current.position.y = y
   })
   return (
     <group>
-      {[-1, 1].flatMap((sx) => [-1, 1].map((sz) => <Box key={`${sx}${sz}`} size={[0.06, 0.4, 0.06]} position={[sx * 0.55, 0.2, sz * 0.35]} material={wood} />))}
-      <Box size={[1.2, 0.6, 0.8]} position={[0, 0.7, 0]} material={wood} />
-      <Box size={[1.3, 0.05, 0.95]} position={[0.0, 1.06, 0]} rotation={[0, 0, 0.12]} color="#5a3a28" />
+      {[-1, 1].flatMap((sx) => [-1, 1].map((sz) => <Box key={`${sx}${sz}`} size={[0.06, 1.0, 0.06]} position={[sx * 0.55, 0.5, sz * 0.36]} material={dark} />))}
+      <Box size={[1.14, 0.03, 0.76]} position={[0, 0.4, 0]} material={dark} />
+      {[0, 1, 2, 3, 4].map((i) => (
+        <group key={i} position={[0, 0.47 + i * 0.112, 0]}>
+          {[-1, 1].map((x) => (
+            <Box key={x} size={[0.02, 0.104, 0.72]} position={[x * 0.56, 0, 0]} material={wood} radius={0.003} />
+          ))}
+          <Box size={[1.1, 0.104, 0.02]} position={[0, 0, -0.37]} material={wood} radius={0.003} />
+          <Box size={[1.1, 0.104, 0.02]} position={[0, 0, 0.37]} material={wood} radius={0.003} />
+        </group>
+      ))}
+      <Box size={[1.36, 0.04, 1.0]} position={[0, 1.06, 0.01]} rotation-x={0.12} material={dark} radius={0.008} />
+      <Box size={[0.26, 0.29, 0.012]} position={[0.28, 0.565, 0.377]} color="#17130f" shadow={false} />
       <group ref={door}>
-        <Box size={[0.24, 0.26, 0.02]} position={[0.3, 0.55, 0.41]} color="#7a4a2a" />
+        <Box size={[0.28, 0.29, 0.016]} position={[0.28, 0.565, 0.392]} color="#d9d3c8" radius={0.004} />
       </group>
-      <Box size={[0.22, 0.03, 0.7]} position={[0.3, 0.22, 0.65]} rotation={[0.55, 0, 0]} material={wood} />
+      {[-0.16, 0.16].map((x) => (
+        <Box key={x} size={[0.018, 0.56, 0.02]} position={[0.28 + x, 0.7, 0.392]} material={dark} shadow={false} />
+      ))}
+      <Box size={[0.3, 0.28, 0.012]} position={[-0.22, 0.72, 0.38]} material={mat('#c9dbe0', { roughness: 0.1 })} shadow={false} />
+      {[-1, 1].map((k) => (
+        <group key={k}>
+          <Box size={[0.34, 0.02, 0.02]} position={[-0.22, 0.72 + k * 0.15, 0.388]} material={dark} shadow={false} />
+          <Box size={[0.02, 0.3, 0.02]} position={[-0.22 + k * 0.16, 0.72, 0.388]} material={dark} shadow={false} />
+        </group>
+      ))}
+      {/* ramp with rungs */}
+      <group position={[0.28, 0.21, 0.62]} rotation-x={0.7}>
+        <Box size={[0.22, 0.02, 0.62]} material={wood} />
+        {[-0.24, -0.12, 0, 0.12, 0.24].map((z) => (
+          <Box key={z} size={[0.22, 0.016, 0.018]} position={[0, 0.016, z]} material={dark} shadow={false} />
+        ))}
+      </group>
+      {HENS.map((h, i) => (
+        <Hen key={i} at={h.at} rot={h.rot} color={h.color} seed={i * 1.7} />
+      ))}
+    </group>
+  )
+}
+
+const HENS: { at: [number, number, number]; rot: number; color: string }[] = [
+  { at: [-0.25, 0, 0.55], rot: 0.6, color: '#efe9dd' },
+  { at: [-0.02, 0, 0.05], rot: -0.9, color: '#a8643a' },
+]
+/** Hen, front +z: pecks at the ground, stops to look around */
+function Hen({ at, rot, color, seed }: { at: [number, number, number]; rot: number; color: string; seed: number }) {
+  const body = useRef<THREE.Group>(null)
+  const neck = useRef<THREE.Group>(null)
+  useAmbient(true, true)
+  useFrame(({ clock }) => {
+    if (!body.current || !neck.current) return
+    const t = clock.elapsedTime * 0.45 + seed
+    const k = t - Math.floor(t)
+    const down = k < 0.6 ? 1 : 0
+    const pitch = down * (0.75 + 0.35 * Math.abs(Math.sin(k * 26)))
+    neck.current.rotation.x += (pitch - neck.current.rotation.x) * 0.35
+    neck.current.rotation.y = down ? 0 : 0.6 * Math.sin(k * 24)
+    body.current.rotation.x += (down * 0.32 - body.current.rotation.x) * 0.2
+  })
+  const m = mat(color, { roughness: 0.95 })
+  return (
+    <group position={at} rotation-y={rot}>
+      {[-1, 1].map((x) => (
+        <Cyl key={x} r={0.006} h={0.1} position={[x * 0.035, 0.05, 0]} color="#d59a45" segments={6} shadow={false} />
+      ))}
+      <group ref={body} position={[0, 0.17, 0]}>
+        <Ball r={0.09} scale={[0.85, 0.85, 1.25]} material={m} detail={3} />
+        <Ball r={0.055} position={[0, 0.055, -0.1]} scale={[0.5, 1.1, 0.9]} rotation-x={-0.5} material={m} detail={2} />
+        <group ref={neck} position={[0, 0.045, 0.07]}>
+          <Cyl r={0.04} rTop={0.024} h={0.1} position={[0, 0.045, 0.015]} rotation-x={0.25} material={m} segments={14} />
+          <Ball r={0.03} position={[0, 0.1, 0.032]} material={m} detail={2} />
+          <Box size={[0.008, 0.026, 0.036]} position={[0, 0.134, 0.028]} color="#c43c34" radius={0.003} shadow={false} />
+          <Cyl r={0.008} rTop={0.001} h={0.024} position={[0, 0.097, 0.069]} rotation-x={Math.PI / 2} color="#dfae4d" segments={8} shadow={false} />
+          <Ball r={0.008} position={[0, 0.078, 0.056]} color="#c43c34" detail={1} shadow={false} />
+        </group>
+      </group>
     </group>
   )
 }
@@ -1726,11 +1820,13 @@ export function HoseReel({ v }: P) {
       <Cyl r={0.012} h={0.08} position={[0.16, 0.6, -0.05]} rotation={[Math.PI / 2, 0, 0]} color="#b08452" segments={10} />
       <Box size={[0.04, 0.5, 0.04]} position={[-0.05, 0.42, -0.1]} color="#2a2c33" />
       <group position={[-0.05, 0.45, 0]} rotation-z={Math.PI / 2}>
-        <Cyl r={0.2} h={0.14} color="#2f9e54" segments={28} />
+        {/* the hose, coiled in rows */}
+        {[-0.045, -0.015, 0.015, 0.045].flatMap((y) => [0.165, 0.192].map((r) => <Shape key={`${y}${r}`} g={ring(r, 0.0145, 48, 10)} position={[0, y, 0]} rotation-x={Math.PI / 2} color="#4d7a57" shadow={r > 0.17} />))}
+        <Cyl r={0.15} h={0.12} color="#2a2c33" segments={28} />
         <Cyl r={0.21} h={0.02} position={[0, 0.07, 0]} color="#2a2c33" segments={28} />
         <Cyl r={0.21} h={0.02} position={[0, -0.07, 0]} color="#2a2c33" segments={28} />
       </group>
-      <Cyl r={0.012} h={0.3} position={[0.1, 0.15, 0.06]} rotation={[0.3, 0, 0.4]} color="#2f9e54" segments={8} />
+      <Cyl r={0.012} h={0.3} position={[0.1, 0.15, 0.06]} rotation={[0.3, 0, 0.4]} color="#4d7a57" segments={12} />
       <group position={[0.18, 0.02, 0.12]} scale={0.15}>
         <Ripple active={open} color="#bfe3ff" at={[0, 0, 0]} />
       </group>
@@ -1776,7 +1872,7 @@ export function Greenhouse({ v }: P) {
   })
   return (
     <group>
-      <Box size={[W, 0.06, D]} position={[0, 0.03, 0]} color="#8a8f9c" />
+      <Box size={[W, 0.06, D]} position={[0, 0.03, 0]} color="#bbb8b1" />
       <Box size={[W, H, 0.01]} position={[0, H / 2, -D / 2]} material={glass} shadow={false} />
       <Box size={[W, H, 0.01]} position={[0, H / 2, D / 2]} material={glass} shadow={false} />
       <Box size={[0.01, H, D]} position={[-W / 2, H / 2, 0]} material={glass} shadow={false} />
@@ -1798,15 +1894,11 @@ export function Greenhouse({ v }: P) {
         <Box size={[0.8, 0.025, 0.55]} position={[0, 0, 0.3]} material={frame} />
       </group>
       {[-0.8, -0.3, 0.2, 0.7].map((x) => (
-        <group key={x}>
-          <Box size={[0.36, 0.25, 0.3]} position={[x, 0.18, -0.55]} color="#a87a45" />
-          <Ball r={0.16} position={[x, 0.42, -0.55]} color={C.leafDark} detail={1} />
-        </group>
+        <Box key={x} size={[0.36, 0.25, 0.3]} position={[x, 0.18, -0.55]} color={C.oak} radius={0.006} />
       ))}
-      <Box size={[1.9, 0.7, 0.4]} position={[0, 0.35, 0.6]} color="#a87a45" />
-      {[-0.6, 0, 0.6].map((x) => (
-        <Ball key={x} r={0.13} position={[x, 0.78, 0.6]} color={C.leaf} detail={1} />
-      ))}
+      <Box size={[1.9, 0.62, 0.42]} position={[0, 0.37, 0.6]} color={C.oak} radius={0.006} />
+      <Box size={[1.82, 0.02, 0.34]} position={[0, 0.685, 0.6]} color="#4b3a2f" shadow={false} />
+      <GreenhouseCrops />
       {grow && <Glow position={[0, 1.2, 0]} color="#c77dff" opacity={v.night ? 0.7 : 0.35} size={2.6} />}
     </group>
   )
@@ -1871,7 +1963,7 @@ export function FirePit({ v }: P) {
   return (
     <group>
       {Array.from({ length: 12 }, (_, i) => (
-        <Ball key={i} r={0.12} position={[Math.sin((i / 12) * TAU) * 0.42, 0.09, Math.cos((i / 12) * TAU) * 0.42]} scale={[1, 0.75, 1]} color={i % 2 ? '#8a8f9c' : '#a6a9b4'} detail={0} flat />
+        <Shape key={i} g={rockShape(11 + (i % 4))} position={[Math.sin((i / 12) * TAU) * 0.43, 0.085, Math.cos((i / 12) * TAU) * 0.43]} rotation-y={i * 1.3} scale={[0.145, 0.12, 0.135]} material={mat(i % 2 ? '#8f8c87' : '#a6a39d', { roughness: 0.95, finish: 'stone' })} />
       ))}
       <mesh position={[0, 0.02, 0]} rotation-x={-Math.PI / 2} geometry={disc(0.34)} material={mat('#2a2421')} />
       {[0.3, 1.6, 2.7].map((a) => (

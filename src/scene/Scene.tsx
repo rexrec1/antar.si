@@ -22,17 +22,21 @@ import { HomeFlight } from './HomeFlight'
 import { QuickAnchor } from './QuickAnchor'
 import { ItemNode } from './ItemNode'
 import { C } from './kit/palette'
+import { wallCap } from './kit/surface'
 import { LabelProjector } from './LabelProjector'
 import { Ghost } from './Ghost'
 import { AMBIENT_FPS, ambientActive, ambientCount, markShadows, slowAmbientActive, registerInvalidate, sceneRef, takeShadowFrame } from './frame'
 import { perf } from './perf'
 import { AlarmFlash } from './AlarmFlash'
+import { makeEnvironment } from './environment'
 import { FpsControls } from './FpsControls'
 import { ACTIVE_LEVEL, useFps } from './fps'
 import { People } from './People'
 import { Pets } from './Pets'
+import { setShadowTaps, softnessFor } from './shadows'
 import { StreetLife } from './StreetLife'
-import { computeRoomLights, setRoomLights } from './roomLights'
+import { BatchLayer, batchRef } from './BatchLayer'
+import { computeRoomLights, setRoomLights, stepRoomLights } from './roomLights'
 import { RoomMesh } from './RoomMesh'
 import { Roofs } from './Roofs'
 import { daylight, lightDebug, sunDirection, sunOf, sunStrength, sunWarmth, type RealSun } from './sun'
@@ -42,6 +46,8 @@ import { weatherLight } from './weatherState'
 
 // A floor plan picture under the plan (model/referencePlan.ts): only in edit mode, so the import loads only there
 const ReferencePlanLayer = lazy(() => import('./ReferencePlan').then((m) => ({ default: m.ReferencePlanLayer })))
+
+setShadowTaps(9)
 
 // Stairwells on upper floors are blocked in the walking grid of people and pets (model/pets.ts, model/stairwell.ts)
 setGridHoles((level) => stairwellsOf(useLayout.getState().layout?.levels ?? [], level).map((w) => w.r))
@@ -130,6 +136,7 @@ function PerfProbe() {
     perf.textures = gl.info.memory.textures
     perf.programs = gl.info.programs?.length ?? 0
     perf.ambient = ambientCount()
+    perf.batched = batchRef.batch?.stats().batched ?? 0
   })
   return null
 }
@@ -147,8 +154,8 @@ function ReadyFlag() {
 
 /** Day and night values of ambient light, sky and fog; a transition blends smoothly between them. */
 const SKY = {
-  day: { hemiSky: '#ffffff', hemiGround: '#c6cbea', hemi: 1.25, sun: '#ffffff', sunI: 2.2, sunPos: [9, 16, 11], bg: C.sky },
-  night: { hemiSky: '#6f7fe0', hemiGround: '#141936', hemi: 0.55, sun: '#a9b8ff', sunI: 0.6, sunPos: [-8, 18, 10], bg: C.skyNight },
+  day: { hemiSky: '#ffffff', hemiGround: '#eadfd0', hemi: 0.35, sun: '#fff0da', sunI: 2.5, sunPos: [-11, 16, 7], bg: C.sky, env: 0.3 },
+  night: { hemiSky: '#8a98ee', hemiGround: '#1c1e36', hemi: 0.42, sun: '#a9bcff', sunI: 0.75, sunPos: [-11, 18, 8], bg: C.skyNight, env: 1 },
 } as const
 /**
  * Real sun in walk mode (the ceiling blocks the sun from above, so it comes through windows and doors at the sun's
@@ -166,6 +173,8 @@ const REAL = {
   skyTop: '#78a2de',
   horizon: '#dfe7f2',
   horizonWarm: '#f1cfae',
+  /** Studio environment in the walk: reflections stay, its light gives way to the real sky */
+  env: 0.16,
 }
 /**
  * Distance of the sun light from the center of the home in walk mode: at least 45 m, 10 m more than the floor's radius.
@@ -240,8 +249,22 @@ function Lights({ night, shadows, real }: { night: boolean; shadows: boolean; re
   const shownBase = useRef('')
   // Last real sun used (while leaving walk mode, until the blend finishes)
   const lastReal = useRef<RealSun | null>(null)
-  // Radius the shadow camera last fit to (-1 in the bird's eye view): it refits when the plan grows or shrinks too
+  // Radius the shadow camera last fit to (negative in walk mode): it refits when the plan grows or shrinks too
   const wide = useRef<number | null>(null)
+  const envs = useRef<{ day: THREE.WebGLRenderTarget; night: THREE.WebGLRenderTarget } | null>(null)
+  useEffect(() => {
+    const { gl } = get()
+    const made = { day: makeEnvironment(gl, false), night: makeEnvironment(gl, true) }
+    envs.current = made
+    shown.current = ''
+    invalidate()
+    return () => {
+      envs.current = null
+      get().scene.environment = null
+      made.day.dispose()
+      made.night.dispose()
+    }
+  }, [get, invalidate])
   useEffect(() => {
     const { scene } = get()
     scene.background = new THREE.Color()
@@ -284,35 +307,44 @@ function Lights({ night, shadows, real }: { night: boolean; shadows: boolean; re
       mixColor(hemi.current.groundColor, D.hemiGround, REAL.hemiGround, g).lerp(_d.set(N.hemiGround), t)
       hemi.current.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(D.hemi, realHemi, g), N.hemi, t) * (1 - 0.15 * W.cloud)
     }
-    const cx = bounds.x * g
-    const cz = bounds.z * g
+    // The light follows the home, so its shadows fall the same way wherever the plan was drawn
+    const cx = bounds.x
+    const cz = bounds.z
+    // The studio environment (scene/environment.ts) changes from day to night halfway through the blend
+    const env = envs.current
+    if (env) {
+      state.scene.environment = t < 0.5 ? env.day.texture : env.night.texture
+      const dim = 1 - 0.25 * W.cloud
+      state.scene.environmentIntensity = t < 0.5 ? THREE.MathUtils.lerp(D.env, REAL.env, g) * dim * (1 - t) : N.env * t
+    }
     if (sun.current) {
       const realCol = R ? mixColor(_r, REAL.sunLow, REAL.sunHigh, R.warmth) : _r.set(D.sun)
       sun.current.color.copy(_d.set(D.sun).lerp(realCol, g)).lerp(_a.set(N.sun), t)
       sun.current.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(D.sunI, REAL.sunI * (R?.strength ?? 1), g), N.sunI, t) * (1 - 0.7 * W.cloud)
-      const dayPos = D.sunPos.map((v, i) => {
-        const real = R ? (i === 1 ? R.dir[1] * sunDist(bounds.r) : [bounds.x, 0, bounds.z][i] + R.dir[i] * sunDist(bounds.r)) : v
-        return THREE.MathUtils.lerp(v, real, g)
-      })
-      sun.current.position.set(...(dayPos.map((v, i) => THREE.MathUtils.lerp(v, N.sunPos[i] + [cx, 0, cz][i], t)) as [number, number, number]))
+      const far = sunDist(bounds.r)
+      const at = (v: readonly number[], i: number) => (v[i] / Math.hypot(v[0], v[1], v[2])) * far
+      sun.current.position.set(...([0, 1, 2].map((i) => THREE.MathUtils.lerp(THREE.MathUtils.lerp(at(D.sunPos, i), R ? R.dir[i] * far : at(D.sunPos, i), g), at(N.sunPos, i), t) + [cx, 0, cz][i]) as [number, number, number]))
       sun.current.target.position.set(cx, 0, cz)
       sun.current.target.updateMatrixWorld()
-      // Shadow camera: fixed in the bird's eye view, covers the home from any angle in walk mode
+      // The shadow camera covers the home from any angle, so its map is as sharp as the home allows; in walk mode the sun is
+      // farther away (sunDist)
       const fit = g > 0.5
-      if (wide.current !== (fit ? bounds.r : -1)) {
-        wide.current = fit ? bounds.r : -1
-        const cam = sun.current.shadow.camera
-        const r = fit ? bounds.r : 0
-        cam.left = fit ? -r : -16
-        cam.right = fit ? r : 16
-        cam.top = fit ? r : 14
-        cam.bottom = fit ? -r : -14
-        cam.far = fit ? sunDist(r) + r + 10 : 70
+      if (wide.current !== (fit ? -bounds.r : bounds.r)) {
+        wide.current = fit ? -bounds.r : bounds.r
+        const { shadow } = sun.current
+        const cam = shadow.camera
+        const r = bounds.r
+        cam.left = cam.bottom = -r
+        cam.right = cam.top = r
+        cam.near = 1
+        cam.far = sunDist(r) + r + 10
         cam.updateProjectionMatrix()
+        shadow.radius = softnessFor(2 * r, shadow.mapSize.x)
       }
       lightDebug.sunDir = sun.current.position.clone().sub(sun.current.target.position).normalize().toArray()
       lightDebug.sunI = sun.current.intensity
     }
+    mixColor(wallCap.value, C.wallTop, C.wallTopNight, t)
     lightDebug.hemiI = hemi.current?.intensity ?? 0
     lightDebug.fps = g
     lightDebug.indoor = ind.current
@@ -339,12 +371,6 @@ function Lights({ night, shadows, real }: { night: boolean; shadows: boolean; re
         shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0004}
         shadow-normalBias={0.03}
-        shadow-camera-left={-16}
-        shadow-camera-right={16}
-        shadow-camera-top={14}
-        shadow-camera-bottom={-14}
-        shadow-camera-near={1}
-        shadow-camera-far={70}
       />
       {real && !night && <SkyDome sun={real} at={bounds} />}
       {real && !night && real.pos.elevation > -1 && <SunDisc dir={real.dir} at={bounds} warmth={real.warmth} />}
@@ -499,6 +525,10 @@ function RoomLightSync({ night, real }: { night: boolean; real: RealSun | null }
     setRoomLights(level ? computeRoomLights(level, entities, night, sky, street, local) : [])
     invalidate()
   }, [level, entities, night, real, street, local, invalidate])
+  // Lamps fade on and off instead of jumping
+  useFrame((state, dt) => {
+    if (stepRoomLights(dt)) state.invalidate()
+  })
   return null
 }
 
@@ -684,7 +714,9 @@ export default function Scene() {
         gl.toneMappingExposure = 1
       }}
     >
-      <Contents />
+      <BatchLayer>
+        <Contents />
+      </BatchLayer>
       {!fps && (
         <CameraControls
           makeDefault
