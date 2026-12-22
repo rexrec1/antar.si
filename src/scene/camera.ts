@@ -326,7 +326,9 @@ function tallness(rooms: Room[], layout: Layout | null) {
   const open = (layout?.levels.find((l) => l.rooms === rooms) ?? activeLevel(useLayout.getState()))?.elevation ?? 0
   if (!layout || (v.roof === 'off' && !v.exterior) || drawing() || open < 0 || isApartment(layout)) return { more: 0, mid: 0 }
   const top = Math.max(0, ...layout.levels.filter((l) => l.rooms.length).map((l) => l.elevation ?? 0))
-  return { more: top * FLOOR_H, mid: (top / 2 - open) * FLOOR_H }
+  // With the lower floors switched off the open one stands on the ground
+  const base = v.lowerFloors ? 0 : open
+  return { more: (top - base) * FLOOR_H, mid: ((top + base) / 2 - open) * FLOOR_H }
 }
 
 function fit(b: ReturnType<typeof bounds>, plan: boolean, more = 0) {

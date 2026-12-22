@@ -146,6 +146,30 @@ const LAMPS = [
     const s = door && g.doorSides(door, l.rooms)
     return { bound: door?.entityId, sides: [s?.front?.name, s?.back?.name], outdoor: l.rooms.filter((r) => g.isOutdoor(r)).map((r) => r.name) }
   })
+  // Up and down in the walk: the flight up and the one from the cellar are above each other
+  const st = await p.evaluate(() => window.__homescape.getState().layout.layout.levels.find((x) => (x.elevation ?? 0) === 0).items.find((i) => i.kind === 'stairs'))
+  const at = (lx, lz) => [st.x + lx * Math.cos(st.rot) + lz * Math.sin(st.rot), st.z - lx * Math.sin(st.rot) + lz * Math.cos(st.rot)]
+  /** Walks straight on from a point beside the stairs until `done` */
+  const walk = async (lx, lz, turn, done) => {
+    await H('fpsTeleport', ...at(lx, lz), st.rot + turn, 0)
+    await p.waitForTimeout(300)
+    await p.keyboard.down('KeyW')
+    const there = await until(done, 40_000)
+    await p.keyboard.up('KeyW')
+    return there
+  }
+  await setLevel(by[0].id)
+  await p.click('#fps-toggle')
+  await p.waitForSelector('#fps-hud')
+  await p.waitForTimeout(500)
+  const landing = await walk(-0.55, 1.7, 0, async () => (await H('fps')).h > 1.35)
+  const up = await walk(0.55, -0.7, Math.PI, async () => (await levelId()) === by[1].id)
+  await setLevel(by[0].id)
+  const down = await walk(0.55, 1.75, 0, async () => (await levelId()) === by[-1].id)
+  ok(landing && up && down, `In the walk the stairs lead up from the ground floor and down into the cellar (landing ${landing}, up ${up}, down ${down})`)
+  await p.click('#fps-toggle')
+  await p.waitForSelector('#fps-hud', { state: 'detached' })
+  await setLevel(by[0].id)
   ok(outside.bound === 'cover.garage' && outside.sides.includes('Garage') && outside.sides.includes('Driveway'), `The garage door opens onto the driveway (${outside.sides.join(' / ')}, ${outside.bound})`)
 }
 
@@ -170,7 +194,7 @@ const ids = await p.evaluate(async () => {
   const [l0, l1] = [0, 1].map((e) => s.layout.levels.find((l) => (l.elevation ?? 0) === e))
   const room = (l, n) => l.rooms.find((r) => r.name === n)
   // The camera hangs outside on the wall of the upper floor that faces the viewer: moved there by hand
-  const wall = l1.rooms.flatMap((r) => g.wallRuns(r, l1.rooms).filter((w) => !w.interior && w.horizontal && w.side === 's').map((w) => ({ w, r }))).sort((a, b) => b.w.a1 - b.w.a0 - (a.w.a1 - a.w.a0))[0]
+  const wall = l1.rooms.flatMap((r) => g.wallRuns(r, l1.rooms).filter((w) => !w.interior && w.side === 'front').map((w) => ({ w, r }))).sort((a, b) => b.w.a1 - b.w.a0 - (a.w.a1 - a.w.a0))[0]
   s.setMode('view')
   return { l0: l0.id, l1: l1.id, bed: l1.items.find((i) => i.kind === 'bed').id, living: room(l0, 'Living room').id, kids: room(l1, 'Kids room').id, wall: wall && { z: wall.w.line, x0: wall.w.a0, x1: wall.w.a1, room: wall.r.id } }
 })
@@ -213,7 +237,7 @@ const spotOn = (kind) =>
         for (const w of g.wallRuns(r, level.rooms)) {
           if (w.interior) continue
           const own = wins.filter(({ i, a }) => a && a.horizontal === w.horizontal && Math.abs(a.line - w.line) < 0.05 && a.along > w.a0 && a.along < w.a1 && !i.entityId)
-          const out = w.side === 'n' || w.side === 'w' ? -1 : 1
+          const out = w.side === 'back' || w.side === 'left' ? -1 : 1
           const spots = kind === 'window' ? own.map(({ a }) => [a.along, (a.y0 + a.y1) / 2]) : [0.2, 0.35, 0.65, 0.8].map((k) => w.a0 + (w.a1 - w.a0) * k).filter((a) => !own.some((o) => Math.abs(o.a.along - a) < o.a.half + 0.3)).map((a) => [a, 1.2])
           for (const [a, h] of spots) {
             const at = await seen(w.horizontal ? a : w.line + out * 0.05, y0 + h, w.horizontal ? w.line + out * 0.05 : a)
@@ -278,9 +302,9 @@ if (ids.wall) {
       const s = H.getState().layout
       const cam = s.layout.levels.flatMap((l) => l.items).find((i) => i.entityId === 'camera.house')
       const level = s.layout.levels.find((l) => l.id === l1)
-      // Next to a corner, where no window is
+      // Next to a corner, where no window is, and below the shadow of the eaves: from above they hide the top of the wall
       const x = w.x0 + 0.5
-      const item = { ...cam, x, z: w.z + 0.13, rot: 0 }
+      const item = { ...cam, kind: 'camera', x, z: w.z + 0.13, rot: 0, y: -0.9 }
       s.setLayout({ ...s.layout, levels: s.layout.levels.map((l) => (l.id === level.id ? { ...l, items: [...l.items.filter((i) => i.id !== cam.id), item] } : { ...l, items: l.items.filter((i) => i.id !== cam.id) })) })
       H.setMode('view')
       return { id: cam.id, x, z: item.z }
@@ -290,11 +314,21 @@ if (ids.wall) {
   await setLevel(ids.l0)
   await home()
   await closed()
-  const mid = await H('itemObject', at.id)
-  const spot = await p.evaluate(([x, y, z]) => window.__homescape.project(x, y, z), [at.x, (mid?.y ?? 2.8) + 2.2, at.z])
-  await p.mouse.click(spot.x, spot.y)
+  // Where the ray of the viewer meets it
+  const spot = await p.evaluate(async ({ id, x, z }) => {
+    const H = window.__homescape
+    const [cx, cy, cz] = H.camera().at
+    for (let y = 2.8 + 0.6; y < 2.8 + 2.4; y += 0.04)
+      for (const dz of [0, 0.06, 0.12]) {
+        const d = Math.hypot(x - cx, y - cy, z + dz - cz)
+        const hit = await H.pick(cx, cy, cz, (x - cx) / d, (y - cy) / d, (z + dz - cz) / d)
+        if (hit?.itemId === id) return H.project(x, y, z + dz)
+      }
+    return null
+  }, at)
+  if (spot) await p.mouse.click(spot.x, spot.y)
   const live = await until(async () => (await p.locator('#camera-viewer').count()) > 0, 6000)
-  ok(live, 'A camera on the wall of the upper floor opens its live picture while the ground floor is open')
+  ok(spot && live, `A camera on the wall of the upper floor opens its live picture while the ground floor is open (${spot ? 'pressed' : 'not in sight'})`)
   await p.keyboard.press('Escape')
 }
 
@@ -312,6 +346,7 @@ const windows = () =>
   })
 {
   await p.evaluate(() => window.__homescape.setTheme('night'))
+  await setLevel(ids.l0)
   await home()
   await closed()
   const lit = await until(async () => {

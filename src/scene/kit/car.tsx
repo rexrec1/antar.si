@@ -324,7 +324,7 @@ const spokes = (r: number) =>
       }
     const out = mergeGeometries(
       list.map((g) => {
-        const n = g.toNonIndexed()
+        const n = g.index ? g.toNonIndexed() : g
         n.deleteAttribute('uv')
         return n
       }),

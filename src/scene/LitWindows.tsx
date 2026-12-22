@@ -37,7 +37,11 @@ export function LitWindows({ levelId }: { levelId: string }) {
   const ref = useRef<THREE.InstancedMesh>(null)
   /** What each pane shows now: it fades when a lamp is switched */
   const now = useRef(new Map<string, THREE.Color>())
-  const mat = useMemo(() => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }), [])
+  // Laid over the room behind like a second picture on a screen: a dark room glows, a bright one does not wash out to white
+  const mat = useMemo(
+    () => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor, depthWrite: false, fog: false, toneMapped: false }),
+    [],
+  )
   // As many as there are windows: a new mesh only when one is added or taken away
   const max = Math.max(1, panes.length)
   useLayoutEffect(() => () => mat.dispose(), [mat])

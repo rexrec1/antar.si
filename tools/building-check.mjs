@@ -417,8 +417,14 @@ await p.waitForTimeout(300)
 await p.evaluate(() => window.__homescape.setTheme('night'))
 await p.waitForTimeout(1200)
 const lights = await H('roomLights')
-const indoor = lights.filter((l) => l.y && l.y[1] < 10)
-ok(indoor.length > 0 && indoor.every((l) => l.y[0] > -0.1 && l.y[1] < 2.7), `Indoor lights stay on their own floor, between the floor and the ceiling (${indoor.length} lights, ${JSON.stringify(indoor[0]?.y)}); they do not light the roof, the floor above or the floor below`)
+// Without the light out of the windows (type 4), which falls onto the ground. The lamps of the other drawn floors are in the
+// list too, whole floors of 2.8 m higher or lower.
+const indoor = lights.filter((l) => l.type !== 4 && l.y && l.y[1] < 10)
+const within = (l) => {
+  const y = Math.round(l.y[0] / 2.8) * 2.8
+  return l.y[0] > y - 0.1 && l.y[1] < y + 2.7 && l.pos[1] > y - 0.1 && l.pos[1] < y + 2.7
+}
+ok(indoor.length > 0 && indoor.every(within), `Indoor lights stay on their own floor, between the floor and the ceiling (${indoor.length} lights, ${JSON.stringify(indoor.find((l) => !within(l))?.y ?? indoor[0]?.y)}); they do not light the roof, the floor above or the floor below`)
 await p.evaluate(() => window.__homescape.setTheme('day'))
 
 // --- Roof type: concrete flat roof (user request: "we should be able to choose a concrete roof for the home too") ---

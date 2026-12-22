@@ -243,11 +243,13 @@ export function Roofs() {
     if (useView.getState().closed !== want) useView.setState({ closed: want })
     const tall = !fps && entries.some((en) => en.elevation > e0)
     const a0 = lid.current
-    const a = a0 == null ? (want ? 1 : 0) : Math.max(0, Math.min(1, a0 + (want ? 1 : -1) * dt * (tall ? 1.8 : 2.5)))
+    const goal = want ? 1 : 0
+    // At once on the first frame and for people who asked for less motion
+    const a = a0 == null || (a0 !== goal && still()) ? goal : Math.max(0, Math.min(1, a0 + (want ? 1 : -1) * dt * (tall ? 1.8 : 2.5)))
     if (a0 !== a) changing = true
     lid.current = a
     roofView.lid = a
-    const rise = !tall || a <= 0 || a >= 1 || still() ? 0 : riseOf(a, Math.min(d, 90))
+    const rise = !tall || a <= 0 || a >= 1 ? 0 : riseOf(a, Math.min(d, 90))
     moveLid(a, rise)
     for (const en of entries) {
       const g = groups.current.get(en.id)

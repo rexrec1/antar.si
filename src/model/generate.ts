@@ -167,8 +167,8 @@ const LAUNDRY = kw(/camasir oda|laundry|waschkuche|waschkueche|lavadero|buanderi
 
 const KIDS = kw(/cocuk oda|bebek oda|\bkids?\b|child|nursery|kinderzimmer|babyzimmer|nin[oa]s|infantil|enfant|cameretta|bambin|kinderkamer|dzieci|crianca|quarto do bebe|otrosk|детск|子供|아이|儿童|बच्च/)
 
-/** The paved ground before a house or a garage */
-const YARD = kw(/dvorisc|\bdovoz|\bavlu\b|driveway|\byard\b|einfahrt|auffahrt|\bhof\b|\bcour\b|cortile|vialetto|\boprit\b|podjazd|podworz|dziedzin|entrada de (carros|coches|veiculos)|\bдвор|подъезд|車道|진입로|车道|ड्राइववे/)
+/** The paved ground before a house or a garage (an American front yard or back yard is a garden) */
+const YARD = kw(/dvorisc|\bdovoz|\bavlu\b|driveway|courtyard|^(yard\W*)+$|einfahrt|auffahrt|\bhof\b|\bcour\b|cortile|vialetto|\boprit\b|podjazd|podworz|dziedzin|entrada de (carros|coches|veiculos)|\bдвор|подъезд|車道|진입로|车道|ड्राइववे/)
 
 const ROOM_TESTS: [RoomType, RegExp][] = [
   // Outdoor spaces and garage, from the name; areas like "Garden lights" count as the garden too

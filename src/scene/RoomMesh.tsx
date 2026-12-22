@@ -66,6 +66,8 @@ interface Piece {
 
 /** Height of the base under the exterior walls on the ground floor: down to the ground under the floor slab */
 const BASE_H = 0.14
+/** The base and the wall between two floors lap over the walls by 5 mm; this far behind their faces, in one plane both would show as a dotted line (m) */
+const BAND_BACK = 0.002
 /** The pieces above and below an opening reach this far into the wall beside it: edges that only touch let single pixels of the background through */
 const LAP = 0.004
 /** The two halves of a wall between rooms reach this far over its middle (m): halves that only touch let a dotted light line through along the top */
@@ -404,7 +406,7 @@ function pondRimGeometry(runs: WallRun[]) {
       const a = r.a0 + (len * i) / n
       const inset = r.line - OUT[r.side] * (0.09 + rnd() * 0.04)
       const rad = 0.1 + rnd() * 0.045
-      const g = base.clone().toNonIndexed()
+      const g = base.index ? base.toNonIndexed() : base.clone()
       g.deleteAttribute('uv')
       m.compose(new THREE.Vector3(r.horizontal ? a : inset, 0.015, r.horizontal ? inset : a), q.setFromEuler(e.set(rnd() * 0.3, rnd() * 6, rnd() * 0.3)), new THREE.Vector3(rad * (1 + rnd() * 0.3), rad * 0.45, rad))
       g.applyMatrix4(m)
@@ -739,10 +741,11 @@ export function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { r
           .filter((r) => !r.interior && !(stacked && r.half))
           .map((r) => {
             const [start, end] = r.ends ?? PLAIN
-            const a0 = r.a0 - start.ext
-            const a1 = r.a1 + end.ext
+            const a0 = r.a0 - start.ext + (start.cut ? BAND_BACK : 0)
+            const a1 = r.a1 + end.ext - (end.cut ? BAND_BACK : 0)
             const mid = (a0 + a1) / 2
             const band = stacked ? FLOOR_H - WALL_H + 0.01 : BASE_H
+            const thick = WALL_T - 2 * BAND_BACK
             return (
               <mesh
                 key={`b${r.side}${r.line.toFixed(3)}${r.a0.toFixed(3)}${start.cut}${end.cut}`}
@@ -751,7 +754,7 @@ export function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { r
                 geometry={unitBox}
                 material={mat(C.wall)}
                 position={r.horizontal ? [mid, -band / 2 + 0.005, r.line] : [r.line, -band / 2 + 0.005, mid]}
-                scale={r.horizontal ? [a1 - a0, band, WALL_T] : [WALL_T, band, a1 - a0]}
+                scale={r.horizontal ? [a1 - a0, band, thick] : [thick, band, a1 - a0]}
                 castShadow
                 receiveShadow
                 {...(shut ?? WALL_EVENTS)}

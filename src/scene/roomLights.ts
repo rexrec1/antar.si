@@ -538,6 +538,12 @@ function windowGlow(level: Level, entities: Record<string, HassEntity>, lamps: R
   return out
 }
 
+/** The hue of the lamps at full strength, darker only for a dim light (0 to 1 in every channel, so it keeps its color) */
+const hueOf = (c: THREE.Color) => {
+  const max = Math.max(c.r, c.g, c.b)
+  return max > 0 ? c.multiplyScalar((1 - Math.exp(-max / 0.6)) / max) : c
+}
+
 /** A pane of glass in the outer wall, seen from outside (scene/LitWindows.tsx) */
 export interface Pane {
   id: string
@@ -562,7 +568,7 @@ export function litWindows(level: Level, entities: Record<string, HassEntity>, l
         w: 2 * a.half - 0.06,
         h: a.y1 - a.y0 - 0.06,
         turn: Math.atan2(nx, nz),
-        color: soften(color, 1).multiplyScalar(Math.min(1, pass * 1.15)),
+        color: hueOf(color).multiplyScalar(Math.min(1, pass * 1.15)),
       }
     })
 }
