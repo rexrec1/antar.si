@@ -17,6 +17,8 @@ export interface Stairwell {
   open: Side
   /** Only this part of the arrival edge is open (U stairs arrive on one half of it); the rest gets a railing */
   openSeg?: { a: Pt; b: Pt }
+  /** Where the stairs of this level itself begin: above the stairs from below (stairs over stairs) no railing in front of them */
+  steps?: { a: Pt; b: Pt }[]
 }
 
 /**
@@ -44,11 +46,21 @@ export function stairFootprint(it: Item): Stairwell {
   return { id: it.id, r, open, openSeg: { a: at(0, hl), b: at(sx * hw, hl) } }
 }
 
+/** The edge of the first step: the whole width of straight stairs, the first flight's half of U stairs */
+function firstStep(it: Item): { a: Pt; b: Pt } {
+  const { w, l } = stairsSize(it)
+  const [c, s] = [Math.cos(it.rot), Math.sin(it.rot)]
+  const at = (lx: number): Pt => ({ x: it.x + lx * c + (l / 2) * s, z: it.z - lx * s + (l / 2) * c })
+  return isUStairs(it) ? { a: at(0), b: at((-uSecondSide(it) * w) / 2) } : { a: at(-w / 2), b: at(w / 2) }
+}
+
 /** Holes in this level's floor opened by the stairs on the level right below */
 export function stairwellsOf(levels: Level[], level: Level): Stairwell[] {
   const e = level.elevation ?? 0
   const below = levels.find((l) => (l.elevation ?? 0) === e - 1)
-  return below ? below.items.filter((it) => it.kind === 'stairs').map(stairFootprint) : []
+  if (!below) return []
+  const steps = level.items.filter((it) => it.kind === 'stairs').map(firstStep)
+  return below.items.filter((it) => it.kind === 'stairs').map((it) => ({ ...stairFootprint(it), ...(steps.length ? { steps } : {}) }))
 }
 
 /** Holes in the ceiling opened by this level's stairs */
@@ -81,7 +93,16 @@ export function subtractRects(r: Rect, holes: Rect[]): Rect[] {
   return parts.filter((p) => p.w > 0.02 && p.d > 0.02)
 }
 
-/** Railing edges of the hole (except the arrival edge and edges on the room boundary, i.e. a wall) */
+/** Whether an edge runs along the first step of stairs (on the same line, most of the step beside it) */
+function alongStep(a: Pt, b: Pt, step: { a: Pt; b: Pt }) {
+  const horiz = a.z === b.z
+  const [u, v] = horiz ? (['x', 'z'] as const) : (['z', 'x'] as const)
+  if (Math.abs(step.a[v] - a[v]) > 0.2 || Math.abs(step.b[v] - a[v]) > 0.2) return false
+  const [lo, hi] = [Math.min(step.a[u], step.b[u]), Math.max(step.a[u], step.b[u])]
+  return Math.min(hi, Math.max(a[u], b[u])) - Math.max(lo, Math.min(a[u], b[u])) > (hi - lo) / 2
+}
+
+/** Railing edges of the hole (except the arrival edge, the first step of stairs above it and edges on the room boundary, i.e. a wall) */
 export function railEdges(w: Stairwell, room: Rect[]): { a: { x: number; z: number }; b: { x: number; z: number } }[] {
   const { x, z, w: W, d: D } = w.r
   const sides: [Side, { x: number; z: number }, { x: number; z: number }][] = [
@@ -111,5 +132,5 @@ export function railEdges(w: Stairwell, room: Rect[]): { a: { x: number; z: numb
     return ([[along(a), lo], [hi, along(b)]] as [number, number][]).filter(([p, q]) => q - p > 0.05).map(([p, q]): [Side, Pt, Pt] => [s, pt(p), pt(q)])
   })
   // Without a room (walk mode collision) all edges
-  return parts.filter(([, a, b]) => !room.length || !onWall(a, b)).map(([, a, b]) => ({ a, b }))
+  return parts.filter(([, a, b]) => (!room.length || !onWall(a, b)) && !w.steps?.some((step) => alongStep(a, b, step))).map(([, a, b]) => ({ a, b }))
 }

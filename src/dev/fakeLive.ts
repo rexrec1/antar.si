@@ -1,5 +1,5 @@
 import { useHa } from '@/ha/store'
-import type { Entities, HaArea, HaMessage, HaSource, HassEntity } from '@/ha/types'
+import type { Entities, HaArea, HaFloor, HaMessage, HaSource, HassEntity } from '@/ha/types'
 
 /*
  * Test hook (window.__homescape.fakeLive): a source that imitates a live HA connection. It connects to no real home; it
@@ -34,6 +34,8 @@ export const fakeHome = {
   entities: {} as Entities,
   devices: {} as Record<string, string>,
   areas: {} as Record<string, string>,
+  /** Its floors; an area says which one it is on (floor_id) */
+  floors: [] as HaFloor[],
   models: {} as Record<string, string>,
   /** Where the texts of an entity's states are: "integration.translation_key" */
   words: {} as Record<string, string>,
@@ -145,7 +147,7 @@ export async function fakeLive(areas: HaArea[] = []) {
       fakeCalls.push({ domain, service, data })
     },
     async registry() {
-      return { areas, entityArea: { ...fakeHome.areas }, skip: [], entityDevice: { ...fakeHome.devices }, entityModel: { ...fakeHome.models }, entityWords: { ...fakeHome.words }, cleanAreas: { ...fakeHome.cleanAreas } }
+      return { areas, floors: fakeHome.floors, entityArea: { ...fakeHome.areas }, skip: [], entityDevice: { ...fakeHome.devices }, entityModel: { ...fakeHome.models }, entityWords: { ...fakeHome.words }, cleanAreas: { ...fakeHome.cleanAreas } }
     },
     async lengthUnit() {
       return 'km'

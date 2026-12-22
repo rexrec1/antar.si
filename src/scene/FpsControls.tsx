@@ -282,12 +282,14 @@ function FpsRig() {
     const levels = L.layout?.levels ?? []
     const up = levels.find((l) => (l.elevation ?? 0) === e0 + 1)
     const down = levels.find((l) => (l.elevation ?? 0) === e0 - 1)
-    let target = 0
-    for (const it of lv.items) if (it.kind === 'stairs') target = Math.max(target, stairHeight(it, s.x, s.z) ?? 0)
-    if (!target && down) for (const it of down.items) if (it.kind === 'stairs') {
-      const hh = stairHeight(it, s.x, s.z)
-      if (hh != null) target = hh - FLOOR_H
-    }
+    // Where stairs lie over stairs, the flight nearest to the height one stands at
+    let flight: number | null = null
+    for (const [items, base] of [[lv.items, 0], [down?.items ?? [], -FLOOR_H]] as const)
+      for (const it of items) {
+        const hh = it.kind === 'stairs' ? stairHeight(it, s.x, s.z) : null
+        if (hh != null && (flight == null || Math.abs(hh + base - s.h) < Math.abs(flight - s.h))) flight = hh + base
+      }
+    const target = flight ?? 0
     if (target > FLOOR_H - 0.35 && up) {
       L.setLevel(up.id)
       s.h -= FLOOR_H

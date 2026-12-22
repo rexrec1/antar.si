@@ -41,7 +41,7 @@ interface Window {
     /** Doors opened by walkers (scene/doorTraffic.ts): door position keys "x,z" */
     doorTraffic: () => Promise<string[]>
     /** Source that imitates a live Home Assistant connection (dev/fakeLive.ts); received service calls in fakeLiveCalls(); demo() goes back */
-    fakeLive: (areas?: { area_id: string; name: string }[]) => Promise<boolean>
+    fakeLive: (areas?: { area_id: string; name: string; floor_id?: string }[]) => Promise<boolean>
     /** Home plan sync (ha/planSync.ts): status, this device's record, last seen Home Assistant version */
     sync: () => Promise<{ status: string; at: string | null; conflict: unknown; meta: { device: string; base: string | null; sig: string | null; editedAt: string | null }; remote: { updatedAt: string; device: string; homes: number } | null }>
     /** The plan in the fake live source's Home Assistant storage (a given value is stored as if another device wrote it) */
@@ -51,7 +51,7 @@ interface Window {
     /** Plan backups in the fake live source */
     fakeBackups: () => Promise<unknown>
     fakeLiveCalls: () => Promise<{ domain: string; service: string; data: Record<string, unknown> }[]>
-    /** Settings of the fake live source (dev/fakeLive.ts > fakeHome): entities, devices, areas, camera streams, answers to commands. Returns the commands received */
+    /** Settings of the fake live source (dev/fakeLive.ts > fakeHome): entities, devices, areas, floors, camera streams, answers to commands. Returns the commands received */
     fakeHome: (patch?: Record<string, unknown>) => Promise<{ type: string; [key: string]: unknown }[]>
     /** A state change in the fake live home */
     fakeEntity: (e: { entity_id: string; state: string; attributes: Record<string, unknown>; last_changed?: string }) => Promise<void>

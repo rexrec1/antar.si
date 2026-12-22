@@ -2,7 +2,7 @@ import { domainOf, friendlyName } from '@/ha/derive'
 import type { Entities, HaArea, HaFloor, HaRegistry, HassEntity } from '@/ha/types'
 import { lower, t, tc } from '@/i18n'
 import { bindingsOf, TV_BACKLIGHT, withBinding } from './bindings'
-import { CATALOG, CONSOLE_LEN, isWallOpening, OPENING_FULL_H, STANDARD_DOOR_WALL_MIN, STRIP_SIZES, stripWidth } from './catalog'
+import { CATALOG, CONSOLE_LEN, garageDoorWidth, isWallOpening, OPENING_FULL_H, STANDARD_DOOR_WALL_MIN, STRIP_SIZES, stripWidth } from './catalog'
 import { APERTURE_INSET, doorSides, inRoom, isAperture, isOutdoor, rectBounds, shiftRoom, WALL_IN, wallRuns, type Side, type WallRun } from './geometry'
 import { deviceRoles, partsOf } from './deviceParts'
 import { connectRooms, doorAt, doorOn, foldName, keywords as kw, nameText, plainName, ROOM_WORDS, sharedWalls } from './doors'
@@ -10,7 +10,7 @@ import { isHomeStore, powerRole } from './energy'
 import { planHouse, type FloorWish, type Wish } from './housePlan'
 import { isSoil, plantName, potsOf } from './plants'
 import { FLOOR_HEATING, joins, namedExtra, namedKind } from './recognize'
-import { blocksDoor, CEILING, checkItem, DESK_ONLY, footprints, layerOf, SURFACE_Y, surfaceAt } from './rules'
+import { blocksDoor, CEILING, checkItem, DESK_ONLY, footprints, isWallMounted, layerOf, SURFACE_Y, surfaceAt } from './rules'
 import { uid } from './ids'
 import { U_SIZE } from './stairs'
 import type { FloorMaterial, Item, ItemKind, Layout, Rect, Room } from './types'
@@ -165,6 +165,8 @@ const SOLAR =
 const TECH_ROOM = kw(/kazan daire|teknik oda|utility|boiler room|plant room|technik|heizungs|heizraum|hauswirtschaft|\bhwr\b|cuarto tecnico|sala de maquinas|buanderie|local technique|chaufferie|locale (tecnico|caldaia)|technische ruimte|cv ruimte|bijkeuken|kotlownia|pomieszczenie techniczne|area tecnica|casa das maquinas|kotlovnic|kurilnic|tehnicn[aei] (prostor|soba)|strojnic|\bklet\b|basement|keller|kelder|cellar|cantina|sotano|piwnica|cave\b|bodrum|котельная|подвал|機械室|地下|지하|보일러실|设备间/)
 const LAUNDRY = kw(/camasir oda|laundry|waschkuche|waschkueche|lavadero|buanderie|lavanderia|wasruimte|washok|pralnia|area de servico|pralnic|susilnic|постирочная|洗濯室|세탁실|洗衣房|लॉन्ड्री/)
 
+const KIDS = kw(/cocuk oda|bebek oda|\bkids?\b|child|nursery|kinderzimmer|babyzimmer|nin[oa]s|infantil|enfant|cameretta|bambin|kinderkamer|dzieci|crianca|quarto do bebe|otrosk|детск|子供|아이|儿童|बच्च/)
+
 /** The paved ground before a house or a garage */
 const YARD = kw(/dvorisc|\bdovoz|\bavlu\b|driveway|\byard\b|einfahrt|auffahrt|\bhof\b|\bcour\b|cortile|vialetto|\boprit\b|podjazd|podworz|dziedzin|entrada de (carros|coches|veiculos)|\bдвор|подъезд|車道|진입로|车道|ड्राइववे/)
 
@@ -176,7 +178,7 @@ const ROOM_TESTS: [RoomType, RegExp][] = [
   ['garden', any(GARDEN, YARD, /\boutside\b|\boutdoors?\b|draussen|aussenbereich|\bexterior\b|\bbuiten\b|\besterno\b|na zewnatrz|\bzunaj\b|\bokolica\b|улица|屋外|야외|室外/)],
   ['living', any(ROOM_WORDS.living, /sofa/)],
   ['kitchen', any(ROOM_WORDS.kitchen, /stove/)],
-  ['bedroom', ROOM_WORDS.bedroom],
+  ['bedroom', any(ROOM_WORDS.bedroom, KIDS)],
   ['bathroom', any(ROOM_WORDS.bathroom, /shower/)],
   ['entrance', any(ROOM_WORDS.entrance, /door/)],
   ['office', any(ROOM_WORDS.office, /laptop|desk/)],
@@ -297,10 +299,19 @@ function free(items: Item[], x: number, z: number, kind: ItemKind, rot = 0) {
 /** Free place for a wall item of an outdoor room: on the walls of the house, every half meter */
 function houseSlot(room: Room, rooms: Room[], items: Item[], kind: ItemKind) {
   const level = { id: 'gen', name: '', rooms, items }
-  for (const run of wallRuns(room, rooms, 'house'))
-    for (let a = run.a0 + 0.5; a <= run.a1 - 0.5; a += 0.5) {
-      const p = atRun(run, a, kind)
-      if (checkItem(level, { kind, ...p }).ok) return p
+  // Clear of the corners when the wall is long enough for that; an awning in the middle of the wall
+  for (const m of [Math.max(0.5, CATALOG[kind].size[0] / 2 + 0.1), 0.5])
+    for (const run of wallRuns(room, rooms, 'house')) {
+      const places: number[] = []
+      for (let a = run.a0 + m; a <= run.a1 - m + 1e-6; a += 0.25) places.push(a)
+      const mid = (run.a0 + run.a1) / 2
+      if (kind === 'awning') places.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))
+      for (const a of places) {
+        const p = atRun(run, a, kind)
+        // Nothing stands where the car drives in
+        if (!isWallMounted(kind) && items.some((i) => i.kind === 'garageDoor' && Math.hypot(i.x - p.x, i.z - p.z) < garageDoorWidth(i) / 2 + CATALOG[kind].size[0] / 2 + 0.7)) continue
+        if (checkItem(level, { kind, ...p }).ok) return p
+      }
     }
   return null
 }
@@ -400,8 +411,8 @@ const SHIFTS = [0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.5, -1.5]
  * Adds a template item. Doors are placed before furniture; an item in front of a door, or where an earlier one had to move
  * to, is shifted along its own axis (along the wall for wall items), and skipped when there is no room.
  */
-function add(items: Item[], kind: ItemKind, p: { x: number; z: number; rot: number }, y?: number) {
-  const it: Item = { id: uid('it'), kind, x: p.x, z: p.z, rot: p.rot, y }
+function add(items: Item[], kind: ItemKind, p: { x: number; z: number; rot: number }, y?: number, len?: number) {
+  const it: Item = { id: uid('it'), kind, x: p.x, z: p.z, rot: p.rot, y, ...(len ? { len } : {}) }
   const level = ctx && { id: 'gen', name: '', rooms: ctx.rooms, items }
   if (!blocksDoor(items, it) && (!level || checkItem(level, it).ok)) {
     items.push(it)
@@ -421,13 +432,13 @@ function add(items: Item[], kind: ItemKind, p: { x: number; z: number; rot: numb
 }
 
 /** Lines items up side by side along a wall. */
-function rowAlong(room: Room, items: Item[], side: Side, kinds: ItemKind[], start = 0.15) {
+function rowAlong(room: Room, items: Item[], side: Side, kinds: ItemKind[], start = 0.15, lens: Partial<Record<ItemKind, number>> = {}) {
   const len = side === 'back' || side === 'front' ? room.w : room.d
   let cursor = start
   for (const k of kinds) {
-    const w = CATALOG[k].size[0]
-    if (cursor + w > len - 0.1) break
-    add(items, k, onWall(room, side, (cursor + w / 2) / len, k))
+    const w = lens[k] ?? CATALOG[k].size[0]
+    if (cursor + w > len - 0.1 + 1e-6) break
+    add(items, k, onWall(room, side, (cursor + w / 2) / len, k), undefined, lens[k])
     cursor += w + 0.02
   }
 }
@@ -455,9 +466,21 @@ function template(type: RoomType, room: Room, items: Item[]) {
       break
     }
     case 'kitchen': {
-      rowAlong(room, items, 'back', ['fridge', 'sink', 'kitchenCounter', 'stove'])
+      // The worktop takes the width the others leave: 2 m, in the kitchen of a house up to 3
+      const row: ItemKind[] = ['fridge', 'sink', 'kitchenCounter', 'stove']
+      const left = room.w - 0.25 - row.reduce((sum, k) => sum + (k === 'kitchenCounter' ? 0 : CATALOG[k].size[0]) + 0.02, -0.02)
+      const top = Math.floor(Math.min(left, ctx.house ? 3 : 2) * 20 + 1e-6) / 20
+      rowAlong(room, items, 'back', row, 0.15, top === 2 || top < 0.8 ? {} : { kitchenCounter: top })
       const counter = items.find((i) => i.kind === 'kitchenCounter' && inRoom(room, i.x, i.z))
       if (counter) add(items, 'ledStrip', { x: counter.x, z: room.z + WALL_IN + 0.05, rot: 0 }, 1.45)
+      // With a dining room next to it an island: its cabinets face the worktop, the stools stand behind
+      if (ctx.house && room.w >= 3.6 && room.d >= 3.9 && ctx.rooms.some((r) => DINING.test(nameText(r.name)))) {
+        // As long as the doorways on both sides leave room
+        let island: Item | null = null
+        for (const len of [2.4, 2.1, 1.8, 1.5]) for (const dx of [0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3]) island ??= place(items, 'kitchenIsland', { x: room.x + room.w / 2 + dx, z: room.z + 2.35, rot: Math.PI }, { len })
+        if (island) for (let k = 0, n = Math.floor(island.len! / 0.7); k < n; k++) place(items, 'barStool', { x: island.x + (k - (n - 1) / 2) * 0.65, z: island.z + 0.6, rot: Math.PI })
+        break
+      }
       add(items, 'diningTable', at(room, 0.5, 0.66))
       add(items, 'chair', at(room, 0.5, 0.86, Math.PI))
       add(items, 'chair', at(room, 0.5, 0.46, 0))
@@ -493,10 +516,11 @@ function template(type: RoomType, room: Room, items: Item[]) {
     }
     case 'garage': {
       if (outerRuns(room, ctx.rooms).some((r) => r.side === 'front' && r.a1 - r.a0 > 3)) place(items, 'garageDoor', onWall(room, 'front', 0.5, 'garageDoor'))
-      // Along one side: the rest of the garage is for the car
-      place(items, 'storageRack', onWall(room, 'left', 0.18, 'storageRack'))
-      place(items, 'workbench', onWall(room, 'left', 0.46, 'workbench'))
-      place(items, 'toolWall', onWall(room, 'left', 0.46, 'toolWall'))
+      // Along one wall, in the long garage of a house the one across from its door: the rest is for the car
+      const wall = ctx.house ? 'back' : 'left'
+      place(items, 'storageRack', onWall(room, wall, ctx.house ? 2.36 / room.w : 0.18, 'storageRack'))
+      place(items, 'workbench', onWall(room, wall, ctx.house ? 0.92 / room.w : 0.46, 'workbench'))
+      place(items, 'toolWall', onWall(room, wall, ctx.house ? 0.92 / room.w : 0.46, 'toolWall'))
       break
     }
     case 'terrace': {
@@ -575,16 +599,17 @@ function furnishHall(room: Room, items: Item[]) {
 /** Adds a piece of furniture only where the placement rules allow it (a small room gets less) */
 function place(items: Item[], kind: ItemKind, p: { x: number; z: number; rot: number }, more: Partial<Item> = {}) {
   const it: Item = { id: uid('it'), kind, x: p.x, z: p.z, rot: p.rot, ...more }
-  if (checkItem({ id: 'gen', name: '', rooms: ctx?.rooms ?? [], items }, it).ok) items.push(it)
+  if (!checkItem({ id: 'gen', name: '', rooms: ctx?.rooms ?? [], items }, it).ok) return null
+  items.push(it)
+  return it
 }
 
 const DINING = kw(/yemek odasi|dining|esszimmer|comedor|salle a manger|sala da pranzo|eetkamer|jadalni|sala de jantar|jedilnic|столовая|ダイニング|식당|餐厅|डाइनिंग/)
-const KIDS = kw(/cocuk oda|bebek oda|\bkids?\b|child|nursery|kinderzimmer|babyzimmer|nin[oa]s|infantil|enfant|cameretta|bambin|kinderkamer|dzieci|crianca|quarto do bebe|otrosk|детск|子供|아이|儿童|बच्च/)
 const STORAGE = kw(/kiler|depo\b|pantry|storage|store ?room|abstell|speisekammer|vorrat|despensa|trastero|cellier|debarras|dispensa|ripostiglio|berging|voorraad|spizarnia|schowek|arrecad|shramb|skladisc|\bklet\b|basement|keller|кладов|подвал|物置|納戸|창고|储藏|भंडार/)
 const GYM = kw(/spor oda|\bgym\b|fitness|fitnes|sportraum|gimnasio|salle de sport|palestra|sportkamer|silownia|academia|ginasio|telovadnic|спортзал|ジム|헬스|健身/)
 
 /** Furniture of rooms known by their name only, on top of the template of their type */
-const FURNISH: [RegExp, (room: Room, items: Item[]) => void][] = [
+const FURNISH: [RegExp, (room: Room, items: Item[]) => unknown][] = [
   [
     DINING,
     (room, items) => {
@@ -630,6 +655,7 @@ const FURNISH: [RegExp, (room: Room, items: Item[]) => void][] = [
       place(items, 'storageRack', onWall(room, 'back', 0.74, 'storageRack'))
     },
   ],
+  [TECH_ROOM, (room, items) => place(items, 'storageRack', onWall(room, 'left', 0.7, 'storageRack'))],
 ]
 
 /* ---------- windows ---------- */
@@ -655,7 +681,7 @@ const WINDOWS: Partial<Record<RoomType, { sizes: WindowSize[]; max: number; shad
   other: { sizes: [{ w: 1.4, h: 1.2, y: 0.9 }, { w: 0.9, h: 1.2, y: 0.9 }], max: 1, shade: 'curtain' },
 }
 /** The hall of a house: at the ends of the corridor, on the upper floors above the stairs too */
-const HALL_WINDOWS: (typeof WINDOWS)[RoomType] = { sizes: [{ w: 1.6, h: 1.2, y: 0.9 }, { w: 0.9, h: 1.2, y: 0.9 }], max: 3, shade: 'none' }
+const HALL_WINDOWS: (typeof WINDOWS)[RoomType] = { sizes: [{ w: 1.6, h: 1.2, y: 0.9 }, { w: 0.75, h: 1.2, y: 0.9 }], max: 3, shade: 'none' }
 /** Furniture that stays below a window at the usual height */
 const LOW: ItemKind[] = ['sofa', 'armchair', 'bed', 'nightstand', 'desk', 'chair', 'officeChair', 'diningTable', 'coffeeTable', 'roundTable', 'bathtub', 'toilet', 'sink', 'washer', 'dryer', 'dishwasher', 'shoeCabinet', 'pouf', 'plant', 'deskLamp', 'monitor']
 /** Sides in the order they are tried: the back and left walls stay up in the usual view */
@@ -1360,7 +1386,7 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
   const all = floors.flatMap((f) => f.rooms)
   const floorOf = new Map(floors.flatMap((f) => f.rooms.map((r) => [r.id, f] as const)))
   const everything = () => floors.flatMap((f) => f.items)
-  const roomByArea = new Map(all.map((r) => [r.areaId, r]))
+  const roomByArea = new Map(all.flatMap((r) => (r.areaId ? [[r.areaId, r] as const] : [])))
   const itemsIn = (room: Room) => floorOf.get(room.id)!.items.filter((i) => inRoom(room, i.x, i.z))
   const unplaced: string[] = []
   const skip = new Set(registry.skip)
@@ -1401,7 +1427,7 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
       continue
     }
     // Room: the HA area first, else a room name in the entity name, else a sensible room for the kind.
-    let room = roomByArea.get(registry.entityArea[e.entity_id] ?? undefined)
+    let room = roomByArea.get(registry.entityArea[e.entity_id] ?? '')
     if (!room) room = all.find((r) => lname.includes(foldName(r.name)))
     if (!room && any(TV, /backlight/).test(lname)) room = all.find((r) => itemsIn(r).some((i) => i.kind === 'tv'))
     if (!room) room = homeOf(kind, all, types) ?? (kind === 'alarmPanel' ? all[0] : undefined)
@@ -1498,6 +1524,7 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     const cooker = here.find((i) => i.kind === 'stove') ?? here.find((i) => i.kind === 'kitchenIsland')
     let p: { x: number; z: number; rot: number }
     let y: number | undefined
+    let len: number | undefined
     // HomePod: on the unit on the other side of the TV; without a TV on a nightstand; else a corner on the floor.
     const homepodAt = () => {
       if (tv) {
@@ -1538,10 +1565,16 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
       const it = windowSpot(room, rooms, items, { w: 1.2, h: 1.2, y: 0.9 }, SIDES)
       p = it ?? wallSlot(room, rooms, here, kind, WALL_PREF.window!)
     } else if (CATALOG[kind].wall) {
-      p = (isOutdoor(room) && houseSlot(room, rooms, items, kind)) || wallSlot(room, rooms, here, kind, WALL_PREF[kind] ?? ['left', 'right', 'back', 'front'])
+      // The technology of the house stands by the walk to the garage rather than next to the terrace
+      const yard = floorOf.get(house?.driveway?.id ?? '') === floorOf.get(room.id) ? house?.driveway : undefined
+      const grounds = !isOutdoor(room) ? [] : !yard ? [room] : ['heatPump', 'acOutdoor'].includes(kind) ? [yard, room] : [room, yard]
+      p = grounds.reduce<typeof p | null>((at, r) => at ?? houseSlot(r, rooms, items, kind), null) ?? wallSlot(room, rooms, here, kind, WALL_PREF[kind] ?? ['left', 'right', 'back', 'front'])
     } else if (kind === 'drivewayGate' || kind === 'gate' || kind === 'barrier') {
       // At the front edge of the plot, where the street is
       p = { x: room.x + room.w / 2, z: room.z + room.d - 0.3, rot: 0 }
+      len = kind === 'gate' ? undefined : Math.min(CATALOG[kind].size[0], Math.floor((room.w - 0.3) * 10) / 10)
+    } else if (kind === 'car' && room.type === 'garage') {
+      p = { x: room.x + room.w / 2, z: room.z + room.d - 2.6, rot: 0 }
     } else {
       const desk = here.find((i) => i.kind === 'desk')
       if (desk && (kind === 'vibrationSensor' || kind === 'deskLamp' || kind === 'monitor')) {
@@ -1549,7 +1582,7 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
         y = 0.75
       } else p = floorSlot(room, here, kind)
     }
-    const it: Item = { id: uid('it'), kind, x: p.x, z: p.z, rot: p.rot, y, entityId: e.entity_id, name, ...extraFor(kind, e, model), ...role?.extra }
+    const it: Item = { id: uid('it'), kind, x: p.x, z: p.z, rot: p.rot, y, ...(len ? { len } : {}), entityId: e.entity_id, name, ...extraFor(kind, e, model), ...role?.extra }
     // Not a good place (in front of a door, on something else): the first free one in the room. Something large that fits
     // nowhere goes to the list of unplaced devices.
     if (y == null && !CEILING.includes(kind) && !checkItem({ id: 'gen', name: '', rooms, items }, it).ok) {
