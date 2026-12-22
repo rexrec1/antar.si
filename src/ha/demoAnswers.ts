@@ -1,10 +1,11 @@
 import { t } from '@/i18n'
 import { deviceClass, domainOf, friendlyName, num } from './derive'
+import { demoFolder, demoLibrary, demoPhoto } from './demoMedia'
 import type { Entities, HaMessage, HassEntity } from './types'
 
 /*
  * What the demo source answers when it is asked like a Home Assistant: the history of an entity, the weather forecast,
- * messages, a to-do list, a calendar. Nothing here was measured: it is worked out from the present state, the same on every
+ * messages, a to-do list, a calendar, something to play (demoMedia.ts). Nothing here was measured: it is worked out from the present state, the same on every
  * look, so the charts and cards can be tried before anything is connected. The charts say "Sample data" then.
  */
 
@@ -233,6 +234,12 @@ export function demoAnswer(msg: HaMessage, entities: Entities, todos: (id: strin
   if (msg.type === 'call_service' && msg.domain === 'calendar') {
     const id = (msg.target as { entity_id?: string } | undefined)?.entity_id
     return { response: id ? { [id]: { events: eventsOf(Date.now()) } } : {} }
+  }
+  if (msg.type === 'media_player/browse_media') return demoLibrary(msg.media_content_id as string | undefined)
+  if (msg.type === 'media_source/browse_media') return demoFolder(String(msg.media_content_id ?? ''))
+  if (msg.type === 'media_source/resolve_media') {
+    const url = demoPhoto(String(msg.media_content_id))
+    return url && { url, mime_type: 'image/svg+xml' }
   }
   if (msg.type === 'conversation/process') return { conversation_id: null, response: { response_type: 'query_answer', speech: { plain: { speech: t('This is the sample home. Connect your Home Assistant and Assist answers here.') } } } }
   return undefined

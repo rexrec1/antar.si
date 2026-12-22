@@ -56,7 +56,7 @@ npm run media           # README screenshots in docs/screenshots: overview.png (
 npm run perf            # performance: fps idle and while rotating, main thread time, draw calls, triangles (Retina emulation, PERF_DPR)
 npm run check           # all regression suites below (dev server must be running)
 npm run check:devices   # one item per HA device in the automatic plan (18 devices, 58 entities, English and Slovenian names), moods, color wheel, effects, held buttons, blinds by their picture, fan speeds, alarm keypad, robot map and single rooms, thirsty plants, the closed roof, room names, tools on short screens; on a fake live home: 34 checks
-npm run check:tablet    # wall tablet: its switch, the clock and what wakes it, the way back, the PIN, timers and their bell, to-do lists, calendar, alerts and messages, machines that have finished, states in words, forecast, history, energy, Assist, a lost connection; on a fake live home: 39 checks
+npm run check:tablet    # wall tablet: its switch, the clock and what wakes it, the photo frame, the way back, the PIN, the library of a player and speakers together, timers and their bell, to-do lists, calendar, alerts and messages, machines that have finished, states in words, forecast, history, energy, Assist, a lost connection; on a fake live home: 47 checks
 npm run check:cameras   # live cameras: click in the scene, WebRTC, HLS, MJPEG and still pictures and moving on when one fails, the grid, the floating window, the doorbell, cameras without a stream (the 3D home as they see it), phone: 20 checks
 npm run check:controls  # camera (rotate by default, right drag and Space pan, hand mode), editing, placement, item search (types, English names), the sectional sofa card, the floor plan tools: 65 checks
 npm run check:world     # homes, floors, outdoor walls, View clickability, quick pill (position, touch, one thing at a time), Dashboard (layout, animation), search, walk (walls, stairs, sun without leaks), garage door, home flight, tablet panel, fullscreen guide, home screen app, room names on and off: 51 checks
@@ -130,10 +130,11 @@ src/
 │  ├─ actions.ts        domain-aware commands (toggle, brightness, temperature, cover, alarm)
 │  ├─ guard.ts          what waits for a held button (needsHold)
 │  ├─ camera.ts         live pictures: WebRTC, HLS, MJPEG, stills; the map a robot draws
+│  ├─ media.ts          what there is to play and to show: the library of a player, photos of a media folder (read only)
 │  ├─ cleaning.ts       cleaning single rooms with a robot vacuum
 │  ├─ history.ts, energyDay.ts, forecast.ts   the past of an entity, energy of today, weather forecast (read only)
 │  ├─ notices.ts, agenda.ts, timers.ts, assist.ts   HA's messages, calendars and to-do lists, timers, its assistant
-│  └─ demoAnswers.ts    what the demo source answers to those questions ("Sample data")
+│  └─ demoAnswers.ts, demoMedia.ts   what the demo source answers to those questions ("Sample data"); its small library and photos
 ├─ model/               plan layer (independent of HA)
 │  ├─ types.ts          Layout > Level > Room / Item
 │  ├─ catalog.ts        item kinds: label, group, bindable domains, footprint, wall item or not
@@ -212,10 +213,10 @@ src/
 ├─ dev/                 developer labs: KitLab (#models), HumanLab (#characters), PetLab (#pets), SoundLab (#sounds);
 │                       fakeLive (fake live source for tests), planDump (plan dump in development), sceneProbe (ray picks for tests)
 ├─ ui/                  TopBar, KpiTiles (chips), EditToolbar, Inspector (right panel, edit cards), ViewCards (view cards), Controls,
-│                       LightControl, ColorWheel, RoomLights, CoverControl, MediaControl, DeviceControls (locks, fans, robots),
+│                       LightControl, ColorWheel, RoomLights, CoverControl, MediaControl, MediaBrowser, DeviceControls (locks, fans, robots),
 │                       BigSlider, HoldButton, Segments, Switch, Popover, DeviceTile, tileState, tints (device colors),
 │                       CameraViewer, CameraPreview, LiveVideo, cameraState, doorbell,
-│                       SettingsDialog, tablet, idle, awake, kiosk, Saver (the clock), pin, PinPad, haptics, freshApp,
+│                       SettingsDialog, tablet, idle, awake, kiosk, Saver (the clock), PhotoFrame, PhotoFolder, pin, PinPad, haptics, freshApp,
 │                       Attention, machines (what has finished), Forecast, HistoryChart, Energy, EnergyFlow, Agenda, Timers, ConnectionBanner,
 │                       useHousehold, PeopleRows, PersonAvatar, RoomBar, BuildBar, ConnectDialog,
 │                       PinLayer, Toast, MapControls, kindIcons, useHome, regenerate,
@@ -613,6 +614,7 @@ Required accessibility: `title`/`aria-label` on icon buttons, `:focus-visible`, 
 - **View cards** (`ui/ViewCards.tsx`): `ItemView` (a device with its controls, its extras and its history), `RoomView` (all lights of the room, moods, devices), `Overview` (clock, alerts, scenes, rooms). The edit cards are in `ui/Inspector.tsx`.
 - **Light** (`LightControl`, `ColorWheel`): brightness in the light's own color, white, any color, effects; as far as the light can. **Moods** (`model/moods.ts`, `RoomLights`): one press sets every lamp of a room.
 - **Covers** (`CoverControl`): the picture of the blind is the control. **Players** (`MediaControl`), **locks, fans, robots** (`DeviceControls`).
+- **What to play** (`MediaBrowser`, `#media-library`): a player that says it can (`BROWSE_MEDIA` and `PLAY_MEDIA` in `supported_features`) opens its library (`media_player/browse_media`, `ha/media.ts`); what was chosen last stays on its card (`[data-chosen]`, on this device). Players with `GROUPING` of the same integration (`HaRegistry.playerPlatform`) can join in and leave (`[data-join]`).
 - **Chips** (`KpiTiles`, one scrolling row): `#kpi-attention`, `#kpi-timer`, `#kpi-lights`, `#kpi-temperature`, `#kpi-weather`, `#kpi-openings`, `#kpi-devices`, `#kpi-energy`, `#kpi-security`, `#kpi-people`, `#kpi-cameras`, `#kpi-todo`, `#kpi-agenda`; a chip without anything to say is not there.
 
 ### Live cameras
@@ -627,7 +629,9 @@ Required accessibility: `title`/`aria-label` on icon buttons, `:focus-visible`, 
 The user guide is `docs/wall-tablet.md`. Everything here belongs to the device (`localStorage`), never to the home.
 
 - **Settings** (`ui/SettingsDialog.tsx`, `ui/settingsState.ts`; `#settings`, pages tablet, look, sound, home): the switch `#wall-tablet` sets what a wall needs (`ui/tablet.ts > WALL`); each part can be set on its own.
-- **Idle** (`ui/idle.ts`): after a while without a touch open cards close and the whole home (or the Dashboard, on a chosen floor) comes back, later the clock covers the screen (`ui/Saver.tsx`: a clock with the weather, the next event and what needs a look, or the living home with a small clock); a touch only wakes it, nothing below is pressed. Motion in front of the tablet, a ring and the alarm wake it too. The scene and the sound rest meanwhile (`saverState.ts > useResting`, `audio/engine.ts > hush`). Whoever edits or watches a camera is left alone for 15 minutes. Test hook `idle(minutes)`.
+- **Idle** (`ui/idle.ts`): after a while without a touch open cards close and the whole home (or the Dashboard, on a chosen floor) comes back, later the clock covers the screen (`ui/Saver.tsx`: a clock with the weather, the next event and what needs a look, photos with a small clock, or the living home with one); a touch only wakes it, nothing below is pressed. Motion in front of the tablet, a ring and the alarm wake it too. The scene and the sound rest meanwhile (`saverState.ts > useResting`, `audio/engine.ts > hush`). Whoever edits or watches a camera is left alone for 15 minutes. Test hook `idle(minutes)`.
+- **Photo frame** (`tablet.look` 'photos', `ui/PhotoFrame.tsx`): the pictures of a media folder of Home Assistant (`tablet.photos`, picked in `ui/PhotoFolder.tsx`; without a choice all of "My media") in random order, 45 s each, painted on two canvases of the screen's size (never keep decoded photos, and no `img.decode()`: a tablet has little memory). `findPhotos` reads the folders level by level, the list is kept for an hour. A photo that cannot be opened is skipped; when none can, the clock takes over.
+- **Dark while the home sleeps** (`Saver.tsx > useAsleep`: `people.ts > BEDTIME`, 23:00-07:00, or an alarm on `armed_night`), not from sunset on: a winter evening is long. The dark clock then also replaces the photos.
 - **Screen on** (`ui/awake.ts`): the Screen Wake Lock on secure addresses, otherwise a tiny silent video; Fully Kiosk Browser through its JavaScript interface (`ui/kiosk.ts`).
 - **PIN** (`ui/pin.ts`, `PinPad.tsx`): for editing (`ui/editMode.ts > enterEdit`), settings, connection and homes, and if wanted for what has to be held (doors, alarm). A child lock of this browser, not the security of the home; the settings say so.
 - **After an update** a wall tablet loads the new version by itself while nobody uses it, other devices are told once (`ui/freshApp.ts`).

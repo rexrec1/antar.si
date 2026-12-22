@@ -1,7 +1,7 @@
 // Wall tablet regression test (user request, 21 Dec 2026: "the whole house will be controlled from an Android tablet"): the
-// switch that makes a tablet a wall tablet, the clock, the way back to the whole home, the PIN, timers and their bell, to-do
-// lists, the calendar, alerts and messages, forecast, history, energy, Assist, a lost connection. Works on a small plan with a
-// fake Home Assistant (dev/fakeLive.ts); nothing real is contacted. `npm run dev` must be running first. Run: npm run check:tablet
+// switch that makes a tablet a wall tablet, the clock, photos, the way back to the whole home, the PIN, the library of a
+// player, timers and their bell, to-do lists, the calendar, alerts and messages, forecast, history, energy, Assist, a lost
+// connection. Works on a small plan with a fake Home Assistant (dev/fakeLive.ts); nothing real is contacted. `npm run dev` must be running first. Run: npm run check:tablet
 import { chromium } from 'playwright'
 import { mkdirSync } from 'node:fs'
 import { roofOff } from './roof-off.mjs'
@@ -56,7 +56,17 @@ const start = () =>
       e('sensor.washer_power', '1.2', { friendly_name: 'Washer power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement' }),
       e('sensor.dishwasher_state', 'inactive', { friendly_name: 'Dishwasher' }),
       e('binary_sensor.dishwasher_door', 'off', { friendly_name: 'Dishwasher door', device_class: 'door' }),
+      // Two speakers with a library that can play together
+      ...['kitchen', 'bathroom'].map((x) => e(`media_player.${x}`, 'idle', { friendly_name: `${x[0].toUpperCase()}${x.slice(1)} speaker`, supported_features: 676799, volume_level: 0.3 })),
     ]
+    // Media: photos of one color each (one upright, one broken), radio stations, a playlist, spoken text
+    const media = (media_content_id, title, media_class, more = {}) => ({ title, media_class, media_content_type: media_class, media_content_id, can_play: false, can_expand: false, thumbnail: null, ...more })
+    const folder = (id, title, children) => media(id, title, 'directory', { can_expand: true, ...(children ? { children } : {}) })
+    const LOCAL = 'media-source://media_source'
+    const photo = (name, type = 'image/svg+xml') => media(`${LOCAL}/local/${name}`, name, 'image', { media_content_type: type, can_play: true })
+    const color = (w, h, fill) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="${fill}"/></svg>`)}`
+    const PHOTOS = { 'broken.jpg': 'data:image/jpeg,nothing', 'wide.svg': color(1600, 1000, '#c02020'), 'upright.svg': color(600, 1200, '#2040c0') }
+    const stations = Array.from({ length: 30 }, (_, i) => media(`media-source://radio/${i}`, `Station ${i + 1}`, 'channel', { media_content_type: 'audio/mpeg', can_play: true }))
     const day = (n) => new Date(Date.now() + n * 24 * hour)
     const date = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     const items = [
@@ -102,6 +112,17 @@ const start = () =>
         // Home Assistant's own words for the states of an integration
         'frontend/get_translations': (m) => ({ resources: m.integration.includes('homely') ? { 'component.homely.entity.sensor.operation.state.inactive': `Has a rest (${m.language})` } : {} }),
         'history/history_during_period': {},
+        'media_source/browse_media': (m) =>
+          ({
+            '': folder('', 'Media', [folder(LOCAL, 'My media')]),
+            [LOCAL]: folder(LOCAL, 'My media', [folder(`${LOCAL}/local/family`, 'Family'), photo('IMG_1.HEIC', 'image/heic'), media(`${LOCAL}/local/film.mp4`, 'film.mp4', 'video', { can_play: true })]),
+            [`${LOCAL}/local/family`]: folder(`${LOCAL}/local/family`, 'Family', Object.keys(PHOTOS).map((x) => photo(x))),
+          })[m.media_content_id],
+        'media_source/resolve_media': (m) => ({ url: PHOTOS[m.media_content_id.split('/').at(-1)], mime_type: 'image/svg+xml' }),
+        'media_player/browse_media': (m) =>
+          m.media_content_id === 'media-source://radio'
+            ? folder(m.media_content_id, 'Radio', stations)
+            : folder('', 'Library', [folder('media-source://radio', 'Radio'), media('list:1', 'Evening', 'playlist', { can_play: true, can_expand: true, thumbnail: PHOTOS['wide.svg'] }), folder('media-source://tts', 'Text-to-speech')]),
         'energy/get_prefs': { energy_sources: [{ type: 'solar', stat_energy_from: 'sensor.solar_total' }, { type: 'grid', flow_from: [{ stat_energy_from: 'sensor.bought' }], flow_to: [{ stat_energy_to: 'sensor.sold' }] }] },
         'conversation/process': (m) => ({ response: { response_type: 'action_done', speech: { plain: { speech: `Turned on (${m.language}: ${m.text})` } } } }),
       },
@@ -126,6 +147,7 @@ const start = () =>
             { id: 'washer', kind: 'washer', x: 3.4, z: 0.36, rot: 0, entityId: 'switch.washer', extras: ['sensor.washer_power'] },
             { id: 'dishes', kind: 'dishwasher', x: 8.4, z: 0.36, rot: 0, entityId: 'sensor.dishwasher_state', extras: ['binary_sensor.dishwasher_door'] },
             { id: 'garage', kind: 'garageDoor', x: 7, z: 3.79, rot: Math.PI, entityId: 'switch.garage_relay' },
+            { id: 'speaker', kind: 'speaker', x: 5, z: 0.3, rot: 0, entityId: 'media_player.kitchen' },
             { id: 'gate', kind: 'drivewayGate', x: 2, z: 7, rot: 0, entityId: 'cover.driveway' },
           ],
         },
@@ -196,6 +218,94 @@ const stored = (key) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 
   await seen('#saver')
   await change('binary_sensor.by_the_tablet', 'on')
   ok(await gone('#saver'), 'Motion in front of the tablet ends the clock')
+}
+
+// --- Photos instead of the clock: a folder of Home Assistant's media, dark while the home sleeps ---
+{
+  await openSettings(p, 'tablet')
+  await p.click('#settings [data-segment="photos"]')
+  await p.click('#photos-change')
+  await seen('#photos-chooser [data-photo-place]')
+  const all = await p.locator('#photos-chooser').innerText()
+  await p.click('[data-photo-place$="/family"]')
+  await until(async () => /3 photos/.test(await p.locator('#photos-chooser').innerText()))
+  const inside = await p.locator('#photos-chooser').innerText()
+  await p.screenshot({ path: 'shots/tablet-photos-settings.png' })
+  await p.click('#photos-use')
+  const chosen = (await stored('homescape-tablet'))?.photos
+  ok(/My media/.test(all) && /Family/.test(all) && /3 photos/.test(inside) && chosen?.name === 'Family' && chosen.id.endsWith('/family'), `The folder with the photos is chosen in the settings (${JSON.stringify(chosen)})`)
+  // Independent of the hour this test runs at
+  await p.click('#tablet-dim')
+  await p.click('#settings-close')
+  await idle(6)
+  const framed = await seen('#saver[data-look="photos"] [data-photo-frame="0"]')
+  await p.waitForTimeout(1800)
+  // A wide photo fills the screen; an upright one stands whole on its own darkened colors
+  const pixels = await p.evaluate(() => {
+    const c = document.querySelector('[data-photo-frame] canvas')
+    const at = (x) => [...c.getContext('2d').getImageData(Math.round(c.width * x), Math.round(c.height / 2), 1, 1).data].slice(0, 3)
+    return { middle: at(0.5), edge: at(0.03), full: c.width >= innerWidth && c.height >= innerHeight }
+  })
+  const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 12)
+  const wide = near(pixels.middle, [192, 32, 32]) && near(pixels.edge, pixels.middle)
+  const upright = near(pixels.middle, [32, 64, 192]) && !near(pixels.edge, pixels.middle) && pixels.edge[2] > pixels.edge[0]
+  ok(framed && pixels.full && (wide || upright), `After five minutes the photos take the screen, one that cannot be opened is skipped (${wide ? 'wide' : 'upright'}: ${JSON.stringify(pixels)})`)
+  const words = await p.locator('#saver').innerText()
+  ok(/\d:\d\d/.test(words) && /21°/.test(words) && /Front door/i.test(words), 'The photo carries the time, the weather and what needs a look')
+  await p.screenshot({ path: 'shots/tablet-photos.png' })
+  await p.mouse.click(600, 400)
+  await gone('#saver')
+
+  await openSettings(p, 'tablet')
+  await p.click('#tablet-dim')
+  await p.click('#settings-close')
+  await change('alarm_control_panel.home', 'armed_night')
+  await idle(6)
+  ok((await seen('#saver[data-look="clock"].saver-night')) && (await p.evaluate(() => Number(document.querySelector('#saver > div').style.opacity))) < 0.6, 'While the alarm is set to night the dark clock takes the place of the photos')
+  await p.mouse.click(600, 400)
+  await gone('#saver')
+  await change('alarm_control_panel.home', 'armed_home')
+  await openSettings(p, 'tablet')
+  await p.click('#settings [data-segment="clock"]')
+  await p.click('#settings-close')
+}
+
+// --- The library of a player, what was chosen last, speakers that play together ---
+{
+  await select('speaker')
+  await p.click('#media-library')
+  await seen('#media-browser [data-media]')
+  const first = await p.evaluate(() => [...document.querySelectorAll('#media-browser [data-media]')].map((x) => x.dataset.media))
+  await p.click('[data-media="media-source://radio"]')
+  await until(async () => (await p.locator('#media-browser [data-media]').count()) === 30)
+  await p.fill('#media-search', 'station 17')
+  const found = await p.evaluate(() => [...document.querySelectorAll('#media-browser [data-media]')].map((x) => x.innerText.trim()))
+  await p.screenshot({ path: 'shots/tablet-library.png' })
+  ok(first.join() === 'media-source://radio,list:1' && found.join() === 'Station 17', `The library of the speaker opens, a search finds a station, spoken text is left out (${first.join(', ')}; ${found.join(', ')})`)
+  await p.click('#media-browser [data-media]')
+  const played = await lastCall()
+  ok((await gone('#media-browser')) && played?.service === 'play_media' && played.data.media_content_id === 'media-source://radio/16' && played.data.media_content_type === 'audio/mpeg' && played.data.entity_id === 'media_player.kitchen', `A press plays it (${JSON.stringify(played?.data)})`)
+
+  // A playlist can be opened and played as it is
+  await p.click('#media-library')
+  await seen('[data-media-play="list:1"]')
+  await p.click('[data-media-play="list:1"]')
+  await gone('#media-browser')
+  const again = await p.evaluate(() => [...document.querySelectorAll('[data-chosen]')].map((x) => x.dataset.chosen))
+  await p.click('[data-chosen="media-source://radio/16"]')
+  const second = await lastCall()
+  ok(again.join() === 'list:1,media-source://radio/16' && second?.data.media_content_id === 'media-source://radio/16', `What was chosen last stays on the card and plays again with one press (${again.join(', ')})`)
+
+  await p.click('[data-join="media_player.bathroom"]')
+  const join = await lastCall()
+  await change('media_player.kitchen', 'playing', { group_members: ['media_player.kitchen', 'media_player.bathroom'] })
+  await until(async () => (await p.getAttribute('[data-join="media_player.bathroom"]', 'aria-pressed')) === 'true')
+  await p.screenshot({ path: 'shots/tablet-player.png' })
+  await p.click('[data-join="media_player.bathroom"]')
+  const leave = await lastCall()
+  ok(join?.service === 'join' && join.data.group_members.join() === 'media_player.bathroom' && leave?.service === 'unjoin' && leave.data.entity_id === 'media_player.bathroom', 'Another speaker joins in and leaves again')
+  await change('media_player.kitchen', 'idle', { group_members: null })
+  await select(null)
 }
 
 // --- PIN: for changes, and if wanted for doors ---

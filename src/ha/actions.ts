@@ -129,6 +129,11 @@ export const setValvePosition = (e: HassEntity, p: number) => call('valve', 'set
 export const coverCommand = (e: HassEntity, cmd: 'open_cover' | 'close_cover' | 'stop_cover') => call('cover', cmd, { entity_id: e.entity_id })
 export const mediaCommand = (e: HassEntity, cmd: 'media_next_track' | 'media_previous_track' | 'volume_mute') =>
   call('media_player', cmd, cmd === 'volume_mute' ? { entity_id: e.entity_id, is_volume_muted: !e.attributes.is_volume_muted } : { entity_id: e.entity_id })
+/** Plays something from its library (ha/media.ts) */
+export const playMedia = (e: HassEntity, what: { id: string; type: string }) => call('media_player', 'play_media', { entity_id: e.entity_id, media_content_id: what.id, media_content_type: what.type })
+/** Several speakers play the same: another one joins the player, or leaves the group again */
+export const joinPlayer = (e: HassEntity, other: string) => call('media_player', 'join', { entity_id: e.entity_id, group_members: [other] })
+export const unjoinPlayer = (id: string) => call('media_player', 'unjoin', { entity_id: id })
 export const selectSource = (e: HassEntity, source: string) => call('media_player', 'select_source', { entity_id: e.entity_id, source })
 export const vacuumCommand = (e: HassEntity, cmd: 'start' | 'pause' | 'return_to_base' | 'locate') => call('vacuum', cmd, { entity_id: e.entity_id })
 /** Cleans these areas only (Home Assistant 2026.3 or newer; ha/cleaning.ts tells which ones the robot knows) */

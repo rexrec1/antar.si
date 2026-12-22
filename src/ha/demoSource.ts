@@ -1,4 +1,5 @@
 import { demoAnswer, demoEvent, type DemoTodo, demoTodos } from './demoAnswers'
+import { demoNeighbor, demoTitle } from './demoMedia'
 import { spanClock, spanOf, timerNow } from './timerTime'
 import type { Entities, HaMessage, HaSnapshot, HaSource, HassEntity } from './types'
 
@@ -161,6 +162,15 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
       } else if (domain === 'media_player' && (service === 'volume_up' || service === 'volume_down')) {
         const v = Number(e.attributes.volume_level ?? 0.4) + (service === 'volume_up' ? 0.05 : -0.05)
         patch(id, undefined, e.attributes.volume_level == null ? {} : { volume_level: Math.round(Math.min(1, Math.max(0, v)) * 100) / 100 })
+      } else if (domain === 'media_player' && ['play_media', 'media_next_track', 'media_previous_track'].includes(service)) {
+        const what = service === 'play_media' ? demoTitle(String(data.media_content_id)) : demoNeighbor(e.attributes.media_title, service === 'media_next_track' ? 1 : -1)
+        patch(id, 'playing', { media_title: what?.title ?? String(data.media_content_id), media_artist: null, app_name: null, entity_picture: what?.thumbnail ?? null, media_position: null, media_duration: null })
+      } else if (domain === 'media_player' && (service === 'join' || service === 'unjoin')) {
+        const group = (x: string) => (entities[x]?.attributes.group_members as string[] | undefined) ?? [x]
+        const members = [...new Set([...group(id), ...(service === 'join' ? ((data.group_members as string[]) ?? []) : [])])].filter((x) => service === 'join' || x !== id)
+        const { media_title, media_artist, entity_picture } = e.attributes
+        for (const x of members) patch(x, service === 'join' ? e.state : undefined, { group_members: members.length > 1 ? members : null, ...(service === 'join' ? { media_title, media_artist, entity_picture } : {}) })
+        if (service === 'unjoin') patch(id, 'idle', { group_members: null })
       } else if (domain === 'media_player' && service === 'media_seek') {
         patch(id, undefined, { media_position: Number(data.seek_position), media_position_updated_at: new Date().toISOString() })
       } else if (domain === 'climate' && service === 'set_hvac_mode') {

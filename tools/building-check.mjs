@@ -480,7 +480,7 @@ await p.keyboard.press('Escape')
     await p.waitForTimeout(300)
     await p.keyboard.down('KeyW')
     // Until the walker stands next to the door: a slow computer draws only a frame or two in a second
-    for (const end = Date.now() + 12_000; Date.now() < end; ) {
+    for (const end = Date.now() + 40_000; Date.now() < end; ) {
       const f = await H('fps')
       if (Math.hypot(f.x - d.x, f.z - d.z) < 0.95) break
       await p.waitForTimeout(100)

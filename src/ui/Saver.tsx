@@ -1,5 +1,5 @@
 import { BellRing, CalendarDays, DoorOpen, Lightbulb, Music, Shield, ShieldCheck, Timer, Users } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { upcoming, useEvents } from '@/ha/agenda'
 import { friendlyName, stateLabel } from '@/ha/derive'
@@ -8,8 +8,9 @@ import { useNotices } from '@/ha/notices'
 import { useHa } from '@/ha/store'
 import { useTimers } from '@/ha/timers'
 import { spanText } from '@/ha/timerTime'
-import { skyLabel, useWeather } from '@/ha/weather'
+import { type Sky, skyLabel, useWeather } from '@/ha/weather'
 import { formatNumber, t, tn } from '@/i18n'
+import { lateNight } from '@/model/people'
 import { cameraApi, useView } from '@/scene/camera'
 import { kick } from '@/scene/frame'
 import { useNight } from '@/scene/useNight'
@@ -18,6 +19,7 @@ import { ClockText } from './ClockText'
 import { weekday } from './Forecast'
 import { screenDim } from './kiosk'
 import { mediaWords } from './MediaControl'
+import { PhotoFrame } from './PhotoFrame'
 import { useSaver } from './saverState'
 import { SkyIcon } from './SkyIcon'
 import { useTablet } from './tablet'
@@ -29,7 +31,7 @@ import { whenText } from './whenText'
 
 /*
  * What a tablet on the wall shows while nobody touches it (ui/idle.ts starts it): a large clock with the weather, the next
- * event and what is worth knowing about the home; or the living home itself with a small clock. A touch brings the home
+ * event and what is worth knowing about the home; photos from Home Assistant; or the living home itself with a small clock. A touch brings the home
  * back and does nothing else: the screen stays covered until it has faded out, so nothing underneath is pressed by accident.
  */
 
@@ -160,22 +162,59 @@ function HomeFace() {
   }, [lite])
   return (
     <div className="absolute bottom-0 left-0 p-10 transition-transform duration-[3000ms]" style={{ transform: `translate(${move.x}px, ${move.y}px)` }}>
-      <div className={night ? 'text-white [text-shadow:0_2px_18px_rgb(0_0_0/0.55)]' : 'text-ink'}>
-        <p className="text-[clamp(64px,9vw,120px)] font-semibold leading-[0.9] tracking-[-0.05em]" data-saver-time>
-          <ClockText now={now} />
-        </p>
-        <p className="mt-3 flex items-center gap-3 text-[20px] font-medium opacity-80">
-          <span className="first-letter:uppercase">{dayText(now)}</span>
-          {w.entity && w.temperature != null && (
-            <>
-              <SkyIcon sky={w.sky} night={night} size={24} />
-              {`${Math.round(w.temperature)}°`}
-            </>
-          )}
-        </p>
+      <SmallClock now={now} sky={w.entity && w.temperature != null ? { icon: w.sky, temperature: w.temperature } : null} night={night} className={night ? 'text-white [text-shadow:0_2px_18px_rgb(0_0_0/0.55)]' : 'text-ink'} />
+    </div>
+  )
+}
+
+function SmallClock({ now, sky, night, className }: { now: Date; sky: { icon: Sky; temperature: number } | null; night: boolean; className: string }) {
+  return (
+    <div className={className}>
+      <p className="text-[clamp(64px,9vw,120px)] font-semibold leading-[0.9] tracking-[-0.05em]" data-saver-time>
+        <ClockText now={now} />
+      </p>
+      <p className="mt-3 flex items-center gap-3 text-[20px] font-medium opacity-80">
+        <span className="first-letter:uppercase">{dayText(now)}</span>
+        {sky && (
+          <>
+            <SkyIcon sky={sky.icon} night={night} size={24} />
+            {`${Math.round(sky.temperature)}°`}
+          </>
+        )}
+      </p>
+    </div>
+  )
+}
+
+/** Photos of the family with a small clock and what is worth knowing right now (ui/PhotoFrame.tsx) */
+function PhotoFace({ onEmpty }: { onEmpty: () => void }) {
+  const now = useClock()
+  const w = useWeather()
+  const night = useNight()
+  const { lines } = useLines(now)
+  const move = drift(Math.floor(now.getTime() / 60_000))
+  return (
+    <div className="relative h-full">
+      <PhotoFrame onEmpty={onEmpty} />
+      <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/75 via-black/35 to-transparent pt-[22vh]">
+        <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-6 px-[4vw] pb-[5vh] transition-transform duration-[3000ms]" style={{ transform: `translate(${move.x}px, ${move.y}px)` }}>
+          <SmallClock now={now} sky={w.entity && w.temperature != null ? { icon: w.sky, temperature: w.temperature } : null} night={night} className="text-white" />
+          <div className="grid max-w-[min(380px,80vw)] gap-3.5">
+            {lines.slice(0, 3).map((l) => (
+              <Line key={l.key} Icon={l.Icon} tint={l.tint} text={l.text} sub={l.sub} />
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   )
+}
+
+/** Bedtime (people in the 3D home go to bed then too), or an alarm that is set to night */
+function useAsleep() {
+  const now = useClock()
+  const armed = useHa((s) => Object.values(s.entities).some((e) => e.state === 'armed_night' && e.entity_id.startsWith('alarm_control_panel.')))
+  return armed || lateNight(now.getTime())
 }
 
 /** How dark the clock is at night, and the real screen of a tablet with Fully Kiosk Browser (0-255) */
@@ -185,10 +224,16 @@ const DIM_SCREEN = 12
 export default function Saver() {
   const on = useSaver((s) => s.on)
   const leaving = useSaver((s) => s.leaving)
-  const look = useTablet((s) => s.look)
+  const chosen = useTablet((s) => s.look)
   const dim = useTablet((s) => s.dim)
   const night = useNight()
-  const dark = on && !leaving && dim && night && look === 'clock'
+  // Dark while the home sleeps, not already after sunset: a winter evening is long, and everyone is up
+  const asleep = useAsleep()
+  // Without a photo to show, and while it should be dark, the clock takes their place
+  const [none, setNone] = useState(false)
+  if (none && !on) setNone(false)
+  const look = chosen === 'photos' && (none || (dim && asleep)) ? 'clock' : chosen
+  const dark = on && !leaving && dim && asleep && look === 'clock'
   // The interface under a see-through clock fades away (index.css)
   useEffect(() => {
     if (!on || leaving) return
@@ -227,7 +272,7 @@ export default function Saver() {
       role="button"
       tabIndex={-1}
       aria-label={t('Show the home')}
-      className={`fixed inset-0 z-[100] cursor-none touch-none overflow-hidden ${leaving ? 'saver-out' : 'saver-in'} ${look === 'clock' ? (night ? 'saver-night' : 'saver-day') : ''}`}
+      className={`fixed inset-0 z-[100] cursor-none touch-none overflow-hidden ${leaving ? 'saver-out' : 'saver-in'} ${look === 'clock' ? (night || dark ? 'saver-night' : 'saver-day') : ''}`}
       onPointerDown={(e) => {
         swallow(e)
         useSaver.getState().stop()
@@ -241,7 +286,7 @@ export default function Saver() {
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="h-full transition-opacity duration-1000" style={{ opacity: dark ? DIM : 1 }}>
-        {look === 'clock' ? <ClockFace /> : <HomeFace />}
+        {look === 'clock' ? <ClockFace /> : look === 'photos' ? <PhotoFace onEmpty={() => setNone(true)} /> : <HomeFace />}
       </div>
     </div>,
     document.body,

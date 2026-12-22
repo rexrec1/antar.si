@@ -145,6 +145,7 @@ function sourceFromConnection(conn: Connection, label: string, owned: boolean, h
         entityModel: Object.fromEntries(ents.flatMap((e) => (e.device_id && deviceModel.has(e.device_id) ? [[e.entity_id, deviceModel.get(e.device_id)!]] : []))),
         entityDevice: Object.fromEntries(ents.flatMap((e) => (e.device_id ? [[e.entity_id, e.device_id]] : []))),
         entityWords: Object.fromEntries(ents.flatMap((e) => (e.platform && e.translation_key && !e.disabled_by ? [[e.entity_id, `${e.platform}.${e.translation_key}`]] : []))),
+        playerPlatform: Object.fromEntries(ents.flatMap((e) => (e.platform && e.entity_id.startsWith('media_player.') ? [[e.entity_id, e.platform]] : []))),
         cleanAreas: Object.fromEntries(ents.flatMap((e) => (mappedAreas(e).length ? [[e.entity_id, mappedAreas(e)]] : []))),
       }
     },

@@ -1,4 +1,5 @@
 import { num } from './derive'
+import { fullAddress } from './media'
 import { isSimulated } from './store'
 import type { HaRegistry, HaSource, HassEntity } from './types'
 
@@ -21,27 +22,25 @@ const STREAM = 2
 const WAIT = { webrtc: 9000, hls: 20_000 }
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : null)
-/** Home Assistant gives paths ("/api/..."); the app may be opened from another origin */
-const full = (source: HaSource | null, path: string) => (/^(https?:|data:|blob:)/.test(path) ? path : (source?.url?.(path) ?? path))
 
 /** Address of an entity's picture as it is (a player's cover art, a person's photo); null when it has none */
 export function pictureOf(source: HaSource | null, e: HassEntity | undefined): string | null {
   const picture = text(e?.attributes.entity_picture)
-  return picture ? full(source, picture) : null
+  return picture ? fullAddress(source, picture) : null
 }
 
 /** Address of the camera's current picture; tick changes it, so the browser loads a new one */
 export function stillUrl(source: HaSource | null, e: HassEntity, tick: number | string): string | null {
   const picture = text(e.attributes.entity_picture)
   if (!picture) return null
-  const url = full(source, picture)
+  const url = fullAddress(source, picture)
   return /^(data:|blob:)/.test(url) ? url : `${url}${url.includes('?') ? '&' : '?'}t=${tick}`
 }
 
 /** Address of the camera's picture stream (multipart JPEG) */
 export function mjpegUrl(source: HaSource | null, e: HassEntity): string | null {
   const token = text(e.attributes.access_token)
-  return token ? full(source, `/api/camera_proxy_stream/${e.entity_id}?token=${token}`) : null
+  return token ? fullAddress(source, `/api/camera_proxy_stream/${e.entity_id}?token=${token}`) : null
 }
 
 /** The camera is switched off or gone: no picture to ask for */
@@ -225,7 +224,7 @@ export function startHls(source: HaSource, entityId: string, video: HTMLVideoEle
     if (!source.message) return fail('unsupported')
     const { url } = await source.message<{ url: string }>({ type: 'camera/stream', entity_id: entityId, format: 'hls' })
     if (done) return
-    const address = full(source, url)
+    const address = fullAddress(source, url)
     const { default: Hls } = await import('hls.js/light')
     if (done) return
     if (!Hls.isSupported()) {

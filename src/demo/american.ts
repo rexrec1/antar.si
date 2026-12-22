@@ -828,7 +828,10 @@ const sw = (id: string, name: string, on: boolean, attrs: Record<string, unknown
 const bin = (id: string, name: string, on: boolean, device_class: string, min = 120) => ent(`binary_sensor.${id}`, on ? 'on' : 'off', name, { device_class }, min)
 const sensor = (id: string, name: string, value: number | string, device_class: string | null, unit: string) => ent(`sensor.${id}`, String(value), name, { ...(device_class ? { device_class } : {}), unit_of_measurement: unit, state_class: 'measurement' })
 const kwh = (id: string, name: string, value: number) => ent(`sensor.${id}`, String(value), name, { device_class: 'energy', unit_of_measurement: 'kWh', state_class: 'total_increasing' })
-const media = (id: string, name: string, state: string, attrs: Record<string, unknown> = {}) => ent(`media_player.${id}`, state, name, { supported_features: 152463, ...attrs })
+/** What a player of today can: volume, tracks, its library (MediaPlayerEntityFeature); some also play the same as others */
+const PLAYER = 152511
+const TOGETHER = PLAYER + 524288
+const media = (id: string, name: string, state: string, attrs: Record<string, unknown> = {}) => ent(`media_player.${id}`, state, name, { supported_features: PLAYER, ...attrs })
 const cover = (id: string, name: string, pos: number, device_class: string, attrs: Record<string, unknown> = {}) =>
   ent(`cover.${id}`, pos > 0 ? 'open' : 'closed', name, { device_class, current_position: pos, supported_features: 15, ...attrs })
 const bulbs = (b = 200) => warm(b)
@@ -929,9 +932,9 @@ export function americanEntities(): HassEntity[] {
     media('us_family_soundbar', t('Family Room Soundbar'), 'playing', { volume_level: 0.4, source: 'TV' }),
     media('us_family_ps5', 'PlayStation 5', 'off'),
     media('us_living_projector', t('Living Room Projector'), 'off'),
-    media('us_living_sonos', t('Living Room Sonos'), 'paused', { volume_level: 0.25, media_title: 'Fly Me to the Moon', media_artist: 'Frank Sinatra' }),
+    media('us_living_sonos', t('Living Room Sonos'), 'paused', { supported_features: TOGETHER, volume_level: 0.25, media_title: 'Fly Me to the Moon', media_artist: 'Frank Sinatra' }),
     media('us_kitchen_homepod', t('Kitchen HomePod'), 'playing', { volume_level: 0.3, media_title: 'Sweet Home Alabama', media_artist: 'Lynyrd Skynyrd' }),
-    media('us_kitchen_echo', t('Kitchen Echo'), 'idle', { volume_level: 0.4 }),
+    media('us_kitchen_echo', t('Kitchen Echo'), 'idle', { supported_features: TOGETHER, volume_level: 0.4 }),
     media('us_master_tv', t('Master Bedroom TV'), 'off'),
     media('us_ethan_tv', t('Ethan TV'), 'on', { volume_level: 0.2, source: 'Xbox' }),
     media('us_ethan_xbox', 'Xbox Series S', 'on'),
@@ -1101,7 +1104,7 @@ export function americanEntities(): HassEntity[] {
     ent('lock.us_closet_safe', 'locked', t('Closet Safe'), {}),
     ent('event.us_doorbell_press', ago(600), t('Doorbell Press'), { event_type: 'ring', event_types: ['ring'] }),
     media('us_bonus_turntable', t('Bonus Room Turntable'), 'playing', { volume_level: 0.4, media_title: t('Vinyl') }),
-    media('us_gym_speaker', t('Gym Speaker'), 'idle', { volume_level: 0.6 }),
+    media('us_gym_speaker', t('Gym Speaker'), 'idle', { supported_features: TOGETHER, volume_level: 0.6 }),
     media('us_family_streamer', t('Family Room Streamer'), 'playing', { media_title: t('Nature documentary') }),
     media('us_kitchen_display', t('Kitchen Display'), 'idle', {}),
     ent('assist_satellite.us_kitchen_voice', 'idle', t('Kitchen Voice Assistant'), {}),

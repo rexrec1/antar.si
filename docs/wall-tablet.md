@@ -42,8 +42,8 @@ The first time, Home Assistant's own login page asks for the user and password; 
 | --- | --- | --- |
 | Keep the screen on | on | See [below](#keeping-the-screen-on). |
 | Clock while nobody touches it | 5 min | A large clock covers the home. |
-| What it shows | Large clock | Or **Living home**: the camera walks slowly around your home. |
-| Darker at night | on | The clock goes dark after sunset; in Fully Kiosk the screen does too. |
+| What it shows | Large clock | Or **Photos**: [your own pictures](#photos) with a small clock. Or **Living home**: the camera walks slowly around your home. |
+| Darker at night | on | From 23:00 to 7:00, and while the alarm is set to night, the clock is dark; in Fully Kiosk the screen is too. |
 | Wake it by motion | only by a touch | Pick a motion or presence sensor near the tablet: when it sees someone, the home comes back. |
 | Back to the whole home | 2 min | Open cards close and the whole home shows again. |
 | It opens with | 3D home | Or the Dashboard, and on which floor. |
@@ -79,6 +79,19 @@ It goes away
 - when someone rings the doorbell (the live picture opens),
 - when the alarm goes off or a timer rings.
 
+## Photos
+
+The tablet can be a photo frame while nobody uses it: **What it shows > Photos**. The pictures come from Home Assistant, in
+random order, a new one every 45 seconds. A small clock, the weather and the three most important lines stay on them.
+
+1. In Home Assistant, open **Media** in the sidebar, then **My media**, and add your photos. A folder of its own ("Family")
+   keeps them apart from other files. Albums of photo services you have connected to Home Assistant work too.
+2. In Homescape, under **What it shows > Photos**, press **Change**, open that folder and press **Show the photos in this
+   folder**. Folders inside it are included.
+
+JPEG, PNG, WebP and AVIF work. Photos an iPhone saves as HEIC cannot be shown by most tablets and are skipped: export them as
+JPEG. When there is no photo to show, the clock takes over.
+
 ## The PIN
 
 With a PIN, editing the plan, the settings, the connection and the homes ask for it. Lights and devices stay free for
@@ -103,6 +116,10 @@ If you forget it, clear the site data of the browser: the plan comes back from H
   away when you press **Emptied**, when the machine starts again, or when its door is opened (if a door contact is connected to
   it). It works with a machine that reports its state, or with a plug that measures power: connect the power sensor to the machine
   in **Edit**. To switch it off: **Settings > Sounds and messages > Say when a machine has finished**.
+- **Music and radio:** press a speaker or a TV, then **Choose what to play**: radio stations, playlists and whatever else
+  Home Assistant lists for that player. What was chosen last stays on its card, one press away. The radio stations come from
+  the integration **Radio Browser**, which Home Assistant sets up by itself. Speakers that Home Assistant can group (Sonos,
+  Bluesound, Music Assistant and others) show **Plays together with**.
 - **Timers** of Home Assistant start with one touch (1 to 30 minutes) and ring on the tablet. Create one under **Settings >
   Devices & services > Helpers > Timer**.
 - **Lists and calendars:** the shopping list and the family calendar of Home Assistant have a chip and a card on the Dashboard.

@@ -11,6 +11,12 @@
 - **The washing machine has finished**: the home says so with a melody, a chip, a line on the clock and a green display on the
   machine in the 3D home, until someone opens it or presses "Emptied". Also for the dryer, the dishwasher and a 3D printer:
   by the state of the machine, or by a power sensor of its plug.
+- **Photo frame**: while nobody uses the wall tablet it can show your own photos from Home Assistant's media, with a small
+  clock, the weather and what is worth knowing right now (Settings > Wall tablet > What it shows).
+- **Music and radio**: press a speaker or a TV and choose from its library: stations, playlists, albums. What was chosen last
+  stays on the card, and speakers of the same kind can play together.
+- The clock of the wall tablet stays bright through the evening: it is dark from 23:00 to 7:00 and while the alarm is set to
+  night, no longer from sunset.
 - **States in your language**: what an appliance reports ("program_ended"), and the modes it offers, in Home Assistant's own words.
 - **Color of the walls**: every room can have its own (Edit > a room > Wall color).
 - **Home battery**: its charge in numbers, and a light that runs up while it charges and down while it gives power.

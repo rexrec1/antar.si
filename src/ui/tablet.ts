@@ -7,15 +7,17 @@ import { create } from 'zustand'
  * The settings window is ui/SettingsDialog.tsx; idle time is watched in ui/idle.ts. No three.js here.
  */
 
-export type SaverLook = 'clock' | 'home'
+export type SaverLook = 'clock' | 'photos' | 'home'
 
 export interface TabletSettings {
   /** Keep the screen on while Homescape is open (ui/awake.ts) */
   awake: boolean
   /** Minutes without a touch until the clock shows; 0: never */
   saver: number
-  /** The clock on a quiet background (3D rests), or the living home with a small clock */
+  /** The clock on a quiet background or over photos (3D rests), or the living home with a small clock */
   look: SaverLook
+  /** The media folder of Home Assistant its photos come from; null: all of "My media" */
+  photos: { id: string; name: string } | null
   /** Darker clock at night */
   dim: boolean
   /** Minutes without a touch until open cards close and the whole home shows; 0: never */
@@ -35,7 +37,7 @@ export interface TabletSettings {
 }
 
 const KEY = 'homescape-tablet'
-const DEFAULTS: TabletSettings = { awake: false, saver: 0, look: 'clock', dim: true, goHome: 0, start: 'home', level: null, wakeOn: null, notices: true, machines: true, haptics: true }
+const DEFAULTS: TabletSettings = { awake: false, saver: 0, look: 'clock', photos: null, dim: true, goHome: 0, start: 'home', level: null, wakeOn: null, notices: true, machines: true, haptics: true }
 /** What a tablet on the wall needs: one button in the settings turns it on */
 export const WALL: Partial<TabletSettings> = { awake: true, saver: 5, goHome: 2, dim: true }
 /** Choices of minutes in the settings */
@@ -50,7 +52,8 @@ function read(): TabletSettings {
     return {
       awake: bool('awake'),
       saver: min(v.saver),
-      look: v.look === 'home' ? 'home' : 'clock',
+      look: v.look === 'home' || v.look === 'photos' ? v.look : 'clock',
+      photos: typeof v.photos?.id === 'string' && typeof v.photos.name === 'string' ? { id: v.photos.id, name: v.photos.name } : null,
       dim: bool('dim'),
       goHome: min(v.goHome),
       start: v.start === 'dashboard' ? 'dashboard' : 'home',

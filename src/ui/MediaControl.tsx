@@ -1,21 +1,26 @@
-import { Music2, Pause, Play, Power, Repeat, Shuffle, SkipBack, SkipForward, Speaker, Tv, Volume1, Volume2, VolumeX } from 'lucide-react'
+import { Check, LibraryBig, Music2, Pause, Play, Plus, Power, Repeat, Shuffle, SkipBack, SkipForward, Speaker, Tv, Volume1, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { mediaCommand, mediaPlayPause, mediaSeek, selectSource, setVolume, toggle, volumeStep } from '@/ha/actions'
+import { joinPlayer, mediaCommand, mediaPlayPause, mediaSeek, selectSource, setVolume, toggle, unjoinPlayer, volumeStep } from '@/ha/actions'
 import { pictureOf } from '@/ha/camera'
-import { isActive, isUnavailable, num, stateLabel } from '@/ha/derive'
-import { useHa } from '@/ha/store'
+import { friendlyName, isActive, isUnavailable, num, stateLabel } from '@/ha/derive'
+import { isSimulated, useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { t } from '@/i18n'
 import { BigSlider } from './BigSlider'
+import { wideButton } from './cardStyles'
 import { tick } from './haptics'
+import { ChosenMedia, MediaBrowser } from './MediaBrowser'
 
 /*
  * Player (TV, speaker, receiver): the cover art with title and artist, how far it is (drag to jump, where the player can),
- * previous, play and next in finger size, the volume and the sources.
+ * previous, play and next in finger size, the volume, its library (ui/MediaBrowser.tsx), the speakers that play along and
+ * the sources.
  */
 
 /** Feature bits of Home Assistant (MediaPlayerEntityFeature) */
-const F = { SEEK: 2, PREVIOUS: 16, NEXT: 32, VOLUME_STEP: 1024 }
+const F = { SEEK: 2, PREVIOUS: 16, NEXT: 32, PLAY_MEDIA: 512, VOLUME_STEP: 1024, BROWSE_MEDIA: 131072, GROUPING: 524288 }
+/** Whether a player says it can; one that says nothing about itself cannot */
+const says = (e: HassEntity, bit: number) => ((num(e.attributes.supported_features) ?? 0) & bit) !== 0
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : null)
 const listOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
@@ -66,6 +71,7 @@ export function MediaControl({ e }: { e: HassEntity }) {
   const { title, by, from } = mediaWords(e)
   const place = usePosition(e)
   const [broken, setBroken] = useState<string | null>(null)
+  const [library, setLibrary] = useState(false)
   const picture = pictureOf(source, e)
   const art = picture && picture !== broken ? picture : null
   const volume = num(e.attributes.volume_level)
@@ -151,6 +157,19 @@ export function MediaControl({ e }: { e: HassEntity }) {
         </div>
       )}
 
+      {!dead && says(e, F.BROWSE_MEDIA) && says(e, F.PLAY_MEDIA) && (
+        <>
+          <ChosenMedia e={e} />
+          <button type="button" id="media-library" onClick={press(() => setLibrary(true))} className={wideButton}>
+            <LibraryBig size={18} className="shrink-0" />
+            <span className="truncate">{t('Choose what to play')}</span>
+          </button>
+          {library && <MediaBrowser e={e} onClose={() => setLibrary(false)} />}
+        </>
+      )}
+
+      {!dead && says(e, F.GROUPING) && <Together e={e} />}
+
       {on && sources.length > 0 && (
         <div className="grid gap-1.5">
           <span className="text-[12px] font-semibold text-ink-2">{t('Source')}</span>
@@ -208,6 +227,49 @@ function Progress({ at, total, onSeek }: { at: number; total: number; onSeek?: (
       <div className="flex justify-between text-[11px] tabular-nums text-ink-3">
         <span>{clock(shown)}</span>
         <span>{clock(total)}</span>
+      </div>
+    </div>
+  )
+}
+
+const membersOf = (e: HassEntity) => listOf(e.attributes.group_members)
+
+/** The other speakers that can play the same: a press lets one join in or leave again */
+function Together({ e }: { e: HassEntity }) {
+  const entities = useHa((s) => s.entities)
+  const platform = useHa((s) => s.registry?.playerPlatform)
+  const id = e.entity_id
+  const others = Object.values(entities)
+    .filter((o) => o.entity_id !== id && o.entity_id.startsWith('media_player.') && says(o, F.GROUPING) && !isUnavailable(o))
+    // Only speakers of the same kind play together, and the sample home's only among themselves
+    .filter((o) => isSimulated(o.entity_id) === isSimulated(id) && platform?.[o.entity_id] === platform?.[id])
+    .sort((a, b) => friendlyName(a).localeCompare(friendlyName(b)))
+  if (!others.length) return null
+  const members = membersOf(e)
+  return (
+    <div className="grid gap-1.5" data-together>
+      <span className="text-[12px] font-semibold text-ink-2">{t('Plays together with')}</span>
+      <div className="grid max-h-52 grid-cols-2 gap-1.5 overflow-y-auto">
+        {others.map((o) => {
+          const joined = members.includes(o.entity_id)
+          return (
+            <button
+              key={o.entity_id}
+              type="button"
+              aria-pressed={joined}
+              data-join={o.entity_id}
+              onClick={() => {
+                tick()
+                void (joined ? unjoinPlayer(o.entity_id) : joinPlayer(e, o.entity_id))
+              }}
+              className={`flex h-11 min-w-0 touch-manipulation items-center gap-2 rounded-xl px-3 text-[13px] font-semibold transition-colors ${joined ? 'text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
+              style={joined ? { background: 'var(--media)' } : undefined}
+            >
+              {joined ? <Check size={16} className="shrink-0" /> : <Plus size={16} className="shrink-0" />}
+              <span className="min-w-0 truncate">{friendlyName(o)}</span>
+            </button>
+          )
+        })}
       </div>
     </div>
   )

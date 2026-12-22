@@ -46,11 +46,11 @@ automatically from your Home Assistant areas and devices; you shape it further d
 - **People by themselves**: Home Assistant's people are in the house with their names and photos. They come in through the
   front door, leave through it, and go where your motion, occupancy, presence and room sensors find someone.
 - **Control everything with a thumb**: brightness in the light's own color, white from candle to daylight, a color wheel,
-  effects and moods for a whole room; the picture of a blind to drag; a dial for the climate; cover art and volume; the
-  robot's own map and single rooms to clean. What a stray touch must not do (unlock, open the garage, disarm) has to be
+  effects and moods for a whole room; the picture of a blind to drag; a dial for the climate; cover art, volume, radio
+  stations and playlists; the robot's own map and single rooms to clean. What a stray touch must not do (unlock, open the garage, disarm) has to be
   held.
-- **For the tablet on the wall**: one switch keeps the screen on, shows a clock while nobody touches it, brings the whole
-  home back and protects the settings with a PIN. See [Homescape on a wall tablet](docs/wall-tablet.md).
+- **For the tablet on the wall**: one switch keeps the screen on, shows a clock or your photos while nobody touches it, brings
+  the whole home back and protects the settings with a PIN. See [Homescape on a wall tablet](docs/wall-tablet.md).
 - **What the home wants to tell you**: a window open while heating, water where it should not be, empty batteries, a stuck
   robot; Home Assistant's messages; timers with a bell; calendars and to-do lists; the forecast; the history of every
   sensor; where power comes from and goes; Assist in the search.

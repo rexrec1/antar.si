@@ -27,6 +27,8 @@ export interface HaRegistry {
   entityDevice?: Record<string, string>
   /** Where Home Assistant keeps the texts of an entity's states: "integration.translation_key" (ha/words.ts) */
   entityWords?: Record<string, string>
+  /** The integration of a media player: only players of the same one can play together (ui/MediaControl.tsx) */
+  playerPlatform?: Record<string, string>
   /** Areas a robot vacuum can clean on their own: matched with the rooms of its map in Home Assistant (ha/cleaning.ts) */
   cleanAreas?: Record<string, string[]>
 }
