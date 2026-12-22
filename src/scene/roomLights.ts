@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { deviceClass, isActive, lightColor, lightLevel } from '@/ha/derive'
+import { deviceClass, isActive, isWorking, lightColor, lightLevel } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
 import { bindingsOf, ledOf, ledSource } from '@/model/bindings'
 import { BEAM, gardenLightDimensions, gardenLightScale, isSlidingDoor, isWallOpening, SOLAR_LIGHT, treeScale } from '@/model/catalog'
@@ -361,6 +361,22 @@ const SPEC: Partial<Record<ItemKind, { at: [number, number, number]; range: numb
 }
 
 /**
+ * Light that a device gives besides its main job: the lamp of a hood or carport, the grow light of an indoor garden, the
+ * fire in an oven, the screen of an arcade machine. by 'lamp': the bound light (else the device itself when it is on),
+ * 'work': while it works (ha/derive.ts > isWorking), 'on': while it is on. color: when the entity has none of its own.
+ */
+const BUILT_IN: Partial<Record<ItemKind, { by: 'lamp' | 'work' | 'on'; at: [number, number, number]; range: number; power: number; type: 0 | 1; color: string }>> = {
+  rangeHood: { by: 'lamp', at: [0, 1.68, 0], range: 2.6, power: 2.6, type: 1, color: '#ffe2b8' },
+  carport: { by: 'lamp', at: [0, 2.2, 0], range: 7, power: 4, type: 0, color: '#ffdcae' },
+  smartGarden: { by: 'lamp', at: [0, 0.36, 0.05], range: 1.7, power: 0.9, type: 0, color: '#ffe6f4' },
+  aquarium: { by: 'lamp', at: [0, 1.15, 0.1], range: 2.4, power: 0.9, type: 0, color: '#bfe6ff' },
+  arcade: { by: 'on', at: [0, 1.3, 0.4], range: 2.4, power: 0.8, type: 0, color: '#c59bff' },
+  pixelClock: { by: 'on', at: [0, 0.05, 0.08], range: 1, power: 0.35, type: 0, color: '#ffd9a0' },
+  pizzaOven: { by: 'work', at: [0, 1, 0.6], range: 3, power: 1.8, type: 0, color: '#ff8a3c' },
+  infraredPanel: { by: 'work', at: [0, 1.3, 0.2], range: 3, power: 0.8, type: 0, color: '#ff7a3a' },
+}
+
+/**
  * Local positions of the street lamp lenses (same as kit/street.tsx > STREET_LAMP_LIGHTS): single arm, double arm,
  * classic lantern. The light falls on the room below the lens (the arm reaches over the road); if the pole stands in a
  * different room, that room gets a weaker light too.
@@ -405,6 +421,10 @@ function shadePass(win: Item, entities: Record<string, HassEntity>) {
   const tilt = Number.isFinite(t) ? t / 100 : 1
   if (type === 'curtain') return 0.12 + 0.88 * pos
   if (type === 'roller') return 0.08 + 0.92 * pos
+  // On the outside: open while nothing drives them; a roller shutter shuts tight, slats of hinged shutters let a little in
+  if (type === 'shutter') return cover ? pos : 1
+  if (type === 'hinged') return cover ? 0.12 + 0.88 * pos : 1
+  if (type === 'louver') return cover ? pos + (1 - pos) * (0.03 + 0.75 * tilt) : 1
   // venetian blind: passes between horizontal slats; zebra blind: through the sheer stripes
   if (type === 'blinds') return pos + (1 - pos) * (0.05 + 0.7 * tilt)
   return pos + (1 - pos) * (0.3 + 0.4 * tilt)
@@ -630,6 +650,16 @@ export function computeRoomLights(level: Level, entities: Record<string, HassEnt
         push(it, spec.at, spec.range, spec.power, spec.type, _c.set(lightColor(e)).multiplyScalar(level), half)
       }
 
+      continue
+    }
+    const own = BUILT_IN[it.kind]
+    if (own) {
+      const all = [e, ...(it.extras ?? []).map((id) => entities[id])].filter((x): x is HassEntity => Boolean(x))
+      const lamp = own.by === 'lamp' ? all.find((x) => x.entity_id.startsWith('light.')) : undefined
+      // The lamp of an aquarium is only a bound light: its filter or temperature sensor does not light it
+      const lit = lamp ? isActive(lamp) : own.by === 'work' ? isWorking(all) : it.kind !== 'aquarium' && !!e && !e.entity_id.startsWith('sensor.') && isActive(e)
+      const src = lamp ?? (e?.entity_id.startsWith('light.') ? e : undefined)
+      if (lit) push(it, own.at, own.range, own.power, own.type, _c.set(src?.attributes.rgb_color || src?.attributes.color_temp_kelvin ? lightColor(src) : own.color).multiplyScalar(src ? Math.max(0.3, lightLevel(src)) : 1))
       continue
     }
     // Under-counter LED: onto the front of the counter, from below the wall cabinets (source chosen on the card, or the main entity)

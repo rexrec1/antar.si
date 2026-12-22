@@ -527,6 +527,51 @@ function groundFloor(): Level {
   /* --- structure: a column at the corner of the porch --- */
   put('column', -3.7, 11.9, 0)
 
+  /* --- the technical side: a heat pump behind the garage wall, ventilation, tank and manifold in the laundry room, meters and breakers in the garage --- */
+  wall(side, 'left', 6.75, 'heatPump', bind('climate.us_heat_pump', 'sensor.us_heat_pump_power'))
+  wall(laundry, 'left', 1.4, 'ventilation', bind('fan.us_ventilation'))
+  put('bufferTank', 7.45, 3.05, PI, bind('sensor.us_tank_top', 'sensor.us_tank_middle', 'sensor.us_tank_bottom'))
+  wall(laundry, 'front', 8.1, 'manifold', bind('valve.us_floor_living', 'valve.us_floor_kitchen', 'valve.us_floor_office', 'valve.us_floor_bath'))
+  wall(garage, 'back', 6.5, 'waterSoftener', bind('sensor.us_softener_salt'))
+  wall(garage, 'left', 5.65, 'flowMeter', { ...bind('sensor.us_water_flow', 'sensor.us_water_total'), variant: 'water' })
+  wall(garage, 'back', 10, 'fuseBox', bind('switch.us_breaker_heat_pump', 'switch.us_breaker_kitchen', 'switch.us_breaker_garage', 'switch.us_breaker_garden', 'sensor.us_home_power'))
+  wall(garage, 'left', 6.7, 'irrigation', bind('valve.us_zone_front', 'valve.us_zone_back', 'valve.us_zone_beds'))
+  put('waterPump', 3.8, -2.4, 0, bind('switch.us_well_pump', 'sensor.us_well_pressure'))
+  put('ceilingAc', 1.6, 2.05, 0, bind('climate.us_kitchen_ac'))
+  put('rangeHood', kitchen.x + WALL_IN + 0.26, 1.45, PI / 2, bind('fan.us_range_hood', 'light.us_range_hood'))
+
+  /* --- the way in: a keypad by the door, an intercom in the foyer, a parcel box, gates and barriers, a carport next door --- */
+  wall(porch, 'back', -0.1, 'keypad', bind('lock.us_front_door'))
+  wall(foyer, 'right', 8.6, 'intercom', bind('event.us_intercom', 'camera.us_doorbell', 'lock.us_front_door'))
+  put('parcelBox', -1.4, 16.4, 0, bind('lock.us_parcel_box', 'binary_sensor.us_parcel'))
+  put('drivewayGate', 9.25, 16.86, 0, { ...bind('cover.us_driveway_gate'), variant: 'sliding-metal', len: 6.2 })
+  put('barrier', 8.2, 29.3, 0, { ...bind('cover.us_parking_barrier'), len: 2.6 })
+  put('carport', 17, 10, 0, { ...bind('light.us_carport', 'sensor.us_carport_power'), variant: 'solar' })
+  put('car', 17, 10, 0, { variant: 'hatch', body: '#7f9aa3' })
+  put('caravan', 17, -1.5, 0, { variant: 'camper', len: 2.3, len2: 6.2 })
+  put('tractor', -13, 9.5, 0)
+  put('eScooter', -2.4, 11.5, PI / 2, bind('switch.us_scooter_charger'))
+
+  /* --- sound and games: a subwoofer, speakers in the living room ceiling, an infrared hub, a weight bench, table tennis by the pool --- */
+  put('subwoofer', -2.75, 5.1, PI, bind('media_player.us_family_soundbar'))
+  for (const x of [-6.2, -4.2]) put('ceilingSpeaker', x, 8, 0, bind('media_player.us_living_sonos'))
+  put('irBlaster', -5, 7.4, 0, { ...bind('remote.us_living_ir'), y: 0.44 })
+  put('weightBench', 9.6, 6.7, 0)
+  put('gameTable', 8.65, -5.15, 0, { variant: 'tennis', len: 2.76, len2: 1.7 })
+  // On the prep island: a stand mixer and an indoor herb garden
+  put('standMixer', 4.25, 3.75, PI, { ...bind('switch.us_stand_mixer'), y: ON_COUNTER, body: '#b8423c' })
+  put('smartGarden', 5.15, 3.75, PI, { ...bind('light.us_herb_garden', 'sensor.us_herb_garden_water'), y: ON_COUNTER })
+
+  /* --- around the house: wind power, a pizza oven on the deck, bees, a well with a pump, a flag, a dish, a hoop, a snowman --- */
+  put('windTurbine', 14, -8.6, 0, bind('sensor.us_wind_power'))
+  put('pizzaOven', -1.6, -3.1, 0, bind('switch.us_pizza_oven', 'sensor.us_pizza_oven_temperature'))
+  put('beehive', 10.6, -13.2, 0, bind('sensor.us_hive_weight', 'sensor.us_hive_temperature'))
+  put('well', 2.6, -2.3, 0)
+  put('flagpole', -2.6, 15.2, 0)
+  put('satelliteDish', 14, -5.2, 0, bind('binary_sensor.us_starlink'))
+  put('basketballHoop', 6.75, 14.3, PI / 2)
+  put('snowman', -8.4, 13, 0)
+
   return { id: `${AMERICAN_LEVEL}-0`, name: t('Ground floor'), elevation: 0, rooms, items }
 }
 
@@ -582,7 +627,7 @@ function upperFloor(): Level {
   wall(master, 'left', 7, 'painting', { body: '#dcb98c', y: 0.3 })
   wall(master, 'front', -5.9, 'window', { ...bind('cover.us_master_shades'), variant: 'roller', len: 1.2, body: '#eee3cc' })
   wall(master, 'front', -3.6, 'window', { ...bind('cover.us_master_shades'), variant: 'roller', len: 1.2, body: '#eee3cc' })
-  wall(master, 'left', 9.35, 'window', { variant: 'curtain', len: 1.2, body: '#eee3cc' })
+  wall(master, 'left', 9.35, 'window', { variant: 'hinged', len: 1.2 })
   wall(master, 'back', -3.3, 'tempSensor', bind('sensor.us_master_temperature', 'sensor.us_master_humidity'))
   wall(master, 'right', 9.4, 'motionSensor', bind('binary_sensor.us_master_motion'))
 
@@ -644,7 +689,7 @@ function upperFloor(): Level {
   wall(ethan, 'back', 4.6, 'ledStrip', bind('light.us_ethan_led'))
   put('ceilingStrip', 3.75, 7.5, 0, { ...bind('light.us_ethan_rgb'), len: 4.2, len2: 4.7 })
   put('rug', 3.6, 7.55, 0, { variant: 'round', len: 1.6, len2: 1.6, body: '#34416c' })
-  wall(ethan, 'front', 3.3, 'window', { variant: 'blinds', len: 1.2 })
+  wall(ethan, 'front', 3.3, 'window', { ...bind('cover.us_ethan_louver'), variant: 'louver', len: 1.2 })
   wall(ethan, 'back', 1.95, 'painting', { body: '#e2564b' })
   wall(ethan, 'front', 5.5, 'motionSensor', bind('binary_sensor.us_ethan_motion'))
 
@@ -670,9 +715,9 @@ function upperFloor(): Level {
 
   /* --- bonus room over the garage: a lounge with a sideboard, a desk corner; through Ethan's room --- */
   wall(bonus, 'left', 9.1, 'door')
-  wall(bonus, 'back', 10.1, 'window', { variant: 'roller', len: 1, body: '#ffffff' })
+  wall(bonus, 'back', 10.1, 'window', { ...bind('cover.us_bonus_shutters'), variant: 'shutter', len: 1 })
   wall(bonus, 'right', 6.9, 'window', { variant: 'curtain', len: 1.2, body: '#dcb98c' })
-  wall(bonus, 'front', 9, 'window', { variant: 'curtain', len: 1.4, body: '#dcb98c' })
+  wall(bonus, 'front', 9, 'window', { ...bind('cover.us_bonus_shutters'), variant: 'shutter', len: 1.4 })
   wall(bonus, 'left', 7, 'tvUnit', { len: 1.4, top: '#8a5a3b', body: '#8a5a3b' })
   wall(bonus, 'right', 4.6, 'desk', { len: 1.2, top: '#dcb98c', body: '#2a2c33' })
   put('ceilingLight', 8.5, 6.75, 0, { ...bind('light.us_bonus'), variant: 'round' })
@@ -735,6 +780,17 @@ function upperFloor(): Level {
 
   /* --- structure: a skylight over the hall --- */
   put('skylight', 0.6, 5.45, 0, bind('cover.us_hall_skylight'))
+
+  /* --- games and small devices: an arcade machine and a guitar in the bonus room, a VR headset on its desk, a receiver under Ethan's TV, a pixel clock on Mia's desk, Wi-Fi in the hall, an infrared panel in the master bath --- */
+  wall(bonus, 'right', 5.75, 'arcade', bind('switch.us_arcade'))
+  put('guitar', 9.3, 9.6, PI, { variant: 'acoustic' })
+  put('vrHeadset', 10.55, 4.3, -PI / 2, { ...bind('binary_sensor.us_vr_headset'), y: 0.75 })
+  put('avReceiver', 5.7, 7.1, -PI / 2, { ...bind('media_player.us_ethan_receiver'), y: 0.5 })
+  put('pixelClock', 3.35, 4.75, PI, { ...bind('light.us_mia_clock', 'sensor.us_outdoor_temperature'), y: 0.75 })
+  put('accessPoint', 0, 7.7, 0, bind('binary_sensor.us_access_point', 'sensor.us_wifi_clients'))
+  wall(ensuite, 'front', -6, 'infraredPanel', bind('climate.us_master_bath_panel'))
+  // Underfloor heating: the thermostat makes the whole floor of the bath glow while it heats
+  wall(ensuite, 'right', 2.6, 'thermostat', { ...bind('climate.us_master_bath_floor'), led: 'floor' })
 
   return { id: `${AMERICAN_LEVEL}-1`, name: t('Floor 1'), elevation: 1, rooms, items }
 }
@@ -1038,5 +1094,62 @@ export function americanEntities(): HassEntity[] {
     light('us_ethan_panels', t('Ethan Light Panels'), true, rgb(180, [143, 124, 255])),
     light('us_bonus_neon', t('Bonus Room Neon Sign'), true, rgb(220, [255, 79, 163])),
     light('us_deck_floodlight', t('Deck Floodlight'), false),
+    // the technical side
+    ent('climate.us_heat_pump', 'heat', t('Heat Pump'), { hvac_modes: ['off', 'heat', 'cool', 'auto'], hvac_action: 'heating', current_temperature: 21, temperature: 21.5, supported_features: 1 }),
+    sensor('us_heat_pump_power', t('Heat Pump Power'), 1240, 'power', 'W'),
+    ent('fan.us_ventilation', 'on', t('Ventilation'), { percentage: 40, supported_features: 1 }),
+    sensor('us_tank_top', t('Tank Temperature (top)'), 54, 'temperature', '°C'),
+    sensor('us_tank_middle', t('Tank Temperature (middle)'), 46, 'temperature', '°C'),
+    sensor('us_tank_bottom', t('Tank Temperature (bottom)'), 34, 'temperature', '°C'),
+    ent('valve.us_floor_living', 'open', t('Underfloor Heating Living Room'), {}),
+    ent('valve.us_floor_kitchen', 'open', t('Underfloor Heating Kitchen'), {}),
+    ent('valve.us_floor_office', 'closed', t('Underfloor Heating Office'), {}),
+    ent('valve.us_floor_bath', 'open', t('Underfloor Heating Bathroom'), {}),
+    sensor('us_softener_salt', t('Softener Salt'), 58, null, '%'),
+    sensor('us_water_flow', t('Water Flow'), 6.5, 'volume_flow_rate', 'L/min'),
+    sensor('us_water_total', t('Water Used'), 182.4, 'water', 'm³'),
+    sw('us_breaker_heat_pump', t('Heat Pump Circuit'), true),
+    sw('us_breaker_kitchen', t('Kitchen Circuit'), true),
+    sw('us_breaker_garage', t('Garage Circuit'), true),
+    sw('us_breaker_garden', t('Garden Circuit'), true),
+    ent('valve.us_zone_front', 'closed', t('Front Lawn Zone'), {}),
+    ent('valve.us_zone_back', 'open', t('Back Lawn Zone'), {}),
+    ent('valve.us_zone_beds', 'closed', t('Flower Bed Zone'), {}),
+    sw('us_well_pump', t('Well Pump'), true),
+    sensor('us_well_pressure', t('Well Pressure'), 3.2, 'pressure', 'bar'),
+    ent('climate.us_kitchen_ac', 'off', t('Kitchen Air Conditioner'), { hvac_modes: ['off', 'cool', 'heat', 'fan_only'], current_temperature: 22, temperature: 23, supported_features: 1 }),
+    ent('fan.us_range_hood', 'on', t('Range Hood'), { percentage: 50, supported_features: 1 }),
+    light('us_range_hood', t('Range Hood Light'), true, warm(220, 3500), 6),
+    // the way in
+    ent('event.us_intercom', ago(720), t('Intercom Ring'), { event_type: 'ring', event_types: ['ring'], device_class: 'doorbell' }),
+    ent('lock.us_parcel_box', 'locked', t('Parcel Box Lock'), {}),
+    bin('us_parcel', t('Parcel Delivered'), true, 'occupancy'),
+    cover('us_driveway_gate', t('Driveway Gate'), 0, 'gate'),
+    cover('us_parking_barrier', t('Parking Barrier'), 0, 'gate'),
+    light('us_carport', t('Carport Light'), true, warm(180, 3000)),
+    sensor('us_carport_power', t('Carport Solar Power'), 1850, 'power', 'W'),
+    sw('us_scooter_charger', t('Scooter Charger'), true),
+    // sound, games and small devices
+    ent('remote.us_living_ir', 'on', t('Living Room Infrared Hub'), {}),
+    sw('us_stand_mixer', t('Stand Mixer'), false),
+    light('us_herb_garden', t('Herb Garden Light'), true, warm(255, 5000)),
+    sensor('us_herb_garden_water', t('Herb Garden Water'), 70, 'moisture', '%'),
+    sw('us_arcade', t('Arcade Machine'), true),
+    bin('us_vr_headset', t('VR Headset Charging'), true, 'battery_charging'),
+    media('us_ethan_receiver', t("Ethan's Receiver"), 'on', { volume_level: 0.35 }),
+    light('us_mia_clock', t("Mia's Pixel Clock"), true, rgb(160, [120, 200, 255])),
+    bin('us_access_point', t('Hall Access Point'), true, 'connectivity'),
+    sensor('us_wifi_clients', t('Wi-Fi Clients'), 23, null, ''),
+    ent('climate.us_master_bath_panel', 'heat', t('Master Bath Infrared Panel'), { hvac_modes: ['off', 'heat'], hvac_action: 'heating', current_temperature: 22, temperature: 24, supported_features: 1 }),
+    ent('climate.us_master_bath_floor', 'heat', t('Master Bath Underfloor Heating'), { hvac_modes: ['off', 'heat'], hvac_action: 'heating', current_temperature: 22, temperature: 24, supported_features: 1 }),
+    cover('us_ethan_louver', t('Ethan Venetian Blind'), 40, 'blind', { current_tilt_position: 70 }),
+    cover('us_bonus_shutters', t('Bonus Room Shutters'), 55, 'shutter'),
+    // around the house
+    sensor('us_wind_power', t('Wind Power'), 640, 'power', 'W'),
+    sw('us_pizza_oven', t('Pizza Oven'), true),
+    sensor('us_pizza_oven_temperature', t('Pizza Oven Temperature'), 380, 'temperature', '°C'),
+    sensor('us_hive_weight', t('Beehive Weight'), 42.6, 'weight', 'kg'),
+    sensor('us_hive_temperature', t('Beehive Temperature'), 34, 'temperature', '°C'),
+    bin('us_starlink', t('Satellite Internet'), true, 'connectivity'),
   ]
 }

@@ -91,7 +91,7 @@ export function useHomeTotals(stats: Record<string, RoomStats>): HomeTotals {
       // Indoor rooms only: a terrace, balcony or garden sensor reads the weather, not the home
       avgTemp: avg((level?.rooms ?? []).filter((r) => !isOutdoor(r)).map((r) => stats[r.id]?.temp).filter((n): n is number => n != null)),
       // A fixed window (Item.fixed) never opens, whatever a sensor bound to it says; a doorless wall opening is no door
-      openings: items.filter((it) => ['door', 'window', 'garageDoor', 'gate'].includes(it.kind) && !(it.kind === 'window' && it.fixed) && !isWallOpening(it) && bindingsOf(it).some((id) => isOpening(entities[id]))).length,
+      openings: items.filter((it) => ['door', 'window', 'garageDoor', 'gate', 'drivewayGate'].includes(it.kind) && !(it.kind === 'window' && it.fixed) && !isWallOpening(it) && bindingsOf(it).some((id) => isOpening(entities[id]))).length,
       devicesOn: bound.filter((it) => !isLightKind(it.kind) && ['switch', 'media_player', 'climate', 'fan', 'humidifier', 'vacuum', 'lawn_mower', 'water_heater', 'valve', 'siren'].includes(it.entityId!.split('.')[0]) && isActive(entities[it.entityId!])).length,
     }
   }, [level, entities, stats])

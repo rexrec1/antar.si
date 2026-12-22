@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { deviceClass, domainOf, isActive, lightColor, lightLevel, num } from '@/ha/derive'
 import { isSocketEntity, SOCKET_DOMAINS, socketCount } from '@/model/bindings'
 import { isSashSensor, sashesOpen } from '@/model/sashes'
-import { BEAM, consoleModel, hingedDoorWidth, OPENING_DOOR_H, OPENING_FULL_H, STRIP_PITCH, STRIP_WALL_Y, stripWidth, WALL_OPENING, WINDOW_BOTTOM, windowSize } from '@/model/catalog'
+import { BEAM, consoleModel, hingedDoorWidth, OPENING_DOOR_H, OPENING_FULL_H, OUTER_SHADE_COLOR, STRIP_PITCH, STRIP_WALL_Y, stripWidth, WALL_OPENING, WINDOW_BOTTOM, windowSize } from '@/model/catalog'
 import { APERTURE_INSET, inRoom, roomAt, WALL_CUT_H, WALL_H, WALL_IN, WALL_INNER_H, wallRuns, HALF_WALL_H, type Side } from '@/model/geometry'
 import { roofView } from '../camera'
 import { activeLevel, useLayout } from '@/model/layoutStore'
@@ -13,11 +13,12 @@ import type { Room } from '@/model/types'
 import { useView } from '../camera'
 import { doorKey, useDoorTraffic } from '../doorTraffic'
 import { markShadows } from '../frame'
-import { Airflow, Glow, Mist, MusicNotes, Ripple, Spin, StripGlow, useAmbient, useEased, useLitMaterial, useWhole, Wash } from './effects'
+import { Airflow, Glow, Mist, MusicNotes, Spin, StripGlow, useAmbient, useEased, useLitMaterial, useWhole, Wash } from './effects'
 import { C } from './palette'
 import { bandGlowTexture, glowTexture, siriTexture, softRectTexture, woodGrainTexture } from './textures'
 import { Sconce } from './lamps'
 import { Ball, Box, Cyl, mat, ring, Shape, shape } from './primitives'
+import { OuterShade } from './shutters'
 import { pane } from './surface'
 import { gainOf, monitorOn, type Visual } from './visual'
 import { useFilm } from './film'
@@ -244,7 +245,7 @@ function stripSegments(room: Room, rooms: Room[]) {
  * In the placement ghost and in thumbnails the room is unknown, so a len × len2 rectangle is drawn.
  */
 export function CeilingStrip({ v }: P) {
-  const rooms = useLayout((s) => activeLevel(s)?.rooms)
+  const rooms = useLayout((s) => (s.layout?.levels.find((l) => l.id === v.at?.level) ?? activeLevel(s))?.rooms)
   const at = v.at
   const room = at && rooms ? roomAt(rooms, at.x, at.z) : undefined
   const segs = useMemo(() => (room && rooms ? stripSegments(room, rooms) : null), [room, rooms])
@@ -1213,33 +1214,7 @@ export function AlarmPanel({ v }: P) {
   )
 }
 
-/* ---------- sensors ---------- */
-
-export function MotionSensor({ v }: P) {
-  const lens = useLitMaterial('#e4e6ea', v.on, C.cool, 0.7, 1.6)
-  return (
-    <group>
-      <Box size={[0.062, 0.09, 0.035]} position={[0, 2.25, -0.065]} color={C.white} radius={0.014} />
-      <Ball r={0.024} detail={3} position={[0, 2.238, -0.05]} scale={[1, 1.15, 0.8]} material={lens} shadow={false} />
-      <Ripple active={v.on} color={C.cool} at={[0, 0.03, 1.1]} />
-    </group>
-  )
-}
-
-export function TempSensor({ v }: P) {
-  const screen = useLitMaterial('#d9dcd8', v.bound && !v.unavailable, '#dfe7ea', 0.3, 0.4)
-  return (
-    <group>
-      <Cyl r={0.045} h={0.014} position={[0, 1.4, -0.068]} rotation={[Math.PI / 2, 0, 0]} color={C.white} segments={40} />
-      <Cyl r={0.036} h={0.003} position={[0, 1.4, -0.0605]} rotation={[Math.PI / 2, 0, 0]} material={screen} segments={36} shadow={false} />
-      {/* digits on the display */}
-      {[-0.014, 0.002].map((x) => (
-        <Box key={x} size={[0.009, 0.018, 0.001]} position={[x, 1.402, -0.0585]} color={C.ink} shadow={false} />
-      ))}
-      <Ball r={0.0022} position={[0.014, 1.41, -0.0585]} color={C.ink} shadow={false} />
-    </group>
-  )
-}
+/* ---------- sensors (more in kit/sensors.tsx) ---------- */
 
 export function VibrationSensor({ v }: P) {
   const g = useRef<THREE.Group>(null)
@@ -1652,6 +1627,7 @@ const darker = (hex: string, k = 0.82) => `#${new THREE.Color(hex).multiplyScala
  * fully open); without one, the type's default. Color from Item.body.
  * 'zebra' zebra blind: comes down like a roller; opaque bands on a sheer base, current_tilt_position sets the band alignment
  * (100 aligned: bands half covered, the outside shows through the sheer gaps; 0: the bands cover the sheer).
+ * 'shutter', 'louver', 'hinged': on the outside of the wall (kit/shutters.tsx).
  * Sizes from the window: width W, bottom edge B, top edge T; curtains do not touch the floor (height offset yoff).
  */
 function Shade({ v, W, B, T, yoff }: P & { W: number; B: number; T: number; yoff: number }) {
@@ -1729,6 +1705,9 @@ function Shade({ v, W, B, T, yoff }: P & { W: number; B: number; T: number; yoff
   )
 
   if (type === 'none') return null
+  // On the outside of the wall (kit/shutters.tsx); up while nothing drives it
+  if (type === 'shutter' || type === 'louver' || type === 'hinged')
+    return <OuterShade type={type} pos={cover ? open : 1} tilt={tilt} W={W} B={B} T={T} color={v.opts.body ?? OUTER_SHADE_COLOR[type]} />
   if (type === 'curtain') {
     // Rod 10 cm above the top edge; panels from below the rod to 23 cm below the sill (2 cm above the floor for a floor-to-ceiling window)
     const top = T + 0.095

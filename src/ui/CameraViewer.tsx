@@ -324,9 +324,9 @@ function useCompanions(ref: NamedCamera | undefined) {
     const doors: HassEntity[] = []
     if (ref?.item && ref.level) {
       const { x, z, kind } = ref.item
-      const reach = kind === 'doorbell' ? 30 : 5
+      const reach = kind === 'doorbell' || kind === 'intercom' ? 30 : 5
       const near = ref.level.items
-        .filter((i) => ['door', 'gate', 'garageDoor'].includes(i.kind))
+        .filter((i) => ['door', 'gate', 'garageDoor', 'drivewayGate', 'barrier'].includes(i.kind))
         .map((i) => ({ i, d: Math.hypot(i.x - x, i.z - z) }))
         .filter((o) => o.d < reach)
         .sort((a, b) => a.d - b.d)
@@ -337,7 +337,7 @@ function useCompanions(ref: NamedCamera | undefined) {
         }
     }
     // A doorbell that is not placed next to a door: the only lock of the home is the one
-    if (!doors.length && (ref?.item?.kind === 'doorbell' || /doorbell/.test(ref?.entityId ?? ''))) {
+    if (!doors.length && (ref?.item?.kind === 'doorbell' || ref?.item?.kind === 'intercom' || /doorbell/.test(ref?.entityId ?? ''))) {
       const locks = Object.values(entities).filter((e) => e.entity_id.startsWith('lock.') && e.state !== 'unavailable')
       if (locks.length === 1) doors.push(locks[0])
     }

@@ -8,11 +8,12 @@ import { formatNumber } from '@/i18n'
 import { WALL_H } from '@/model/geometry'
 import { assistRing, clockHands, clockText, distanceM, parkingBar, phoneState } from '@/model/household'
 import { markShadows } from '../frame'
+import { useRecent } from './common'
 import { Airflow, Glow, Mist, MusicNotes, Ripple, Spin, useAmbient, useLitMaterial, useWaterClock } from './effects'
+import { Fire } from './fire'
 import { C } from './palette'
 import { GreenhouseCrops } from './plants'
 import { Ball, Box, Cyl, lathe, mat, ring, Shape, shape, tube } from './primitives'
-import { Flames } from './smart'
 import { rockShape } from './street'
 import { waterMaterial } from './surface'
 import { artTexture } from './textures'
@@ -184,19 +185,6 @@ function useBlink(active: boolean, hz = 1.5) {
     if (ref.current) ref.current.visible = !active || Math.sin(clock.elapsedTime * hz * TAU) > 0
   })
   return ref
-}
-
-/** Whether a timestamp state (an event entity) is less than ms old; re-renders when it gets old. */
-function useRecent(stamp: string, ms: number) {
-  const at = Date.parse(stamp)
-  const [, tick] = useState(0)
-  const fresh = Number.isFinite(at) && Date.now() - at < ms
-  useEffect(() => {
-    if (!fresh) return
-    const id = setTimeout(() => tick((n) => n + 1), ms - (Date.now() - at) + 50)
-    return () => clearTimeout(id)
-  }, [fresh, at, ms])
-  return fresh
 }
 
 /* ---------- lights ---------- */
@@ -387,11 +375,7 @@ export function WoodStove({ v }: P) {
       ))}
       <Box size={[0.36, 0.28, 0.006]} position={[0, 0.4, 0.237]} material={clear(heating ? '#ffb27a' : '#9aa0b8', heating ? 0.25 : 0.22, 0.1)} shadow={false} />
       <Cyl r={0.07} h={WALL_H - 0.66} position={[0, 0.66 + (WALL_H - 0.66) / 2, -0.08]} color={body} segments={16} />
-      {heating && (
-        <group position={[0, 0, 0.17]} scale={0.75}>
-          <Flames y={0.38} night={v.night} />
-        </group>
-      )}
+      {heating && <Fire position={[0, 0.28, 0.185]} w={0.34} h={0.27} night={v.night} />}
     </group>
   )
 }
@@ -1969,7 +1953,7 @@ export function FirePit({ v }: P) {
       {[0.3, 1.6, 2.7].map((a) => (
         <Cyl key={a} r={0.04} h={0.5} position={[0, 0.07, 0]} rotation={[Math.PI / 2, a, 0]} color="#6b4a34" segments={8} />
       ))}
-      {v.on && <Flames y={0.08} night={v.night} />}
+      {v.on && <Fire position={[0, 0.06, 0]} w={0.78} h={0.72} night={v.night} />}
     </group>
   )
 }

@@ -28,10 +28,10 @@ const LIGHT: Partial<Record<ItemKind, number>> = {
 /** Only a foot or stem stands on the ground: its radius (m) */
 const STEM: Partial<Record<ItemKind, number>> = {
   tree: 0.24, streetTree: 0.24, floorLamp: 0.15, streetLamp: 0.16, utilityPole: 0.18, gardenLight: 0.1, trafficSign: 0.07, parasol: 0.28, birdBath: 0.2, birdFeeder: 0.1, weatherStation: 0.12, coatRack: 0.18, patioHeater: 0.24,
-  outdoorShower: 0.14, stringLights: 0.05, mailbox: 0.12, bollard: 0.1,
+  outdoorShower: 0.14, stringLights: 0.05, mailbox: 0.12, bollard: 0.1, flagpole: 0.16, windTurbine: 0.3, satelliteDish: 0.24,
 }
 /** Round ones */
-const ROUND: ItemKind[] = ['roundTable', 'pouf', 'plant', 'trampoline', 'hotTub', 'fountain', 'planter', 'trashBin', 'bush', 'column', 'christmasTree', 'petBowl', 'barStool', 'gamingChair', 'officeChair']
+const ROUND: ItemKind[] = ['roundTable', 'pouf', 'plant', 'trampoline', 'hotTub', 'fountain', 'planter', 'trashBin', 'bush', 'column', 'christmasTree', 'petBowl', 'barStool', 'gamingChair', 'officeChair', 'bufferTank', 'well', 'snowman']
 /** Flat on the ground, sunk in, moving about or with nothing on the floor */
 const NONE: ItemKind[] = ['door', 'window', 'garageDoor', 'cat', 'dog', 'robotVacuum', 'lawnMower', 'manhole', 'speedBump', 'steppingStones', 'pool', 'parkingSensor', 'sprinkler', 'skylight', 'sandbox', 'ledStrip', 'petToy', 'bathScale']
 

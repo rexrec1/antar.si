@@ -132,9 +132,9 @@ export interface PetGrid {
 export type Mover = Species | 'person'
 /** Clearance kept from walls and items (m) */
 export const CLEAR: Record<Mover, number> = { cat: 0.1, dog: 0.15, person: 0.18 }
-/** Items it can pass under (table, chair); people none */
+/** Items it can pass under (table, chair); people pass through gates, pets do not (they stay in the yard) */
 const UNDER: Record<Mover, ItemKind[]> = {
-  person: [],
+  person: ['gate', 'drivewayGate', 'barrier'],
   cat: ['diningTable', 'coffeeTable', 'roundTable', 'desk', 'chair', 'gamingChair', 'outdoorTable', 'lounger', 'swing', 'clothesRack', 'workbench'],
   dog: ['diningTable', 'desk', 'outdoorTable', 'swing', 'clothesRack'],
 }

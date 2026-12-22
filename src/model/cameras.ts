@@ -17,9 +17,11 @@ export const cameraIdOf = (item: Item): string | null => bindingsOf(item).find(i
 
 /**
  * Whether a click on the item opens the live picture: a camera with a camera entity, or one that is not connected yet (it
- * shows what it would see in the 3D home). A camera bound only to a plug keeps switching the plug.
+ * shows what it would see in the 3D home). A camera bound only to a plug keeps switching the plug. An intercom shows the
+ * camera at the door it is bound to.
  */
-export const opensCamera = (item: Item) => CAMERA_KINDS.includes(item.kind) && (cameraIdOf(item) !== null || !bindingsOf(item).length)
+export const opensCamera = (item: Item) =>
+  (CAMERA_KINDS.includes(item.kind) && (cameraIdOf(item) !== null || !bindingsOf(item).length)) || (item.kind === 'intercom' && cameraIdOf(item) !== null)
 
 export interface CameraRef {
   /** Stable key: the entity id, else the item id */

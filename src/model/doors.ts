@@ -19,28 +19,39 @@ const MIN_SHARED = 1.3
 export const foldName = (s: string) => lower(s).replace(/\u0307/g, '').replace(/ı/g, 'i')
 /** Keyword pattern for text folded with foldName */
 export const keywords = (r: RegExp) => new RegExp(r.source.replace(/ı/g, 'i'), r.flags)
+const LATIN: Record<string, string> = { ł: 'l', ß: 'ss', ø: 'o', đ: 'd', æ: 'ae', œ: 'oe' }
+/** Plain words of a name: lower case, Latin letters without accents, spaces for underscores and dots */
+export const plainName = (s: string) =>
+  foldName(s)
+    .replace(/[łßøđæœ]/g, (c) => LATIN[c])
+    .normalize('NFD')
+    .replace(/([a-z])\p{M}+/gu, '$1')
+    .normalize('NFC')
+    .replace(/[_.]+/g, ' ')
+/** A name for keyword matching, folded and plain: a word of the tables matches written with or without its accents */
+export const nameText = (s: string) => `${foldName(s)} | ${plainName(s)}`
 
 /**
- * Room kinds recognized from room and area names (folded with foldName; also used by generate.ts > roomType). Keywords
- * are data, not UI text: Turkish and English, then common words in de, es, fr, it, nl, pl, pt, ru, ja, ko, zh, hi.
+ * Room kinds recognized from room and area names (as nameText; also used by generate.ts > roomType). Keywords are data,
+ * not UI text: Turkish and English, then common words in de, es, fr, it, nl, pl, pt, sl, ru, ja, ko, zh, hi.
  */
 export const ROOM_WORDS = {
   entrance:
-    keywords(/giriş|giris|antre|hol\b|koridor|entrance|entry|entryway|hall|corridor|foyer|lobby|mudroom|flur|diele|eingang|entrada|recibidor|pasillo|vestíbulo|entrée|entree|couloir|ingresso|corridoio|\bhal\b|\bgang\b|przedpokój|przedpokoj|korytarz|corredor|прихожая|коридор|холл|玄関|廊下|현관|복도|玄关|门厅|走廊|प्रवेश|गलियारा/),
+    keywords(/giriş|giris|antre|hol\b|koridor|entrance|entry|entryway|hall|corridor|foyer|lobby|mudroom|flur|diele|eingang|entrada|recibidor|pasillo|vestíbulo|entrée|entree|couloir|ingresso|corridoio|\bhal\b|\bgang\b|przedpokój|przedpokoj|korytarz|corredor|predsoba|hodnik|vetrolov|\bvhod|\bavla\b|\bveza\b|прихожая|коридор|холл|玄関|廊下|현관|복도|玄关|门厅|走廊|प्रवेश|गलियारा/),
   living:
-    keywords(/oturma|salon|living|lounge|wohnzimmer|salón|\bsala\b|séjour|sejour|soggiorno|salotto|woonkamer|pokój dzienny|гостиная|зал|リビング|居間|거실|客厅|起居室|बैठक|लिविंग/),
-  kitchen: keywords(/mutfak|kitchen|küche|kuche|kueche|cocina|cuisine|cucina|keuken|kuchnia|cozinha|кухня|キッチン|台所|주방|부엌|厨房|रसोई/),
+    keywords(/oturma|salon|living|lounge|wohnzimmer|salón|\bsala\b|séjour|sejour|soggiorno|salotto|woonkamer|pokój dzienny|dnevn[aio]|bivaln|гостиная|зал|リビング|居間|거실|客厅|起居室|बैठक|लिविंग/),
+  kitchen: keywords(/mutfak|kitchen|küche|kuche|kueche|cocina|cuisine|cucina|keuken|kuchnia|cozinha|kuhinj|кухня|キッチン|台所|주방|부엌|厨房|रसोई/),
   office:
-    keywords(/çalışma|calisma|ofis|office|study|arbeitszimmer|büro|buero|estudio|oficina|despacho|bureau|studio|ufficio|studeerkamer|kantoor|gabinet|biuro|escritório|escritorio|кабинет|офис|書斎|オフィス|서재|사무실|书房|办公室|अध्ययन|ऑफिस/),
+    keywords(/çalışma|calisma|ofis|office|study|arbeitszimmer|büro|buero|estudio|oficina|despacho|bureau|studio|ufficio|studeerkamer|kantoor|gabinet|biuro|escritório|escritorio|pisarn|delovn[ai] (soba|kabinet)|\bkabinet|кабинет|офис|書斎|オフィス|서재|사무실|书房|办公室|अध्ययन|ऑफिस/),
   bedroom:
-    keywords(/yatak|bed|schlafzimmer|dormitorio|habitación|chambre|camera da letto|slaapkamer|sypialnia|quarto|спальня|寝室|ベッドルーム|침실|卧室|शयनकक्ष|बेडरूम/),
+    keywords(/yatak|bed|schlafzimmer|dormitorio|habitación|chambre|camera da letto|slaapkamer|sypialnia|quarto|spalnic|otrosk|gostinsk[ai] sob|soba za goste|спальня|寝室|ベッドルーム|침실|卧室|शयनकक्ष|बेडरूम/),
   bathroom:
-    keywords(/banyo|bath|wc|tuvalet|toilet|duş|\bbad|dusche|baño|bano|aseo|salle de bain|bagno|łazienka|lazienka|banheiro|casa de banho|ванная|туалет|санузел|浴室|トイレ|風呂|욕실|화장실|卫生间|洗手间|बाथरूम|शौचालय/),
+    keywords(/banyo|bath|wc|tuvalet|toilet|duş|\bbad|dusche|baño|bano|aseo|salle de bain|bagno|łazienka|lazienka|banheiro|casa de banho|kopalnic|stranisc|ванная|туалет|санузел|浴室|トイレ|風呂|욕실|화장실|卫生间|洗手间|बाथरूम|शौचालय/),
 }
 
 /** Priority for leading on to other rooms: lower is a better "main room". */
 function rank(r: Room) {
-  const n = foldName(r.name)
+  const n = nameText(r.name)
   if (ROOM_WORDS.entrance.test(n)) return 0
   if (ROOM_WORDS.living.test(n)) return 1
   if (ROOM_WORDS.kitchen.test(n)) return 2

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { deviceClass, domainOf, isActive, isBusy, isRunning } from '@/ha/derive'
+import { deviceClass, domainOf, isActive, isBusy, isRunning, isWorking, num } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { Entities, HassEntity } from '@/ha/types'
 import { currentWeather } from '@/ha/weather'
@@ -32,7 +32,7 @@ import type { VoiceName } from './voices'
 const TICK_MS = 300
 
 /** Height of the sound: ceiling items 2.4 m, wall-mounted items at their own height, floor items 0.7 m */
-const CEILING: ItemKind[] = ['ceilingFan', 'ceilingLight', 'downlight', 'pendant', 'smokeDetector', 'siren']
+const CEILING: ItemKind[] = ['ceilingFan', 'ceilingLight', 'downlight', 'pendant', 'smokeDetector', 'siren', 'ceilingAc', 'ceilingSpeaker', 'rangeHood']
 const heightOf = (it: Item) => (CEILING.includes(it.kind) ? 2.4 : it.y != null ? it.y + 0.2 : 0.7)
 
 /** 0-1 seed from the item id (each speaker a different song, each TV a different program) */
@@ -50,6 +50,9 @@ function tvState(main: HassEntity | undefined, rel: HassEntity[]) {
   if (!self && !ents.length) return { on: Boolean(main) && domainOf(main!.entity_id) !== 'light' && isActive(main), playing: false }
   return { on: (self && isActive(main)) || ents.some(isActive), playing: (self && main!.state === 'playing') || ents.some((e) => e.state === 'playing') }
 }
+
+/** Gates and doors with a big motor: they move longer and deeper than a curtain */
+const HEAVY: ItemKind[] = ['garageDoor', 'gate', 'drivewayGate', 'barrier']
 
 const isRainy = (w?: string) => Boolean(w && /rain|pouring|lightning|hail/.test(w))
 
@@ -77,6 +80,8 @@ function itemVoice(it: Item, main: HassEntity | undefined, rel: HassEntity[]): {
     case 'speaker':
     case 'homepod':
     case 'soundbar':
+    case 'avReceiver':
+    case 'ceilingSpeaker':
       return [main, ...rel].some((e) => e?.state === 'playing') ? { voice: 'music', p: seedOf(it.id), gain: 0.8, ref: 2 } : null
     case 'console':
       return on ? { voice: 'pcFan', p: 0.6, gain: 0.6 } : null
@@ -85,9 +90,28 @@ function itemVoice(it: Item, main: HassEntity | undefined, rel: HassEntity[]): {
     case 'nas':
       return !main || on ? { voice: 'nas', gain: 0.5 } : null
     case 'acUnit':
+    case 'ceilingAc':
       return on ? { voice: 'ac', gain: 0.7 } : null
     case 'acOutdoor':
       return on ? { voice: 'compressor', gain: 0.8 } : null
+    case 'heatPump':
+      return isWorking(all) ? { voice: 'compressor', gain: 0.8 } : null
+    case 'ventilation':
+      return on ? { voice: 'purifier', gain: 0.45 } : null
+    case 'rangeHood': {
+      const fan = all.find((e) => domainOf(e.entity_id) !== 'light' && isRunning(e))
+      return fan ? { voice: 'fan', p: (num(fan.attributes.percentage) ?? 70) / 100, gain: 0.6 } : null
+    }
+    case 'waterPump':
+      return isWorking(all) ? { voice: 'poolPump', gain: 0.7 } : null
+    case 'arcade':
+      return on ? { voice: 'tvMenu', gain: 0.35 } : null
+    case 'windTurbine':
+      return on ? { voice: 'wind', p: 0.45, gain: 0.35, ref: 4 } : null
+    case 'pizzaOven':
+      return isWorking(all) ? { voice: 'fire', gain: 0.8 } : null
+    case 'well':
+      return on ? { voice: 'fountain', gain: 0.4 } : null
     case 'fan':
     case 'wallFan':
     case 'deskFan':
@@ -126,7 +150,8 @@ function itemVoice(it: Item, main: HassEntity | undefined, rel: HassEntity[]): {
     case 'microwave':
       return on ? { voice: 'microwave', gain: 0.7 } : null
     case 'blender':
-      return on ? { voice: 'fan', p: 1, gain: 0.8 } : null
+    case 'standMixer':
+      return on ? { voice: 'fan', p: 1, gain: it.kind === 'blender' ? 0.8 : 0.55 } : null
     case 'coffeeMachine':
       return on ? { voice: 'coffee', gain: 0.7 } : null
     case 'kettle':
@@ -422,7 +447,10 @@ function onEntities(prev: Entities, next: Entities) {
     if (it.kind === 'petFeeder') shot = 'kibble'
     else if (it.kind === 'waterValve' || dom === 'valve') shot = changed ? 'valve' : null
     else if (it.kind === 'doorbell') shot = dom !== 'binary_sensor' || b.state === 'on' ? 'dingDong' : null
-    else if (it.kind === 'smartButton') shot = 'button'
+    // The indoor station rings too; unlocking the door from it sounds like a lock below
+    else if (it.kind === 'intercom' && (dom === 'event' || dom === 'binary_sensor')) shot = dom === 'event' || b.state === 'on' ? 'dingDong' : null
+    else if (it.kind === 'smartButton' || (it.kind === 'irBlaster' && dom !== 'switch')) shot = 'button'
+    else if (it.kind === 'keypad' && dom !== 'lock') shot = 'beep'
     else if (!changed) continue
     else if (dom === 'light') shot = clicks++ < 3 ? 'click' : null
     else if (dom === 'lock') shot = b.state === 'locked' ? 'lock' : b.state === 'unlocked' || b.state === 'open' ? 'unlock' : null
@@ -435,7 +463,7 @@ function onEntities(prev: Entities, next: Entities) {
       }
     } else if (dom === 'cover') {
       // While moving, the "opening/closing" loop (itemVoice); a direct switch to open/closed gives a short motor sound
-      if (!['opening', 'closing'].includes(b.state)) transient.set(it.id, { voice: 'motor', until: now + (it.kind === 'garageDoor' || it.kind === 'gate' ? 6000 : 2800), p: it.kind === 'garageDoor' || it.kind === 'gate' ? 1 : 0, it })
+      if (!['opening', 'closing'].includes(b.state)) transient.set(it.id, { voice: 'motor', until: now + (HEAVY.includes(it.kind) ? 6000 : 2800), p: HEAVY.includes(it.kind) ? 1 : 0, it })
     } else if (dom === 'media_player') shot = !was && is ? 'tvOn' : was && !is ? 'tvOff' : null
     else if (dom === 'climate') shot = !was && is ? 'acOn' : was && !is ? 'acOff' : null
     else if (dom === 'vacuum') shot = b.state === 'cleaning' && a.state !== 'cleaning' ? 'botStart' : b.state === 'docked' ? 'botDock' : null
@@ -491,7 +519,7 @@ function tick() {
     const rel = (it.extras ?? []).map((id) => ents[id]).filter(Boolean) as HassEntity[]
     let v = itemVoice(it, main, rel)
     // Motor while a curtain, awning or garage door moves
-    if (!v && main && domainOf(main.entity_id) === 'cover' && ['opening', 'closing'].includes(main.state)) v = { voice: 'motor', p: it.kind === 'garageDoor' || it.kind === 'gate' ? 1 : 0, gain: 0.7 }
+    if (!v && main && domainOf(main.entity_id) === 'cover' && ['opening', 'closing'].includes(main.state)) v = { voice: 'motor', p: HEAVY.includes(it.kind) ? 1 : 0, gain: 0.7 }
     if (!v) continue
     out.push({ key: it.id, voice: v.voice, x: it.x, y: heightOf(it), z: it.z, gain: v.gain, p: v.p, ref: v.ref })
   }

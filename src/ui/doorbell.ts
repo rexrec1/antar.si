@@ -45,14 +45,14 @@ const FRESH_MS = 60_000
 
 const allItems = (layout: Layout | null): Item[] => layout?.levels.flatMap((l) => l.items) ?? []
 
-/** Entities that ring: those of doorbells and chimes in the plan, and those recognized by class or name */
+/** Entities that ring: those of doorbells, chimes and intercoms in the plan, and those recognized by class or name */
 function isRing(id: string, entities: Entities, items: Item[]) {
   if (!RING_DOMAINS.includes(domainOf(id)) || NOT_A_RING.test(id)) return false
   const e = entities[id]
   const dc = deviceClass(e) ?? ''
   if (NOT_A_RING.test(dc)) return false
   if (domainOf(id) === 'event' && dc === 'doorbell') return true
-  if (items.some((i) => (i.kind === 'doorbell' || i.kind === 'chime') && bindingsOf(i).includes(id))) return true
+  if (items.some((i) => ['doorbell', 'chime', 'intercom'].includes(i.kind) && bindingsOf(i).includes(id))) return true
   return DOORBELL.test(`${id.replace(/_/g, ' ')} ${friendlyName(e)}`.toLowerCase())
 }
 
@@ -65,7 +65,7 @@ export function ringCamera(id: string, entities: Entities, registry: HaRegistry 
   const cams = Object.keys(entities).filter((c) => c.startsWith('camera.'))
   const mate = device ? cams.find((c) => registry?.entityDevice?.[c] === device) : undefined
   if (mate) return mate
-  const bell = items.find((i) => i.kind === 'doorbell' && cameraIdOf(i))
+  const bell = items.find((i) => (i.kind === 'doorbell' || i.kind === 'intercom') && cameraIdOf(i))
   if (bell) return cameraIdOf(bell)
   return cams.find((c) => DOORBELL.test(`${c.replace(/_/g, ' ')} ${friendlyName(entities[c])}`.toLowerCase())) ?? null
 }

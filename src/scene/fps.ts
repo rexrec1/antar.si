@@ -32,10 +32,10 @@ export interface Seg {
 
 /**
  * Floor items you can walk through: rugs, stairs (you climb them), roaming and very small items; flat items on the road
- * (manhole, speed bump, stepping stones); cats and dogs (the item position is only their home, the animal roams:
+ * (manhole, speed bump, stepping stones); gates, like doors; cats and dogs (the item position is only their home, the animal roams:
  * scene/Pets.tsx).
  */
-const WALKABLE: string[] = ['rug', 'doormat', 'stairs', 'robotVacuum', 'lawnMower', 'leakSensor', 'sprinkler', 'door', 'window', 'garageDoor', 'stringLights', 'parasol', 'gardenLight', 'plant', 'steppingStones', 'manhole', 'speedBump', 'cat', 'dog', 'petToy']
+const WALKABLE: string[] = ['rug', 'doormat', 'stairs', 'robotVacuum', 'lawnMower', 'leakSensor', 'sprinkler', 'door', 'window', 'garageDoor', 'stringLights', 'parasol', 'gardenLight', 'plant', 'steppingStones', 'manhole', 'speedBump', 'cat', 'dog', 'petToy', 'gate', 'drivewayGate', 'barrier']
 
 /**
  * Collision geometry of a floor: walls of indoor rooms (door openings are gaps), balcony and terrace railings, footprints

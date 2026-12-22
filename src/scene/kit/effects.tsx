@@ -279,13 +279,32 @@ export function Ripple({ active, color, at = [0, 0.03, 1] }: { active: boolean; 
   )
 }
 
-/** Spins its children around the given axis (like fan blades). Stops when speed is 0. name: for the test hook (dev/sceneProbe.ts) */
+/** Seconds a fan needs to reach its speed; it runs down three times as long */
+const SPIN_UP = 0.6
+/**
+ * Spins its children around the given axis (like fan blades): speeds up when switched on and runs down when switched off
+ * instead of stopping dead. name: for the test hook (dev/sceneProbe.ts)
+ */
 export function Spin({ speed, axis = 'z', name, children }: { speed: number; axis?: 'y' | 'z'; name?: string; children: React.ReactNode }) {
   const g = useRef<THREE.Group>(null)
+  // What is on when it is first drawn already turns
+  const now = useRef(speed)
+  const top = useRef(Math.abs(speed))
   useAmbient(Boolean(speed))
-  useFrame((_, dt) => {
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => invalidate(), [speed, invalidate])
+  useFrame((state, delta) => {
     // No big jumps at a low frame rate.
-    if (g.current && speed) g.current.rotation[axis] += Math.min(dt, 0.1) * speed
+    const dt = Math.min(delta, 0.1)
+    if (now.current !== speed) {
+      top.current = Math.max(top.current, Math.abs(speed))
+      const step = (top.current * dt) / (Math.abs(speed) > Math.abs(now.current) ? SPIN_UP : SPIN_UP * 3)
+      const d = speed - now.current
+      now.current = Math.abs(d) <= step ? speed : now.current + Math.sign(d) * step
+      if (now.current === speed) top.current = Math.abs(speed)
+      state.invalidate()
+    }
+    if (g.current && now.current) g.current.rotation[axis] += dt * now.current
   })
   return (
     <group ref={g} name={name}>
@@ -308,7 +327,7 @@ export function useWaterClock(on: boolean) {
 }
 
 /** Rotation about one axis that eases toward a value (like a door opening). Requests frames and shadows until done. */
-export function useEased(target: number, speed = 6, axis: 'x' | 'y' = 'y') {
+export function useEased(target: number, speed = 6, axis: 'x' | 'y' | 'z' = 'y') {
   const ref = useRef<THREE.Group>(null)
   const invalidate = useThree((s) => s.invalidate)
   useEffect(() => invalidate(), [target, invalidate])

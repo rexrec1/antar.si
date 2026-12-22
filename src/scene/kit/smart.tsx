@@ -5,7 +5,9 @@ import { deviceClass, domainOf, isActive, num } from '@/ha/derive'
 import { currentLang, formatNumber } from '@/i18n'
 import { WALL_H } from '@/model/geometry'
 import { markShadows } from '../frame'
-import { Airflow, Glow, Mist, MusicNotes, Ripple, Spin, useAmbient, useLitMaterial } from './effects'
+import { Airflow, Glow, Mist, MusicNotes, Ripple, Spin, useAmbient, useEased, useLitMaterial } from './effects'
+import { Fire } from './fire'
+import { FloorHeat } from './floorHeat'
 import { C } from './palette'
 import { Ball, Box, Cyl, mat, rng } from './primitives'
 import { glowTexture, keyboardTexture } from './textures'
@@ -51,8 +53,6 @@ function geo<T extends THREE.BufferGeometry>(key: string, make: () => T) {
 }
 const torus = (r: number, tube: number, seg = 40) => geo(`t${r},${tube},${seg}`, () => new THREE.TorusGeometry(r, tube, 8, seg))
 const disc = (r: number, seg = 40) => geo(`d${r},${seg}`, () => new THREE.CircleGeometry(r, seg))
-/** Open ended cone: apex at +y (h/2), base at -y. */
-const cone = (r: number, h: number, seg = 16) => geo(`k${r},${h},${seg}`, () => new THREE.ConeGeometry(r, h, seg, 1, true))
 const plane = (w: number, h: number) => geo(`p${w},${h}`, () => new THREE.PlaneGeometry(w, h))
 const sphere = (r: number, seg = 16) => geo(`s${r},${seg}`, () => new THREE.SphereGeometry(r, seg, Math.round(seg * 0.75)))
 
@@ -245,6 +245,7 @@ export function Thermostat({ v }: P) {
       <mesh position={[0, Y, 0.0112]} geometry={disc(0.037, 44)} material={face} />
       <mesh position={[0, Y, 0.0114]} geometry={torus(0.0375, 0.0016, 48)} material={glow} />
       {live && (heating || cooling) && v.night && <Glow position={[0, Y, 0.04]} color={ring} opacity={0.35} size={0.22} />}
+      {v.opts.led === 'floor' && <FloorHeat v={v} />}
     </group>
   )
 }
@@ -535,55 +536,6 @@ export function TowelWarmer({ v }: P) {
   )
 }
 
-/** Fireplace flames: x, height factor, phase, color; core: yellow core flames at the front. */
-const FLAMES = [
-  { x: -0.21, s: 0.75, ph: 0.3, c: '#ff6a1f', core: false },
-  { x: -0.12, s: 1, ph: 1.7, c: '#ff8a2a', core: false },
-  { x: -0.02, s: 1.2, ph: 3.1, c: '#ff7a24', core: false },
-  { x: 0.08, s: 0.95, ph: 4.2, c: '#ff9a3a', core: false },
-  { x: 0.18, s: 0.8, ph: 5.3, c: '#ff6a1f', core: false },
-  { x: -0.08, s: 0.62, ph: 2.2, c: '#ffd76a', core: true },
-  { x: 0.03, s: 0.72, ph: 0.9, c: '#ffd76a', core: true },
-  { x: 0.13, s: 0.55, ph: 3.8, c: '#ffd76a', core: true },
-]
-
-/** Flickering flames: additive cones flicker in height, width and opacity; the warm halo in front flickers too. Mounted only when on. */
-export function Flames({ y, night }: { y: number; night: boolean }) {
-  const group = useRef<THREE.Group>(null)
-  const halo = useRef<THREE.Sprite>(null)
-  const tex = useMemo(() => glowTexture(), [])
-  useAmbient(true)
-  useFrame(({ clock }) => {
-    const g = group.current
-    if (!g) return
-    const t = clock.elapsedTime
-    for (let i = 0; i < g.children.length; i++) {
-      const f = FLAMES[i]
-      const child = g.children[i] as THREE.Mesh
-      const k = 0.78 + 0.16 * Math.sin(t * 7.3 + f.ph) + 0.09 * Math.sin(t * 13.1 + f.ph * 2.3)
-      const w = f.s * (0.9 + 0.1 * Math.sin(t * 5.2 + f.ph))
-      child.scale.set(w, f.s * k, w)
-      child.position.y = y + 0.09 * f.s * k
-      ;(child.material as THREE.MeshBasicMaterial).opacity = (f.core ? 0.75 : 0.55) * (0.8 + 0.2 * Math.sin(t * 9.7 + f.ph))
-    }
-    if (halo.current) (halo.current.material as THREE.SpriteMaterial).opacity = (night ? 0.7 : 0.32) * (0.85 + 0.15 * Math.sin(t * 6.1))
-  })
-  return (
-    <group>
-      <group ref={group}>
-        {FLAMES.map((f, i) => (
-          <mesh key={i} position={[f.x, y + 0.09 * f.s, f.core ? 0 : -0.025]} scale={f.s} geometry={cone(0.05, 0.18, 10)} renderOrder={f.core ? 11 : 10} userData={{ selectionAid: true }} raycast={noHit}>
-            <meshBasicMaterial color={f.c} transparent opacity={0.5} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} side={THREE.DoubleSide} />
-          </mesh>
-        ))}
-      </group>
-      <sprite ref={halo} position={[0, y + 0.1, 0.22]} scale={[1.5, 1.5, 1.5]} renderOrder={10} raycast={noHit}>
-        <spriteMaterial map={tex} color="#ff8a3d" transparent opacity={0.4} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
-      </sprite>
-    </group>
-  )
-}
-
 /**
  * Electric fireplace (on the floor, back to the wall, ~75 cm): hearth stone, two jambs, a lintel with a mantel shelf; a
  * dark firebox in the middle (back and side lining, ash floor) with a log pile and ember bed inside, glass at the front.
@@ -615,7 +567,7 @@ export function Fireplace({ v }: P) {
       <Cyl r={0.03} h={0.52} position={[0, 0.136, -0.05]} rotation={[0, 0.12, Math.PI / 2]} color={log} segments={10} shadow={false} />
       <Cyl r={0.028} h={0.48} position={[0.02, 0.134, 0.03]} rotation={[0, -0.15, Math.PI / 2]} color={tint(log, 0.85)} segments={10} shadow={false} />
       <Cyl r={0.025} h={0.4} position={[-0.02, 0.185, -0.01]} rotation={[0, 0.6, Math.PI / 2]} color={tint(log, 1.1)} segments={10} shadow={false} />
-      {v.on && <Flames y={0.15} night={v.night} />}
+      {v.on && <Fire position={[0, 0.115, 0.01]} w={0.72} h={0.38} night={v.night} />}
       <Box size={[0.8, 0.42, 0.006]} position={[0, 0.31, 0.105]} material={clear('#2a2230', 0.18, 0.05)} shadow={false} />
     </group>
   )
@@ -1258,20 +1210,6 @@ export function AirQuality({ v }: P) {
   )
 }
 
-/** Smart button (on a desk or wall, ~2 cm): round base, push cap, a soft light ring between them (lit when on). */
-export function SmartButton({ v }: P) {
-  const body = bodyOf(v, C.white)
-  const led = useLitMaterial('#c9cdda', v.on, '#cfe6ff', 1, 1.8)
-  return (
-    <group>
-      <Cyl r={0.028} rTop={0.026} h={0.013} position={[0, 0.0065, 0]} color={body} segments={32} />
-      <Cyl r={0.021} rTop={0.02} h={0.006} position={[0, 0.016, 0]} color={C.offWhite} segments={32} shadow={false} />
-      <mesh position={[0, 0.0132, 0]} rotation-x={Math.PI / 2} geometry={torus(0.0235, 0.0016, 36)} material={led} />
-      {v.on && v.night && <Glow position={[0, 0.025, 0]} color="#cfe6ff" opacity={0.35} size={0.09} />}
-    </group>
-  )
-}
-
 /* ---------- devices ---------- */
 
 const BLINK_PEAK = 0.35 + 2.4
@@ -1724,6 +1662,8 @@ export function WaterValve({ v }: P) {
   const led = useLitMaterial('#8d93ae', v.bound && !v.unavailable, open ? C.cool : C.alarm, 1, 2.4)
   const copper = mat('#c8875a', { metalness: 0.55, roughness: 0.35 })
   const brass = mat('#c9a44c', { metalness: 0.6, roughness: 0.3 })
+  // The motor turns the lever: along the pipe when open, across it when closed
+  const lever = useEased(open ? 0 : Math.PI / 2, 3, 'z')
   return (
     <group>
       {/* pipe coming out of the wall, running up and down */}
@@ -1732,8 +1672,7 @@ export function WaterValve({ v }: P) {
       {/* motorized actuator (facing forward) and status light */}
       <Box size={[0.08, 0.07, 0.07]} position={[0, 0.45, 0.025]} color={bodyOf(v, '#2a2d36')} radius={0.012} />
       <Cyl r={0.008} h={0.004} position={[0, 0.47, 0.061]} rotation={[Math.PI / 2, 0, 0]} material={led} segments={12} shadow={false} />
-      {/* lever: vertical when open (along the pipe), horizontal when closed */}
-      <group position={[0, 0.45, 0.065]} rotation={[0, 0, open ? 0 : Math.PI / 2]}>
+      <group ref={lever} position={[0, 0.45, 0.065]}>
         <Box size={[0.016, 0.1, 0.012]} position={[0, -0.035, 0]} color={open ? C.cool : C.alarm} radius={0.004} shadow={false} />
       </group>
       {v.night && v.bound && <Glow position={[0, 0.47, 0.08]} color={open ? C.cool : C.alarm} opacity={0.35} size={0.12} />}

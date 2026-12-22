@@ -314,6 +314,52 @@ export type ItemKind =
   | 'ladder'
   | 'skylight'
   | 'column'
+  // technical side of the house (kit/utility.tsx)
+  | 'heatPump'
+  | 'ventilation'
+  | 'bufferTank'
+  | 'infraredPanel'
+  | 'manifold'
+  | 'ceilingAc'
+  | 'flowMeter'
+  | 'waterSoftener'
+  | 'waterPump'
+  | 'fuseBox'
+  | 'accessPoint'
+  | 'irrigation'
+  | 'rangeHood'
+  // the way in (kit/entrance.tsx)
+  | 'keypad'
+  | 'intercom'
+  | 'parcelBox'
+  | 'drivewayGate'
+  | 'barrier'
+  | 'carport'
+  // sound, games, small helpers (kit/leisure.tsx)
+  | 'avReceiver'
+  | 'subwoofer'
+  | 'ceilingSpeaker'
+  | 'arcade'
+  | 'vrHeadset'
+  | 'pixelClock'
+  | 'guitar'
+  | 'gameTable'
+  | 'weightBench'
+  | 'irBlaster'
+  | 'smartGarden'
+  | 'standMixer'
+  // around the house (kit/yard.tsx)
+  | 'windTurbine'
+  | 'pizzaOven'
+  | 'beehive'
+  | 'well'
+  | 'flagpole'
+  | 'satelliteDish'
+  | 'basketballHoop'
+  | 'snowman'
+  | 'tractor'
+  | 'caravan'
+  | 'eScooter'
 
 export interface Item {
   id: string
@@ -378,7 +424,7 @@ export interface Item {
    * TV: backlight ('back'); bed: strip on the headboard ('strip') or from behind onto the wall ('back'); ceiling fan: light
    * kit under the blades ('under'). When not given it counts as on if a suitable light is bound (bindings.ts > ledOf).
    */
-  led?: 'none' | 'under' | 'plinth' | 'back' | 'strip'
+  led?: 'none' | 'under' | 'plinth' | 'back' | 'strip' | 'floor'
   /**
    * Entity driving the LED feature (TV backlight, headboard, counter LED): chosen separately on the card and also bound as
    * an extra entity. Automatic when not given (bindings.ts > ledSource).

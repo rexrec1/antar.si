@@ -16,7 +16,7 @@ import '@/scene/tone'
  * Model lab (developer tool; #models in the address bar): the 3D models of the items side by side, each scaled to the same
  * size, in the light of the main scene. For checking looks and types and taking screenshots; the rest of the app is not
  * loaded. Query: #models?group=light (one group), ?kinds=camera,tv (these kinds), ?variants (every type of each kind),
- * ?on (switched on), ?state=heating, ?domain=climate, ?open (door contacts open), ?night, ?cols=6, ?page=1 (when there are more than fit), ?real (true
+ * ?on (switched on), ?state=heating, ?domain=climate, ?attrs={"hvac_action":"cooling"}, ?open (door contacts open), ?night, ?cols=6, ?page=1 (when there are more than fit), ?real (true
  * size instead of the same size), ?turn=180 (degrees, to see the back), ?body=f2f2f2 and ?top=... (colors), ?len=2 (size).
  */
 
@@ -42,7 +42,9 @@ function cells(): Cell[] {
   const kinds = named ? named.filter((k): k is ItemKind => k in CATALOG) : group ? all.filter((k) => CATALOG[k].group === group) : all
   const out: Cell[] = kinds.flatMap((kind): Cell[] => {
     const variants = q.has('variants') ? OPTIONS[kind]?.variants : undefined
-    return variants?.length ? variants.map(([x]) => ({ key: `${kind}:${x}`, label: `${kind}: ${x}`, kind, opts: { variant: x } })) : [{ key: kind, label: kind, kind, opts: {} }]
+    // A type may come with its own size (OPTIONS.variantLen, variantLen2)
+    const { variantLen, variantLen2 } = OPTIONS[kind] ?? {}
+    return variants?.length ? variants.map(([x]) => ({ key: `${kind}:${x}`, label: `${kind}: ${x}`, kind, opts: { variant: x, len: variantLen?.[x], len2: variantLen2?.[x] } })) : [{ key: kind, label: kind, kind, opts: {} }]
   })
   if (q.has('presets')) for (const p of ITEM_PRESETS) if (kinds.includes(p.kind)) out.push({ key: `preset:${p.id}`, label: p.id, kind: p.kind, opts: p.extra })
   const own: ItemOpts = {}
@@ -54,12 +56,17 @@ function cells(): Cell[] {
 function visualOf(c: Cell): Visual {
   const on = q.has('on') || (isLightKind(c.kind) && !q.has('off'))
   const domain = q.get('domain') ?? CATALOG[c.kind].domains[0] ?? ''
+  const state = q.get('state') ?? (on ? 'on' : 'off')
+  // Attributes of the bound entity as JSON (?attrs={"current_position":40}), read like a real one
+  const attrs = JSON.parse(q.get('attrs') ?? '{}') as Record<string, unknown>
   return {
     ...OFF_VISUAL,
     bound: true,
     on,
     level: on ? 0.9 : 0,
-    state: q.get('state') ?? (on ? 'on' : 'off'),
+    state,
+    attrs,
+    main: domain ? { entity_id: `${domain}.lab`, state, attributes: attrs } : undefined,
     domain,
     night: NIGHT,
     opts: c.opts,

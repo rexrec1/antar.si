@@ -6,15 +6,20 @@ import * as Cm from './cameras'
 import { Car } from './car'
 import * as Dc from './decor'
 import * as D from './devices'
+import * as E from './entrance'
 import * as F from './furniture'
 import * as H from './household'
 import * as L from './lamps'
+import * as Ls from './leisure'
 import * as O from './outdoor'
 import * as Pt from './pets'
 import * as Pl from './plants'
+import * as Se from './sensors'
 import * as S from './smart'
 import * as St from './street'
+import * as U from './utility'
 import type { Visual } from './visual'
+import * as Y from './yard'
 
 /** Item kind → 3D component. A new kind needs types.ts, catalog.ts, this map (and generate.ts if needed). */
 export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
@@ -44,8 +49,8 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   robotVacuum: D.RobotVacuum,
   stickVacuum: D.StickVacuum,
   alarmPanel: D.AlarmPanel,
-  motionSensor: D.MotionSensor,
-  tempSensor: D.TempSensor,
+  motionSensor: Se.MotionSensor,
+  tempSensor: Se.TempSensor,
   vibrationSensor: D.VibrationSensor,
   door: D.Door,
   window: D.Window,
@@ -124,7 +129,7 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   siren: S.Siren,
   leakSensor: S.LeakSensor,
   airQuality: S.AirQuality,
-  smartButton: S.SmartButton,
+  smartButton: Se.SmartButton,
   wallPanel: S.WallPanel,
   router: S.Router,
   nas: S.Nas,
@@ -270,6 +275,48 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   ladder: H.Ladder,
   skylight: H.Skylight,
   column: H.Column,
+  heatPump: U.HeatPump,
+  ventilation: U.Ventilation,
+  bufferTank: U.BufferTank,
+  infraredPanel: U.InfraredPanel,
+  manifold: U.Manifold,
+  ceilingAc: U.CeilingAc,
+  flowMeter: U.FlowMeter,
+  waterSoftener: U.WaterSoftener,
+  waterPump: U.WaterPump,
+  fuseBox: U.FuseBox,
+  accessPoint: U.AccessPoint,
+  irrigation: U.IrrigationController,
+  rangeHood: U.RangeHood,
+  keypad: E.Keypad,
+  intercom: E.Intercom,
+  parcelBox: E.ParcelBox,
+  drivewayGate: E.DrivewayGate,
+  barrier: E.Barrier,
+  carport: E.Carport,
+  avReceiver: Ls.AvReceiver,
+  subwoofer: Ls.Subwoofer,
+  ceilingSpeaker: Ls.CeilingSpeaker,
+  arcade: Ls.Arcade,
+  vrHeadset: Ls.VrHeadset,
+  pixelClock: Ls.PixelClock,
+  guitar: Ls.Guitar,
+  gameTable: Ls.GameTable,
+  weightBench: Ls.WeightBench,
+  irBlaster: Ls.IrBlaster,
+  smartGarden: Ls.SmartGarden,
+  standMixer: Ls.StandMixer,
+  windTurbine: Y.WindTurbine,
+  pizzaOven: Y.PizzaOven,
+  beehive: Y.Beehive,
+  well: Y.Well,
+  flagpole: Y.Flagpole,
+  satelliteDish: Y.SatelliteDish,
+  basketballHoop: Y.BasketballHoop,
+  snowman: Y.Snowman,
+  tractor: Y.Tractor,
+  caravan: Y.Caravan,
+  eScooter: Y.EScooter,
 }
 
 /** Default height for kinds positioned from a given mount height instead of their own base. */

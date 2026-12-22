@@ -6,7 +6,8 @@ import { useHa } from '@/ha/store'
 import { bindingsOf, boundAnywhere, emitsLight, isBound, ledOf, ledSource } from '@/model/bindings'
 import { localDomain } from '@/model/localDevices'
 import { BEAM, BODY_COLORS, CATALOG, CONSOLE_LEN, consoleModel, GARAGE_DOOR, gardenLightDimensions, HINGED_DOOR, isSlidingDoor, isWallOpening, ITEM_PRESETS, OPENING_DOOR_H, OPENING_FULL_H, OPTIONS, RESIZABLE, RESIZABLE2, SLIDING_DOOR, sizeOf, TOP_COLORS, WALL_OPENING } from '@/model/catalog'
-import { kindFor, modelName, variantFor } from '@/model/generate'
+import { extraFor, kindFor, modelName } from '@/model/generate'
+import { joins } from '@/model/recognize'
 import { doorSides, isOutdoor, isStreetSurface, rectsOf, openingMaxWidth, openingWallRun, ownsItem, roomArea, roomAt, WALL_IN, wallLengthAt, wallSnap, type Side } from '@/model/geometry'
 import { groupFamily, groupMates, heatingSummary } from '@/model/groups'
 import { activeHomeId, activeLevel, homesOf, useLayout } from '@/model/layoutStore'
@@ -465,6 +466,8 @@ function tvHeight(item: Item, variant: string) {
 /** Settings of items like desks and cabinets: length, drawers, top and body color. */
 function FurnitureOptions({ item }: { item: Item }) {
   const opt = OPTIONS[item.kind]
+  // Exterior shutters have colors of their own (catalog.ts > OPTIONS.window.bodyBy)
+  const bodyRow = opt?.bodyBy?.[item.variant ?? opt.variantDef ?? ''] ?? { label: opt?.body, list: opt?.bodyList ?? BODY_COLORS, def: opt?.bodyDef }
   // A wall opening is no wider than the wall it is in (a short half wall leaves less room)
   const openingMax = useLayout((s) => (item.kind === 'door' ? openingMaxWidth(item, activeLevel(s)?.rooms ?? []) : undefined))
   const doorRange = isSlidingDoor(item) ? SLIDING_DOOR : isWallOpening(item) ? WALL_OPENING : HINGED_DOOR
@@ -819,8 +822,8 @@ function FurnitureOptions({ item }: { item: Item }) {
       )}
       {opt?.body && doorRange === HINGED_DOOR && (
         <div className="grid gap-1.5">
-          <span className="text-[12px] font-semibold text-ink-2">{opt.body}</span>
-          <Swatches list={opt.bodyList ?? BODY_COLORS} value={item.body ?? opt.bodyDef} onPick={(hex) => updateItem(item.id, { body: hex })} />
+          <span className="text-[12px] font-semibold text-ink-2">{bodyRow.label}</span>
+          <Swatches list={bodyRow.list} value={item.body ?? bodyRow.def} onPick={(hex) => updateItem(item.id, { body: hex })} />
         </div>
       )}
       {opt?.note && <p className="text-[11px] leading-relaxed text-ink-3">{opt.note}</p>}
@@ -1931,10 +1934,13 @@ function useUnboundDevices() {
         const model = registry?.entityModel?.[e.entity_id] ?? ''
         const kind = kindFor(e, model)
         if (!kind) return []
+        // A sensor of a machine that is in the plan already (its door, its power) is no device of its own
+        const device = registry?.entityDevice?.[e.entity_id]
+        if (device && /^(sensor|binary_sensor|event)\./.test(e.entity_id) && items.some((i) => joins(i, e, kind) && bindingsOf(i).some((id) => registry?.entityDevice?.[id] === device))) return []
         // The model of the kind (HomePod mini) and a card name carrying the room's name are written to the item on placement
-        const variant = variantFor(kind, e, model)
-        const name = modelName(kind, friendlyName(e), areaName.get(registry?.entityArea[e.entity_id] ?? ''), variant)
-        return [{ e, kind, extra: variant || name ? { variant, name } : undefined }]
+        const extra = extraFor(kind, e, model)
+        const name = modelName(kind, friendlyName(e), areaName.get(registry?.entityArea[e.entity_id] ?? ''), extra.variant)
+        return [{ e, kind, extra: Object.keys(extra).length || name ? { ...extra, ...(name ? { name } : {}) } : undefined }]
       })
       .sort((a, b) => friendlyName(a.e).localeCompare(friendlyName(b.e), currentLang()))
   }, [entities, levels, registry])

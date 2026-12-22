@@ -298,7 +298,8 @@ export function Weather() {
   }, [weather, f.wind, wind, wet, lite, invalidate])
 
   useFrame((state, delta) => {
-    const dt = Math.min(delta, 0.1)
+    // Light and ground follow the weather in real time even where frames are slow
+    const dt = Math.min(delta, 0.5)
     const L = weatherLight
     // A frame is requested only for a visible change (wetness and snow cover change slowly)
     const seen = () => `${L.cloud.toFixed(3)},${L.fog.toFixed(3)},${L.snow.toFixed(2)},${L.wet.toFixed(2)},${L.flash.toFixed(2)}`

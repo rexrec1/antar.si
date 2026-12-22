@@ -19,7 +19,7 @@ export interface Visual {
   /** Night mode: lights cast real light, the scene darkens */
   night: boolean
   /** Item position in the plan (world): for items that build themselves around the room (a ceiling strip follows the room walls) */
-  at?: { x: number; z: number; rot: number; y?: number }
+  at?: { x: number; z: number; rot: number; y?: number; /** Its floor (Level.id); missing: the active one */ level?: string }
   /** The main bound entity itself */
   main?: HassEntity
   /** Extra bound entities (lock or sensor on a door, temperature sensor next to an AC...) */
@@ -57,7 +57,7 @@ export interface ItemOpts {
   variant?: string
   cover?: Item['cover']
   len2?: number
-  led?: 'none' | 'under' | 'plinth' | 'back' | 'strip'
+  led?: Item['led']
   /** Entity that drives the LED (picked on the card; one of the related entities) */
   ledEntity?: string
   /** Light intensity multiplier (Item.intensity, default 1) */

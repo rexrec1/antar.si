@@ -98,6 +98,17 @@ export const tellsWork = (all: HassEntity[]) =>
     return d === 'sensor' && !isUnavailable(e) && (deviceClass(e) === 'power' || !Number.isFinite(Number(e.state)))
   })
 
+/**
+ * Whether a heating, cooling or pumping device works at the moment: its power sensor if one is bound, else what the climate
+ * device says it does (hvac_action; a thermostat that is on but idle does not work), else whether anything bound to it is on.
+ */
+export function isWorking(all: HassEntity[]) {
+  const power = all.find((e) => domainOf(e.entity_id) === 'sensor' && deviceClass(e) === 'power')
+  if (power) return isRunning(power)
+  const action = all.map((e) => e.attributes.hvac_action ?? e.attributes.action).find((a) => typeof a === 'string')
+  return action ? !['idle', 'off'].includes(action as string) : all.some(isRunning)
+}
+
 /** Light intensity 0-1 (0 when off). 1 when on without brightness info. */
 export function lightLevel(e?: HassEntity) {
   if (!isActive(e)) return 0

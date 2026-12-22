@@ -7,6 +7,7 @@ import { HEADBOARD } from '@/model/bindings'
 import { CATALOG, RUG_DEFAULT } from '@/model/catalog'
 import { DRAWER_SLIDE } from '@/model/containers'
 import { islandParts, SINK_W, SLOT_W } from '@/model/counter'
+import { activeLevel, useLayout } from '@/model/layoutStore'
 import { isSectional, sectionalArm, SOFA_D, sofaSeats } from '@/model/sofa'
 import { markShadows } from '../frame'
 import { Glow, Mist, StripGlow, useEased, useLitMaterial, Wash } from './effects'
@@ -1156,6 +1157,12 @@ function Zone({ x, z, r, on, level }: { x: number; z: number; r: number; on: boo
 export function Stove({ v }: { v: Visual }) {
   const glass = useLitMaterial('#15181d', v.on, '#ff9a4a', 0.9, 1.5)
   const hood = useLitMaterial('#d8d4cb', v.on, '#fff1d8', 1, 1.6)
+  // A hood of its own in the plan (rangeHood, bound to the fan) hangs in place of the built-in one
+  const ownHood = useLayout((s) => {
+    const at = v.at
+    const lv = at && (s.layout?.levels.find((l) => l.id === at.level) ?? activeLevel(s))
+    return Boolean(lv?.items.some((it) => it.kind === 'rangeHood' && Math.hypot(it.x - at!.x, it.z - at!.z) < 0.6))
+  })
   return (
     <group>
       <Box size={[0.74, 0.08, 0.52]} position={[0, 0.04, -0.03]} color={C.ink} shadow={false} />
@@ -1180,9 +1187,13 @@ export function Stove({ v }: { v: Visual }) {
       <Box size={[0.56, 0.014, 0.014]} position={[0, 0.7, 0.335]} material={steelBright} shadow={false} />
       <Box size={[0.7, 0.09, 0.014]} position={[0, 0.15, 0.296]} material={steelPanel} shadow={false} />
       {/* hood: a slim black chimney with a light underneath */}
-      <Box size={[0.75, 0.05, 0.46]} position={[0, 1.7, -0.075]} color={C.ink} radius={0.012} />
-      <Box size={[0.5, 0.008, 0.2]} position={[0, 1.672, -0.05]} material={hood} shadow={false} />
-      <Box size={[0.26, 0.85, 0.24]} position={[0, 2.15, -0.18]} color={C.ink} />
+      {!ownHood && (
+        <>
+          <Box size={[0.75, 0.05, 0.46]} position={[0, 1.7, -0.075]} color={C.ink} radius={0.012} />
+          <Box size={[0.5, 0.008, 0.2]} position={[0, 1.672, -0.05]} material={hood} shadow={false} />
+          <Box size={[0.26, 0.85, 0.24]} position={[0, 2.15, -0.18]} color={C.ink} />
+        </>
+      )}
       {v.on && <Glow position={[0, 0.45, 0.45]} color="#ff9a4a" opacity={v.night ? 0.5 : 0.22} size={0.8} />}
     </group>
   )
