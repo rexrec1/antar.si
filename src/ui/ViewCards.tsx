@@ -1,6 +1,7 @@
-import { ChartSpline, ChevronDown, ChevronUp, Droplets, Fish, Group, Link, Pencil, PersonStanding, Sparkles, Thermometer, TriangleAlert, Wind } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { switchLights, toggle } from '@/ha/actions'
+import { Bot, ChartSpline, ChevronDown, ChevronUp, Droplets, Fish, Group, Link, Pencil, PersonStanding, Sparkles, Thermometer, TriangleAlert, Wind } from 'lucide-react'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { switchLights, toggle, vacuumCommand } from '@/ha/actions'
+import { cleanerOf, cleanRooms, useCleanJobs } from '@/ha/cleaning'
 import { domainOf, friendlyName, isActive, isReading, isUnavailable, num, relativeTime, supportsBrightness } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
@@ -182,6 +183,35 @@ function Reading({ Icon, value, label }: { Icon: typeof Thermometer; value: stri
   )
 }
 
+/** Sends the robot vacuum to clean this room only, when one can (ha/cleaning.ts); pressed again it goes home */
+function CleanRoom({ room }: { room: Room }) {
+  const layout = useLayout((s) => s.layout)
+  const entities = useHa((s) => s.entities)
+  const registry = useHa((s) => s.registry)
+  const jobs = useCleanJobs()
+  const found = cleanerOf(room, entities, layout, registry)
+  if (!found) return null
+  const { robot, spot } = found
+  const here = Boolean(jobs[robot.entity_id]?.includes(room.id))
+  return (
+    <button
+      type="button"
+      id="room-clean"
+      disabled={isUnavailable(robot)}
+      aria-pressed={here}
+      onClick={() => {
+        tick()
+        void (here ? vacuumCommand(robot, 'return_to_base') : cleanRooms(robot, [spot]))
+      }}
+      className={here ? 'tinted flex min-h-12 touch-manipulation items-center justify-center gap-2 rounded-2xl px-4 text-[13.5px] font-semibold' : `${wideButton} disabled:opacity-50`}
+      style={here ? ({ '--tint': 'var(--air)' } as CSSProperties) : undefined}
+    >
+      <Bot size={18} />
+      {here ? t('Stop vacuuming') : t('Vacuum this room')}
+    </button>
+  )
+}
+
 export function RoomView({ room, stats }: { room: Room; stats?: RoomStats }) {
   const level = useLayout((s) => activeLevel(s))
   const floors = useLayout((s) => s.layout?.levels.length ?? 1)
@@ -222,6 +252,7 @@ export function RoomView({ room, stats }: { room: Room; stats?: RoomStats }) {
         ) : (
           bound.length === 0 && <p className="px-1 text-[13px] text-ink-3">{t('No bound devices in this room.')}</p>
         )}
+        <CleanRoom room={room} />
         {/* The first-person walk starts in this room (FpsControls starts from the selected room) */}
         <button type="button" id="room-walk" onClick={() => useView.getState().setFps(true)} className={wideButton}>
           <PersonStanding size={18} />

@@ -67,6 +67,13 @@ interface RegEntity {
   hidden_by: string | null
   disabled_by: string | null
   entity_category: string | null
+  options?: { vacuum?: { area_mapping?: Record<string, string[]> | null } } | null
+}
+
+/** Areas a robot vacuum can clean on their own (at least one room of its map belongs to them) */
+function mappedAreas(e: RegEntity): string[] {
+  const map = e.options?.vacuum?.area_mapping
+  return map ? Object.keys(map).filter((area) => map[area]?.length) : []
 }
 
 export async function connectLive(opts: { hassUrl: string; token?: string }): Promise<HaSource> {
@@ -135,6 +142,7 @@ function sourceFromConnection(conn: Connection, label: string, owned: boolean, h
         skip: ents.filter((e) => e.hidden_by || e.disabled_by || e.entity_category).map((e) => e.entity_id),
         entityModel: Object.fromEntries(ents.flatMap((e) => (e.device_id && deviceModel.has(e.device_id) ? [[e.entity_id, deviceModel.get(e.device_id)!]] : []))),
         entityDevice: Object.fromEntries(ents.flatMap((e) => (e.device_id ? [[e.entity_id, e.device_id]] : []))),
+        cleanAreas: Object.fromEntries(ents.flatMap((e) => (mappedAreas(e).length ? [[e.entity_id, mappedAreas(e)]] : []))),
       }
     },
     async lengthUnit() {

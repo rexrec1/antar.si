@@ -66,10 +66,10 @@ function Select({ id, label, value, onPick, children }: { id: string; label: str
 }
 const minutes = (n: number) => (n ? tn(n, '{count} min', '{count} min') : t('Never'))
 
-/** Choices of minutes: a row that wraps on a phone */
+/** Choices of minutes: three in a row on a phone */
 function Minutes({ values, value, onPick, label }: { values: number[]; value: number; onPick: (n: number) => void; label: string }) {
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
+    <div role="group" aria-label={label} className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap">
       {values.map((n) => (
         <button
           key={n}
@@ -77,7 +77,7 @@ function Minutes({ values, value, onPick, label }: { values: number[]; value: nu
           data-minutes={n}
           aria-pressed={value === n}
           onClick={() => (tick(), onPick(n))}
-          className={`h-11 min-w-16 flex-1 touch-manipulation whitespace-nowrap rounded-xl px-3 text-[13px] font-semibold transition-colors sm:flex-none ${value === n ? 'bg-ink text-surface' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
+          className={`h-11 min-w-16 touch-manipulation whitespace-nowrap rounded-xl px-3 text-[13px] font-semibold transition-colors ${value === n ? 'bg-ink text-surface' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
         >
           {minutes(n)}
         </button>

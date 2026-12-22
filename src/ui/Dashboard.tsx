@@ -603,8 +603,9 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
           <Icon size={20} strokeWidth={2.1} />
         </span>
         <span className="min-w-0 leading-tight">
-          <span className="block truncate text-[12.5px] text-ink-2">{label}</span>
-          <span className="block truncate text-[19px] font-semibold tabular-nums">{value}</span>
+          <span className="line-clamp-2 text-[12.5px] text-ink-2">{label}</span>
+          {/* Words are longer than numbers: on a phone two tiles share the width */}
+          <span className={`block truncate font-semibold tabular-nums ${/\d/.test(value) ? 'text-[19px]' : 'text-[16px]'}`}>{value}</span>
         </span>
         {editing && (
           <span className="absolute right-1.5 top-1.5">

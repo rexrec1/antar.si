@@ -958,7 +958,7 @@ export function americanEntities(): HassEntity[] {
     ent('humidifier.us_master_diffuser', 'on', t('Master Diffuser'), { humidity: 50, mode: 'normal', available_modes: ['normal', 'eco'] }),
     ent('humidifier.us_laundry_dehumidifier', 'on', t('Laundry Dehumidifier'), { device_class: 'dehumidifier', humidity: 45, current_humidity: 55 }),
     // cleaning and garden
-    ent('vacuum.us_robot', 'cleaning', 'Roomba', { battery_level: 72, fan_speed: 'Standard', supported_features: 14204 }, 4),
+    ent('vacuum.us_robot', 'cleaning', 'Roomba', { battery_level: 72, fan_speed: 'Standard', supported_features: 14204 + 16384 }, 4),
     ent('vacuum.us_stick_vacuum', 'docked', t('Dyson Stick Vacuum'), { battery_level: 100, supported_features: 12 }),
     ent('lawn_mower.us_mower', 'mowing', t('Robot Mower'), { supported_features: 7 }, 10),
     ent('valve.us_main_water', 'open', t('Main Water Valve'), { current_position: 100, reports_position: false, supported_features: 3 }),

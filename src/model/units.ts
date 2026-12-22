@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { formatNumber } from '@/i18n'
+import { currentLang, formatNumber } from '@/i18n'
 
 /*
  * Units of length. Everything is stored and computed in metres; only what people read and type is converted, so plans,
@@ -67,7 +67,13 @@ export const useUnitSettings = create<UnitsState>((set) => ({
 export const unitsOfHome = (length: unknown): Units | null => (length === 'mi' ? 'imperial' : length === 'km' ? 'metric' : null)
 
 /** Units to show: the choice, else Home Assistant's setting, else the browser's region */
-const resolve = (s: UnitsState): Units => (s.choice !== 'auto' ? s.choice : (s.home ?? regionUnits(navigator.languages ?? [navigator.language])))
+/** The device's region; a language picked in the app that the device does not speak counts first (feet go with English) */
+function deviceUnits(): Units {
+  const tags = navigator.languages ?? [navigator.language]
+  const lang = currentLang()
+  return lang !== 'en' && !tags.some((tag) => tag.toLowerCase().startsWith(lang)) ? 'metric' : regionUnits(tags)
+}
+const resolve = (s: UnitsState): Units => (s.choice !== 'auto' ? s.choice : (s.home ?? deviceUnits()))
 export const useUnits = (): Units => useUnitSettings(resolve)
 /** Outside components (notices, texts of the catalog); a component that shows such a text calls useUnits() to follow changes */
 export const currentUnits = (): Units => resolve(useUnitSettings.getState())

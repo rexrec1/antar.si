@@ -178,8 +178,10 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
         const map: Record<string, string> = { alarm_arm_away: 'armed_away', alarm_arm_home: 'armed_home', alarm_arm_night: 'armed_night', alarm_arm_vacation: 'armed_vacation', alarm_arm_custom_bypass: 'armed_custom_bypass', alarm_disarm: 'disarmed', alarm_trigger: 'triggered' }
         if (map[service]) patch(id, map[service])
       } else if (domain === 'vacuum') {
-        const map: Record<string, string> = { start: 'cleaning', pause: 'paused', return_to_base: 'docked', stop: 'idle' }
+        const map: Record<string, string> = { start: 'cleaning', clean_area: 'cleaning', pause: 'paused', return_to_base: 'docked', stop: 'idle' }
         if (map[service]) patch(id, map[service])
+        // One room is soon done
+        if (service === 'clean_area') timers.push(setTimeout(() => entities[id]?.state === 'cleaning' && (patch(id, 'docked'), emit()), 180_000))
         if (service === 'set_fan_speed') patch(id, undefined, { fan_speed: data.fan_speed })
       } else if (domain === 'humidifier' && service === 'set_mode') {
         patch(id, undefined, { mode: data.mode })

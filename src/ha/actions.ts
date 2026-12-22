@@ -131,6 +131,8 @@ export const mediaCommand = (e: HassEntity, cmd: 'media_next_track' | 'media_pre
   call('media_player', cmd, cmd === 'volume_mute' ? { entity_id: e.entity_id, is_volume_muted: !e.attributes.is_volume_muted } : { entity_id: e.entity_id })
 export const selectSource = (e: HassEntity, source: string) => call('media_player', 'select_source', { entity_id: e.entity_id, source })
 export const vacuumCommand = (e: HassEntity, cmd: 'start' | 'pause' | 'return_to_base' | 'locate') => call('vacuum', cmd, { entity_id: e.entity_id })
+/** Cleans these areas only (Home Assistant 2026.3 or newer; ha/cleaning.ts tells which ones the robot knows) */
+export const cleanAreas = (e: HassEntity, areas: string[]) => call('vacuum', 'clean_area', { entity_id: e.entity_id, cleaning_area_id: areas })
 export const setVacuumSpeed = (e: HassEntity, fan_speed: string) => call('vacuum', 'set_fan_speed', { entity_id: e.entity_id, fan_speed })
 /** Lock commands; `open` also pulls the latch, so the door opens. `code` only for locks that ask for one. */
 export const lockCommand = (e: HassEntity, cmd: 'lock' | 'unlock' | 'open', code?: string) => call('lock', cmd, { entity_id: e.entity_id, ...(code ? { code } : {}) })

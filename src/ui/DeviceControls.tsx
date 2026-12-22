@@ -1,11 +1,13 @@
 import { BatteryCharging, BatteryFull, BatteryLow, BatteryMedium, Crosshair, DoorOpen, Fan, House, Lock, LockOpen, Pause, Play, RotateCcw, RotateCw, Scissors, TriangleAlert, Waves, type LucideIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { lockCommand, mowerCommand, setFanDirection, setFanOscillate, setFanPercentage, setFanPreset, setVacuumSpeed, toggle, vacuumCommand } from '@/ha/actions'
 import { robotMap, stillUrl } from '@/ha/camera'
+import { cleanRooms, cleansRooms, cleanSpots, useCleanJobs, type CleanSpot } from '@/ha/cleaning'
 import { isActive, isUnavailable, num, stateLabel } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { t, tc } from '@/i18n'
+import { useLayout } from '@/model/layoutStore'
 import { BigSlider } from './BigSlider'
 import { tick } from './haptics'
 import { HoldButton } from './HoldButton'
@@ -216,6 +218,33 @@ export function Battery({ level, charging }: { level: number; charging?: boolean
 }
 
 /** The map the robot draws of the home, refreshed while it drives */
+/**
+ * The rooms Start cleans: all of them, or the ones picked here. A robot that could, but whose map is not matched with the
+ * home's areas yet, says where to do it.
+ */
+function RoomPick({ e, spots, picked, onPick }: { e: HassEntity; spots: CleanSpot[]; picked: string[]; onPick: (areas: string[]) => void }) {
+  if (!spots.length) return cleansRooms(e) ? <p className="px-1 text-[12.5px] text-ink-3">{t("To clean single rooms from here, match the robot's map with your areas in Home Assistant: open the robot's settings there.")}</p> : null
+  const chip = (on: boolean) => `h-11 max-w-full touch-manipulation truncate rounded-xl px-3.5 text-[13px] font-semibold transition-colors ${on ? 'bg-ink text-surface' : 'bg-surface-2 text-ink-2 hover:text-ink'}`
+  return (
+    <div className="grid gap-1.5" data-clean-rooms>
+      <span className="text-[12px] font-semibold text-ink-2">{t('Rooms to clean')}</span>
+      <div className="flex flex-wrap gap-1.5">
+        <button type="button" aria-pressed={!picked.length} onClick={() => (tick(), onPick([]))} className={chip(!picked.length)}>
+          {t('All rooms')}
+        </button>
+        {spots.map(({ area, name }) => {
+          const on = picked.includes(area)
+          return (
+            <button key={area} type="button" data-clean-spot={area} aria-pressed={on} onClick={() => (tick(), onPick(on ? picked.filter((a) => a !== area) : [...picked, area]))} className={chip(on)}>
+              {name}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 function RobotMap({ e, busy }: { e: HassEntity; busy: boolean }) {
   const source = useHa((s) => s.source)
   const registry = useHa((s) => s.registry)
@@ -240,6 +269,20 @@ export function RobotControl({ e }: { e: HassEntity }) {
   const speeds = listOf(e.attributes.fan_speed_list)
   const tint = mower ? 'var(--ok)' : 'var(--air)'
   const status = typeof e.attributes.status === 'string' && e.attributes.status ? e.attributes.status : null
+  const layout = useLayout((s) => s.layout)
+  const registry = useHa((s) => s.registry)
+  const spots = useMemo(() => cleanSpots(e, layout, registry), [e, layout, registry])
+  // The rooms it is at show as picked until others are
+  const at = useCleanJobs((s) => s[e.entity_id])
+  const [own, setOwn] = useState<string[] | null>(null)
+  const picked = own ?? spots.filter((s) => at && s.rooms.some((id) => at.includes(id))).map((s) => s.area)
+  const start = () => {
+    if (mower) return void mowerCommand(e, 'start_mowing')
+    // Paused: it goes on with what it was doing, unless other rooms were picked meanwhile
+    if (!spots.length || (e.state === 'paused' && own == null)) return void vacuumCommand(e, 'start')
+    void cleanRooms(e, spots.filter((s) => picked.includes(s.area)))
+    setOwn(null)
+  }
   return (
     <div className="grid gap-3">
       <div className="tinted flex items-center gap-3 rounded-[20px] px-4 py-3.5" style={{ '--tint': e.state === 'error' ? 'var(--miss)' : tint } as React.CSSProperties}>
@@ -257,12 +300,13 @@ export function RobotControl({ e }: { e: HassEntity }) {
           active={busy}
           tint={tint}
           disabled={dead}
-          onRun={() => void (mower ? mowerCommand(e, 'start_mowing') : vacuumCommand(e, 'start'))}
+          onRun={start}
         />
         <Action label={t('Pause')} Icon={Pause} active={e.state === 'paused'} disabled={dead} onRun={() => void (mower ? mowerCommand(e, 'pause') : vacuumCommand(e, 'pause'))} />
         <Action label={t('Dock')} Icon={House} active={e.state === 'docked' || e.state === 'returning'} disabled={dead} onRun={() => void (mower ? mowerCommand(e, 'dock') : vacuumCommand(e, 'return_to_base'))} />
         {!mower && <Action label={t('Locate')} Icon={Crosshair} disabled={dead} onRun={() => void vacuumCommand(e, 'locate')} />}
       </div>
+      {!mower && <RoomPick e={e} spots={spots} picked={picked} onPick={setOwn} />}
       <Choices label={t('Suction power')} items={speeds.map((s) => [s, s])} value={typeof e.attributes.fan_speed === 'string' ? e.attributes.fan_speed : undefined} onPick={(s) => void setVacuumSpeed(e, s)} disabled={dead} />
     </div>
   )

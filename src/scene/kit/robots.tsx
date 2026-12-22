@@ -1,6 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { roomsToClean } from '@/ha/cleaning'
 import { useLayout } from '@/model/layoutStore'
 import { dockedRobot, driveRobot, type Robot, type RobotKind, type RobotTask } from '@/model/robots'
 import { useView } from '../camera'
@@ -144,7 +145,7 @@ function step(d: Drive, g: THREE.Group, v: Visual, kind: RobotKind, task: RobotT
   let moving = false
   // In lite mode nothing asks for frames, so it is simply back
   if (lite && task === 'home') Object.assign(r, dockedRobot(kind, at))
-  else moving = driveRobot(r, level, at, task, dt, hurry ? 2.6 : 1)
+  else moving = driveRobot(r, level, at, task, dt, hurry ? 2.6 : 1, roomsToClean(v.main?.entity_id))
   d.now += dt
   const p = place(g, r, at)
   d.stripe.lay(p.x, p.z, r.driven, d.now, (kind === 'mower' ? 0.13 : 0.2) * (v.night ? 0.3 : 1))

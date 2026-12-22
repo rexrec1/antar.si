@@ -44,6 +44,8 @@ export interface Robot extends P2 {
   /** Room it works in */
   room: number
   level: Level | null
+  /** Ids of the rooms it was sent to; none: every room */
+  only?: string[]
 }
 
 interface Spec {
@@ -75,12 +77,13 @@ const gridOf = (level: Level, kind: RobotKind) => buildPetGrid(level, kind === '
 /** Rooms it works in: a vacuum every indoor room but the garage, a mower the lawns */
 const works = (r: Room, kind: RobotKind) => (kind === 'mower' ? isOutdoor(r) && r.floor === 'grass' : !isOutdoor(r) && r.type !== 'garage')
 
-/** Lanes across a room along its longer side, cut where something stands */
-function lanesOf(g: PetGrid, level: Level, kind: RobotKind): Lane[] {
+/** Lanes across a room along its longer side, cut where something stands. only: the rooms it was sent to (when this floor has one) */
+function lanesOf(g: PetGrid, level: Level, kind: RobotKind, only?: string[]): Lane[] {
   const out: Lane[] = []
   const gap = SPEC[kind].gap
+  const some = only && level.rooms.some((r) => only.includes(r.id) && works(r, kind))
   level.rooms.forEach((r, room) => {
-    if (!works(r, kind)) return
+    if (!works(r, kind) || (some && !only.includes(r.id))) return
     const rs = rectsOf(r)
     const x0 = Math.min(...rs.map((q) => q.x))
     const x1 = Math.max(...rs.map((q) => q.x + q.w))
@@ -130,7 +133,7 @@ function plan(r: Robot, level: Level): boolean {
   const outdoor = r.kind === 'mower'
   if (r.level !== level || !r.todo.length) {
     r.level = level
-    r.todo = lanesOf(g, level, r.kind)
+    r.todo = lanesOf(g, level, r.kind, r.only)
   }
   // Rooms that cannot be reached drop out one after the other
   for (let tries = 0; tries < 24 && r.todo.length; tries++) {
@@ -184,9 +187,9 @@ function follow(r: Robot, dt: number, fast: number) {
 
 /**
  * Moves the robot on by dt seconds. fast: how much faster than usual (going home when Home Assistant says it is docked
- * already). Returns whether it is on the move.
+ * already). only: the rooms it was sent to. Returns whether it is on the move.
  */
-export function driveRobot(r: Robot, level: Level, s: Station, task: RobotTask, dt: number, fast = 1): boolean {
+export function driveRobot(r: Robot, level: Level, s: Station, task: RobotTask, dt: number, fast = 1, only?: string[]): boolean {
   const spec = SPEC[r.kind]
   if (task === 'hold') {
     r.speed = 0
@@ -210,6 +213,12 @@ export function driveRobot(r: Robot, level: Level, s: Station, task: RobotTask, 
     return true
   }
   // At work
+  if (r.only !== only) {
+    // Sent to other rooms: off to the nearest of them
+    r.only = only
+    r.todo = []
+    r.way = []
+  }
   if (r.docked) {
     r.docked = false
     r.way = [{ ...front(s, spec.out), back: r.kind === 'mower' }]
