@@ -51,7 +51,10 @@ const until = async (fn, ms = 6000) => {
   }
   return false
 }
-/** Box of a part of the quick pill once the pill shows and stands still (hidden until it has its place, then it follows the item with every drawn frame) */
+/**
+ * Box of a part of the quick pill once the pill shows and stands still (hidden until it has its place, then it follows the item with every drawn frame).
+ * Go there in one move: between the steps of a slow one a frame drawn without a GPU can take longer than the pill waits for the pointer (0.42 s).
+ */
 const still = async (selector, page = p, ms = 6000) => {
   let last = null
   for (const end = Date.now() + ms; Date.now() < end; ) {
@@ -112,7 +115,7 @@ let L = await level()
   const before = it?.entityId ? (await entity(it.entityId))?.state : null
   const tb = await still('[data-quick-toggle]')
   if (tb) {
-    await p.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2, { steps: 3 })
+    await p.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2)
     await p.mouse.click(tb.x + tb.width / 2, tb.y + tb.height / 2)
   }
   if (it?.entityId) await until(async () => (await entity(it.entityId))?.state !== before, 3000)
@@ -153,7 +156,7 @@ let L = await level()
   const sl = await still('[data-quick-slider]')
   const b0 = (await entity(wl.entityId))?.attributes?.brightness
   if (sl) {
-    await p.mouse.move(sl.x + sl.width * 0.3, sl.y + sl.height / 2, { steps: 4 })
+    await p.mouse.move(sl.x + sl.width * 0.3, sl.y + sl.height / 2)
     await p.mouse.down()
     await p.mouse.move(sl.x + sl.width * 0.85, sl.y + sl.height / 2, { steps: 6 })
     await p.mouse.up()
@@ -179,7 +182,7 @@ let L = await level()
   await p.mouse.move(ap.x, ap.y, { steps: 4 })
   const plus = await still('[data-quick-plus]')
   if (plus) {
-    await p.mouse.move(plus.x + plus.width / 2, plus.y + plus.height / 2, { steps: 5 })
+    await p.mouse.move(plus.x + plus.width / 2, plus.y + plus.height / 2)
     await p.mouse.click(plus.x + plus.width / 2, plus.y + plus.height / 2)
     await p.waitForTimeout(400)
   }

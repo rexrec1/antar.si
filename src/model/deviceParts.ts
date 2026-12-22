@@ -96,7 +96,7 @@ const CHARGER = /wall ?box|\bev ?charg|car charg|charging station|charge ?point|
 /** Heat pumps by model: their thermostat has the name of the system, not what it is */
 const HEAT_PUMP = /altherma|ecodan|aquarea|arotherm|\bnibe\b|vitocal|ctc eco|thermia|kronoterm|therma ?v|\behs\b|logatherm|yutaki|estia|waterstage|luxtronik|\bidm\b|ochsner|waterkotte|stiebel|wolf cha|heat ?pump|warmepumpe|waermepumpe|warmtepomp|pompe a chaleur|bomba de calor|pompa (di calore|ciepla)|toplotna crpalka/
 const NAS = /synology|diskstation|\bqnap\b|truenas|unraid|openmediavault|\bnas\b|\basustor\b|terramaster/
-const ROUTER = /fritz ?box|\brouter\b|routeur|dream (machine|router|wall)|\budm\b|\bucg\b|\beero\b|mikrotik|openwrt|pfsense|opnsense|speedport|livebox|freebox|orbi|netgear (r|n|rax)|archer|\bdeco\b|asuswrt|\brt (ac|ax|be)\d|modem|usmerjevalnik/
+const ROUTER = /fritz.?box|\brouter\b|routeur|dream (machine|router|wall)|\budm\b|\bucg\b|\beero\b|mikrotik|openwrt|pfsense|opnsense|speedport|livebox|freebox|orbi|netgear (r|n|rax)|archer|\bdeco\b|asuswrt|\brt (ac|ax|be)\d|modem|usmerjevalnik/
 const OUTDOORS = /outdoor|outside|exterior|\bausse?n|draussen|zunaj|zunanj|disari|\bdis\b|estern|exterieur|buiten|zewnetrz/
 const INDOORS = /indoor|inside|innen|interior|interieur|binnen|wewnetrz|notranj|\bic\b/
 /** Words at the end of a name that tell the pictures of one camera apart, not the cameras of one device */
@@ -107,7 +107,7 @@ const POOR_STREAM = /fluent|\bsub|\blow\b|medium|\bsd\b|snapshot|insecure|360p|4
 const LITTER = /litter|katzen(klo|toilette)|arenero|litiere|lettiera|kattenbak|kuwet|stranisc|petkit pu/
 /** Pages and apps that play: no speakers and no televisions */
 const NO_BODY = /browser ?mod|\bspotify\b/
-const ACCESS_POINT = /access ?point|\bu[67][ -]?(lite|pro|lr|mesh|plus|iw|enterprise|in ?wall|outdoor)|\bu[ap]ap?\b|nanohd|\beap ?\d{3}|\bwax?\d{3}|\breyee\b/
+const ACCESS_POINT = /access ?point|fritz.?(repeater|powerline)|wi-?fi (repeater|extender)|\bu[67][ -]?(lite|pro|lr|mesh|plus|iw|enterprise|in ?wall|outdoor)|\bu[ap]ap?\b|nanohd|\beap ?\d{3}|\bwax?\d{3}|\breyee\b/
 
 /* ---------- which device it is ---------- */
 
@@ -340,7 +340,13 @@ const RULES: ((d: Device) => Found | null)[] = [
     const plugs = lit.filter((e) => isA(e, 'switch') && (lit.length === 1 || !SETTING.test(plainName(friendlyName(e)))) && !lamps.some((l) => featureOf(l, e)))
     const things = [...lamps, ...plugs]
     if (!things.length) return null
-    return { things: things.map((e) => ({ e })), parts: [['sensor', 'power', things.length]], own: (x) => (isA(x, 'sensor', 'temperature') && !CHIP.test(text(x))) || isA(x, 'binary_sensor', 'moisture', ...DANGER) }
+    // "Ceiling light Temperature" of "Ceiling light" is how warm the dimmer gets; some plugs measure the air beside them
+    const inside = (x: HassEntity) => isA(x, 'sensor', 'temperature') && (CHIP.test(text(x)) || things.some((e) => plainName(friendlyName(x)).startsWith(`${plainName(friendlyName(e))} `)))
+    return {
+      things: things.map((e) => ({ e })),
+      parts: [['sensor', 'power', things.length], ...(lamps.length ? [] : [WARMTH])],
+      own: (x) => (isA(x, 'sensor', 'temperature') && !inside(x)) || isA(x, 'binary_sensor', 'moisture', ...DANGER),
+    }
   },
   // A thermometer knows the humidity too
   (d) => {
@@ -365,7 +371,11 @@ function rolesOfDevice(d: Device, areas: Set<string>, out: Map<string, DeviceRol
   const { things, parts = [], own } = found
   const isThing = new Set(things.map((x) => x.e))
   // What all names have in common names the only thing of the device, unless that is just the room it is in
-  const words = d.list.length > 1 && (things.length === 1 || things[0]?.kind === 'heatPump') ? d.list.map((e) => friendlyName(e).split(/\s+/)).reduce(common) : []
+  const split = (e: HassEntity) => friendlyName(e).split(/\s+/)
+  const alone = d.list.length > 1 && (things.length === 1 || things[0]?.kind === 'heatPump')
+  const words = alone ? d.list.map(split).reduce(common) : []
+  // A router lists the switches of other people's phones: then what it shares with most of the others
+  if (alone && !words.length) words.push(...d.list.filter((e) => e !== things[0].e).map((e) => common(split(things[0].e), split(e))).reduce((a, b) => (b.length > a.length ? b : a), []))
   const shared = words.join(' ')
   for (const [i, { e, kind, extra, name = i ? '' : shared }] of things.entries())
     out.set(e.entity_id, { as: 'thing', ...(kind ? { kind } : {}), ...(extra ? { extra } : {}), ...(name.length > 2 && !areas.has(plainName(name)) ? { name } : {}) })
