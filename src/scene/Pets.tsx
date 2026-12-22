@@ -935,7 +935,7 @@ function PetsLive({ level, pets, mode, day, feeding }: { level: Level; pets: Ite
       // name above it (scene/nameTag.ts); the bubble goes above the name
       const tag = tags.current.get(a.id)
       const named = namesOn.current && Boolean(a.name)
-      if (tag) placeNameTag(tag.sprite, tag.mat, named ? a.name : '', a.x, bubbleY(a), a.z, state.camera, state.size)
+      const lifted = tag ? placeNameTag(tag.sprite, tag.mat, named ? a.name : '', a.x, bubbleY(a), a.z, state.camera, state.size) : 0
       // bubble: words during a reaction, "z z" when asleep
       const bb = bubbles.current.get(a.id)
       if (bb) {
@@ -958,7 +958,7 @@ function PetsLive({ level, pets, mode, day, feeding }: { level: Level; pets: Ite
           const k = 2 * Math.tan((fov * Math.PI) / 360) * share * narrow
           bb.group.scale.set(k * 2, k, 1)
           // lifted by the name tag's height (a share of its own height: both keep their screen size)
-          bb.group.center.set(0.5, named ? -0.034 / Math.max(0.02, share) : 0)
+          bb.group.center.set(0.5, named ? -(0.034 + 0.03 * lifted) / Math.max(0.02, share) : 0)
         }
       }
       out.push({

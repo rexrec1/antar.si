@@ -470,10 +470,16 @@ await p.keyboard.press('Escape')
     await H('fpsTeleport', sx, sz, d.rot, 0)
     await p.waitForTimeout(300)
     await p.keyboard.down('KeyW')
-    await p.waitForTimeout(700)
+    // Until the walker stands next to the door: a slow computer draws only a frame or two in a second
+    for (const end = Date.now() + 12_000; Date.now() < end; ) {
+      const f = await H('fps')
+      if (Math.hypot(f.x - d.x, f.z - d.z) < 0.95) break
+      await p.waitForTimeout(100)
+    }
+    await p.waitForTimeout(150)
+    const open = await H('doorTraffic')
     await p.keyboard.up('KeyW')
-    await p.waitForTimeout(200)
-    return H('doorTraffic')
+    return open
   }
   const key = (d) => `${d.x.toFixed(2)},${d.z.toFixed(2)}`
   const openS = doors.s ? await walkTo(doors.s) : []

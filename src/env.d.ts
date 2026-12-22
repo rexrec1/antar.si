@@ -28,6 +28,8 @@ interface Window {
     lighting: () => Promise<{ sunDir: number[]; sunI: number; hemiI: number; fps: number; indoor: number }>
     /** Plan of the people at home (mode, count, rooms with motion, spots) and their current positions (scene/People.tsx) */
     people: () => Promise<unknown>
+    /** The name tags on the screen (x, y in the middle of the lower edge, in shares of the screen's height) */
+    nameTags: () => Promise<{ x: number; y: number; w: number; h: number }[]>
     /** Street life (scene/streetPlan.ts > streetDebug): cars, walkers, dog, kids; force('car' | 'walker' | 'dog' | 'kids' | 'leave') */
     street: () => Promise<unknown>
     /** Roof state (scene/roof.ts > roofView): whether the active floor's roof is down, roof visibility per floor */

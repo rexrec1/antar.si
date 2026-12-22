@@ -190,6 +190,23 @@ const pick = async (sel, text) => {
   const off = await p.evaluate(() => localStorage.getItem('homescape-names'))
   await p.click('#names-toggle')
   ok(on !== '0' && off === '0', `The names switch is remembered (${on} -> ${off})`)
+  // Two people side by side (a sofa, a double bed): the tags do not lie on each other, from wherever the home is looked at
+  const covered = async () => {
+    const t = await p.evaluate(() => window.__homescape.nameTags())
+    let n = 0
+    t.forEach((a, i) => t.slice(i + 1).forEach((b) => (n += Math.abs(a.x - b.x) < (a.w + b.w) / 2 - 1e-4 && Math.abs(a.y - b.y) < Math.min(a.h, b.h) * 0.93 ? 1 : 0)))
+    return { tags: t.length, n }
+  }
+  let seen = 0
+  let bad = 0
+  for (let k = 0; k < 4; k++) {
+    await p.keyboard.press('KeyE')
+    await p.waitForTimeout(1500)
+    const c = await covered()
+    seen = Math.max(seen, c.tags)
+    bad += c.n
+  }
+  ok(seen > 1 && bad === 0, `The names above people and pets do not cover each other (${seen} names, ${bad} on another one from four sides)`)
 }
 
 // --- Cleanup: the sample home back as it was ---

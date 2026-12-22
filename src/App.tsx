@@ -589,6 +589,7 @@ export default function App() {
       localDevices: () => useLocalDevices.getState().on,
       lighting: () => import('@/scene/sun').then((m) => ({ ...m.lightDebug })),
       people: () => import('@/scene/People').then((m) => JSON.parse(JSON.stringify(m.peopleDebug))),
+      nameTags: () => import('@/scene/nameTag').then((m) => m.nameTagBoxes()),
       bins: () => import('@/scene/bins').then((m) => ({ ...m.binsDebug })),
       homeFlight: () => import('@/scene/camera').then((m) => JSON.parse(JSON.stringify(m.flightDebug))),
       pets: () => import('@/scene/petsDebug').then((m) => m.petsDebug),

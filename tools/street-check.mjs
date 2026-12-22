@@ -116,6 +116,15 @@ await p.waitForTimeout(600)
 // --- Car: right lane, turns at the L corner, slows down in the bend, stays on the road ---
 ok(await force('car'), 'A car passes on the road (forced to appear)')
 const carRuns = await sample(9000)
+// A slow computer draws a passing car only a few times: more of them pass until there is enough to judge by
+const enough = () => {
+  const c = carRuns.flatMap((s) => s.cars)
+  return c.length > 40 && c.filter((q) => q.z < 6 && q.x < X + 20).length > 10 && c.filter((q) => q.z > 10).length > 10
+}
+for (const end = Date.now() + 120_000; Date.now() < end && !enough(); ) {
+  await force('car')
+  carRuns.push(...(await sample(5000)))
+}
 const carPts = carRuns.flatMap((s) => s.cars)
 const offRoad = carPts.filter((c) => !roadRects.some((r) => inside(r, c.x, c.z, 0.3)))
 ok(carPts.length > 30 && offRoad.length === 0, `The car stays on the road (${carPts.length} samples, outside ${offRoad.length}${offRoad.length ? `: ${offRoad.slice(0, 2).map((c) => `${c.x.toFixed(1)},${c.z.toFixed(1)}`).join(' ')}` : ''})`)
