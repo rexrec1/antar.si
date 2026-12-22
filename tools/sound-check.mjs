@@ -30,6 +30,10 @@ await p.waitForTimeout(1000)
 const snd = () => p.evaluate(() => window.__homescape.sound())
 const played = async (name, since) => (await snd()).log.filter((e) => e.name === name && e.played && e.at >= since)
 const now = () => p.evaluate(() => Math.round(performance.now()))
+/** Waits for something to come true (a slow machine draws a frame a second); goes on after 20 s, the check then says what was missing */
+const until = async (fn, ms = 20000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await p.waitForTimeout(100)) if (await fn()) return
+}
 
 // --- Every sound: offline render, no broken values, audible, not clipping ---
 const levels = await p.evaluate(async () => {
@@ -111,7 +115,8 @@ const r = await p.evaluate(() => {
 })
 // Short sounds do not play beyond 45 m: point the camera at the test rooms
 await p.evaluate((id) => window.__homescape.focusRoom(id), r.a)
-await p.waitForTimeout(1500)
+await until(() => p.evaluate(() => Math.hypot(window.__homescape.camera().target[0] - 302, window.__homescape.camera().target[2] - 2) < 2))
+await p.waitForTimeout(500)
 t0 = await now()
 await p.evaluate(() => window.__homescape.setEntity({ entity_id: 'binary_sensor.t_snd_door', state: 'on', attributes: { device_class: 'door' } }))
 await p.waitForTimeout(150)
@@ -138,6 +143,7 @@ ok(far && far.muffle >= 0.25, `In the walkthrough the speaker in the next room s
 t0 = await now()
 await p.keyboard.down('KeyW')
 await p.waitForTimeout(1500)
+await until(async () => (await played('step', t0)).length >= 2)
 await p.keyboard.up('KeyW')
 const steps = await played('step', t0)
 ok(steps.length >= 2, `Footstep sounds while walking in the walkthrough (${steps.length} steps)`)

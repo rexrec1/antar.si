@@ -16,6 +16,8 @@ export function useHold(run: () => void) {
   const [held, setHeld] = useState(false)
   const [hint, setHint] = useState(false)
   const timer = useRef<number | undefined>(undefined)
+  /** Time stamp of the press */
+  const since = useRef(0)
   const hintTimer = useRef<number | undefined>(undefined)
   useEffect(
     () => () => {
@@ -24,17 +26,20 @@ export function useHold(run: () => void) {
     },
     [],
   )
-  const start = () => {
+  const act = () => {
     window.clearTimeout(timer.current)
+    timer.current = undefined
+    setHeld(false)
+    thud()
+    guardedHold(run)
+  }
+  const start = (at: number) => {
+    window.clearTimeout(timer.current)
+    since.current = at
     setHeld(true)
     setHint(false)
     tick()
-    timer.current = window.setTimeout(() => {
-      timer.current = undefined
-      setHeld(false)
-      thud()
-      guardedHold(run)
-    }, HOLD_MS)
+    timer.current = window.setTimeout(act, HOLD_MS)
   }
   const stop = () => {
     if (timer.current === undefined) return
@@ -45,6 +50,8 @@ export function useHold(run: () => void) {
     window.clearTimeout(hintTimer.current)
     hintTimer.current = window.setTimeout(() => setHint(false), 2200)
   }
+  /** Let go: a tablet busy drawing the home can run the timer late, so held long enough counts */
+  const release = (at: number) => (timer.current !== undefined && at - since.current >= HOLD_MS ? act() : stop())
   return {
     held,
     hint,
@@ -52,19 +59,19 @@ export function useHold(run: () => void) {
       onPointerDown: (e: React.PointerEvent) => {
         if (e.button > 0) return
         e.stopPropagation()
-        start()
+        start(e.timeStamp)
       },
-      onPointerUp: stop,
+      onPointerUp: (e: React.PointerEvent) => release(e.timeStamp),
       onPointerLeave: stop,
       onPointerCancel: stop,
       onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
       onKeyDown: (e: React.KeyboardEvent) => {
         if (e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return
         e.preventDefault()
-        start()
+        start(e.timeStamp)
       },
       onKeyUp: (e: React.KeyboardEvent) => {
-        if (e.key === 'Enter' || e.key === ' ') stop()
+        if (e.key === 'Enter' || e.key === ' ') release(e.timeStamp)
       },
       onBlur: stop,
     },
