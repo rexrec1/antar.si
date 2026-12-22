@@ -6,6 +6,7 @@ import { cleanRooms, cleansRooms, cleanSpots, useCleanJobs, type CleanSpot } fro
 import { isActive, isUnavailable, num, stateLabel } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
+import { wordOf } from '@/ha/words'
 import { t, tc } from '@/i18n'
 import { useLayout } from '@/model/layoutStore'
 import { BigSlider } from './BigSlider'
@@ -199,7 +200,7 @@ export function FanControl({ e }: { e: HassEntity }) {
           )}
         </div>
       )}
-      <Choices label={t('Preset')} items={presets.map((m) => [m, m])} value={typeof e.attributes.preset_mode === 'string' ? e.attributes.preset_mode : undefined} onPick={(m) => void setFanPreset(e, m)} disabled={dead} />
+      <Choices label={t('Preset')} items={presets.map((m) => [m, wordOf(e, m, 'preset_mode')])} value={typeof e.attributes.preset_mode === 'string' ? e.attributes.preset_mode : undefined} onPick={(m) => void setFanPreset(e, m)} disabled={dead} />
     </div>
   )
 }
@@ -307,7 +308,7 @@ export function RobotControl({ e }: { e: HassEntity }) {
         {!mower && <Action label={t('Locate')} Icon={Crosshair} disabled={dead} onRun={() => void vacuumCommand(e, 'locate')} />}
       </div>
       {!mower && <RoomPick e={e} spots={spots} picked={picked} onPick={setOwn} />}
-      <Choices label={t('Suction power')} items={speeds.map((s) => [s, s])} value={typeof e.attributes.fan_speed === 'string' ? e.attributes.fan_speed : undefined} onPick={(s) => void setVacuumSpeed(e, s)} disabled={dead} />
+      <Choices label={t('Suction power')} items={speeds.map((s) => [s, wordOf(e, s, 'fan_speed')])} value={typeof e.attributes.fan_speed === 'string' ? e.attributes.fan_speed : undefined} onPick={(s) => void setVacuumSpeed(e, s)} disabled={dead} />
     </div>
   )
 }

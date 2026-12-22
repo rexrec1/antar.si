@@ -1,4 +1,4 @@
-import { AppWindow, Bell, BellRing, Check, ChevronDown, Clock, Eye, House, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Palette, Radar, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Users, Vibrate, Wifi, X, type LucideIcon } from 'lucide-react'
+import { AppWindow, Bell, BellRing, Check, ChevronDown, Clock, Eye, House, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Palette, Radar, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Users, Vibrate, WashingMachine, Wifi, X, type LucideIcon } from 'lucide-react'
 import { createElement, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { version } from '../../package.json'
@@ -318,6 +318,9 @@ function SoundPage() {
       </Row>
       <Row Icon={Bell} title={t('Messages of Home Assistant')} hint={t('New messages appear at the top of the screen and stay in the list until you dismiss them.')}>
         <Switch id="settings-notices" on={s.notices} label={t('Messages of Home Assistant')} onChange={() => s.set({ notices: !s.notices })} />
+      </Row>
+      <Row Icon={WashingMachine} title={t('Say when a machine has finished')} hint={t('Washing machine, dryer, dishwasher and 3D printer: by their state, or by a power sensor of their plug.')}>
+        <Switch id="settings-machines" on={s.machines} label={t('Say when a machine has finished')} onChange={() => s.set({ machines: !s.machines })} />
       </Row>
       <Row Icon={Vibrate} title={t('Short buzz under the finger')} hint={t('On phones and tablets that can vibrate.')}>
         <Switch id="settings-haptics" on={s.haptics} label={t('Short buzz under the finger')} onChange={() => s.set({ haptics: !s.haptics })} />

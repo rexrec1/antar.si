@@ -62,6 +62,8 @@ interface Window {
     demo: () => Promise<void>
     /** As if nobody had touched the screen for so many minutes (ui/idle.ts) */
     idle: (minutes: number) => void
+    /** The runs of the washing machine, dryer, dishwasher... by item id, as if this many more minutes had passed (ui/machines.ts) */
+    machines: (minutes?: number) => Record<string, import('@/model/machines').Cycle>
     /** Ray in the scene: height, distance and item of the first visible hit (dev/sceneProbe.ts) */
     pick: (x: number, y: number, z: number, dx: number, dy: number, dz: number) => Promise<{ y: number; distance: number; itemId: string | null; color: string | null } | null>
     /** The item's group in the scene: its id (changes when rebuilt), world height, visible or not, size and named parts */

@@ -51,6 +51,11 @@ const start = () =>
       // The relay of an old garage door: only the item tells that it opens the house
       e('switch.garage_relay', 'off', { friendly_name: 'Garage relay' }),
       e('cover.driveway', 'closed', { friendly_name: 'Driveway', supported_features: 15, current_position: 0 }),
+      // A washing machine on a plug with a power meter; a dishwasher that tells its state in words
+      e('switch.washer', 'on', { friendly_name: 'Washer' }),
+      e('sensor.washer_power', '1.2', { friendly_name: 'Washer power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement' }),
+      e('sensor.dishwasher_state', 'inactive', { friendly_name: 'Dishwasher' }),
+      e('binary_sensor.dishwasher_door', 'off', { friendly_name: 'Dishwasher door', device_class: 'door' }),
     ]
     const day = (n) => new Date(Date.now() + n * 24 * hour)
     const date = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -84,11 +89,23 @@ const start = () =>
               : [0, 1, 2, 3, 4, 5].map((n) => ({ datetime: new Date(Date.now() + n * hour).toISOString(), condition: 'cloudy', temperature: 20 + n })),
         }),
         'persistent_notification/subscribe': { type: 'current', notifications: { washer: { notification_id: 'washer', title: 'Laundry', message: 'The **washing machine** is done', created_at: ago(0.2) } } },
-        'recorder/statistics_during_period': (m) => Object.fromEntries(m.statistic_ids.map((id) => [id, Array.from({ length: 24 }, (_, i) => ({ start: Date.now() - (24 - i) * hour, mean: 21 + Math.sin(i / 4), change: 0.5 }))])),
+        // The washing machine ran until 40 minutes ago, by the averages of 5 minutes
+        'recorder/statistics_during_period': (m) =>
+          Object.fromEntries(
+            m.statistic_ids.map((id) => [
+              id,
+              id === 'sensor.washer_power'
+                ? Array.from({ length: 40 }, (_, i) => ({ start: Date.now() - (40 - i) * 300_000, mean: i >= 14 && i < 32 ? 380 : 1.2 }))
+                : Array.from({ length: 24 }, (_, i) => ({ start: Date.now() - (24 - i) * hour, mean: 21 + Math.sin(i / 4), change: 0.5 })),
+            ]),
+          ),
+        // Home Assistant's own words for the states of an integration
+        'frontend/get_translations': (m) => ({ resources: m.integration.includes('homely') ? { 'component.homely.entity.sensor.operation.state.inactive': `Has a rest (${m.language})` } : {} }),
         'history/history_during_period': {},
         'energy/get_prefs': { energy_sources: [{ type: 'solar', stat_energy_from: 'sensor.solar_total' }, { type: 'grid', flow_from: [{ stat_energy_from: 'sensor.bought' }], flow_to: [{ stat_energy_to: 'sensor.sold' }] }] },
         'conversation/process': (m) => ({ response: { response_type: 'action_done', speech: { plain: { speech: `Turned on (${m.language}: ${m.text})` } } } }),
       },
+      words: { 'sensor.dishwasher_state': 'homely.operation' },
     })
     await H.fakeLive([])
     H.getState().layout.setLayout({
@@ -106,6 +123,8 @@ const start = () =>
             { id: 'lamp', kind: 'pendant', x: 6.5, z: 2, rot: 0, entityId: 'light.kitchen' },
             { id: 'thermo', kind: 'tempSensor', x: 5, z: 0.07, rot: 0, entityId: 'sensor.kitchen_temperature' },
             { id: 'meter', kind: 'powerMeter', x: 0.8, z: 0.12, rot: 0, entityId: 'sensor.grid_power', extras: ['sensor.solar_power'] },
+            { id: 'washer', kind: 'washer', x: 3.4, z: 0.36, rot: 0, entityId: 'switch.washer', extras: ['sensor.washer_power'] },
+            { id: 'dishes', kind: 'dishwasher', x: 8.4, z: 0.36, rot: 0, entityId: 'sensor.dishwasher_state', extras: ['binary_sensor.dishwasher_door'] },
             { id: 'garage', kind: 'garageDoor', x: 7, z: 3.79, rot: Math.PI, entityId: 'switch.garage_relay' },
             { id: 'gate', kind: 'drivewayGate', x: 2, z: 7, rot: 0, entityId: 'cover.driveway' },
           ],
@@ -343,6 +362,80 @@ const stored = (key) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 
   await p.click('#kpi-attention')
   await p.evaluate(() => window.__homescape.fakeEvent('persistent_notification/subscribe', { type: 'added', notifications: { post: { notification_id: 'post', title: '', message: 'A parcel is at the door', created_at: new Date().toISOString() } } }))
   ok(await seen('[role="status"]:has-text("A parcel is at the door")'), 'A new message appears at the top of the screen')
+}
+
+// --- Machines that have finished: from the history, by their power, by their state in words ---
+{
+  const list = '[role="dialog"][aria-label="Needs a look"]'
+  const row = (id) => `${list} [data-alert^="done:${id}:"]`
+  const machines = (min) => p.evaluate((m) => window.__homescape.machines(m), min)
+  // The digits on the washing machine's display in the 3D home
+  const display = () => p.evaluate(async () => (await window.__homescape.pick(3.532, 0.765, 1.5, 0, 0, -1))?.color)
+  await p.click('#kpi-attention')
+  const found = await seen(row('washer'))
+  const text = found ? (await p.locator(row('washer')).innerText()).replace(/\s+/g, ' ') : ''
+  const read = !(await calls()).some((c) => c.data?.entity_id === 'switch.washer')
+  ok(found && /Washer/.test(text) && /Finished (3\d|4\d) min ago/i.test(text) && read, `A wash that ended before the app was opened is found in the history (${text})`)
+  await p.click(`${row('washer')} [data-emptied]`)
+  const away = await gone(row('washer'))
+  await machines(0)
+  const dark = await display()
+  ok(away && !(await p.isVisible(row('washer'))), '"Emptied" takes it off the list')
+  // The next wash: 70 minutes with rests of the drum, then next to no power
+  await change('sensor.washer_power', '390')
+  await machines(30)
+  await change('sensor.washer_power', '3')
+  await machines(3)
+  const rests = await p.isVisible(row('washer'))
+  await change('sensor.washer_power', '410')
+  await machines(40)
+  await change('sensor.washer_power', '1.1')
+  await machines(6)
+  const told = await seen('[role="status"]:has-text("Washer has finished")')
+  ok(!rests && told && (await seen(row('washer'))), `A rest during the wash says nothing, the end is told at once (rest ${!rests}, told ${told})`)
+  await p.screenshot({ path: 'shots/tablet-finished.png' })
+  await p.click('#kpi-attention')
+  await select('washer')
+  const card = await seen('aside [data-finished]')
+  const green = await until(async () => (await display()) === '#7df0a8')
+  ok(card && green && dark !== '#7df0a8', `Its card says it too, and its display in the 3D home is green (${dark} before, ${await display()} now)`)
+  await idle(6)
+  await seen('#saver')
+  ok(/Washer\s+Finished/i.test(await p.locator('#saver').innerText()), 'So does the clock')
+  await p.keyboard.press('Space')
+  await gone('#saver')
+  // The dishwasher speaks; its door ends it
+  await change('sensor.dishwasher_state', 'run')
+  await machines(50)
+  await change('sensor.dishwasher_state', 'finished')
+  await p.click('#kpi-attention')
+  const said = await seen(row('dishes'))
+  await change('sensor.dishwasher_state', 'unavailable')
+  await change('sensor.dishwasher_state', 'finished')
+  const still = await p.isVisible(row('dishes'))
+  await p.evaluate(() => {
+    const H = window.__homescape
+    H.fakeEntity({ ...H.entity('binary_sensor.dishwasher_door'), state: 'on', last_changed: new Date(Date.now() + 120 * 60_000).toISOString() })
+  })
+  ok(said && still && (await gone(row('dishes'))), `The dishwasher tells its end itself, opening its door is enough (told ${said}, kept after a lost connection ${still})`)
+  await p.click('#kpi-attention')
+  await openSettings(p, 'tablet')
+  const box = p.locator('#settings-machines')
+  if (!(await box.isVisible())) await p.click('[data-settings-page="sound"]')
+  await box.click()
+  await p.click('#settings-close')
+  await p.click('#kpi-attention')
+  await p.waitForTimeout(400)
+  ok(!(await p.isVisible(row('washer'))), 'It can be switched off in the settings')
+  await p.click('#kpi-attention')
+}
+
+// --- States in Home Assistant's own words ---
+{
+  await change('sensor.dishwasher_state', 'inactive')
+  await select('dishes')
+  ok(await until(async () => /Has a rest \(en\)/.test(await p.locator('aside').innerText())), "A state is shown in the words Home Assistant has for it in the user's language")
+  await select(null)
 }
 
 // --- Forecast, history, energy ---

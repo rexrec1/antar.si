@@ -14,6 +14,7 @@ import {
 import { domainOf, isActive, isReading, isUnavailable, num, stateLabel } from '@/ha/derive'
 import { needsHold } from '@/ha/guard'
 import type { HassEntity } from '@/ha/types'
+import { wordOf } from '@/ha/words'
 import { formatNumber, t } from '@/i18n'
 import type { Item } from '@/model/types'
 import { Agenda, TodoList } from './Agenda'
@@ -130,7 +131,7 @@ export function EntityControls({ e, item }: { e: HassEntity; item?: Item }) {
           )}
         </div>
         {num(e.attributes.current_humidity) != null && <p className="px-1 text-[12.5px] text-ink-2">{t('Now {percent}% in the room', { percent: num(e.attributes.current_humidity) ?? 0 })}</p>}
-        <Choices label={t('Mode')} items={listOf(e.attributes.available_modes).map((m) => [m, m])} value={typeof e.attributes.mode === 'string' ? e.attributes.mode : undefined} onPick={(m) => void setHumidifierMode(e, m)} disabled={dead} />
+        <Choices label={t('Mode')} items={listOf(e.attributes.available_modes).map((m) => [m, wordOf(e, m, 'mode')])} value={typeof e.attributes.mode === 'string' ? e.attributes.mode : undefined} onPick={(m) => void setHumidifierMode(e, m)} disabled={dead} />
       </div>
     )
   }
@@ -193,8 +194,9 @@ export function ValueControl({ e }: { e: HassEntity }) {
   }
   if (d === 'select' || d === 'input_select') {
     const options = listOf(e.attributes.options)
-    if (options.length && options.length <= 3 && options.every((o) => o.length <= 14)) return <Segments label={t('Value')} value={e.state} options={options.map((o) => [o, o])} onPick={(o) => void selectOption(e, o)} />
-    return <Choices items={options.map((o) => [o, o])} value={e.state} onPick={(o) => void selectOption(e, o)} disabled={dead} />
+    const named = options.map((o): [string, string] => [o, wordOf(e, o)])
+    if (options.length && options.length <= 3 && named.every(([, name]) => name.length <= 14)) return <Segments label={t('Value')} value={e.state} options={named} onPick={(o) => void selectOption(e, o)} />
+    return <Choices items={named} value={e.state} onPick={(o) => void selectOption(e, o)} disabled={dead} />
   }
   return null
 }

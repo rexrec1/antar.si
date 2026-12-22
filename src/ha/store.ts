@@ -6,6 +6,7 @@ import { createDemoSource, hasDemoExtras, isDemoExtra, onDemoExtras } from './de
 import { servedByHomeAssistant } from './embed'
 import { clearSavedTokens, connectEmbedded, connectLive, hasSavedTokens, isAuthCallback } from './liveSource'
 import type { Entities, HaRegistry, HaSource } from './types'
+import { loadWords } from './words'
 
 export type ConnStatus = 'idle' | 'connecting' | 'connected' | 'error'
 
@@ -167,8 +168,20 @@ export const useHa = create<HaState>()((set, get) => {
       },
       () => {},
     )
+    void loadWords(undefined)
     try {
-      set({ registry: await source.registry() })
+      const registry = await source.registry()
+      set({ registry })
+      const where = registry.entityWords
+      // The texts of the states: what is on the screen already is drawn again with them
+      void loadWords(source.message, where).then(
+        (got) => {
+          if (!got || get().source !== source) return
+          mainEntities = Object.fromEntries(Object.entries(mainEntities).map(([id, e]) => [id, where![id] ? { ...e } : e]))
+          merge()
+        },
+        () => {},
+      )
     } catch {
       // Non-admin users may not be able to read the registry; the plan still works.
       set({ registry: null, notice: t('Could not read the area list; you can match rooms by hand.') })

@@ -12,9 +12,9 @@ import type { Item, ItemKind, Level, Room } from './types'
  * that wants water, a robot that is stuck, devices that do not answer. Shown by ui/Attention.tsx and on the clock.
  */
 
-export type AlertKind = 'leak' | 'smoke' | 'gas' | 'co' | 'safety' | 'tamper' | 'jammed' | 'stuck' | 'problem' | 'battery' | 'heating' | 'cooling' | 'open' | 'thirsty' | 'update' | 'offline'
-/** danger: act now; warn: soon; info: good to know (not counted on the chip) */
-export type AlertLevel = 'danger' | 'warn' | 'info'
+export type AlertKind = 'leak' | 'smoke' | 'gas' | 'co' | 'safety' | 'tamper' | 'jammed' | 'stuck' | 'problem' | 'battery' | 'heating' | 'cooling' | 'open' | 'thirsty' | 'update' | 'offline' | 'done'
+/** danger: act now; warn: soon; note: nothing is wrong, but something waits for you; info: good to know (not counted on the chip) */
+export type AlertLevel = 'danger' | 'warn' | 'note' | 'info'
 
 export interface HomeAlert {
   /** Stays the same while the cause lasts */
@@ -26,6 +26,8 @@ export interface HomeAlert {
   item?: Item
   room?: Room
   level3d?: Level
+  /** When it began, if not with the state of the entity */
+  at?: number
 }
 
 /** A battery under this wants a new one or a charge (%) */
@@ -38,7 +40,7 @@ const DANGER: Record<string, AlertKind> = { moisture: 'leak', smoke: 'smoke', ga
 const OUTER: ItemKind[] = ['garageDoor', 'gate', 'drivewayGate', 'door']
 const OPEN_CLASS = ['door', 'window', 'opening', 'garage_door', 'garage', 'gate']
 
-const ORDER: AlertLevel[] = ['danger', 'warn', 'info']
+const ORDER: AlertLevel[] = ['danger', 'warn', 'note', 'info']
 
 /** Since when an entity has its state */
 export const sinceOf = (e: HassEntity) => Date.parse(e.last_changed ?? '') || Date.now()
@@ -113,8 +115,11 @@ export function attentionOf(levels: Level[], entities: Entities, now = Date.now(
     const e = entities[id]
     if (e && e.state === 'unavailable') add('offline', 'info', e)
   }
-  return out.sort((a, b) => ORDER.indexOf(a.level) - ORDER.indexOf(b.level) || sinceOf(b.entity) - sinceOf(a.entity))
+  return out.sort(byWeight)
 }
+
+/** What matters most first, then the newest */
+export const byWeight = (a: HomeAlert, b: HomeAlert) => ORDER.indexOf(a.level) - ORDER.indexOf(b.level) || (b.at ?? sinceOf(b.entity)) - (a.at ?? sinceOf(a.entity))
 
 /** Name of the thing an alert is about: the user's name of the item, else the kind when the entity is the item itself */
 export const alertItemName = (a: HomeAlert) => (a.item ? (a.item.name ?? CATALOG[a.item.kind].label) : null)

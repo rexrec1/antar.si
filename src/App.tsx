@@ -59,6 +59,7 @@ import TopBar from '@/ui/TopBar'
 import { useRoomStats } from '@/ui/useHome'
 import { multiCounts, removeMulti, removeRoom, removeWalls } from '@/ui/removal'
 import { usePlacementInput } from '@/ui/usePlacementInput'
+import { machinesLater, startMachines } from '@/ui/machines'
 import { mountY, nudgeAlongWall, setMountY } from '@/ui/mount'
 import { isWallMounted } from '@/model/rules'
 import { wallKey, wallRuns } from '@/model/geometry'
@@ -509,6 +510,7 @@ export default function App() {
   useEffect(() => startAwake(), [])
   useEffect(() => startIdle(), [])
   useEffect(() => startFresh(), [])
+  useEffect(() => startMachines(), [])
 
   // The frosted glass costs a small graphics chip more than the scene saves: only the best picture has it, lite mode none (index.css)
   const lite = useView((s) => s.lite)
@@ -612,6 +614,7 @@ export default function App() {
       demo: () => useHa.getState().connectDemo(),
       // As if nobody had touched the screen for so many minutes (ui/idle.ts)
       idle: (minutes) => idleFor(minutes),
+      machines: (minutes = 0) => machinesLater(minutes),
       pick: (x, y, z, dx, dy, dz) => import('@/dev/sceneProbe').then((m) => m.pick(x, y, z, dx, dy, dz)),
       itemObject: (id) => import('@/dev/sceneProbe').then((m) => m.itemObject(id)),
       sound: () => import('@/audio/engine').then((m) => m.soundDebug()),

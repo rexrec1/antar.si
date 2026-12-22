@@ -79,7 +79,7 @@ const NOBODY = /vehicle|animal|package|parcel|vozil|zival|paket|fahrzeug|\btier|
 /** After motion ends the person stays in that room this long (so brief motion does not make them leave at once) */
 export const HOLD_MS = 3 * 60_000
 /** Sleeping hours (without motion people are in bed at these hours even when night mode is not set) */
-const lateNight = (now: number) => {
+export const lateNight = (now: number) => {
   const h = new Date(now).getHours()
   return h >= 23 || h < 7
 }

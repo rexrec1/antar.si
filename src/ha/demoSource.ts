@@ -118,6 +118,20 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
     else if (service === 'cancel' || service === 'finish') patch(id, 'idle', { finishes_at: null, remaining: null })
   }
 
+  /** A machine on a plug: its power meter and its state in words follow the plug */
+  const drawn = new Map<string, string>()
+  const follow = (id: string) => {
+    if (!id.startsWith('switch.')) return
+    const name = id.slice('switch.'.length)
+    const on = entities[id]?.state === 'on'
+    const meter = entities[`sensor.${name}_power`]
+    if (meter) {
+      if (Number(meter.state) > 8) drawn.set(id, meter.state)
+      patch(meter.entity_id, on ? (drawn.get(id) ?? '340') : '0')
+    }
+    patch(`sensor.${name}_state`, on ? 'run' : 'off')
+  }
+
   const apply = (domain: string, service: string, data: Data) => {
     for (const id of domain === 'todo' ? ids(data) : []) if (entities[id]) applyTodo(id, service, data)
     for (const id of domain === 'todo' ? [] : ids(data)) {
@@ -220,6 +234,7 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
       } else if (ON_OFF_DOMAINS.includes(d)) {
         // unknown service: ignore
       }
+      follow(id)
     }
     emit()
   }

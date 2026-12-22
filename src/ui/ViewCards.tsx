@@ -1,4 +1,4 @@
-import { Bot, ChartSpline, ChevronDown, ChevronUp, Droplets, Fish, Group, Link, Pencil, PersonStanding, Sparkles, Thermometer, TriangleAlert, Wind } from 'lucide-react'
+import { Bot, ChartSpline, Check, ChevronDown, ChevronUp, Droplets, Fish, Group, Link, Pencil, PersonStanding, Sparkles, Thermometer, TriangleAlert, Wind } from 'lucide-react'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { switchLights, toggle, vacuumCommand } from '@/ha/actions'
 import { cleanerOf, cleanRooms, useCleanJobs } from '@/ha/cleaning'
@@ -14,7 +14,7 @@ import { activeHomeId, activeLevel, homesOf, levelName, useLayout } from '@/mode
 import { localDomain } from '@/model/localDevices'
 import type { Item, Room } from '@/model/types'
 import { useView } from '@/scene/camera'
-import { AttentionTop } from './Attention'
+import { AttentionTop, finishedText } from './Attention'
 import { BindingSummary, itemName, itemStateLabel } from './Bindings'
 import { CardHeader } from './CardHeader'
 import { body, mainButton, panel, wideButton } from './cardStyles'
@@ -25,6 +25,7 @@ import { enterEdit } from './editMode'
 import { tick } from './haptics'
 import { hasHistory, HistoryChart } from './HistoryChart'
 import { KIND_ICON } from './kindIcons'
+import { emptied, useMachines } from './machines'
 import { regenerateFromHa } from './regenerate'
 import { RoomIcon } from './RoomIcon'
 import { roomIcon } from './roomIcons'
@@ -91,6 +92,7 @@ export function ItemView({ item, room }: { item: Item; room?: Room }) {
                 {friendlyName(entity) !== title && <span className="min-w-0 truncate text-ink-3">{friendlyName(entity)}</span>}
               </p>
             )}
+            <FinishedRow item={item} />
             <EntityControls key={entity.entity_id} e={entity} item={item} />
           </>
         )}
@@ -130,6 +132,30 @@ export function ItemView({ item, room }: { item: Item; room?: Room }) {
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+/** A washing machine, dryer, dishwasher or 3D printer that has finished: since when, until somebody says it is emptied */
+function FinishedRow({ item }: { item: Item }) {
+  const at = useMachines((s) => s.done[item.id])
+  useClock() // "20 min ago" goes on
+  if (at == null) return null
+  return (
+    <div data-finished className="flex items-center gap-3 rounded-2xl bg-ok-50 py-2 pl-4 pr-2">
+      <span className="min-w-0 flex-1 text-[14px] font-semibold first-letter:uppercase">{finishedText(at)}</span>
+      <button
+        type="button"
+        data-emptied
+        onClick={() => {
+          tick()
+          emptied(item.id)
+        }}
+        className="flex h-11 shrink-0 touch-manipulation items-center gap-2 rounded-xl bg-surface px-4 text-[13.5px] font-semibold text-ok"
+      >
+        <Check size={18} strokeWidth={2.4} />
+        {t('Emptied')}
+      </button>
     </div>
   )
 }

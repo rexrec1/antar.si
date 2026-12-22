@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { setFanMode, setHvacMode, setPresetMode, setSwingMode, setTemperature, setTempRange } from '@/ha/actions'
 import { isUnavailable, num } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
+import { wordOf } from '@/ha/words'
 import { formatNumber, t } from '@/i18n'
 import { tick } from './haptics'
 
@@ -163,7 +164,7 @@ function Stepper({ label, value, step, snap, disabled, onSet }: { label?: string
   )
 }
 
-function Chips({ title, items, labels, value, onPick, disabled }: { title: string; items: string[]; labels: Record<string, string>; value?: string; onPick: (v: string) => void; disabled: boolean }) {
+function Chips({ title, items, nameOf, value, onPick, disabled }: { title: string; items: string[]; nameOf: (v: string) => string; value?: string; onPick: (v: string) => void; disabled: boolean }) {
   if (!items.length) return null
   return (
     <div className="grid gap-1.5">
@@ -177,7 +178,7 @@ function Chips({ title, items, labels, value, onPick, disabled }: { title: strin
             onClick={() => (tick(), onPick(m))}
             className={`h-11 touch-manipulation rounded-full px-4 text-[13px] font-semibold transition-colors disabled:opacity-50 ${value === m ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
           >
-            {labels[m] ?? m}
+            {nameOf(m)}
           </button>
         ))}
       </div>
@@ -285,13 +286,13 @@ export function ClimateControl({ e }: { e: HassEntity }) {
         </div>
       )}
       {(f & CLIMATE_FEATURE.FAN_MODE) !== 0 && (
-        <Chips title={t('Fan')} items={list(a.fan_modes)} labels={FAN} value={String(a.fan_mode ?? '')} onPick={(m) => setFanMode(e, m)} disabled={dead} />
+        <Chips title={t('Fan')} items={list(a.fan_modes)} nameOf={(m) => FAN[m] ?? wordOf(e, m, 'fan_mode')} value={String(a.fan_mode ?? '')} onPick={(m) => setFanMode(e, m)} disabled={dead} />
       )}
       {(f & CLIMATE_FEATURE.SWING_MODE) !== 0 && (
-        <Chips title={t('Vane')} items={list(a.swing_modes)} labels={SWING} value={String(a.swing_mode ?? '')} onPick={(m) => setSwingMode(e, m)} disabled={dead} />
+        <Chips title={t('Vane')} items={list(a.swing_modes)} nameOf={(m) => SWING[m] ?? wordOf(e, m, 'swing_mode')} value={String(a.swing_mode ?? '')} onPick={(m) => setSwingMode(e, m)} disabled={dead} />
       )}
       {(f & CLIMATE_FEATURE.PRESET_MODE) !== 0 && (
-        <Chips title={t('Preset')} items={list(a.preset_modes)} labels={PRESET} value={String(a.preset_mode ?? '')} onPick={(m) => setPresetMode(e, m)} disabled={dead} />
+        <Chips title={t('Preset')} items={list(a.preset_modes)} nameOf={(m) => PRESET[m] ?? wordOf(e, m, 'preset_mode')} value={String(a.preset_mode ?? '')} onPick={(m) => setPresetMode(e, m)} disabled={dead} />
       )}
     </div>
   )

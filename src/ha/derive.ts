@@ -1,5 +1,6 @@
 import { currentLang, formatNumber, t, tn } from '@/i18n'
 import type { HassEntity } from './types'
+import { haWord, wordOf } from './words'
 
 /* Pure helpers that derive visuals and text from an entity state. Used by both the scene and the UI. */
 
@@ -90,7 +91,15 @@ export function isRunning(e?: HassEntity) {
   return isActive(e)
 }
 const RUN_CLASSES = ['running', 'power', 'plug', 'moving', 'heat', 'sound', 'vibration']
-const AT_WORK = /^(run|running|washing|drying|rinsing|spinning|active|heating|preheating|cooking|baking|on)$/i
+/** A state in words without its spaces and dashes: "End of cycle" is "end_of_cycle" */
+const inWords = (e: HassEntity) => e.state.trim().replace(/[\s-]+/g, '_')
+/** What machines call being at work: Home Connect, Miele, LG, Samsung, Electrolux, Whirlpool, 3D printers... */
+const AT_WORK =
+  /^(run|running|in_use|program_running|active|on|((main|pre)_?)?wash(ing)?|rins(e|ing)|spin(ning)?|dry(ing)?|soak(ing)?|steam(ing)?|detecting|weight_sensing|cool(ing)?_?down|air_wash|refresh(ing)?|heating|preheating|cooking|baking|printing|(running|cycle)_(maincycle|filling|rinsing|sensing|soaking|spinning|washing))$/i
+const FINISHED = /^(finish(ed)?|done|completed?|ended|end|end_of_cycle|program(me)?_(ended|finished)|cycle_(complete|finished))$/i
+
+/** Whether a sensor says in words that its machine has finished ("finished", "program_ended", "end") */
+export const saysFinished = (e: HassEntity) => domainOf(e.entity_id) === 'sensor' && num(e.state) == null && FINISHED.test(inWords(e))
 
 /**
  * A plugged-in machine at work (washer, dryer, dishwasher, stick vacuum): a plug that is on does not mean it runs (for a
@@ -103,7 +112,8 @@ export function isBusy(all: HassEntity[]) {
   return all.some((e) => {
     const d = domainOf(e.entity_id)
     if (d === 'vacuum') return e.state === 'cleaning'
-    if (d === 'sensor' || d === 'binary_sensor' || d === 'select') return isRunning(e) || (d !== 'binary_sensor' && AT_WORK.test(e.state))
+    if (d === 'select') return /^(run|running|start|on)$/i.test(e.state)
+    if (d === 'sensor' || d === 'binary_sensor') return isRunning(e) || (d === 'sensor' && AT_WORK.test(inWords(e)))
     return false
   })
 }
@@ -237,18 +247,18 @@ export function stateLabel(e?: HassEntity) {
   if (d === 'sensor') {
     const unit = typeof e.attributes.unit_of_measurement === 'string' ? e.attributes.unit_of_measurement : ''
     const n = num(e.state)
-    return n == null ? e.state : `${formatNumber(n, 1)}${unit === '%' ? '%' : unit ? ` ${unit}` : ''}`
+    return n == null ? wordOf(e) : `${formatNumber(n, 1)}${unit === '%' ? '%' : unit ? ` ${unit}` : ''}`
   }
   if (d === 'binary_sensor') {
     const pair = BINARY[String(e.attributes.device_class)] ?? ON_OFF
-    return e.state === 'on' ? pair[0] : pair[1]
+    return haWord(e) ?? (e.state === 'on' ? pair[0] : pair[1])
   }
   // A to-do list's state is the number of open items
   if (d === 'todo') {
     const n = num(e.state)
     if (n != null) return tn(n, '{count} open item', '{count} open items')
   }
-  return LABELS[d]?.[e.state] ?? (e.state === 'on' ? ON_OFF[0] : e.state === 'off' ? ON_OFF[1] : e.state)
+  return LABELS[d]?.[e.state] ?? (e.state === 'on' ? ON_OFF[0] : e.state === 'off' ? ON_OFF[1] : wordOf(e))
 }
 
 /** Like "3 min ago" */

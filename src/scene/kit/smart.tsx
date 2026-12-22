@@ -13,7 +13,7 @@ import { FloorHeat } from './floorHeat'
 import { C } from './palette'
 import { Ball, Box, Cyl, mat, rng } from './primitives'
 import { glowTexture, keyboardTexture } from './textures'
-import type { Visual } from './visual'
+import { DONE_LIGHT, type Visual } from './visual'
 
 /*
  * Smart home items: ceiling and table lights, climate devices, media, security, sensors, network devices, small kitchen
@@ -1347,7 +1347,8 @@ function Printer3d({ v, printing }: P & { printing: boolean }) {
   const fil = v.opts.top ?? '#ff7a45'
   const part = useLitMaterial(fil, printing, fil, 0.3, 0.8)
   const nozzle = useLitMaterial('#c9a46a', printing, '#ff8a3d', 1, 2)
-  const screen = useLitMaterial(C.screenOff, v.on || printing, '#7fb2ff', 0.8, 1.2)
+  const ready = Boolean(v.done) && !printing
+  const screen = useLitMaterial(C.screenOff, v.on || printing || ready, ready ? DONE_LIGHT : '#7fb2ff', 0.8, 1.2)
   const gantry = useRef<THREE.Group>(null)
   const head = useRef<THREE.Group>(null)
   const bed = useRef<THREE.Group>(null)

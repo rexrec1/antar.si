@@ -98,11 +98,16 @@ If you forget it, clear the site data of the browser: the plan comes back from H
 - **Cameras:** a press on a camera shows its live picture; it can be made small and stay beside the home.
 - **What needs a look:** a chip at the top left when a window is open while the heating runs, the garage has been open for a
   while, a battery is low, a plant wants water or water runs where it should not.
+- **The washing machine has finished:** also the dryer, the dishwasher and a 3D printer. The tablet plays a melody (not between
+  23:00 and 7:00), shows a green chip and a line on the clock, and the machine in the 3D home gets a green display. It goes
+  away when you press **Emptied**, when the machine starts again, or when its door is opened (if a door contact is connected to
+  it). It works with a machine that reports its state, or with a plug that measures power: connect the power sensor to the machine
+  in **Edit**. To switch it off: **Settings > Sounds and messages > Say when a machine has finished**.
 - **Timers** of Home Assistant start with one touch (1 to 30 minutes) and ring on the tablet. Create one under **Settings >
   Devices & services > Helpers > Timer**.
 - **Lists and calendars:** the shopping list and the family calendar of Home Assistant have a chip and a card on the Dashboard.
 - **Assist:** write to it in the search (the magnifier). The microphone shows only in Chrome on an https address.
-- **Messages:** persistent notifications of your automations ("The washing machine is done") appear on the screen and on the
+- **Messages:** persistent notifications of your automations ("Water the garden") appear on the screen and on the
   clock until someone dismisses them.
 - **Updates:** a wall tablet loads a new version by itself while nobody uses it.
 

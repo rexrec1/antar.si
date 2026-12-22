@@ -3,7 +3,7 @@ import { OvenPanel, steelPanel } from './furniture'
 import { C } from './palette'
 import { Ball, Box, Cyl, mat, ring, Shape } from './primitives'
 import { pane } from './surface'
-import { contactOpen, working, type Visual } from './visual'
+import { contactOpen, DONE_LIGHT, working, type Visual } from './visual'
 
 /*
  * Major appliances: washer, dryer, dishwasher, oven, water dispenser.
@@ -32,8 +32,9 @@ function DrumMachine({ v, dry = false }: P & { dry?: boolean }) {
   const on = working(v)
   const open = contactOpen(v)
   const body = bodyMat(v, C.white)
-  const led = useLitMaterial('#30343b', on, dry ? '#ffcf8f' : '#9fd6ff', 1, 2)
-  const time = useLitMaterial('#3f444c', on, '#ffffff', 0.7, 1.2)
+  const ready = Boolean(v.done) && !on
+  const led = useLitMaterial('#30343b', on || ready, ready ? DONE_LIGHT : dry ? '#ffcf8f' : '#9fd6ff', 1, 2)
+  const time = useLitMaterial('#3f444c', on || ready, ready ? DONE_LIGHT : '#ffffff', 0.7, 1.2)
   const door = useEased(open ? -1.9 : 0)
   return (
     <group>
@@ -76,7 +77,7 @@ function DrumMachine({ v, dry = false }: P & { dry?: boolean }) {
       </group>
       {/* filter flap */}
       <Box size={[0.12, 0.05, 0.003]} position={[0.2, 0.06, FRONT + 0.0005]} color="#d5d6d8" radius={0.001} shadow={false} />
-      {on && v.night && <Glow position={[0.185, H - 0.085, FRONT + 0.05]} color="#dfeeff" opacity={0.25} size={0.25} />}
+      {(on || ready) && v.night && <Glow position={[0.185, H - 0.085, FRONT + 0.05]} color={ready ? DONE_LIGHT : '#dfeeff'} opacity={0.25} size={0.25} />}
     </group>
   )
 }
@@ -93,7 +94,9 @@ export function Dryer({ v }: P) {
 export function Dishwasher({ v }: P) {
   const on = working(v)
   const open = contactOpen(v)
-  const led = useLitMaterial('#3f444c', on, '#8fd0ff', 1, 2.2)
+  const ready = Boolean(v.done) && !on
+  const light = ready ? DONE_LIGHT : '#8fd0ff'
+  const led = useLitMaterial('#3f444c', on || ready, light, 1, 2.2)
   const door = useEased(open ? 1.5 : 0, 5, 'x')
   const front = bodyMat(v, '#a9adb2')
   return (
@@ -126,7 +129,7 @@ export function Dishwasher({ v }: P) {
         ))}
         <Box size={[0.06, 0.016, 0.002]} position={[-0.17, H - 0.175, 0.0235]} material={led} shadow={false} />
       </group>
-      {on && <Glow position={[0.18, 0.02, FRONT + 0.1]} color="#8fd0ff" opacity={v.night ? 0.6 : 0.35} size={0.16} />}
+      {(on || ready) && <Glow position={[0.18, 0.02, FRONT + 0.1]} color={light} opacity={v.night ? 0.6 : 0.35} size={0.16} />}
     </group>
   )
 }

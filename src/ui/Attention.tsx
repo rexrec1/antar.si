@@ -1,7 +1,8 @@
-import { AlarmSmoke, BatteryLow, BellRing, CircleHelp, Clock, CloudOff, DoorOpen, Download, Droplet, Flame, Lock, type LucideIcon, ShieldAlert, Snowflake, Sprout, TriangleAlert, WashingMachine, X } from 'lucide-react'
+import { AlarmSmoke, BatteryLow, BellRing, Check, CircleHelp, Clock, CloudOff, DoorOpen, Download, Droplet, Flame, Lock, type LucideIcon, ShieldAlert, Snowflake, Sprout, TriangleAlert, WashingMachine, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { friendlyName, relativeTime } from '@/ha/derive'
 import { dismissNotice, type Notice, useNotices } from '@/ha/notices'
+import { useHa } from '@/ha/store'
 import { t, tn } from '@/i18n'
 import { type AlertKind, batteryPercent, type HomeAlert, sinceOf } from '@/model/attention'
 import { useLayout } from '@/model/layoutStore'
@@ -9,6 +10,7 @@ import { useView } from '@/scene/camera'
 import { itemName } from './Bindings'
 import { chipClass } from './chip'
 import { tick } from './haptics'
+import { emptied, machineName } from './machines'
 import { Popover } from './Popover'
 import { useAttention, useLater } from './useAttention'
 
@@ -35,6 +37,7 @@ const ICON: Record<AlertKind, LucideIcon> = {
   thirsty: Sprout,
   update: Download,
   offline: CloudOff,
+  done: WashingMachine,
 }
 
 const minutes = (a: HomeAlert) => Math.max(1, Math.round((Date.now() - sinceOf(a.entity)) / 60_000))
@@ -42,6 +45,9 @@ const howLong = (a: HomeAlert) => {
   const m = minutes(a)
   return m < 90 ? tn(m, 'open for {count} minute', 'open for {count} minutes') : m < 2880 ? tn(Math.round(m / 60), 'open for {count} hour', 'open for {count} hours') : tn(Math.round(m / 1440), 'open for {count} day', 'open for {count} days')
 }
+
+/** "Finished 20 min ago" */
+export const finishedText = (at = Date.now()) => t('Finished {time}', { time: relativeTime(new Date(at).toISOString()) })
 
 /** What happened, in a few words */
 export function alertText(a: HomeAlert): string {
@@ -80,17 +86,21 @@ export function alertText(a: HomeAlert): string {
       return t('Update available')
     case 'offline':
       return t('Does not answer')
+    case 'done':
+      return finishedText(a.at)
   }
 }
 
 /** What it is about: the thing in the plan, else the name Home Assistant gives it */
 export function alertName(a: HomeAlert): string {
+  if (a.kind === 'done' && a.item) return machineName(a.item, useHa.getState().entities)
   // A battery, a leak or a problem is the sensor's own; a door, a plant or a robot is the thing itself
   const own = a.item && !['battery', 'update', 'problem', 'offline'].includes(a.kind) && !['leak', 'smoke', 'gas', 'co'].includes(a.kind)
   return own && a.item ? itemName(a.item, a.entity) : friendlyName(a.entity)
 }
 
-const TINT = { danger: 'var(--miss)', warn: 'var(--warn)', info: 'var(--ink-3)' }
+const TINT = { danger: 'var(--miss)', warn: 'var(--warn)', note: 'var(--ok)', info: 'var(--ink-3)' }
+const FILL = { danger: 'bg-miss-50', warn: 'bg-warn-50', note: 'bg-ok-50', info: 'bg-surface-2' }
 
 function show(a: HomeAlert) {
   if (!a.item || !a.level3d) return
@@ -105,7 +115,7 @@ export function AlertRow({ a, onShow, filled }: { a: HomeAlert; onShow?: () => v
   const later = useLater((s) => s.later)
   const where = a.room?.name
   return (
-    <div data-alert={a.id} data-alert-level={a.level} className={`flex items-center gap-1 rounded-2xl ${filled ? (a.level === 'danger' ? 'bg-miss-50' : 'bg-warn-50') : 'hover:bg-surface-2'}`}>
+    <div data-alert={a.id} data-alert-level={a.level} className={`flex items-center gap-1 rounded-2xl ${filled ? FILL[a.level] : 'hover:bg-surface-2'}`}>
       <button
         type="button"
         disabled={!a.item}
@@ -124,7 +134,19 @@ export function AlertRow({ a, onShow, filled }: { a: HomeAlert; onShow?: () => v
           <span className="block truncate text-[12px] text-ink-2 first-letter:uppercase">{[alertText(a), where].filter(Boolean).join(' · ')}</span>
         </span>
       </button>
-      {a.level !== 'danger' && (
+      {a.kind === 'done' && a.item && (
+        <button
+          type="button"
+          data-emptied
+          onClick={() => (tick(), emptied(a.item!.id))}
+          className="grid size-11 shrink-0 touch-manipulation place-items-center rounded-full text-ok"
+          title={t('Emptied')}
+          aria-label={t('Emptied')}
+        >
+          <Check size={20} strokeWidth={2.4} />
+        </button>
+      )}
+      {a.level !== 'danger' && a.kind !== 'done' && (
         <button
           type="button"
           onClick={() => (tick(), later(a.id))}
@@ -200,7 +222,11 @@ export function AttentionChip() {
   const count = main.length + notices.length
   if (!count && !open) return null
   const danger = main.find((a) => a.level === 'danger')
-  const tint = danger ? TINT.danger : main.length ? TINT.warn : 'var(--brand)'
+  const warn = main.some((a) => a.level === 'warn')
+  // Nothing but a machine that has finished: the chip says which one
+  const only = count === 1 && main[0]?.level === 'note' ? main[0] : null
+  const tint = danger ? TINT.danger : warn ? TINT.warn : only ? TINT.note : 'var(--brand)'
+  const Icon = danger || warn ? TriangleAlert : only ? ICON[only.kind] : BellRing
   return (
     <>
       <button
@@ -216,10 +242,10 @@ export function AttentionChip() {
         className={`${chipClass} ${danger ? 'ring-2 ring-miss' : ''}`}
       >
         <span className="tinted grid size-9 shrink-0 place-items-center rounded-full" style={{ '--tint': tint } as React.CSSProperties}>
-          {main.length ? <TriangleAlert size={18} strokeWidth={2.2} /> : <BellRing size={18} strokeWidth={2.2} />}
+          <Icon size={18} strokeWidth={2.2} />
         </span>
         <span className="sr-only">{t('Needs a look')} </span>
-        <span className="max-w-44 truncate text-[15px] font-semibold tabular-nums">{danger ? alertText(danger) : count}</span>
+        <span className="max-w-44 truncate text-[15px] font-semibold tabular-nums">{danger ? alertText(danger) : only ? alertName(only) : count}</span>
       </button>
       {open && (
         <Popover anchor={ref} onClose={() => setOpen(false)} label={t('Needs a look')} width={380}>

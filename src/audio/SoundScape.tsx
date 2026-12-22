@@ -7,6 +7,8 @@ import { bindingsOf } from '@/model/bindings'
 import { bounds, doorSides, isAperture, isOutdoor, rectsOf, roomAt } from '@/model/geometry'
 import { isWallOpening } from '@/model/catalog'
 import { activeLevel, useLayout } from '@/model/layoutStore'
+import { machineOf } from '@/model/machines'
+import { lateNight } from '@/model/people'
 import type { Item, ItemKind, Level } from '@/model/types'
 import { cameraApi, useView } from '@/scene/camera'
 import { fpsDebug } from '@/scene/FpsControls'
@@ -16,6 +18,7 @@ import { petsDebug } from '@/scene/petsDebug'
 import { robotAt } from '@/scene/robotLive'
 import { streetDebug } from '@/scene/streetPlan'
 import { sunOf } from '@/scene/sun'
+import { useMachines } from '@/ui/machines'
 import { useSaver } from '@/ui/saverState'
 import { amb } from './ambienceState'
 import { rand } from './dsp'
@@ -471,15 +474,22 @@ function onEntities(prev: Entities, next: Entities) {
     else if (dom === 'vacuum') shot = b.state === 'cleaning' && a.state !== 'cleaning' ? 'botStart' : b.state === 'docked' ? 'botDock' : null
     else if (['switch', 'input_boolean', 'fan', 'humidifier', 'water_heater'].includes(dom)) shot = 'relay'
     // Device finished its job
-    if (['washer', 'dryer', 'dishwasher'].includes(it.kind)) {
-      if (isBusy([a]) && !isBusy([b])) shot = 'done'
-      else if (dom === 'switch') shot = 'relay'
+    if (machineOf(it)) {
+      // The end of a wash comes from the watcher of the machines: they also rest between two turns of the drum (onFinished)
+      if (dom !== 'switch') shot = null
     } else if (was && !is) {
       if (it.kind === 'microwave') shot = 'microDone'
       else if (it.kind === 'kettle' || it.kind === 'coffeeMachine') shot = 'kettleClick'
     } else if (!was && is && it.kind === 'coffeeMachine') shot = 'grind'
     if (shot) play(shot, at)
   }
+}
+
+/** A machine has finished (ui/machines.ts): its melody, on the open floor where it stands; at night only the clock says it */
+function onFinished(id: string) {
+  if (lateNight(Date.now())) return
+  const it = activeLevel(useLayout.getState())?.items.find((x) => x.id === id)
+  if (it) play('done', { x: it.x, y: heightOf(it), z: it.z })
 }
 
 /* ---------- interface ---------- */
@@ -552,6 +562,9 @@ export function SoundScape() {
       if (s.entities !== p.entities) onEntities(p.entities, s.entities)
     })
     const offLayout = useLayout.subscribe(onLayout)
+    const offMachines = useMachines.subscribe((s, p) => {
+      if (s.latest && s.latest !== p.latest) onFinished(s.latest.id)
+    })
     const offRun = useSound.subscribe((s, p) => {
       if (s.running && !p.running) tick()
     })
@@ -563,6 +576,7 @@ export function SoundScape() {
       clearInterval(id)
       offHa()
       offLayout()
+      offMachines()
       offRun()
       setLoops([])
       setPoseSource(null)

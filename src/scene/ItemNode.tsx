@@ -25,6 +25,7 @@ import type { Item } from '@/model/types'
 import { cameraApi, cameraKey, clickSlop, DRAG_PX, isTouchPointer, pointerKind } from './camera'
 import { DEFAULT_Y, KIT } from './kit/registry'
 import { useFps } from './fps'
+import { useMachines } from '@/ui/machines'
 import { useCameras } from '@/ui/cameraState'
 import { pointAt, quickTarget, useQuick } from '@/ui/quickState'
 import { quickObjects } from './hoverTargets'
@@ -107,6 +108,8 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   const { len, drawers, top, body, fedAt, shape, variant, cover, len2, led, ledEntity, intensity, mount, beam, sink, dishwasher, walls, tilt, powerSource } = item
   // Built-in sink of the kitchen counter (model/counter.ts): in the middle unless there is a separate sink next to it
   const sinkAt = useLayout((s) => (item.kind === 'kitchenCounter' ? (counterSink(lvOf(s)?.items ?? [], item) ?? undefined) : undefined))
+  // Waits to be emptied: its lights turn green
+  const done = useMachines((s) => s.done[item.id] != null)
   // A doorless opening in a half wall is as high as the wall
   const halfOpening = useLayout((s) => item.kind === 'door' && item.variant === 'opening' && openingOnHalfWall(item, lvOf(s)?.rooms ?? []))
   const openingHeight = halfOpening ? HALF_WALL_H : len2
@@ -175,7 +178,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   })
 
   const v: Visual = useMemo(() => {
-    const opening = { main: entity, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, at: { x: item.x, z: item.z, rot: item.rot, y: item.y, level: levelId } }
+    const opening = { main: entity, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, done, at: { x: item.x, z: item.z, rot: item.rot, y: item.y, level: levelId } }
     if (!entity) {
       // An unbound solar garden light turns on by itself at night (roomLights.ts lights the garden)
       const solar = item.kind === 'gardenLight' && opts.powerSource === 'solar' && !item.entityId && night
@@ -198,7 +201,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
       open: open ? 1 : 0,
       openParts,
     }
-  }, [entity, item.entityId, item.kind, item.x, item.z, item.rot, item.y, levelId, night, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, intensity, open, openParts])
+  }, [entity, item.entityId, item.kind, item.x, item.z, item.rot, item.y, levelId, night, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, done, intensity, open, openParts])
 
   const y = item.y ?? DEFAULT_Y[item.kind] ?? 0
   // The model is not re-rendered unless its look changes (selection, hover and floor change only update this node)

@@ -45,6 +45,8 @@ export interface Visual {
    */
   open?: number
   openParts?: number[]
+  /** A washing machine, dryer, dishwasher or 3D printer that has finished and waits to be emptied (ui/machines.ts) */
+  done?: boolean
 }
 
 export interface ItemOpts {
@@ -83,6 +85,9 @@ export interface ItemOpts {
  * entity (headboard, counter, TV backlight, diffuser) multiply that entity's level by it.
  */
 export const gainOf = (v: Visual) => v.opts.intensity ?? 1
+
+/** Color of the lights on a machine that has finished */
+export const DONE_LIGHT = '#7df0a8'
 
 const boundOf = (v: Visual) => (v.main ? [v.main, ...v.related] : v.related)
 

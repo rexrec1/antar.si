@@ -8,6 +8,10 @@
 - **A triggered alarm stays in sight**: its banner lies over every open card and dialog.
 - **Cleaner from outside**: the corners, joints and roof edges of the house no longer show light lines, and tiles and
   wooden cladding stay calm from afar.
+- **The washing machine has finished**: the home says so with a melody, a chip, a line on the clock and a green display on the
+  machine in the 3D home, until someone opens it or presses "Emptied". Also for the dryer, the dishwasher and a 3D printer:
+  by the state of the machine, or by a power sensor of its plug.
+- **States in your language**: what an appliance reports ("program_ended"), and the modes it offers, in Home Assistant's own words.
 - **Color of the walls**: every room can have its own (Edit > a room > Wall color).
 - **Home battery**: its charge in numbers, and a light that runs up while it charges and down while it gives power.
 - **Names** above people and pets no longer lie on each other.

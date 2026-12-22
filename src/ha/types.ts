@@ -25,6 +25,8 @@ export interface HaRegistry {
   entityModel?: Record<string, string>
   /** Device of the entity: entities of one device belong together (a camera with its siren, light and pan buttons) */
   entityDevice?: Record<string, string>
+  /** Where Home Assistant keeps the texts of an entity's states: "integration.translation_key" (ha/words.ts) */
+  entityWords?: Record<string, string>
   /** Areas a robot vacuum can clean on their own: matched with the rooms of its map in Home Assistant (ha/cleaning.ts) */
   cleanAreas?: Record<string, string[]>
 }

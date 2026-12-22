@@ -35,6 +35,8 @@ export const fakeHome = {
   devices: {} as Record<string, string>,
   areas: {} as Record<string, string>,
   models: {} as Record<string, string>,
+  /** Where the texts of an entity's states are: "integration.translation_key" */
+  words: {} as Record<string, string>,
   /** Areas a robot vacuum knows, by its entity */
   cleanAreas: {} as Record<string, string[]>,
   /** Stream kinds its cameras offer, as Home Assistant reports them; webrtc: whether the offered WebRTC stream works */
@@ -143,7 +145,7 @@ export async function fakeLive(areas: HaArea[] = []) {
       fakeCalls.push({ domain, service, data })
     },
     async registry() {
-      return { areas, entityArea: { ...fakeHome.areas }, skip: [], entityDevice: { ...fakeHome.devices }, entityModel: { ...fakeHome.models }, cleanAreas: { ...fakeHome.cleanAreas } }
+      return { areas, entityArea: { ...fakeHome.areas }, skip: [], entityDevice: { ...fakeHome.devices }, entityModel: { ...fakeHome.models }, entityWords: { ...fakeHome.words }, cleanAreas: { ...fakeHome.cleanAreas } }
     },
     async lengthUnit() {
       return 'km'

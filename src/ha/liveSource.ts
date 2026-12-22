@@ -67,6 +67,8 @@ interface RegEntity {
   hidden_by: string | null
   disabled_by: string | null
   entity_category: string | null
+  platform?: string
+  translation_key?: string | null
   options?: { vacuum?: { area_mapping?: Record<string, string[]> | null } } | null
 }
 
@@ -142,6 +144,7 @@ function sourceFromConnection(conn: Connection, label: string, owned: boolean, h
         skip: ents.filter((e) => e.hidden_by || e.disabled_by || e.entity_category).map((e) => e.entity_id),
         entityModel: Object.fromEntries(ents.flatMap((e) => (e.device_id && deviceModel.has(e.device_id) ? [[e.entity_id, deviceModel.get(e.device_id)!]] : []))),
         entityDevice: Object.fromEntries(ents.flatMap((e) => (e.device_id ? [[e.entity_id, e.device_id]] : []))),
+        entityWords: Object.fromEntries(ents.flatMap((e) => (e.platform && e.translation_key && !e.disabled_by ? [[e.entity_id, `${e.platform}.${e.translation_key}`]] : []))),
         cleanAreas: Object.fromEntries(ents.flatMap((e) => (mappedAreas(e).length ? [[e.entity_id, mappedAreas(e)]] : []))),
       }
     },

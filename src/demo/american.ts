@@ -208,7 +208,7 @@ function groundFloor(): Level {
   wall(kitchen, 'left', 2.3, 'oven', { variant: 'tall' })
   wall(kitchen, 'left', 2.9, 'tallCabinet', { variant: 'pantry', body: '#3a3f5c' })
   wall(kitchen, 'back', 0.5, 'kitchenCounter', { ...bind('light.us_kitchen_counter_led'), len: 2.4, sink: 'center', led: 'under', top: '#ecdcc4', body: '#3a3f5c' })
-  wall(kitchen, 'back', 2, 'dishwasher', bind('switch.us_dishwasher', 'sensor.us_dishwasher_power'))
+  wall(kitchen, 'back', 2, 'dishwasher', bind('switch.us_dishwasher', 'sensor.us_dishwasher_power', 'sensor.us_dishwasher_state'))
   // The leg of the L counter reaches into the room: island / bar
   wall(kitchen, 'back', 3.3, 'kitchenCounter', { len: 2, variant: 'lRight', len2: 2.4, sink: 'none', top: '#ecdcc4', body: '#3a3f5c' })
   const ON_COUNTER = 0.91
@@ -1011,6 +1011,8 @@ export function americanEntities(): HassEntity[] {
     sensor('us_washer_power', t('Washer Power'), 412, 'power', 'W'),
     sensor('us_dryer_power', t('Dryer Power'), 0, 'power', 'W'),
     sensor('us_dishwasher_power', t('Dishwasher Power'), 0, 'power', 'W'),
+    // It has finished and waits to be emptied (ui/machines.ts)
+    ent('sensor.us_dishwasher_state', 'finished', t('Dishwasher Status'), {}, 25),
     // The numbers add up: sun (roof 4100, carport 1850) and wind (640) cover the home (3950, the car included), the rest charges the battery and is sold
     sensor('us_ev_charger_power', t('EV Charger Power'), 1900, 'power', 'W'),
     sensor('us_home_power', t('Home Power'), 3950, 'power', 'W'),
