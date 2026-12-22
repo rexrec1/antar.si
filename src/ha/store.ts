@@ -108,6 +108,8 @@ export function isSimulated(entityId: string) {
 
 /** The source that knows this entity: the simulation for the sample home's entities, else the connection (history, forecast, lists) */
 export const sourceOf = (entityId: string): HaSource | null => (overlay?.entities[entityId] ? overlay.source : useHa.getState().source)
+/** Source of the open home: the simulation while the sample home is open over a live connection */
+export const homeSource = (): HaSource | null => overlay?.source ?? useHa.getState().source
 
 function errorText(err: unknown) {
   if (err === 1) return t('Could not connect (the Home Assistant address is unreachable).')

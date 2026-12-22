@@ -1,6 +1,6 @@
 import { AlarmSmoke, BatteryLow, BellRing, CircleHelp, Clock, CloudOff, DoorOpen, Download, Droplet, Flame, Lock, type LucideIcon, ShieldAlert, Snowflake, Sprout, TriangleAlert, WashingMachine, X } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { deviceClass, domainOf, friendlyName, relativeTime } from '@/ha/derive'
+import { friendlyName, relativeTime } from '@/ha/derive'
 import { dismissNotice, type Notice, useNotices } from '@/ha/notices'
 import { t, tn } from '@/i18n'
 import { type AlertKind, batteryPercent, type HomeAlert, sinceOf } from '@/model/attention'
@@ -121,7 +121,7 @@ export function AlertRow({ a, onShow, filled }: { a: HomeAlert; onShow?: () => v
         </span>
         <span className="min-w-0 leading-tight">
           <span className="block truncate text-[13.5px] font-semibold">{alertName(a)}</span>
-          <span className="block truncate text-[12px] text-ink-2">{[alertText(a), where].filter(Boolean).join(' · ')}</span>
+          <span className="block truncate text-[12px] text-ink-2 first-letter:uppercase">{[alertText(a), where].filter(Boolean).join(' · ')}</span>
         </span>
       </button>
       {a.level !== 'danger' && (
@@ -243,7 +243,5 @@ export function AttentionTop({ max = 2 }: { max?: number }) {
   )
 }
 
-/** Icon and words of an alert for the clock */
+/** Icon of an alert, for the clock */
 export const alertIcon = (a: HomeAlert) => ICON[a.kind]
-/** A garage or a door, not a window (for the words of the clock) */
-export const isDoorLike = (a: HomeAlert) => domainOf(a.entity.entity_id) === 'cover' || deviceClass(a.entity) === 'door'

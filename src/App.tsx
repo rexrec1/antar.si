@@ -1,6 +1,7 @@
 import { ArrowDown, Group, Trash2 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { openDemoHome } from '@/demo/demoHomes'
+import { type Notice, useNoticeFeed } from '@/ha/notices'
 import { startPlanSync, withoutEdit } from '@/ha/planSync'
 import { useHa } from '@/ha/store'
 import { t, tn } from '@/i18n'
@@ -19,18 +20,26 @@ import { cameraApi, toggleRoof, useView } from '@/scene/camera'
 import { useAuto } from '@/scene/quality'
 import { useNight } from '@/scene/useNight'
 import { kick } from '@/scene/frame'
+import { startAwake } from '@/ui/awake'
 import BuildBar from '@/ui/BuildBar'
 import ConnectDialog from '@/ui/ConnectDialog'
+import ConnectionBanner from '@/ui/ConnectionBanner'
 import SiteIntro from '@/ui/SiteIntro'
 import { useSiteIntro } from '@/ui/siteIntroState'
 import { SITE } from '@/site'
 import { isAmericanLayout } from '@/demo/american'
 import Dashboard from '@/ui/Dashboard'
 import FpsHud from '@/ui/FpsHud'
+import { idleFor, startIdle } from '@/ui/idle'
 import { applyPanelVars, usePanel } from '@/ui/panelState'
 import HomeScreenGuide from '@/ui/HomeScreenGuide'
 import { isStandalone } from '@/ui/fullscreen'
+import { guarded } from '@/ui/pin'
+import PinPad from '@/ui/PinPad'
 import QuickPill from '@/ui/QuickPill'
+import Saver from '@/ui/Saver'
+import SettingsDialog from '@/ui/SettingsDialog'
+import { useTablet } from '@/ui/tablet'
 import { useCameras } from '@/ui/cameraState'
 import { useDoorbell } from '@/ui/doorbell'
 import PlanHistory from '@/ui/PlanHistory'
@@ -52,7 +61,8 @@ import { isWallMounted } from '@/model/rules'
 import { wallKey, wallRuns } from '@/model/geometry'
 
 const Scene = lazy(() => import('@/scene/Scene'))
-const CameraViewer = lazy(() => import('@/ui/CameraViewer'))
+const cameraWindow = () => import('@/ui/CameraViewer')
+const CameraViewer = lazy(cameraWindow)
 /** In the home screen app the connection dialog opened once by itself (once closed, it does not open again) */
 const STANDALONE_ASKED = 'homescape-standalone-asked'
 function askStandalone() {
@@ -86,6 +96,25 @@ function useAutoLayout() {
       useLayout.setState({ past: [] })
     })
   }, [hasLayout, registry, ready, entities])
+}
+
+/** What this device shows when the app starts (ui/tablet.ts): its floor, and the Dashboard when that was chosen */
+function useStartView() {
+  const ready = useLayout((s) => Boolean(s.layout))
+  const [started, setStarted] = useState(false)
+  if (ready && !started) setStarted(true)
+  useEffect(() => {
+    if (!started) return
+    const { start, level } = useTablet.getState()
+    const L = useLayout.getState()
+    if (level && level !== L.levelId && L.layout?.levels.some((l) => l.id === level)) L.setLevel(level)
+    if (start === 'dashboard' && L.mode === 'view') useView.getState().setDashboard(true)
+  }, [started])
+}
+
+/** A message of Home Assistant that arrived just now: shown at the top for a moment (the list keeps it: ui/Attention.tsx) */
+const tellNotice = (n: Notice) => {
+  if (useTablet.getState().notices) useHa.setState({ notice: n.title ? `${n.title}: ${n.text}` : n.text })
 }
 
 const isField = (el: EventTarget | null) => {
@@ -460,11 +489,21 @@ export default function App() {
 
   useSiteStart()
   useAutoLayout()
+  useStartView()
   useShortcuts()
   useFirstHint()
   usePlacementInput()
   useDoorbell()
+  useNoticeFeed(true, tellNotice)
   const camera = useCameras((c) => c.view !== null)
+  // The camera window is loaded ahead of time: a ring at the door must not wait for it, nor fail while the network is weak
+  useEffect(() => {
+    const timer = setTimeout(() => void cameraWindow().catch(() => {}), 6000)
+    return () => clearTimeout(timer)
+  }, [])
+  // A tablet on the wall (ui/tablet.ts): the screen stays on, the clock and the way home come by themselves
+  useEffect(() => startAwake(), [])
+  useEffect(() => startIdle(), [])
 
   // The frosted glass costs a small graphics chip more than the scene saves: only the best picture has it, lite mode none (index.css)
   const lite = useView((s) => s.lite)
@@ -563,6 +602,8 @@ export default function App() {
       fakeBackups: () => import('@/dev/fakeLive').then((m) => m.fakeUserData.get('homescape-plan-backups')),
       fakeRemote: (value) => import('@/dev/fakeLive').then((m) => (value === undefined ? m.fakeUserData.get('homescape-plan') : (m.fakeUserData.put('homescape-plan', value), m.fakeUserData.get('homescape-plan')))),
       demo: () => useHa.getState().connectDemo(),
+      // As if nobody had touched the screen for so many minutes (ui/idle.ts)
+      idle: (minutes) => idleFor(minutes),
       pick: (x, y, z, dx, dy, dz) => import('@/dev/sceneProbe').then((m) => m.pick(x, y, z, dx, dy, dz)),
       itemObject: (id) => import('@/dev/sceneProbe').then((m) => m.itemObject(id)),
       sound: () => import('@/audio/engine').then((m) => m.soundDebug()),
@@ -600,9 +641,10 @@ export default function App() {
     }
   }, [])
 
+  const connect = () => guarded(() => setConnectOpen(true))
   return (
     <main data-night={night} className="relative h-dvh w-full overflow-hidden bg-ground text-ink">
-      <div className="absolute inset-0">
+      <div className="absolute inset-0" data-scene>
         <Suspense fallback={<p className="grid h-full place-items-center text-[13px] font-medium text-ink-3">{t('Building the home')}</p>}>
           <Scene />
         </Suspense>
@@ -613,7 +655,7 @@ export default function App() {
       </div>
       {!fps && !floorPlanWorkspace && <PinLayer stats={stats} />}
       <div className="pointer-events-none absolute inset-0 flex flex-col">
-        <TopBar onConnect={() => setConnectOpen(true)} />
+        <TopBar onConnect={connect} />
         <div className="relative flex-1">
           {fps ? (
             <>
@@ -639,6 +681,7 @@ export default function App() {
       {mode === 'edit' && !floorPlanWorkspace && <EmptyHint />}
       {mode === 'edit' && !floorPlanWorkspace && <MultiBar />}
       <AlarmBanner />
+      <ConnectionBanner />
       {camera && (
         <Suspense fallback={null}>
           <CameraViewer />
@@ -648,6 +691,9 @@ export default function App() {
       <SyncPrompt />
       <PlanHistory />
       <HomeScreenGuide />
+      <SettingsDialog onConnect={() => setConnectOpen(true)} />
+      <PinPad />
+      <Saver />
       <Toast />
       {SITE && <SiteIntro />}
       {connectOpen && (

@@ -97,10 +97,10 @@ export function UnitPicker() {
   const choice = useUnitSettings((s) => s.choice)
   const setChoice = useUnitSettings((s) => s.setChoice)
   return (
-    <div role="group" aria-label={t('Units')} className="flex gap-1 rounded-lg border border-line bg-surface p-1">
+    <div role="group" aria-label={t('Units')} className="flex gap-1 rounded-[16px] bg-surface-2 p-1">
       {(Object.keys(CHOICE_LABEL) as UnitChoice[]).map((value) => (
         <button key={value} type="button" data-unit-choice={value} aria-pressed={choice === value} title={t(CHOICE_LABEL[value])} onClick={() => setChoice(value)}
-          className={`min-h-9 min-w-0 flex-1 truncate rounded px-2 text-xs ${choice === value ? 'bg-brand text-on-brand' : 'text-ink-2'}`}>
+          className={`h-10 min-w-0 flex-1 touch-manipulation truncate rounded-[12px] px-2 text-[13px] font-semibold ${choice === value ? 'bg-surface text-ink shadow-[0_1px_4px_rgb(0_0_0/0.12)]' : 'text-ink-2 hover:text-ink'}`}>
           {t(CHOICE_LABEL[value])}
         </button>
       ))}

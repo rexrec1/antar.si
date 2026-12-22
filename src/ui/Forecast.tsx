@@ -53,7 +53,7 @@ function Hours({ hours }: { hours: ForecastStep[] }) {
   return (
     <div ref={row} data-wheel-row="hours" className="-mx-3 flex gap-1 overflow-x-auto px-3 [scrollbar-width:none]">
       {hours.slice(0, 24).map((h, i) => (
-        <span key={h.at} className="grid w-13 shrink-0 justify-items-center gap-1.5 rounded-2xl py-2 text-[12px] odd:bg-surface-2">
+        <span key={h.at} className="grid w-13 shrink-0 justify-items-center gap-1.5 rounded-2xl py-2 text-[12px] first:bg-surface-2">
           <span className="whitespace-nowrap text-ink-3">{i === 0 ? t('Now') : hour(h.at)}</span>
           <SkyIcon sky={h.sky} night={dark(h.at)} size={19} aria-label={skyLabel(h.sky)} />
           <span className="text-[14px] font-semibold tabular-nums">{deg(h.high)}</span>

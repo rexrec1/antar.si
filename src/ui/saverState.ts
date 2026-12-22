@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import { create } from 'zustand'
+import { useTablet } from './tablet'
 
 /* Whether the clock covers the screen (ui/Saver.tsx). Apart from the component: the scene and the sound rest meanwhile. */
 interface SaverState {
@@ -25,3 +27,15 @@ export const useSaver = create<SaverState>()((set, get) => ({
     timer = setTimeout(() => set({ on: false, leaving: false }), FADE_MS)
   },
 }))
+
+/** Whether the 3D home rests: an opaque clock covers it (scene/Scene.tsx). Only once the clock has faded in. */
+export function useResting() {
+  const want = useSaver((s) => s.on && !s.leaving)
+  const clock = useTablet((s) => s.look === 'clock')
+  const [covered, setCovered] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setCovered(want), want ? 900 : 0)
+    return () => clearTimeout(timer)
+  }, [want])
+  return want && clock && covered
+}

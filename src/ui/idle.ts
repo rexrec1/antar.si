@@ -78,7 +78,9 @@ function wake() {
 
 /** Starts watching; returns the function that ends it (App) */
 export function startIdle() {
-  const seen = () => {
+  const seen = (e: Event) => {
+    // The Escape of goHome is no touch
+    if (!e.isTrusted) return
     last = Date.now()
     wentHome = false
   }

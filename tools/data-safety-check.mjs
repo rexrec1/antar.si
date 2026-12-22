@@ -12,8 +12,12 @@ const ok = (c, m) => {
 }
 const b = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 const errors = []
+let last = null
 const device = async () => {
+  // One device at a time: pages left open would go on drawing and slow this one down
+  await last?.close()
   const ctx = await b.newContext({ viewport: { width: 1280, height: 820 }, locale: 'en-US' })
+  last = ctx
   const p = await ctx.newPage()
   p.on('pageerror', (e) => errors.push(e.message))
   await p.goto(BASE)

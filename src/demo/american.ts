@@ -310,8 +310,8 @@ function groundFloor(): Level {
   wall(garage, 'left', 8.6, 'storageRack')
   wall(garage, 'back', 6.5, 'waterHeater', bind('water_heater.us_water_heater'))
   wall(garage, 'left', 4.4, 'boiler', bind('climate.us_boiler'))
-  wall(garage, 'back', 7.4, 'homeBattery', bind('sensor.us_home_battery', 'switch.us_home_battery_backup'))
-  wall(garage, 'back', 8.1, 'powerMeter', bind('sensor.us_home_power'))
+  wall(garage, 'back', 7.4, 'homeBattery', bind('sensor.us_home_battery', 'switch.us_home_battery_backup', 'sensor.us_battery_power', 'sensor.us_battery_given', 'sensor.us_battery_charged'))
+  wall(garage, 'back', 8.1, 'powerMeter', bind('sensor.us_home_power', 'sensor.us_grid_power', 'sensor.us_grid_bought', 'sensor.us_grid_sold'))
   wall(garage, 'back', 7.4, 'siren', bind('siren.us_garage_siren'))
   wall(garage, 'right', 9.2, 'camera', bind('camera.us_garage'))
   wall(garage, 'right', 4.4, 'wallFan', bind('fan.us_garage_exhaust'))
@@ -488,7 +488,7 @@ function groundFloor(): Level {
   put('smartHub', 5.1, 7.3, 0, { ...bind('binary_sensor.us_hub_online', 'update.us_hub_firmware'), y: DESK })
   put('phone', 3.95, 7.55, 0, { ...bind('device_tracker.us_phone', 'sensor.us_phone_battery', 'binary_sensor.us_phone_charging'), y: DESK })
   wall(garage, 'back', 8.1, 'serverRack', bind('switch.us_server_rack'))
-  wall(garage, 'left', 7.2, 'solarInverter', bind('sensor.us_solar_power'))
+  wall(garage, 'left', 7.2, 'solarInverter', bind('sensor.us_solar_power', 'sensor.us_solar_energy'))
   put('ups', 10.6, 3.85, 0, { ...bind('binary_sensor.us_ups_power'), y: 0.9 })
 
   /* --- kitchen: a toaster, a multicooker and a blender on the counters, a wine fridge, a chest freezer in the garage --- */
@@ -824,6 +824,7 @@ const light = (id: string, name: string, on: boolean, attrs: Record<string, unkn
 const sw = (id: string, name: string, on: boolean, attrs: Record<string, unknown> = {}) => ent(`switch.${id}`, on ? 'on' : 'off', name, attrs)
 const bin = (id: string, name: string, on: boolean, device_class: string, min = 120) => ent(`binary_sensor.${id}`, on ? 'on' : 'off', name, { device_class }, min)
 const sensor = (id: string, name: string, value: number | string, device_class: string | null, unit: string) => ent(`sensor.${id}`, String(value), name, { ...(device_class ? { device_class } : {}), unit_of_measurement: unit, state_class: 'measurement' })
+const kwh = (id: string, name: string, value: number) => ent(`sensor.${id}`, String(value), name, { device_class: 'energy', unit_of_measurement: 'kWh', state_class: 'total_increasing' })
 const media = (id: string, name: string, state: string, attrs: Record<string, unknown> = {}) => ent(`media_player.${id}`, state, name, { supported_features: 152463, ...attrs })
 const cover = (id: string, name: string, pos: number, device_class: string, attrs: Record<string, unknown> = {}) =>
   ent(`cover.${id}`, pos > 0 ? 'open' : 'closed', name, { device_class, current_position: pos, supported_features: 15, ...attrs })
@@ -1007,9 +1008,17 @@ export function americanEntities(): HassEntity[] {
     sensor('us_washer_power', t('Washer Power'), 412, 'power', 'W'),
     sensor('us_dryer_power', t('Dryer Power'), 0, 'power', 'W'),
     sensor('us_dishwasher_power', t('Dishwasher Power'), 0, 'power', 'W'),
-    sensor('us_ev_charger_power', t('EV Charger Power'), 7200, 'power', 'W'),
+    // The numbers add up: sun (roof 4100, carport 1850) and wind (640) cover the home (3950, the car included), the rest charges the battery and is sold
+    sensor('us_ev_charger_power', t('EV Charger Power'), 1900, 'power', 'W'),
     sensor('us_home_power', t('Home Power'), 3950, 'power', 'W'),
     sensor('us_solar_power', t('Solar Production'), 4100, 'power', 'W'),
+    sensor('us_grid_power', t('Grid Power'), -1240, 'power', 'W'),
+    sensor('us_battery_power', t('Home Battery Power'), -1400, 'power', 'W'),
+    kwh('us_solar_energy', t('Solar Energy'), 18240),
+    kwh('us_grid_bought', t('Energy Bought'), 9310),
+    kwh('us_grid_sold', t('Energy Sold'), 6120),
+    kwh('us_battery_charged', t('Battery Charged'), 4870),
+    kwh('us_battery_given', t('Battery Discharged'), 4405),
     sensor('us_home_battery', 'Powerwall', 76, 'battery', '%'),
     sensor('us_suv_battery', t('SUV Battery'), 64, 'battery', '%'),
     sensor('us_ebike_battery', t('E-Bike Battery'), 88, 'battery', '%'),

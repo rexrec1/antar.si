@@ -124,6 +124,129 @@ function join(seams: Seam[], P: (v: number) => V3): Line[] {
   return out
 }
 
+/** Steps to the eight neighbors of a grid point */
+const STEP = [
+  [1, 0],
+  [1, 1],
+  [0, 1],
+  [-1, 1],
+  [-1, 0],
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+]
+
+/**
+ * The grid cuts every slope into thousands of small triangles. Here all triangles of one plane become a single face again,
+ * drawn with as few triangles as its outline needs. A grid point stays only where the outlines turn or where three faces
+ * meet: neighbors then share the same corners and no gap can open between them. idx: grid points (row by row, vx in a row);
+ * d: their distance to the eave in grid steps, which is what the height follows.
+ */
+function mergeFaces(idx: number[], d: ArrayLike<number>, vx: number): number[] {
+  const count = idx.length / 3
+  const dirs = STEP.map(([x, z]) => z * vx + x)
+  const dirOf = (from: number, to: number) => dirs.indexOf(to - from)
+  // The triangle on the left of the edge that leaves a point in a direction, and the plane of each triangle
+  const left = new Int32Array(d.length * 8).fill(-1)
+  const plane = new Int32Array(count)
+  const X = (v: number) => v % vx
+  const Z = (v: number) => (v / vx) | 0
+  for (let t = 0; t < count; t++) {
+    const [a, b, c] = [idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2]]
+    left[a * 8 + dirOf(a, b)] = t
+    left[b * 8 + dirOf(b, c)] = t
+    left[c * 8 + dirOf(c, a)] = t
+    // Slopes along x and z, in steps per step: whole numbers
+    const [ux, uz, uy] = [X(b) - X(a), Z(b) - Z(a), d[b] - d[a]]
+    const [wx, wz, wy] = [X(c) - X(a), Z(c) - Z(a), d[c] - d[a]]
+    const det = ux * wz - uz * wx
+    plane[t] = Math.round((uy * wz - uz * wy) / det) * 3 + Math.round((ux * wy - uy * wx) / det)
+  }
+  // Faces: triangles connected over edges with the same slope; what is left on their edges is the outline
+  const face = new Int32Array(count).fill(-1)
+  const next: Map<number, number[]>[] = []
+  const stack: number[] = []
+  for (let s = 0; s < count; s++) {
+    if (face[s] >= 0) continue
+    const f = next.length
+    const out = new Map<number, number[]>()
+    next.push(out)
+    face[s] = f
+    stack.push(s)
+    while (stack.length) {
+      const t = stack.pop()!
+      for (let e = 0; e < 3; e++) {
+        const u = idx[t * 3 + e]
+        const w = idx[t * 3 + ((e + 1) % 3)]
+        const o = left[w * 8 + dirOf(w, u)]
+        if (o >= 0 && plane[o] === plane[s]) {
+          if (face[o] < 0) {
+            face[o] = f
+            stack.push(o)
+          }
+        } else {
+          const ways = out.get(u)
+          if (ways) ways.push(w)
+          else out.set(u, [w])
+        }
+      }
+    }
+  }
+  // Directions in which outlines leave a point: two opposite ones run straight through, and the point is left out
+  const ways = new Uint8Array(d.length)
+  for (const out of next)
+    for (const [u, ws] of out)
+      for (const w of ws) {
+        ways[u] |= 1 << dirOf(u, w)
+        ways[w] |= 1 << dirOf(w, u)
+      }
+  const straight = (v: number) => [17, 34, 68, 136].includes(ways[v])
+  const merged: number[] = []
+  for (const out of next) {
+    const loops: number[][] = []
+    for (const [start, first] of out)
+      while (first.length) {
+        const loop = [start]
+        let from = start
+        let v = first.pop()!
+        while (v !== start) {
+          loop.push(v)
+          const on = out.get(v)!
+          // Two outlines touch in a point: take the sharpest turn to the side of the face, so each stays a simple loop
+          let best = 0
+          if (on.length > 1) {
+            const back = dirOf(v, from)
+            // Counted from the way back, against the clock as seen from above
+            const turn = (w: number) => (back - dirOf(v, w) + 8) % 8 || 8
+            for (let k = 1; k < on.length; k++) if (turn(on[k]) > turn(on[best])) best = k
+          }
+          from = v
+          v = on.splice(best, 1)[0]
+        }
+        loops.push(loop.filter((p) => !straight(p)))
+      }
+    // Seen from above: outlines run against the clock, holes with it
+    const area = (l: number[]) => l.reduce((a, v, i) => a + X(l[(i + 1) % l.length]) * Z(v) - X(v) * Z(l[(i + 1) % l.length]), 0)
+    const flatten = (l: number[]) => l.map((v) => new THREE.Vector2(X(v), -Z(v)))
+    const inside = (v: number, l: number[]) => {
+      let odd = false
+      for (let i = 0, j = l.length - 1; i < l.length; j = i++) {
+        const [xi, zi, xj, zj] = [X(l[i]), Z(l[i]), X(l[j]), Z(l[j])]
+        if (zi > Z(v) !== zj > Z(v) && X(v) < ((xj - xi) * (Z(v) - zi)) / (zj - zi) + xi) odd = !odd
+      }
+      return odd
+    }
+    const outer = loops.filter((l) => l.length > 2 && area(l) > 0)
+    const holes = loops.filter((l) => l.length > 2 && area(l) < 0)
+    for (const o of outer) {
+      const own = outer.length > 1 ? holes.filter((h) => h.some((v) => !o.includes(v) && inside(v, o))) : holes
+      const all = [...o, ...own.flat()]
+      for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(flatten(o), own.map(flatten))) merged.push(all[a], all[b], all[c])
+    }
+  }
+  return merged
+}
+
 /** Extrudes an open profile ([across, up] points, seen looking along the line from left to right) along the lines and closes the ends */
 function extrude(lines: Line[], profile: [number, number][], extend: number): THREE.BufferGeometry {
   const pos: number[] = []
@@ -239,36 +362,25 @@ export function roofGeometry(level: Level, above: Level[], style: RoofStyle = 't
   // ROOF_MAX (the limit lies on a grid line, so the edge of the flat part is not a jagged line either)
   const cap = Math.round((ROOF_MAX / ROOF_PITCH + OVER) / CELL)
   const hOf = (d: number) => WALL_H + LIFT + ROOF_PITCH * (Math.min(d, cap) * CELL - OVER)
-  const vid = new Int32Array(vx * (nz + 1)).fill(-1)
-  const pos: number[] = []
-  const vert = (i: number, j: number) => {
-    const k = j * vx + i
-    if (vid[k] < 0) {
-      vid[k] = pos.length / 3
-      pos.push(minX + i * CELL, hOf(dv[k]), minZ + j * CELL)
-    }
-    return vid[k]
-  }
-  const idx: number[] = []
-  const tri = (a: number, b: number, c: number) => idx.push(a, b, c)
+  // Two triangles in a cell; points are numbered row by row, vx in a row
+  const cells: number[] = []
+  const steps = Float64Array.from(dv, (v) => Math.min(v, cap))
   for (let j = 0; j < nz; j++)
     for (let i = 0; i < nx; i++) {
       if (!eave[j * nx + i]) continue
-      const a = vert(i, j)
-      const b = vert(i + 1, j)
-      const c = vert(i, j + 1)
-      const d = vert(i + 1, j + 1)
+      const a = j * vx + i
+      const b = a + 1
+      const c = a + vx
+      const d = c + 1
       // Diagonal: the one closer to the true height at the cell center (the crease runs along that diagonal)
-      const mid = hOf(dc[j * nx + i] - 0.5)
-      const y = (v: number) => pos[v * 3 + 1]
-      if (Math.abs((y(a) + y(d)) / 2 - mid) <= Math.abs((y(b) + y(c)) / 2 - mid)) {
-        tri(a, c, d)
-        tri(a, d, b)
-      } else {
-        tri(a, c, b)
-        tri(b, c, d)
-      }
+      const mid = Math.min(dc[j * nx + i] - 0.5, cap)
+      if (Math.abs((steps[a] + steps[d]) / 2 - mid) <= Math.abs((steps[b] + steps[c]) / 2 - mid)) cells.push(a, c, d, a, d, b)
+      else cells.push(a, c, b, b, c, d)
     }
+  const faces = mergeFaces(cells, steps, vx)
+  const order = new Map([...new Set(faces)].map((v, i) => [v, i]))
+  const pos = [...order.keys()].flatMap((k) => [minX + (k % vx) * CELL, hOf(dv[k]), minZ + Math.floor(k / vx) * CELL])
+  const idx = faces.map((k) => order.get(k)!)
   const top = new THREE.BufferGeometry()
   top.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
   top.setIndex(idx)

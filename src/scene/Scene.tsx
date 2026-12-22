@@ -12,6 +12,7 @@ import type { Item, Level, Room } from '@/model/types'
 import { rectsOf } from '@/model/geometry'
 import { setGridHoles } from '@/model/pets'
 import { stairwellsOf } from '@/model/stairwell'
+import { useResting } from '@/ui/saverState'
 import { useHouseLook } from '@/ui/useHouseLook'
 import { cameraApi, FOV, useView } from './camera'
 import { CameraFeeds } from './CameraFeeds'
@@ -763,6 +764,17 @@ const CAPTURE = (() => {
   }
 })()
 
+/** Time of the scene's animations; it goes on after the scene has rested (R3F sets it back to 0 then) */
+let sceneTime = 0
+function keepTime(clock: THREE.Clock) {
+  if (clock.elapsedTime + 0.5 < sceneTime) clock.elapsedTime += sceneTime
+  sceneTime = clock.elapsedTime
+}
+function ClockKeeper() {
+  useFrame(({ clock }) => keepTime(clock), -1000)
+  return null
+}
+
 export default function Scene() {
   const plan = useView((s) => s.plan)
   const lite = useView((s) => s.lite)
@@ -773,12 +785,19 @@ export default function Scene() {
   // Standard: at most 1.5x instead of 2x on Retina screens nearly halves the pixel count, the difference is hard to see
   const most = quality === 'high' ? 2 : quality === 'auto' && step != null ? (STEPS[step] ?? 1) : 1.5
   const dpr: [number, number] = CAPTURE ? [2, 2] : lite ? [1, 1] : [Math.min(1, most), most]
+  // Under the clock of a wall tablet (ui/Saver.tsx) nothing is drawn; the home is up to date again before the clock is gone
+  const resting = useResting()
+  useEffect(() => {
+    if (resting) return
+    const again = [40, 260].map((ms) => setTimeout(() => markShadows(3), ms))
+    return () => again.forEach(clearTimeout)
+  }, [resting])
 
   return (
     <Canvas
       // Lite mode changes the shadow setting, so the canvas is rebuilt (materials are recompiled).
       key={lite ? 'lite' : 'full'}
-      frameloop="demand"
+      frameloop={resting ? 'never' : 'demand'}
       shadows={lite ? false : 'percentage'}
       dpr={dpr}
       performance={{ min: 0.6, debounce: 250 }}
@@ -788,6 +807,7 @@ export default function Scene() {
         gl.toneMappingExposure = 1
       }}
     >
+      <ClockKeeper />
       <BatchLayer>
         <Contents />
       </BatchLayer>

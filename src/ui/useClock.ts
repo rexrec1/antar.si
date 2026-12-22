@@ -34,3 +34,15 @@ export function useClock() {
 
 export const clockText = (d: Date) => d.toLocaleTimeString(currentLang(), { hour: 'numeric', minute: '2-digit' })
 export const dayText = (d: Date) => d.toLocaleDateString(currentLang(), { weekday: 'long', day: 'numeric', month: 'long' })
+
+/** The hours and minutes apart from "AM" and "PM", which a large clock shows small; first: before the time (Korean, Chinese) */
+export function clockParts(d: Date): { time: string; half: string; first: boolean } {
+  const parts = new Intl.DateTimeFormat(currentLang(), { hour: 'numeric', minute: '2-digit' }).formatToParts(d)
+  const at = parts.findIndex((p) => p.type === 'dayPeriod')
+  const time = parts
+    .filter((_, i) => i !== at)
+    .map((p) => p.value)
+    .join('')
+    .trim()
+  return { time, half: at < 0 ? '' : parts[at].value, first: at === 0 }
+}

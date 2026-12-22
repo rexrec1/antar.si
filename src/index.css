@@ -42,6 +42,11 @@
   --chart: #3d5afe;
   --chart-heat: #f4642e;
   --chart-cool: #2f80ff;
+  /* Where power comes from (ui/EnergyFlow.tsx): sun, wind, battery, grid; told apart with every kind of color vision */
+  --from-sun: #e08c00;
+  --from-wind: #0a93b8;
+  --from-battery: #5a9216;
+  --from-grid: #5b62e8;
   --glass-border: rgb(255 255 255 / 0.7);
   --glass-blur: 22px;
   --shadow: 0 1px 1px rgb(17 20 28 / 0.05), 0 10px 34px rgb(17 20 28 / 0.12);
@@ -80,6 +85,10 @@ body[data-night='1'] {
   --chart: #6b82ff;
   --chart-heat: #e8703c;
   --chart-cool: #3f8ef5;
+  --from-sun: #d08a10;
+  --from-wind: #1597b5;
+  --from-battery: #5f9a1f;
+  --from-grid: #6f74ef;
   --glass-border: rgb(255 255 255 / 0.09);
   --shadow: 0 1px 1px rgb(0 0 0 / 0.35), 0 12px 36px rgb(0 0 0 / 0.42);
   --knob: #f4f5f7;
@@ -447,11 +456,95 @@ body[data-glass='0'] .pop-in {
   animation: ring-shake 1.2s ease-in-out infinite;
   transform-origin: 50% 10%;
 }
+
+/*
+ * The clock of a wall tablet (ui/Saver.tsx): dark by day too, so the digits are bright and the screen glares at nobody;
+ * nearly black at night. Over the living home there is no background: only the interface fades away.
+ */
+@keyframes saver-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes saver-out {
+  to {
+    opacity: 0;
+  }
+}
+.saver-in {
+  animation: saver-in 800ms ease both;
+}
+.saver-out {
+  animation: saver-out 420ms ease both;
+}
+.saver-day {
+  background: radial-gradient(120% 90% at 78% 8%, #3b4660 0%, #242b3b 42%, #151922 100%);
+}
+.saver-night {
+  background: radial-gradient(120% 90% at 78% 8%, #141823 0%, #0a0c12 45%, #050609 100%);
+}
+#saver .tinted {
+  background: color-mix(in oklab, var(--tint) 30%, transparent);
+  color: color-mix(in oklab, var(--tint) 55%, #fff);
+}
+main > :not([data-scene]) {
+  transition: opacity 600ms ease;
+}
+body[data-saver='home'] main > :not([data-scene]) {
+  opacity: 0;
+}
+
+/* A wrong PIN (ui/PinPad.tsx): the dots shake their head */
+@keyframes pin-wrong {
+  20% {
+    transform: translateX(-9px);
+  }
+  40% {
+    transform: translateX(8px);
+  }
+  60% {
+    transform: translateX(-5px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+.pin-wrong {
+  animation: pin-wrong 340ms ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cam-in,
   .cam-shade,
   .live-dot,
-  .ring-shake {
+  .ring-shake,
+  .pin-wrong {
     animation: none;
+  }
+}
+
+/* Power on its way (ui/EnergyFlow.tsx): a dot travels from --fx, --fy to --tx, --ty */
+@keyframes power-dot {
+  0% {
+    transform: translate(var(--fx), var(--fy));
+    opacity: 0;
+  }
+  18%,
+  82% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--tx), var(--ty));
+    opacity: 0;
+  }
+}
+.power-dot {
+  animation: power-dot linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Standing dots, closer together toward the side the power goes to */
+  .power-dot {
+    animation: none;
+    transform: translate(var(--sx), var(--sy));
   }
 }

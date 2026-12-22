@@ -11,6 +11,7 @@ import { isLightKind } from '@/model/catalog'
 import { levelName, useLayout } from '@/model/layoutStore'
 import { useView } from '@/scene/camera'
 import { AlarmControl } from './AlarmControl'
+import { AttentionChip } from './Attention'
 import { itemName } from './Bindings'
 import { useCameras } from './cameraState'
 import { chipClass } from './chip'
@@ -31,7 +32,7 @@ import { useWheelScrollX } from './useWheelScrollX'
 import { WeatherTile } from './WeatherTile'
 
 /*
- * Status chips of the whole home, one row over the scene: lights on, temperature, weather, open doors and windows, running
+ * Status chips of the whole home, one row over the scene: what needs a look (only when there is something), lights on, temperature, weather, open doors and windows, running
  * devices, power, security, who is home, cameras. A chip is an icon and a value; a press opens the list behind it, with the
  * switches right there. The row scrolls sideways when it does not fit.
  */
@@ -281,6 +282,7 @@ export default function KpiTiles() {
       data-wheel-row="chips"
       className="pointer-events-none absolute left-0 top-0 z-30 flex max-w-full gap-2 overflow-x-auto px-2 pb-12 pt-1 [mask-image:linear-gradient(90deg,#000_calc(100%-20px),transparent)] [scrollbar-width:none] *:pointer-events-auto sm:px-4 lg:max-w-[calc(100%-var(--panel)-60px)]"
     >
+      <AttentionChip />
       <Chip id="kpi-lights" icon={Lightbulb} label={t('Lights on')} value={String(lists.lit.length)} tint={lists.lit.length ? 'var(--sun)' : null}>
         {(close) => <Lights lists={lists} close={close} />}
       </Chip>

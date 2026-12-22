@@ -275,6 +275,14 @@ function Band({ e, history, range }: { e: HassEntity; history: History; range: R
   )
 }
 
+const HOUR = 3_600_000
+/** Bars of the hours of a day in a unit, for values that belong to no single entity (energy of the home) */
+export function HourBars({ hours, unit }: { hours: { t: number; kwh: number }[]; unit: string }) {
+  const e: HassEntity = { entity_id: 'sensor.hours', state: '', attributes: { unit_of_measurement: unit } }
+  const start = hours[0].t
+  return <Plot e={e} range="day" history={{ form: 'bars', start, end: new Date(start).setHours(24, 0, 0, 0), points: hours.map((h) => ({ t: h.t, v: h.kwh })), step: HOUR, spans: [] }} />
+}
+
 /** History of an entity with its range choice */
 export function HistoryChart({ e }: { e: HassEntity }) {
   const [range, setRange] = useState<Range>('day')

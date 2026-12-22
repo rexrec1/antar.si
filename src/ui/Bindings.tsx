@@ -12,6 +12,7 @@ import type { Item, ItemKind, Room } from '@/model/types'
 import { canToggle, MOMENTARY, toggle } from '@/ha/actions'
 import { currentLang, formatNumber, lower, t } from '@/i18n'
 import { EntityControls } from './Controls'
+import { hasHistory, HistoryChart } from './HistoryChart'
 import { tick } from './haptics'
 import { Switch } from './Switch'
 import { tintIn } from './tints'
@@ -292,6 +293,7 @@ function ExtraRow({ e, item, tag }: { e: HassEntity; item: Item; tag?: string | 
 /** Bound entities other than the main one: readings as tiles, controllable ones as expandable rows. */
 export function BindingSummary({ item }: { item: Item }) {
   const entities = useHa((s) => s.entities)
+  const [shown, setShown] = useState<string | null>(null)
   const extras = bindingsOf(item)
     .filter((id) => id !== item.entityId)
     .map((id) => entities[id])
@@ -299,16 +301,32 @@ export function BindingSummary({ item }: { item: Item }) {
   if (!extras.length) return null
   const readings = extras.filter(isReading)
   const actions = extras.filter((e) => !isReading(e))
+  const past = readings.find((e) => e.entity_id === shown)
   return (
     <div className="grid gap-2">
       {readings.length > 0 && (
         <div className="grid grid-cols-2 gap-2">
           {readings.map((e) => (
-            <div key={e.entity_id} className="min-w-0 rounded-[18px] bg-surface-2 px-3.5 py-2.5" title={`${friendlyName(e)} (${e.entity_id})`}>
-              <p className="truncate text-[12.5px] text-ink-2">{roleLabel(e)}</p>
-              <p className="truncate text-[17px] font-semibold tabular-nums">{stateLabel(e)}</p>
-            </div>
+            <button
+              key={e.entity_id}
+              type="button"
+              data-reading={e.entity_id}
+              disabled={!hasHistory(e)}
+              aria-expanded={hasHistory(e) ? shown === e.entity_id : undefined}
+              onClick={() => (tick(), setShown(shown === e.entity_id ? null : e.entity_id))}
+              className={`min-w-0 touch-manipulation rounded-[18px] px-3.5 py-2.5 text-left transition-colors ${shown === e.entity_id ? 'bg-ink text-surface' : 'bg-surface-2'}`}
+              title={`${friendlyName(e)} (${e.entity_id})`}
+            >
+              <span className={`block truncate text-[12.5px] ${shown === e.entity_id ? 'opacity-70' : 'text-ink-2'}`}>{roleLabel(e)}</span>
+              <span className="block truncate text-[17px] font-semibold tabular-nums">{stateLabel(e)}</span>
+            </button>
           ))}
+        </div>
+      )}
+      {/* A press on a reading opens its past below the tiles */}
+      {past && (
+        <div className="rounded-[20px] bg-surface-2 p-3.5 [--surface-2:var(--surface-solid)]">
+          <HistoryChart key={past.entity_id} e={past} />
         </div>
       )}
       {actions.map((e) => (

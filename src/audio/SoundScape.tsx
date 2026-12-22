@@ -16,9 +16,10 @@ import { petsDebug } from '@/scene/petsDebug'
 import { robotAt } from '@/scene/robotLive'
 import { streetDebug } from '@/scene/streetPlan'
 import { sunOf } from '@/scene/sun'
+import { useSaver } from '@/ui/saverState'
 import { amb } from './ambienceState'
 import { rand } from './dsp'
-import { type Bus, installSound, type LoopSpec, play, setLoops, setMuffler, setPoseSource, useSound } from './engine'
+import { type Bus, hush, installSound, type LoopSpec, play, setLoops, setMuffler, setPoseSource, useSound } from './engine'
 import type { ShotName } from './shots'
 import type { VoiceName } from './voices'
 
@@ -554,7 +555,11 @@ export function SoundScape() {
     const offRun = useSound.subscribe((s, p) => {
       if (s.running && !p.running) tick()
     })
+    // The clock of a wall tablet: the home is quiet under it
+    const offSaver = useSaver.subscribe((s) => hush(s.on && !s.leaving))
     return () => {
+      offSaver()
+      hush(false)
       clearInterval(id)
       offHa()
       offLayout()

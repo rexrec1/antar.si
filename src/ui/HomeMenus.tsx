@@ -4,6 +4,7 @@ import { AMERICAN_NAME, americanLayout } from '@/demo/american'
 import { findAmericanHome, openAmericanHome } from '@/demo/demoHomes'
 import { homeDir, homeLayout, switchHomeAnimated } from './homeSwitch'
 import { blockText, useSync } from '@/ha/planSync'
+import { guarded } from './pin'
 import { usePlanHistory } from './planHistoryState'
 import { useHa } from '@/ha/store'
 import { activeHomeId, activeLevel, homesOf, levelName, useLayout } from '@/model/layoutStore'
@@ -128,7 +129,7 @@ export function HomeSwitcher() {
                   {h.id === homeId ? <Check size={15} className="shrink-0" /> : <House size={15} className="shrink-0 text-ink-3" />}
                   <span className="truncate">{h.name}</span>
                 </button>
-                <button type="button" className={iconBtn} title={t('Rename')} onClick={() => setEditing(h.id)}>
+                <button type="button" className={iconBtn} title={t('Rename')} onClick={() => guarded(() => setEditing(h.id))}>
                   <Pencil size={13} />
                 </button>
                 {homes.length > 1 && (
@@ -137,7 +138,7 @@ export function HomeSwitcher() {
                     className={confirm === h.id ? confirmBtn : iconBtn}
                     title={confirm === h.id ? t('Click again to delete') : t('Delete home')}
                     onClick={() => {
-                      if (confirm !== h.id) return setConfirm(h.id)
+                      if (confirm !== h.id) return guarded(() => setConfirm(h.id))
                       L().deleteHome(h.id)
                       setConfirm(null)
                       useHa.setState({ notice: t('"{name}" deleted.', { name: h.name }) })
@@ -165,7 +166,7 @@ export function HomeSwitcher() {
               />
             </div>
           ) : (
-            <button type="button" id="home-add" className={row(false)} onClick={() => setAdding(true)}>
+            <button type="button" id="home-add" className={row(false)} onClick={() => guarded(() => setAdding(true))}>
               <Plus size={15} className="text-brand" />
               {t('Add a new home')}
             </button>
@@ -189,7 +190,7 @@ export function HomeSwitcher() {
             id="plan-history-open"
             onClick={() => {
               setOpen(false)
-              usePlanHistory.setState({ open: true })
+              guarded(() => usePlanHistory.setState({ open: true }))
             }}
             className="mx-1 mt-1 flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[12px] font-semibold text-brand hover:bg-surface-2"
           >

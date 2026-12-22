@@ -23,6 +23,7 @@ import { ClimateControl } from './ClimateControl'
 import { CoverControl } from './CoverControl'
 import { Choices, FanControl, LockControl, PowerTile, RobotControl } from './DeviceControls'
 import { tick } from './haptics'
+import { hasHistory, HistoryChart } from './HistoryChart'
 import { HoldButton } from './HoldButton'
 import { LightControl } from './LightControl'
 import { MediaControl } from './MediaControl'
@@ -88,8 +89,14 @@ export function EntityControls({ e, item }: { e: HassEntity; item?: Item }) {
     case 'alarm_control_panel':
       return <AlarmControl e={e} />
   }
+  // A sensor: its value, and how it got there
   if (isReading(e)) {
-    return <p className="rounded-[20px] bg-surface-2 px-4 py-3.5 text-[24px] font-semibold tabular-nums">{stateLabel(e)}</p>
+    return (
+      <div className="grid gap-3">
+        <p className="rounded-[20px] bg-surface-2 px-4 py-3.5 text-[24px] font-semibold tabular-nums">{stateLabel(e)}</p>
+        {hasHistory(e) && <HistoryChart e={e} />}
+      </div>
+    )
   }
 
   if (d === 'humidifier') {

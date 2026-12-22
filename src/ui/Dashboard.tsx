@@ -59,11 +59,12 @@ import { KIND_ICON } from './kindIcons'
 import PeopleRows from './PeopleRows'
 import { RoomIcon } from './RoomIcon'
 import { nameIn } from './shortName'
+import { guarded } from './pin'
 import { Switch } from './Switch'
 import { inkOn, lightFill, tintIn, tintOf } from './tints'
 import { clockText, dayText, useClock } from './useClock'
 import { useCameraList } from './useCameraList'
-import { fmt, itemsOf, roomAir } from './useHome'
+import { fmt, itemsOf, roomAir, useHomeLists } from './useHome'
 
 /*
  * Dashboard: the "Dashboard" tab of the top bar. The rooms of every floor as cards, with a direct control on each device
@@ -179,8 +180,8 @@ const word = 'flex h-10 shrink-0 touch-manipulation items-center gap-1.5 rounded
 
 /** What a stray touch must not do (ha/guard.ts): a small held button at the end of the row */
 const Hold = ({ label, Icon, tint, onHold }: { label: string; Icon: LucideIcon; tint: string; onHold: () => void }) => (
-  <span className="w-36 shrink-0">
-    <HoldButton label={label} Icon={Icon} tint={tint} onHold={onHold} className="h-10 rounded-full !text-[13px] pointer-coarse:h-11" />
+  <span className="w-fit max-w-44 shrink-0">
+    <HoldButton label={label} Icon={Icon} tint={tint} onHold={onHold} className="h-10 rounded-full !px-3.5 !text-[13px] pointer-coarse:h-11" />
   </span>
 )
 
@@ -563,7 +564,9 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
   const locks = all.filter((e) => e.entity_id.startsWith('lock.'))
   const cameras = useCameraList()
   const safety = all.filter((e) => e.entity_id.startsWith('binary_sensor.') && ['smoke', 'gas', 'carbon_monoxide', 'moisture', 'safety', 'problem'].includes(deviceClass(e)))
-  const openings = all.filter((e) => e.entity_id.startsWith('binary_sensor.') && ['door', 'window', 'opening', 'garage_door'].includes(deviceClass(e)) && e.state === 'on')
+  // Doors and windows of the plan (their sensors, garage doors and gates), and open ones that are not in it
+  const lists = useHomeLists()
+  const openings = [...lists.open.map((p) => p.e), ...all.filter((e) => e.entity_id.startsWith('binary_sensor.') && ['door', 'window', 'opening', 'garage_door'].includes(deviceClass(e)) && e.state === 'on' && !bound.has(e.entity_id))]
   const power = useMemo(() => energyNow(all), [all])
   // Without a meter for the whole home: the devices that are measured
   const watts = mainPower(power) ?? (power.devices.length ? power.devices.reduce((a, d) => a + d.watts, 0) : null)
@@ -825,8 +828,9 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
               id="dash-customize"
               aria-pressed={editing}
               onClick={() => {
-                setEditing((v) => !v)
                 setResetAsk(false)
+                if (editing) setEditing(false)
+                else guarded(() => setEditing(true))
               }}
               title={t('Customize the dashboard')}
               className={`flex h-11 touch-manipulation items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold ${editing ? 'bg-brand text-on-brand hover:bg-brand-600' : 'glass text-ink'}`}

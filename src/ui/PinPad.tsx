@@ -49,7 +49,7 @@ export function PinKeys({ digits, wrong, onDone }: { digits: number; wrong: bool
               type="button"
               aria-label={k === 'back' ? t('Delete the last digit') : k}
               onClick={() => press(k)}
-              className="grid size-[74px] touch-manipulation place-items-center rounded-full bg-surface-2 text-[26px] font-semibold tabular-nums transition-colors active:bg-line"
+              className="grid size-[74px] touch-manipulation place-items-center rounded-full bg-surface-2 text-[26px] font-semibold transition-colors active:bg-line"
             >
               {k === 'back' ? <Delete size={24} className="text-ink-2" /> : k}
             </button>

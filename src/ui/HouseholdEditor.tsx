@@ -1,4 +1,4 @@
-import { BedDouble, Cat, Dog, Plus, Trash2, UserPlus } from 'lucide-react'
+import { BedDouble, Cat, Dog, Lock, Plus, Trash2, UserPlus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { t } from '@/i18n'
 import { CATALOG, OPTIONS, sizeOf } from '@/model/catalog'
@@ -8,6 +8,7 @@ import { bedChoices, MAX_PETS, MAX_RESIDENTS, newResident, PET_BEDS, petHome, pe
 import type { Gender, Item, Layout, Level, Resident } from '@/model/types'
 import { useView } from '@/scene/camera'
 import { PersonAvatar } from './PersonAvatar'
+import { guarded, usePin } from './pin'
 import { Switch } from './Switch'
 import { useHousehold, useWhereabouts, type Whereabouts } from './useHousehold'
 
@@ -180,6 +181,8 @@ export default function HouseholdEditor() {
   const where = useWhereabouts()
   const beds = useMemo(() => bedChoices(layout, ['bed']), [layout])
   const pets = useMemo(() => petsOf(layout), [layout])
+  // A tablet with a PIN shows who is home to everyone, and changes the household only for those who know it (ui/pin.ts)
+  const locked = usePin((s) => Boolean(s.saved) && !s.open)
   if (!layout) return null
   const floors = layout.levels.length > 1
   const save = (next: Resident[], ignored?: string[]) => setHousehold(next, ignored)
@@ -204,60 +207,68 @@ export default function HouseholdEditor() {
   const addBtn = 'flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-surface-2 text-[12.5px] font-semibold text-ink-2 hover:text-ink disabled:opacity-40'
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3" id="household-editor">
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-        <span className="text-[12px] font-semibold text-ink-2">{t('Household')}</span>
-        {people.map((p, i) => (
-          <PersonRow
-            key={p.id}
-            person={p}
-            where={where.find((w) => w.person.id === p.id)}
-            index={i}
-            count={people.length}
-            beds={beds}
-            floors={floors}
-            onChange={(next) => save(people.map((q) => (q.id === p.id ? next : q)))}
-            onRemove={() => remove(p)}
-          />
-        ))}
-        {others.length > 0 && people.length < MAX_RESIDENTS && (
-          <div className="flex flex-wrap gap-1.5" id="resident-others">
-            {others.map((e) => (
-              <button key={e.entity_id} type="button" data-add-person={e.entity_id} onClick={() => addPerson(e.entity_id)} className="flex min-h-9 items-center gap-1.5 rounded-full border border-dashed border-line px-3 text-[12px] font-semibold text-ink-2 hover:border-brand hover:text-brand">
-                <UserPlus size={14} />
-                {nameOfPerson(e)}
-              </button>
-            ))}
-          </div>
-        )}
-        <button type="button" id="resident-add" className={addBtn} disabled={people.length >= MAX_RESIDENTS} onClick={() => save([...people, newResident(people.length)])}>
-          <Plus size={15} />
-          {t('Add a person')}
+      {locked && (
+        <button type="button" id="household-unlock" onClick={() => guarded(() => {})} className={`${addBtn} min-h-11`}>
+          <Lock size={15} />
+          {t('Enter the PIN to make changes')}
         </button>
-        {!beds.length && <p className="text-[11px] leading-relaxed text-ink-3">{t('Add beds in edit mode (Furniture) to choose where everyone sleeps.')}</p>}
-        {persons.length > 0 && <SwitchRow id="people-auto" label={t('Add people from Home Assistant by themselves')} on={auto} onChange={setAuto} />}
-      </div>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 border-t border-line pt-3">
-        <span className="text-[12px] font-semibold text-ink-2">{t('Pets')}</span>
-        {pets.map(({ item, level: on }, i) => (
-          <PetRow key={item.id} pet={item} level={on} layout={layout} floors={floors} index={i} />
-        ))}
-        <div className="flex gap-1.5">
-          <button type="button" id="pet-add-cat" className={addBtn} disabled={!level?.rooms.length || petsHere >= MAX_PETS} onClick={() => addPet('cat')}>
+      )}
+      <fieldset disabled={locked} className="contents">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
+          <span className="text-[12px] font-semibold text-ink-2">{t('Household')}</span>
+          {people.map((p, i) => (
+            <PersonRow
+              key={p.id}
+              person={p}
+              where={where.find((w) => w.person.id === p.id)}
+              index={i}
+              count={people.length}
+              beds={beds}
+              floors={floors}
+              onChange={(next) => save(people.map((q) => (q.id === p.id ? next : q)))}
+              onRemove={() => remove(p)}
+            />
+          ))}
+          {others.length > 0 && people.length < MAX_RESIDENTS && (
+            <div className="flex flex-wrap gap-1.5" id="resident-others">
+              {others.map((e) => (
+                <button key={e.entity_id} type="button" data-add-person={e.entity_id} onClick={() => addPerson(e.entity_id)} className="flex min-h-9 items-center gap-1.5 rounded-full border border-dashed border-line px-3 text-[12px] font-semibold text-ink-2 hover:border-brand hover:text-brand">
+                  <UserPlus size={14} />
+                  {nameOfPerson(e)}
+                </button>
+              ))}
+            </div>
+          )}
+          <button type="button" id="resident-add" className={addBtn} disabled={people.length >= MAX_RESIDENTS} onClick={() => save([...people, newResident(people.length)])}>
             <Plus size={15} />
-            <Cat size={15} />
-            {t('Cat')}
+            {t('Add a person')}
           </button>
-          <button type="button" id="pet-add-dog" className={addBtn} disabled={!level?.rooms.length || petsHere >= MAX_PETS} onClick={() => addPet('dog')}>
-            <Plus size={15} />
-            <Dog size={15} />
-            {t('Dog')}
-          </button>
+          {!beds.length && <p className="text-[11px] leading-relaxed text-ink-3">{t('Add beds in edit mode (Furniture) to choose where everyone sleeps.')}</p>}
+          {persons.length > 0 && <SwitchRow id="people-auto" label={t('Add people from Home Assistant by themselves')} on={auto} onChange={setAuto} />}
         </div>
-        <p className="text-[11px] leading-relaxed text-ink-3">{t('A new pet joins the floor you are viewing; move it in edit mode. Cat and dog beds are in the Pets tab of edit mode.')}</p>
-      </div>
-      <div className="border-t border-line pt-3">
-        <SwitchRow id="names-toggle" label={t('Names above people and pets')} on={names} onChange={setNames} />
-      </div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 border-t border-line pt-3">
+          <span className="text-[12px] font-semibold text-ink-2">{t('Pets')}</span>
+          {pets.map(({ item, level: on }, i) => (
+            <PetRow key={item.id} pet={item} level={on} layout={layout} floors={floors} index={i} />
+          ))}
+          <div className="flex gap-1.5">
+            <button type="button" id="pet-add-cat" className={addBtn} disabled={!level?.rooms.length || petsHere >= MAX_PETS} onClick={() => addPet('cat')}>
+              <Plus size={15} />
+              <Cat size={15} />
+              {t('Cat')}
+            </button>
+            <button type="button" id="pet-add-dog" className={addBtn} disabled={!level?.rooms.length || petsHere >= MAX_PETS} onClick={() => addPet('dog')}>
+              <Plus size={15} />
+              <Dog size={15} />
+              {t('Dog')}
+            </button>
+          </div>
+          <p className="text-[11px] leading-relaxed text-ink-3">{t('A new pet joins the floor you are viewing; move it in edit mode. Cat and dog beds are in the Pets tab of edit mode.')}</p>
+        </div>
+        <div className="border-t border-line pt-3">
+          <SwitchRow id="names-toggle" label={t('Names above people and pets')} on={names} onChange={setNames} />
+        </div>
+      </fieldset>
     </div>
   )
 }

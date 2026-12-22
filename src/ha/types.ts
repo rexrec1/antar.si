@@ -3,6 +3,8 @@ export interface HassEntity {
   state: string
   attributes: Record<string, unknown>
   last_changed?: string
+  /** Also moves when only an attribute changed */
+  last_updated?: string
 }
 
 export type Entities = Record<string, HassEntity>

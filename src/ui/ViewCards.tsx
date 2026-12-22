@@ -1,7 +1,7 @@
-import { ChevronDown, ChevronUp, Droplets, Fish, Group, Link, Pencil, PersonStanding, Sparkles, Thermometer, TriangleAlert, Wind } from 'lucide-react'
+import { ChartSpline, ChevronDown, ChevronUp, Droplets, Fish, Group, Link, Pencil, PersonStanding, Sparkles, Thermometer, TriangleAlert, Wind } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { switchLights, toggle } from '@/ha/actions'
-import { domainOf, friendlyName, isActive, isUnavailable, num, relativeTime, supportsBrightness } from '@/ha/derive'
+import { domainOf, friendlyName, isActive, isReading, isUnavailable, num, relativeTime, supportsBrightness } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { t, tn } from '@/i18n'
@@ -13,12 +13,16 @@ import { activeHomeId, activeLevel, homesOf, levelName, useLayout } from '@/mode
 import { localDomain } from '@/model/localDevices'
 import type { Item, Room } from '@/model/types'
 import { useView } from '@/scene/camera'
+import { AttentionTop } from './Attention'
 import { BindingSummary, itemName, itemStateLabel } from './Bindings'
 import { CardHeader } from './CardHeader'
 import { body, mainButton, panel, wideButton } from './cardStyles'
+import { ClockText } from './ClockText'
 import { EntityControls } from './Controls'
 import { DeviceTile } from './DeviceTile'
+import { enterEdit } from './editMode'
 import { tick } from './haptics'
+import { hasHistory, HistoryChart } from './HistoryChart'
 import { KIND_ICON } from './kindIcons'
 import { regenerateFromHa } from './regenerate'
 import { RoomIcon } from './RoomIcon'
@@ -26,7 +30,7 @@ import { roomIcon } from './roomIcons'
 import { RoomLights } from './RoomLights'
 import { rich } from './rich'
 import { tintIn } from './tints'
-import { clockText, dayText, useClock } from './useClock'
+import { dayText, useClock } from './useClock'
 import { useGroupSize, useHeatingSummary } from './useGroups'
 import { fmt, itemsOf, type RoomStats } from './useHome'
 import { useWheelScrollX } from './useWheelScrollX'
@@ -38,6 +42,25 @@ import { useWheelScrollX } from './useWheelScrollX'
 
 /* ---------- a device ---------- */
 
+/** The past of a device behind one press: when it was on, how far a cover was open. Sensors show it at once (ui/Controls.tsx). */
+function PastOf({ e }: { e: HassEntity }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="rounded-[20px] bg-surface-2" data-past>
+      <button type="button" aria-expanded={open} onClick={() => (tick(), setOpen(!open))} className="flex h-13 w-full touch-manipulation items-center gap-3 px-3.5 text-left text-[13.5px] font-semibold">
+        <ChartSpline size={18} className="shrink-0 text-ink-3" />
+        <span className="min-w-0 flex-1 truncate">{t('History')}</span>
+        <ChevronDown size={17} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="px-3.5 pb-3.5 pt-0.5 [--surface-2:var(--surface-solid)]">
+          <HistoryChart e={e} />
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** Controls that show the state themselves (the dial, what plays, the locked sign, how bright, how far open): no line of text above them */
 const tellsItself = (e: HassEntity) => {
   const d = domainOf(e.entity_id)
@@ -48,7 +71,6 @@ const tellsItself = (e: HassEntity) => {
 export function ItemView({ item, room }: { item: Item; room?: Room }) {
   const entity = useHa((s) => (item.entityId ? s.entities[item.entityId] : undefined))
   const select = useLayout((s) => s.select)
-  const setMode = useLayout((s) => s.setMode)
   const title = itemName(item, entity)
   const kind = CATALOG[item.kind].label
   const groupSize = useGroupSize(item)
@@ -81,6 +103,7 @@ export function ItemView({ item, room }: { item: Item; room?: Room }) {
         )}
         {(item.kind === 'aquarium' || item.kind === 'fishbowl') && <AquariumFeed item={item} />}
         <BindingSummary item={item} />
+        {hasHistory(entity) && !isReading(entity) && <PastOf key={entity.entity_id} e={entity} />}
         {groupSize > 1 && (
           <p className="flex items-center gap-1.5 px-1 text-[12.5px] text-ink-2">
             <Group size={15} className="shrink-0 text-ink-3" />
@@ -97,10 +120,7 @@ export function ItemView({ item, room }: { item: Item; room?: Room }) {
             {localDomain(item) && <p className="px-1 text-[12.5px] leading-relaxed text-ink-3">{t('Until then, a click in view mode turns it on and off on this screen only.')}</p>}
             <button
               type="button"
-              onClick={() => {
-                setMode('edit')
-                select({ type: 'item', id: item.id })
-              }}
+              onClick={() => enterEdit(() => select({ type: 'item', id: item.id }))}
               className={mainButton}
             >
               <Link size={16} />
@@ -317,8 +337,8 @@ export function Overview({ stats }: { stats: Record<string, RoomStats> }) {
     <div className={panel} data-overview>
       <div className="flex items-center gap-3 px-5 pb-3 pt-4">
         <div className="min-w-0 flex-1">
-          <p className="text-[38px] font-semibold leading-none tracking-[-0.03em] tabular-nums" data-clock>
-            {clockText(now)}
+          <p className="text-[38px] font-semibold leading-none tracking-[-0.03em]" data-clock>
+            <ClockText now={now} />
           </p>
           <p className="mt-1.5 truncate text-[13px] text-ink-2 first-letter:uppercase">{dayText(now)}</p>
         </div>
@@ -350,12 +370,13 @@ export function Overview({ stats }: { stats: Record<string, RoomStats> }) {
           {(level?.rooms.length ?? 0) === 0 && (
             <div className="grid gap-3">
               <p className="px-1 text-[13.5px] leading-relaxed text-ink-2">{t('The plan is empty. Switch to edit mode, draw the rooms and place the devices.')}</p>
-              <button type="button" onClick={() => useLayout.getState().setMode('edit')} className={mainButton}>
+              <button type="button" onClick={() => enterEdit()} className={mainButton}>
                 <Pencil size={16} />
                 {t('Draw your home')}
               </button>
             </div>
           )}
+          <AttentionTop />
           <Scenes />
           {rooms.length > 0 && (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-2">

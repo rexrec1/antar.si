@@ -116,6 +116,24 @@ function historyOf(e: HassEntity, start: number, end: number): Row[] {
   return rows.reverse()
 }
 
+/** Meters of the sample home's energy dashboard: kWh in a day, and how they spread over its hours */
+const SUN_HOURS = (h: number) => Math.max(0, Math.sin(((h - 6.5) / 11) * Math.PI))
+const METERS: [RegExp, number, (h: number) => number][] = [
+  [/solar/, 31, SUN_HOURS],
+  [/battery_charged/, 9, (h) => SUN_HOURS(h) * (h < 13 ? 1 : 0.2)],
+  [/battery_given/, 8, (h) => (h < 6 ? 0.7 : h > 17 ? 1 : 0)],
+  [/grid_sold/, 7, (h) => SUN_HOURS(h) * (h > 11 ? 1 : 0.15)],
+  [/grid_bought/, 11, (h) => (h < 7 ? 0.8 : h > 19 ? 1 : 0.12)],
+]
+/** kWh of a meter in the hour that starts at a time; null: not one of them */
+function meterHour(e: HassEntity, time: number): number | null {
+  const m = deviceClass(e) === 'energy' && METERS.find(([name]) => name.test(e.entity_id))
+  if (!m) return null
+  const [, day, shape] = m
+  const whole = Array.from({ length: 24 }, (_, h) => shape(h + 0.5)).reduce((a, b) => a + b, 0)
+  return (day * shape(hourOf(time) + 0.5) * (1 + 0.25 * drift(seedOf(e.entity_id), time, 2))) / whole
+}
+
 /** Hourly or daily sums and averages like Home Assistant's long-term statistics */
 function statisticsOf(e: HassEntity, start: number, end: number, period: string) {
   const now = num(e.state)
@@ -127,8 +145,9 @@ function statisticsOf(e: HassEntity, start: number, end: number, period: string)
     const a = valueAt(e, now, time, end)
     const b = valueAt(e, now, Math.min(end, time + step), end)
     // Totals grow faster by day than at night
+    const meter = period === 'hour' ? meterHour(e, time) : null
     const share = 0.35 + Math.max(0, wave(time + step / 2, 18)) * 1.2 + 0.25 * drift(seedOf(e.entity_id) ^ 11, time, 3)
-    rows.push({ start: time, end: time + step, mean: (a + b) / 2, change: Math.max(0, (b - a) * (period === 'day' ? 0.8 + 0.4 * drift(seedOf(e.entity_id), time, 24) : share)) })
+    rows.push({ start: time, end: time + step, mean: (a + b) / 2, change: meter != null ? meter * Math.min(1, (end - time) / step) : Math.max(0, (b - a) * (period === 'day' ? 0.8 + 0.4 * drift(seedOf(e.entity_id), time, 24) : share)) })
   }
   return rows
 }
@@ -194,6 +213,13 @@ function eventsOf(start: number) {
   ]
 }
 
+/** The energy dashboard of the sample home */
+const DEMO_METERS = [
+  { type: 'solar', stat_energy_from: 'sensor.us_solar_energy' },
+  { type: 'grid', flow_from: [{ stat_energy_from: 'sensor.us_grid_bought' }], flow_to: [{ stat_energy_to: 'sensor.us_grid_sold' }] },
+  { type: 'battery', stat_energy_from: 'sensor.us_battery_given', stat_energy_to: 'sensor.us_battery_charged' },
+]
+
 /** Answer of the demo source to a WebSocket command; undefined: it does not know it */
 export function demoAnswer(msg: HaMessage, entities: Entities, todos: (id: string) => DemoTodo[]): unknown {
   const ids = Array.isArray(msg.entity_ids) ? (msg.entity_ids as string[]) : Array.isArray(msg.statistic_ids) ? (msg.statistic_ids as string[]) : []
@@ -202,6 +228,7 @@ export function demoAnswer(msg: HaMessage, entities: Entities, todos: (id: strin
   const known = ids.filter((id) => entities[id])
   if (msg.type === 'history/history_during_period') return Object.fromEntries(known.map((id) => [id, historyOf(entities[id], start, end)]))
   if (msg.type === 'recorder/statistics_during_period') return Object.fromEntries(known.map((id) => [id, statisticsOf(entities[id], start, end, String(msg.period))]))
+  if (msg.type === 'energy/get_prefs') return { energy_sources: entities['sensor.us_solar_energy'] ? DEMO_METERS : [] }
   if (msg.type === 'todo/item/list') return { items: todos(String(msg.entity_id)) }
   if (msg.type === 'call_service' && msg.domain === 'calendar') {
     const id = (msg.target as { entity_id?: string } | undefined)?.entity_id

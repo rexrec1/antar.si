@@ -93,13 +93,32 @@ export interface EnergyNow {
   /** What the home uses: its own sensor, else the balance of the others, else the sum of the devices */
   home: number | null
   car: number | null
+  /** Charge of the home battery in percent */
+  stored: number | null
   devices: { entity: HassEntity; watts: number }[]
+}
+
+/** Charge of the battery that feeds the home (not of a phone or a sensor): by the name of its system */
+const STORE = /powerwall|(home|house|storage|solar|inverter|energy) ?batter|batter\w* (storage|home|soc|state of charge)|(haus|heim|solar|strom)(speicher|batterie|akku)|batteriespeicher|speicher|bateria (domestica|solar|de casa)|batterie (domestique|solaire|maison)|batteria (domestica|casa|fotovolt|solare)|thuisbatterij|magazyn energii|hisn[aei] bateri|hranilnik|pylontech|luna ?2000|\bbyd\b|encharge|ev bataryasi|ev aku|накопител|домашн.. батаре|蓄電池|가정용 ?배터리|储能|होम बैटरी/
+const charge = new Map<string, boolean>()
+function storedOf(e: HassEntity): number | null {
+  if (domainOf(e.entity_id) !== 'sensor' || deviceClass(e) !== 'battery' || e.attributes.unit_of_measurement !== '%') return null
+  const key = `${e.entity_id}|${friendlyName(e)}`
+  let is = charge.get(key)
+  if (is === undefined) {
+    const name = plainName(`${friendlyName(e)} ${e.entity_id.slice(e.entity_id.indexOf('.') + 1)}`)
+    is = STORE.test(name) && !NOT_NOW.test(name)
+    charge.set(key, is)
+  }
+  return is ? num(e.state) : null
 }
 
 /** Power flows of the home right now */
 export function energyNow(entities: Iterable<HassEntity>): EnergyNow {
   const by = new Map<PowerRole, { e: HassEntity; r: Role }[]>()
+  let stored: number | null = null
   for (const e of entities) {
+    stored ??= storedOf(e)
     const r = powerRole(e)
     if (r) by.set(r.role, [...(by.get(r.role) ?? []), { e, r }])
   }
@@ -130,7 +149,7 @@ export function energyNow(entities: Iterable<HassEntity>): EnergyNow {
   // Without its own sensor: what comes in from all sides, once the grid is known
   if (home == null && grid != null) home = Math.max(0, grid + (solar ?? 0) + (wind ?? 0) + (battery ?? 0))
   if (home == null && (devices.length || car != null)) home = devices.reduce((a, d) => a + d.watts, car ?? 0)
-  return { solar, wind, grid, battery, home, car, devices }
+  return { solar, wind, grid, battery, home, car, stored, devices }
 }
 
 /** Whether the panels produce right now (more than their standby) */
