@@ -1,7 +1,7 @@
 import { currentLang } from '@/i18n'
 import { say } from './assist'
 import { isOfThisHome } from './demoSource'
-import { deviceClass, friendlyName, isUnavailable, num } from './derive'
+import { deviceClass, friendlyName, num } from './derive'
 import { homeSource, useHa } from './store'
 import type { Entities, HaRegistry, HaSource, HassEntity } from './types'
 
@@ -50,7 +50,8 @@ export function speakersOf(entities: Entities, registry: HaRegistry | null): Spe
   for (const way of ways)
     for (const e of all) {
       const device = deviceOf[e.entity_id]
-      if (!way(e) || isUnavailable(e) || skip.has(e.entity_id) || (device && taken.has(device))) continue
+      // A notify entity that has not said anything yet is unknown
+      if (!way(e) || e.state === 'unavailable' || skip.has(e.entity_id) || (device && taken.has(device))) continue
       if (device) taken.add(device)
       const name = e.entity_id.startsWith('notify.') && device ? deviceName(e, all.filter((x) => deviceOf[x.entity_id] === device)) : friendlyName(e)
       out.push({ id: e.entity_id, name, screen: ['tv', 'receiver', 'projector'].includes(deviceClass(e)) })

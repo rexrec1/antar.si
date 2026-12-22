@@ -66,6 +66,7 @@ export function useSpeakers(): { all: Speaker[]; on: string[] } {
     const ids = all.map((s) => s.id)
     const speakers = all.filter((s) => !s.screen && !NO_SPEAKER.includes(places.get(s.id)?.item.kind ?? 'speaker')).map((s) => s.id)
     const mine = picked?.filter((id) => ids.includes(id))
-    return { all, on: mine?.length ? mine : speakers.length ? speakers : ids }
+    // None is a choice too; but when all that were picked are gone, it starts anew
+    return { all, on: mine && (mine.length || !picked?.length) ? mine : speakers.length ? speakers : ids }
   }, [entities, registry, picked, places])
 }
