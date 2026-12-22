@@ -256,6 +256,7 @@ const NOT_PLAN = 'This file is not a Homescape plan.'
     'a coordinate as text': (f) => (f.levels[0].rooms[0].x = '0'),
     'a room without size': (f) => (f.levels[0].rooms[0].w = 0),
     'an unknown floor': (f) => (f.levels[0].rooms[0].floor = 'lava'),
+    'a wall color that is none': (f) => (f.levels[0].rooms[0].paint = 'url(x)'),
     'an unknown item kind': (f) => (f.levels[0].items[0].kind = 'spaceship'),
     'an item without a position': (f) => (f.levels[0].items[0].x = null),
     'extra entities not a list': (f) => (f.levels[0].items[0].extras = 'light.a'),

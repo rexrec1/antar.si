@@ -6,6 +6,7 @@ import type { HouseLook, Layout, Level, RoofStyle } from './types'
  * How the house looks from outside (Layout.look): roof style and color, facade, cladding at the entrance. Saved with the
  * plan, so every tablet and phone shows the same house. Everything is optional; without a choice the house gets a white
  * facade, an anthracite roof and wood at the entrance. Drawn by scene/Roofs.tsx and the wall finish (kit/surface.ts).
+ * Inside every room has the color of its own walls (Room.paint, scene/RoomMesh.tsx).
  */
 
 /** Roofs: tiled hip roof, the same shape in standing seam metal, flat roof with a parapet */
@@ -33,6 +34,21 @@ export const FACADE_COLORS: [string, string][] = [
   [msg('Sage'), '#a9b5a0'],
   [msg('Blue gray'), '#93a5b3'],
   [msg('Terracotta'), '#cd8d6e'],
+]
+/** Paint of a room's walls (Room.paint): the first one is the white of a room without a choice (kit/palette.ts > C.wall) */
+export const WALL_COLORS: [string, string][] = [
+  [msg('White'), '#f2efe9'],
+  [msg('Linen'), '#e5dac6'],
+  [msg('Sand'), '#d5c09f'],
+  [msg('Yellow'), '#e6cd8c'],
+  [msg('Terracotta'), '#c88a6f'],
+  [msg('Pink'), '#e2c0b7'],
+  [msg('Sage'), '#a9b79f'],
+  [msg('Olive'), '#7e8662'],
+  [msg('Dusty blue'), '#a2b6c5'],
+  [msg('Navy'), '#40526b'],
+  [msg('Light gray'), '#c5c8ca'],
+  [msg('Graphite'), '#5b6067'],
 ]
 export type Accent = NonNullable<HouseLook['accent']>
 /** Cladding of the walls around the front door and of a garage */

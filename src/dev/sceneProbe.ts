@@ -18,7 +18,7 @@ function itemOf(o: THREE.Object3D | null): string | null {
   return null
 }
 
-/** First visible hit from (x, y, z) in direction (dx, dy, dz): height, distance, item id */
+/** First visible hit from (x, y, z) in direction (dx, dy, dz): height, distance, item id, color of what was hit (#rrggbb) */
 export function pick(x: number, y: number, z: number, dx: number, dy: number, dz: number) {
   const s = scene()
   if (!s) return null
@@ -39,7 +39,9 @@ export function pick(x: number, y: number, z: number, dx: number, dy: number, dz
     }
   }
   const hit = hits.sort((a, b) => a.distance - b.distance).find((h) => visible(h.object))
-  return hit ? { y: hit.point.y, distance: hit.distance, itemId: itemOf(hit.object) } : null
+  if (!hit) return null
+  const m = (hit.object as THREE.Mesh).material as THREE.MeshStandardMaterial | THREE.Material[]
+  return { y: hit.point.y, distance: hit.distance, itemId: itemOf(hit.object), color: !Array.isArray(m) && m.color ? `#${m.color.getHexString()}` : null }
 }
 
 type Part = { rot: [number, number, number]; visible: boolean; opacity?: number; state?: string }

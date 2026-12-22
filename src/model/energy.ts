@@ -15,6 +15,8 @@ interface Role {
   role: PowerRole
   /** Counts the other way around: fed into the grid, charged into the battery */
   out?: true
+  /** Named after both directions, the charging first ("charge/discharge power"): above zero it charges, below zero it gives */
+  flip?: true
   /** One phase, string or socket of something bigger */
   part?: true
   total?: true
@@ -32,6 +34,7 @@ const EXPORT = /export|feed ?in|einspeis|teruglever|return|inject|verso (la )?re
 const IMPORT = /import|bezug|consum|prevzem|odvzem|prejet|买电|買電/
 const CHARGE = /\bcharg(e|ing)\b|\bladen\b|\bladeleistung|carga\b|en charge|\bcarica\b|\bopladen|ladowani|polnjenj|sarj\b|зарядк|充電|충전|充电/
 const DISCHARGE = /discharg|entlad|descarga|decharge|scarica|ontlad|rozladow|praznjenj|desarj|разряд|放電|방전|放电/
+const FLIP = /(charg\w*|laden|lade|carga|carica|opladen|ladowani\w*|polnjenj\w*)\W{0,3}(and|or|und|oder|y|e|et|en|in|ali)?\W{0,3}(discharg|entlad|descarg|decharg|scaric|ontlad|rozladow|praznjenj)/
 const HOME =
   /\b(home|house|household|whole|total|overall|building|load)\b.{0,14}\b(power|consumption|usage|load|demand)|(power|consumption|usage) (of )?(the )?(home|house|total)|hausverbrauch|gesamt(verbrauch|leistung)|verbrauch (haus|gesamt)|haushalt|consumo (de )?(la )?(casa|hogar|total|general)|consommation (maison|totale)|consumo (casa|totale)|huisverbruik|totaal ?verbruik|zuzycie (domu|calkowite)|consumo (da )?casa|(skupna|trenutna|hisna|celotna) (poraba|moc)|poraba (hise|doma|skup)|(ev|toplam) (guc|tuketim)|потреблен(ие|ия) (дом|общ)|家全体|主幹|전체|总功率|总用电/
 const TOTAL = /total|gesamt|totaal|totale|calkowit|skupn|celotn|toplam|общ|合計|총|总/
@@ -58,7 +61,7 @@ function roleOf(name: string): Role | null {
   const more = { ...(PART.test(name) ? { part: true as const } : {}), ...(TOTAL.test(name) ? { total: true as const } : {}) }
   const out = EXPORT.test(name) && !IMPORT.test(name)
   // The battery of a solar system carries the name of the system: ask for it first
-  if (BATTERY.test(name)) return { role: 'battery', ...(CHARGE.test(name) && !DISCHARGE.test(name) ? { out: true as const } : {}), ...more }
+  if (BATTERY.test(name)) return { role: 'battery', ...(FLIP.test(name) ? { flip: true as const } : CHARGE.test(name) && !DISCHARGE.test(name) ? { out: true as const } : {}), ...more }
   if (CAR.test(name)) return { role: 'car', ...more }
   if (HOME.test(name) && !SOLAR.test(name)) return { role: 'home', ...more }
   if (GRID.test(name) || (out && !SOLAR.test(name))) return { role: 'grid', ...(out ? { out: true as const } : {}), ...more }
@@ -122,6 +125,8 @@ export function energyNow(entities: Iterable<HassEntity>): EnergyNow {
   }
   const signed = (role: PowerRole) => {
     const list = by.get(role) ?? []
+    const flipped = sum(list.filter((x) => x.r.flip))
+    if (flipped != null) return -flipped
     const plus = sum(list.filter((x) => !x.r.out))
     const minus = sum(list.filter((x) => x.r.out))
     if (plus == null && minus == null) return null
@@ -143,6 +148,28 @@ export function energyNow(entities: Iterable<HassEntity>): EnergyNow {
   if (home == null && grid != null) home = Math.max(0, grid + (solar ?? 0) + (wind ?? 0) + (battery ?? 0))
   if (home == null && (devices.length || car != null)) home = devices.reduce((a, d) => a + d.watts, car ?? 0)
   return { solar, wind, grid, battery, home, car, stored, devices }
+}
+
+/** Less than this is the battery's own electronics */
+const REST_W = 25
+/**
+ * What a home battery does by the entities of its item, in watts: above zero it charges, below zero it gives, 0 at rest;
+ * null when nothing tells it. A sensor of its power first, then a state in words or a charging contact (which know no number:
+ * ANY_W).
+ */
+const ANY_W = 1500
+export function batteryFlow(list: HassEntity[]): number | null {
+  const words = list.find((e) => domainOf(e.entity_id) === 'sensor' && /charg|entlad|lädt|laden/i.test(e.state))
+  const gives = words && /discharg|entlad/i.test(words.state)
+  const fills = words && !gives && /^(battery |grid |solar )?(charging|lädt|laden)\b/i.test(words.state.replaceAll('_', ' '))
+  const named = energyNow(list).battery
+  // A sensor that is only called "Power": its sign tells the direction, unless the state in words does
+  const power = list.find((e) => domainOf(e.entity_id) === 'sensor' && deviceClass(e) === 'power' && watts(e) != null)
+  const w = named ?? (power ? (fills ? -Math.abs(watts(power)!) : gives ? Math.abs(watts(power)!) : watts(power)!) : null)
+  if (w != null) return Math.abs(w) < REST_W ? 0 : -w
+  if (words) return gives ? -ANY_W : fills ? ANY_W : 0
+  const contact = list.find((e) => domainOf(e.entity_id) === 'binary_sensor' && deviceClass(e) === 'battery_charging')
+  return contact ? (contact.state === 'on' ? ANY_W : 0) : null
 }
 
 /** Whether the panels produce right now (more than their standby) */

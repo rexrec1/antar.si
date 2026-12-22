@@ -66,6 +66,9 @@ function floorKit(prefix: string) {
   return { rooms, items, room, put, wall, garden }
 }
 
+/** Colors of the walls inside (houseLook.ts > WALL_COLORS) */
+const PAINT = { linen: '#e5dac6', yellow: '#e6cd8c', terracotta: '#c88a6f', pink: '#e2c0b7', sage: '#a9b79f', olive: '#7e8662', dusty: '#a2b6c5', navy: '#40526b', gray: '#c5c8ca', graphite: '#5b6067' }
+
 /* ---------- ground floor, yards and street ---------- */
 
 function groundFloor(): Level {
@@ -73,14 +76,14 @@ function groundFloor(): Level {
 
   // Indoors (house body x -7..6, z 0..10; garage x 6..12.5)
   const foyer = room('foyer', t('Foyer'), 'wood', -1.5, 5.5, 3, 4.5)
-  const living = room('living', t('Living room'), 'wood', -7, 5.5, 5.5, 4.5)
-  const office = room('office', t('Office'), 'wood', 1.5, 7, 4.5, 3)
-  const half = room('halfbath', t('Powder room'), 'tile', 1.5, 5.5, 2, 1.5)
+  const living = room('living', t('Living room'), 'wood', -7, 5.5, 5.5, 4.5, { paint: PAINT.sage })
+  const office = room('office', t('Office'), 'wood', 1.5, 7, 4.5, 3, { paint: PAINT.navy })
+  const half = room('halfbath', t('Powder room'), 'tile', 1.5, 5.5, 2, 1.5, { paint: PAINT.olive })
   const pantry = room('pantry', t('Pantry'), 'tile', 3.5, 5.5, 2.5, 1.5)
-  const family = room('family', t('Family room'), 'wood', -7, 0, 5.5, 5.5)
+  const family = room('family', t('Family room'), 'wood', -7, 0, 5.5, 5.5, { paint: PAINT.linen })
   const kitchen = room('kitchen', t('Kitchen and dining'), 'tile', -1.5, 0, 7.5, 5.5)
-  const laundry = room('laundry', t('Laundry room'), 'tile', 6, 0, 3.5, 3.5)
-  const garage = room('garage', t('Garage'), 'concrete', 6, 3.5, 6.5, 6.5, { type: 'garage' })
+  const laundry = room('laundry', t('Laundry room'), 'tile', 6, 0, 3.5, 3.5, { paint: PAINT.dusty })
+  const garage = room('garage', t('Garage'), 'concrete', 6, 3.5, 6.5, 6.5, { type: 'garage', paint: PAINT.gray })
 
   // Front yard and driveway
   const porch = room('porch', t('Front porch'), 'deck', -4, 10, 7, 2.2, { type: 'terrace' })
@@ -581,15 +584,15 @@ function groundFloor(): Level {
 function upperFloor(): Level {
   const { rooms, items, room, put, wall } = floorKit('u')
   const hall = room('hall', t('Upstairs hall'), 'wood', -1.5, 3, 3, 7)
-  const master = room('master', t('Master bedroom'), 'carpet', -7, 4, 5.5, 6)
+  const master = room('master', t('Master bedroom'), 'carpet', -7, 4, 5.5, 6, { paint: PAINT.dusty })
   const ensuite = room('ensuite', t('Master bath'), 'tile', -7, 0, 3.5, 4)
-  const closet = room('closet', t('Walk-in closet'), 'wood', -3.5, 0, 2, 4)
+  const closet = room('closet', t('Walk-in closet'), 'wood', -3.5, 0, 2, 4, { paint: PAINT.linen })
   const bath = room('bath', t('Hall bath'), 'tile', -1.5, 0, 3, 3)
-  const mia = room('mia', t("Mia's room"), 'carpet', 1.5, 0, 4.5, 5)
-  const ethan = room('ethan', t("Ethan's room"), 'carpet', 1.5, 5, 4.5, 5)
+  const mia = room('mia', t("Mia's room"), 'carpet', 1.5, 0, 4.5, 5, { paint: PAINT.pink })
+  const ethan = room('ethan', t("Ethan's room"), 'carpet', 1.5, 5, 4.5, 5, { paint: PAINT.yellow })
   // Over the garage (a strip of its roof stays open at the side) and the laundry room
-  const bonus = room('bonus', t('Bonus room'), 'wood', 6, 3.5, 5, 6.5)
-  const gym = room('gym', t('Home gym'), 'wood', 6, 0, 3.5, 3.5)
+  const bonus = room('bonus', t('Bonus room'), 'wood', 6, 3.5, 5, 6.5, { paint: PAINT.terracotta })
+  const gym = room('gym', t('Home gym'), 'wood', 6, 0, 3.5, 3.5, { paint: PAINT.graphite })
 
   /* --- hall: top of the stairs (opening x -1.44..-0.44, z 5.6..8.8), reading nook --- */
   wall(master, 'right', 5.4, 'door')

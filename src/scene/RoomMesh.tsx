@@ -163,14 +163,14 @@ function raise(parts: Piece[], meshes: (THREE.Mesh | null)[], h: number) {
  * Wall height: all low in the plan view; an interior wall, depending on the setting, full height (not cut while the camera
  * turns, hides what is behind; default) or low (floor plan); an exterior wall is cut when facing the camera, else full.
  */
-function Wall({ run, interior, plan, innerFull, still, fps, roomId, picked, accent }: { run: RunData; interior: boolean; plan: boolean; innerFull: boolean; still?: boolean; fps?: boolean; roomId: string; picked: boolean; accent: boolean }) {
+function Wall({ run, interior, plan, innerFull, still, fps, roomId, picked, accent, paint }: { run: RunData; interior: boolean; plan: boolean; innerFull: boolean; still?: boolean; fps?: boolean; roomId: string; picked: boolean; accent: boolean; paint?: string }) {
   const refs = useRef<(THREE.Mesh | null)[]>([])
   const batch = useContext(BatchCtx)
   const h = useRef(WALL_H)
   const { horizontal, side, line, a0, a1, cx, cz, openings } = run
   // The wall is centered on the room boundary: an exterior wall has full thickness (half of it outside), a shared interior
   // wall only this room's half (the neighbor draws the other half, together one wall). The ends reach a little further, so
-  // corners close (beyond).
+  // corners close (endOf).
   const thick = interior ? WALL_IN + SEAM : WALL_T
   const fixed = interior ? line - OUT[side] * ((WALL_IN - SEAM) / 2) : line
   const [{ ext: ext0, cut: cut0 }, { ext: ext1, cut: cut1 }] = run.ends ?? PLAIN
@@ -249,7 +249,7 @@ function Wall({ run, interior, plan, innerFull, still, fps, roomId, picked, acce
             }}
             userData={looks[i]}
             geometry={interior ? wallHalfBox : unitBox}
-            material={picked ? pickedWallMat : fps ? wallFpsMat : mat(C.wall)}
+            material={picked ? pickedWallMat : wallMat(paint, fps)}
             position={horizontal ? [mid, (p.y0 + p.y1) / 2, fixed] : [fixed, (p.y0 + p.y1) / 2, mid]}
             rotation-y={interior ? HALF_TURN[side] : 0}
             scale={interior || horizontal ? [len, p.y1 - p.y0, thick] : [thick, p.y1 - p.y0, len]}
@@ -282,11 +282,19 @@ const ceilingMat = new THREE.MeshStandardMaterial({ color: '#fbfbff', side: THRE
  */
 const ROOF_T = 0.3
 const roofShadowMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide })
-const wallFpsMat = (() => {
-  const m = mat(C.wall).clone()
-  m.shadowSide = THREE.DoubleSide
-  return m
-})()
+const walkWalls = new Map<string, THREE.MeshStandardMaterial>()
+/** The painted walls of a room (Room.paint); in walk mode they enter the shadow map with both faces */
+function wallMat(paint: string = C.wall, walk = false) {
+  const m = mat(paint, { roughness: 0.92, finish: 'wall' })
+  if (!walk) return m
+  let w = walkWalls.get(paint)
+  if (!w) {
+    w = m.clone()
+    w.shadowSide = THREE.DoubleSide
+    walkWalls.set(paint, w)
+  }
+  return w
+}
 const noRaycast = () => null
 const railGlass = new THREE.MeshStandardMaterial({ color: '#cfe6ff', transparent: true, opacity: 0.28, roughness: 0.1, depthWrite: false })
 function Railing({ run, pick, picked }: { run: RunData; pick?: (e: ThreeEvent<MouseEvent>) => void; picked?: boolean }) {
@@ -705,7 +713,7 @@ export function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { r
       {!outdoor &&
         runs.map((r) => (
           // Its own key as an interior or exterior wall and with or without cladding: the batch reads the look once
-          <Wall key={`${r.side}${r.line.toFixed(3)}${r.a0.toFixed(3)}${r.interior ? 'i' : accent ? 'a' : ''}`} run={r} interior={r.interior} plan={plan} innerFull={innerFull} still={still} fps={fps && !still} roomId={room.id} picked={Boolean(picked) && wallKey(r) === picked} accent={accent} />
+          <Wall key={`${r.side}${r.line.toFixed(3)}${r.a0.toFixed(3)}${r.interior ? 'i' : accent ? 'a' : ''}`} run={r} interior={r.interior} plan={plan} innerFull={innerFull} still={still} fps={fps && !still} roomId={room.id} picked={Boolean(picked) && wallKey(r) === picked} accent={accent} paint={room.paint} />
         ))}
       {openRuns.map((r) => (
         <OpenGuide key={`o${r.side}${r.line.toFixed(3)}${r.a0.toFixed(3)}`} run={r} roomId={room.id} picked={Boolean(picked) && wallKey(r) === picked} />

@@ -50,6 +50,8 @@ export interface Room extends Rect {
    * listed in both is open.
    */
   half?: string[]
+  /** Color of its walls inside, #rrggbb (houseLook.ts > WALL_COLORS); white when not given */
+  paint?: string
 }
 
 export type ItemKind =

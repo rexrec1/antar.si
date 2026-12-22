@@ -291,20 +291,29 @@ const planes = await p.evaluate(async () => {
 })
 ok(planes.planes <= 12, `The roof surface is made of flat pieces, no sawtooth on the broken lines (${planes.planes} separate face directions, ${planes.tris} triangles)`)
 // The roof button in the right tool column and T: hides the roof if it is visible, brings it down if it is not
+// Lifting takes 0.4 s of drawn frames: on a slow computer longer than that
+const settled = async (test, ms = 8000) => {
+  const end = Date.now() + ms
+  let a = await roofOf(plan.l1)
+  while (!test(a) && Date.now() < end) {
+    await p.waitForTimeout(150)
+    a = await roofOf(plan.l1)
+  }
+  return a
+}
+const gone = (a) => a < 0.01
+const shut = (a) => a > 0.99
 await p.click('#roof-toggle')
-await p.waitForTimeout(1200)
 // The button (and T) toggles between Auto and Hidden (user request: "keep removing the roof when approaching the home, but when
 // I press the button it should be completely lifted")
 const pref = () => p.evaluate(() => localStorage.getItem('homescape-roof-v2'))
-const t1 = { a: await roofOf(plan.l1), pref: await pref() }
+const t1 = { a: await settled(gone), pref: await pref() }
 await p.click('#roof-toggle')
-await p.waitForTimeout(1200)
-const t2 = { a: await roofOf(plan.l1), pref: await pref() }
+const t2 = { a: await settled(shut), pref: await pref() }
 await p.mouse.move(700, 450)
 await p.keyboard.press('t')
-await p.waitForTimeout(1200)
-const t3 = { a: await roofOf(plan.l1), pref: await pref() }
-ok(t1.a < 0.01 && t1.pref === 'off' && t2.a > 0.99 && t2.pref === 'auto' && t3.a < 0.01 && t3.pref === 'off', `The roof button lifts it completely, pressing again returns to Auto, and so does T (${t1.pref} ${t1.a.toFixed(2)} / ${t2.pref} ${t2.a.toFixed(2)} / T ${t3.pref} ${t3.a.toFixed(2)})`)
+const t3 = { a: await settled(gone), pref: await pref() }
+ok(gone(t1.a) && t1.pref === 'off' && shut(t2.a) && t2.pref === 'auto' && gone(t3.a) && t3.pref === 'off', `The roof button lifts it completely, pressing again returns to Auto, and so does T (${t1.pref} ${t1.a.toFixed(2)} / ${t2.pref} ${t2.a.toFixed(2)} / T ${t3.pref} ${t3.a.toFixed(2)})`)
 await p.keyboard.press('t')
 await p.waitForTimeout(300)
 await p.click('button:has-text("Whole home")')

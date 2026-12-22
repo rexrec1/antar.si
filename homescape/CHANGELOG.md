@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.1
+
+- **Safer against stray touches**: disarming the alarm, locks and sirens in the camera view, main water and gas valves, and
+  garage doors and gates that open with a relay or a motor without a type now need a held button too (and the PIN, if you
+  set one for doors). A touch on the picture of a closed garage door or gate no longer opens it.
+- **A triggered alarm stays in sight**: its banner lies over every open card and dialog.
+- **Cleaner from outside**: the corners, joints and roof edges of the house no longer show light lines, and tiles and
+  wooden cladding stay calm from afar.
+- **Color of the walls**: every room can have its own (Edit > a room > Wall color).
+- **Home battery**: its charge in numbers, and a light that runs up while it charges and down while it gives power.
+- **Names** above people and pets no longer lie on each other.
+- The connection dialog, the plan history and the walk have larger buttons, and the guides describe the new version.
+- Your plan is taken over as it is. Before it is saved in the new format for the first time, a copy stays in Home Assistant
+  (home menu > Plan history). Older versions, 0.7.0 included, leave a plan in the new format alone until they are updated.
+
 ## 0.7.0
 
 The first release of this repository ([rexrec1/antar.si](https://github.com/rexrec1/antar.si)), based on Homescape 0.6.0.
@@ -41,8 +56,6 @@ The first release of this repository ([rexrec1/antar.si](https://github.com/rexr
   the device (Settings > Appearance).
 - **Slovenian** is the 15th language.
 - **Room temperature** no longer counts what a fridge, a boiler or a computer says about itself.
-- Your plan is taken over as it is. Before it is saved in the new format for the first time a copy stays in Home Assistant (home
-  menu > Plan history); an older version of Homescape leaves the new plan alone.
 
 ## 0.6.0
 

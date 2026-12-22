@@ -63,7 +63,7 @@ interface Window {
     /** As if nobody had touched the screen for so many minutes (ui/idle.ts) */
     idle: (minutes: number) => void
     /** Ray in the scene: height, distance and item of the first visible hit (dev/sceneProbe.ts) */
-    pick: (x: number, y: number, z: number, dx: number, dy: number, dz: number) => Promise<{ y: number; distance: number; itemId: string | null } | null>
+    pick: (x: number, y: number, z: number, dx: number, dy: number, dz: number) => Promise<{ y: number; distance: number; itemId: string | null; color: string | null } | null>
     /** The item's group in the scene: its id (changes when rebuilt), world height, visible or not, size and named parts */
     itemObject: (id: string) => Promise<{
       uuid: string

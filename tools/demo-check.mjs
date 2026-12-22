@@ -351,6 +351,16 @@ ok(
   await p.waitForTimeout(300)
   const stopped = await spin()
   ok(still === 0 && blending > 0.5 && stopped === 0, `The blender's contents spin while its plug is on (turned ${blending?.toFixed(2)} rad in 0.4 s; off: ${still}, ${stopped})`)
+  // The home battery in the garage: its charge in numbers, and a light that runs up while it charges and down while it gives
+  const cell = async (power) => {
+    await set('sensor.us_battery_power', power)
+    await p.waitForTimeout(500)
+    return (await part('homeBattery', 'battery-flow'))?.state ?? 'rest'
+  }
+  const flows = [await cell('-1400'), await cell('2300'), await cell('4')]
+  const charge = (await part('homeBattery', 'battery-charge'))?.state
+  const said = await p.evaluate(() => window.__homescape.entity('sensor.us_home_battery').state)
+  ok(flows.join() === 'up,down,rest' && charge === String(Math.round(Number(said))), `The home battery shows its charge (${charge}%) and which way the power flows (charging, giving, at rest: ${flows.join(', ')})`)
   const floor = await p.evaluate(async () => {
     const rules = await import('/src/model/rules.ts')
     const lv = window.__homescape.getState().layout.layout.levels.find((l) => (l.elevation ?? 0) === 0)

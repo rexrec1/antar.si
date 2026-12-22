@@ -362,6 +362,33 @@ if (spot) {
     await p.keyboard.press('Meta+z')
     await p.keyboard.press('Meta+z')
 
+    // The color of the walls: a swatch in the room card, seen on the walls of this room only
+    const pastPaint = (await level()).past
+    await p.click('#room-paint button[title="Sage"]')
+    await p.waitForTimeout(500)
+    const painted = await level()
+    const sage = painted.rooms.find((r) => r.id === home.id)?.paint
+    // Color of the walls 35 cm in front of their middle, from inside the room (null where an item stands in the way)
+    const colorsIn = (room) =>
+      p.evaluate(async (r) => {
+        const out = []
+        for (const w of await window.__homescape.walls(r.id)) {
+          if (!w.at || w.open) continue
+          const dx = r.x + r.w / 2 - w.at.x
+          const dz = r.z + r.d / 2 - w.at.z
+          const l = Math.hypot(dx, dz)
+          const hit = await window.__homescape.pick(w.at.x + (dx / l) * 0.35, 0.25, w.at.z + (dz / l) * 0.35, -dx, 0, -dz)
+          if (hit && !hit.itemId) out.push(hit.color)
+        }
+        return out
+      }, room)
+    const mine = await colorsIn(home)
+    const next = await colorsIn(L.rooms.find((r) => r.id === wall.neighbor))
+    ok(Boolean(sage) && mine.length > 0 && mine.every((c) => c === sage) && next.every((c) => c !== sage) && painted.past === pastPaint + 1, `A color from the room card paints the walls of this room only, in one undo step (${sage}; inside ${mine.join(', ')}; next door ${next.join(', ')})`)
+    await p.keyboard.press('Meta+z')
+    await p.waitForTimeout(300)
+    ok((await level()).rooms.find((r) => r.id === home.id)?.paint === undefined, '⌘Z takes the color back')
+
     // Half wall (GitHub issue #6): from the room card; the door in it goes, the wall stays a wall in the walk and the grid
     const pastHalf = (await level()).past
     await p.click(`#walls-${home.id} [data-wall="${wall.key}"] [data-wall-state="half"]`)

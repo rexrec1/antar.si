@@ -291,7 +291,6 @@ function Switch({ e, big, label, door }: { e: HassEntity; big?: boolean; label?:
   )
 }
 
-
 /** What lets someone in, and the siren (ha/guard.ts): the button fills while it is held, then acts (after the PIN if wanted) */
 function HeldSwitch({ e, big, label }: { e: HassEntity; big?: boolean; label?: string }) {
   const { held, hint, handlers } = useHold(() => void toggle(e))

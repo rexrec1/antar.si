@@ -20,7 +20,7 @@ import { mountCenter, mountY, setMountY, setWallMount } from './mount'
 import type { FloorMaterial, Item, ItemKind, Room, RoomType } from '@/model/types'
 import { currentLang, floorNumber, lower, msg, t, tc, tn } from '@/i18n'
 import { clampFloor, DEFAULT_BUILDING_FLOOR, isApartment, MAX_BUILDING_FLOOR } from '@/model/apartment'
-import { ACCENTS, FACADE_COLORS, ROOF_COLORS, ROOF_STYLES, SOLAR, solarOf } from '@/model/houseLook'
+import { ACCENTS, FACADE_COLORS, ROOF_COLORS, ROOF_STYLES, SOLAR, solarOf, WALL_COLORS } from '@/model/houseLook'
 import { useHouseLook } from './useHouseLook'
 import { useView } from '@/scene/camera'
 import { BindingEditor, itemName } from './Bindings'
@@ -1515,6 +1515,16 @@ function RoomEdit({ room }: { room: Room }) {
             ))}
           </div>
         </div>
+        {!isOutdoor(room) && (
+          <div id="room-paint" className="grid gap-1.5">
+            <span className="text-[12px] font-semibold text-ink-2">{t('Wall color')}</span>
+            <Swatches
+              list={WALL_COLORS.map(([name, hex]) => [t(name), hex])}
+              value={room.paint ?? WALL_COLORS[0][1]}
+              onPick={(hex) => updateRoom(room.id, { paint: hex === WALL_COLORS[0][1] ? undefined : hex })}
+            />
+          </div>
+        )}
         <label className="grid gap-1.5">
           <span className="text-[12px] font-semibold text-ink-2">{t('Home Assistant area')}</span>
           <select id={`area-${room.id}`} value={room.areaId ?? ''} onChange={(e) => updateRoom(room.id, { areaId: e.target.value || null })} className="rounded-xl border border-line bg-surface px-3 py-2 text-[13px]">
