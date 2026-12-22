@@ -3,6 +3,7 @@
 // Intermediate screenshots: shots/controls-*.png
 import { chromium } from 'playwright'
 import { roofOff } from './roof-off.mjs'
+import { pressTool } from './tool-column.mjs'
 import { mkdirSync } from 'node:fs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
@@ -22,7 +23,7 @@ const level = () => H(() => {
   const s = window.__homescape.getState().layout
   const l = s.layout.levels[0]
   return {
-    rooms: l.rooms.map(({ id, name, x, z, w, d }) => ({ id, name, x, z, w, d })),
+    rooms: l.rooms.map(({ id, name, x, z, w, d, paint }) => ({ id, name, x, z, w, d, paint })),
     items: l.items.map(({ id, kind, x, z, rot }) => ({ id, kind, x, z, rot })),
     sel: s.selection,
     past: s.past.length,
@@ -134,7 +135,7 @@ await p.waitForTimeout(1200)
 ok(Math.abs((await cam()).azimuth - wb.azimuth) > 0.2, 'Trackpad sideways scroll (horizontal wheel) rotates')
 
 // Hand mode: left drag pans; ⌥ / ⇧ rotates; the choice is remembered
-await p.click('button[title^="Left drag: pan"]')
+await pressTool(p, 'Left drag: pan')
 await p.waitForTimeout(1500) // let the soft ending of the previous trackpad rotation settle
 ok(await p.evaluate(() => localStorage.getItem('homescape-left-drag-v2') === 'pan'), 'The left drag choice is remembered')
 const h0 = await cam()
@@ -147,12 +148,12 @@ for (const key of ['Alt', 'Shift']) {
   const before = await cam()
   await p.keyboard.down(key)
   await p.waitForTimeout(150)
-  await drag(await labelCenter('Entrance'), 160, 0)
+  await drag(await emptyPoint(), 160, 0)
   await p.keyboard.up(key)
   const after = await cam()
   ok(Math.abs(after.azimuth - before.azimuth) > 0.2 && moved(after, before) < 0.05, `In hand mode ${key === 'Alt' ? '⌥' : '⇧'} + left drag rotates`)
 }
-await p.click('button[title^="Left drag: rotate"]')
+await pressTool(p, 'Left drag: rotate')
 await p.waitForTimeout(200)
 c2 = await cam()
 
@@ -382,8 +383,12 @@ if (spot) {
         }
         return out
       }, room)
+    // Without the selection: its handles stand in front of the walls
+    await H(() => window.__homescape.select(null))
+    await p.waitForTimeout(400)
     const mine = await colorsIn(home)
     const next = await colorsIn(L.rooms.find((r) => r.id === wall.neighbor))
+    await H((id) => window.__homescape.select({ type: 'room', id }), home.id)
     ok(Boolean(sage) && mine.length > 0 && mine.every((c) => c === sage) && next.every((c) => c !== sage) && painted.past === pastPaint + 1, `A color from the room card paints the walls of this room only, in one undo step (${sage}; inside ${mine.join(', ')}; next door ${next.join(', ')})`)
     await p.keyboard.press('Meta+z')
     await p.waitForTimeout(300)
@@ -535,7 +540,7 @@ if (spot) {
   await context.close()
 }
 
-await p.click('button[title="Controls and shortcuts"]')
+await pressTool(p, 'Controls and shortcuts')
 await p.waitForTimeout(300)
 ok(await p.isVisible('text=Left click + drag'), 'The help card shows the new controls')
 await p.screenshot({ path: 'shots/controls.png' })

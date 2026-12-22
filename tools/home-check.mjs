@@ -4,6 +4,7 @@
 import { chromium } from 'playwright'
 import { roofOff } from './roof-off.mjs'
 import { openSettings } from './settings.mjs'
+import { pressTool } from './tool-column.mjs'
 import { mkdirSync } from 'node:fs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
@@ -480,11 +481,11 @@ await p.evaluate(() => window.__homescape.select(null))
 // --- Inner walls full height / low button ---
 {
   const before = await p.evaluate(() => localStorage.getItem('homescape-inner-walls') ?? 'full')
-  await p.click('button[title^="Inner walls"]')
+  await pressTool(p, 'Inner walls')
   await p.waitForTimeout(200)
   const after = await p.evaluate(() => localStorage.getItem('homescape-inner-walls'))
   ok(before === 'full' && after === 'low', 'Inner walls are full height by default; the button makes them low (sketch)')
-  await p.click('button[title^="Inner walls"]')
+  await pressTool(p, 'Inner walls')
   await p.waitForTimeout(200)
 }
 
@@ -1884,12 +1885,12 @@ await p.evaluate(() => window.__homescape.select(null))
   await p.mouse.click(pt.x, pt.y)
   await p.waitForTimeout(250)
   const blocked = (await p.evaluate(() => window.__homescape.getState().layout.selection))?.id !== w.sofa
-  await p.click('button[title^="Inner walls at full height"]')
+  await pressTool(p, 'Inner walls at full height')
   await p.waitForTimeout(900)
   await p.mouse.click(pt.x, pt.y)
   await p.waitForTimeout(250)
   const picked = (await p.evaluate(() => window.__homescape.getState().layout.selection))?.id === w.sofa
-  await p.click('button[title^="Inner walls low"]')
+  await pressTool(p, 'Inner walls low')
   ok(cam.target[0] > 100 && blocked && picked, `The armchair behind the wall cannot be clicked; it can when the inner wall is low (${blocked}, ${picked})`)
   await p.evaluate((w) => {
     const s = window.__homescape.getState().layout

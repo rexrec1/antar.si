@@ -281,7 +281,7 @@ export default function MapControls() {
   // Shared with the top bar's "More" menu, which opens it on narrow screens (ui/peoplePanelState.ts)
   const people = usePeoplePanel((s) => s.open)
   const wide = useWide()
-  const short = useShort()
+  const short = useShort(useLayout((s) => s.mode))
   const panelOpen = usePanel((s) => s.open)
   const show = (what: 'help' | 'more') => {
     closePeople()
