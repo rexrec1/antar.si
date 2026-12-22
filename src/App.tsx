@@ -16,6 +16,7 @@ import { floorPlanDebug, floorPlanWorkspaceActive, useFloorPlanActive } from '@/
 import { isApartment } from '@/model/apartment'
 import { usePlacement } from '@/model/placement'
 import { cameraApi, toggleRoof, useView } from '@/scene/camera'
+import { useAuto } from '@/scene/quality'
 import { useNight } from '@/scene/useNight'
 import { kick } from '@/scene/frame'
 import BuildBar from '@/ui/BuildBar'
@@ -43,7 +44,7 @@ import PinLayer from '@/ui/PinLayer'
 import RoomBar from '@/ui/RoomBar'
 import Toast from '@/ui/Toast'
 import TopBar from '@/ui/TopBar'
-import { useHomeTotals, useRoomStats } from '@/ui/useHome'
+import { useRoomStats } from '@/ui/useHome'
 import { multiCounts, removeMulti, removeRoom, removeWalls } from '@/ui/removal'
 import { usePlacementInput } from '@/ui/usePlacementInput'
 import { mountY, nudgeAlongWall, setMountY } from '@/ui/mount'
@@ -334,7 +335,7 @@ function MultiBar() {
           <button
             type="button"
             onClick={() => group(lights, tn(lights.length, '{count} light grouped: their links now change together.', '{count} lights grouped: their links now change together.'))}
-            className="flex items-center gap-1.5 rounded-xl bg-brand px-3 py-1.5 text-[12.5px] font-semibold text-white hover:bg-brand-600"
+            className="flex items-center gap-1.5 rounded-xl bg-brand px-3 py-1.5 text-[12.5px] font-semibold text-on-brand hover:bg-brand-600"
           >
             <Group size={14} />
             {tn(lights.length, 'Group {count} light', 'Group {count} lights')}
@@ -346,7 +347,7 @@ function MultiBar() {
             id="group-heating"
             title={t('The boiler, radiators, towel warmer and thermostat are linked to the same entity: when the boiler heats, the radiators warm up too')}
             onClick={() => group(heat.map((it) => it.id), t('Heating group created ({summary}): their links now change together.', { summary: heatingSummary(heat) }))}
-            className="flex items-center gap-1.5 rounded-xl bg-brand px-3 py-1.5 text-[12.5px] font-semibold text-white hover:bg-brand-600"
+            className="flex items-center gap-1.5 rounded-xl bg-brand px-3 py-1.5 text-[12.5px] font-semibold text-on-brand hover:bg-brand-600"
           >
             <Group size={14} />
             {heatLabel}
@@ -448,15 +449,14 @@ export default function App() {
   const dash = usePresence(dashboard, 200)
   const fps = useView((s) => s.fps)
   const night = useNight()
-  // The status bar (home screen app) and the browser's bar take the top bar color; dark at night (ui/fullscreen.ts)
+  // The status bar (home screen app) and the browser's bar take the color of the sky; dark at night (ui/fullscreen.ts)
   useEffect(() => {
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#151b38' : '#f7f8fd')
-    // In the home screen app the app paints under the status bar (index.css): at night the same dark as the top bar, by day dark blue
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#11141a' : '#eceef0')
+    // In the home screen app the app paints under the status bar (index.css): the night sky at night, graphite by day
     document.body.dataset.night = night ? '1' : '0'
     if (isStandalone()) document.body.dataset.standalone = '1'
   }, [night])
   const stats = useRoomStats()
-  const totals = useHomeTotals(stats)
 
   useSiteStart()
   useAutoLayout()
@@ -466,12 +466,16 @@ export default function App() {
   useDoorbell()
   const camera = useCameras((c) => c.view !== null)
 
-  // Lite mode marks the body (CSS turns off the frosted glass).
+  // The frosted glass costs a small graphics chip more than the scene saves: only the best picture has it, lite mode none (index.css)
   const lite = useView((s) => s.lite)
+  const quality = useView((s) => s.quality)
+  const step = useAuto((s) => s.step)
+  const glass = quality === 'high' || (quality === 'auto' && step === 0)
   useEffect(() => {
     if (lite) document.body.dataset.lite = '1'
     else delete document.body.dataset.lite
-  }, [lite])
+    document.body.dataset.glass = glass ? '1' : '0'
+  }, [lite, glass])
 
   // Switching to view mode cancels an unfinished placement.
   useEffect(() => {
@@ -599,7 +603,7 @@ export default function App() {
   return (
     <main data-night={night} className="relative h-dvh w-full overflow-hidden bg-ground text-ink">
       <div className="absolute inset-0">
-        <Suspense fallback={<p className="grid h-full place-items-center font-mono text-xs uppercase tracking-widest text-ink-3">{t('Building the home')}</p>}>
+        <Suspense fallback={<p className="grid h-full place-items-center text-[13px] font-medium text-ink-3">{t('Building the home')}</p>}>
           <Scene />
         </Suspense>
       </div>
@@ -620,7 +624,7 @@ export default function App() {
             <>
               {!dashboard && (
                 <>
-                  {!floorPlanWorkspace && (mode === 'view' ? <KpiTiles totals={totals} /> : <EditToolbar />)}
+                  {!floorPlanWorkspace && (mode === 'view' ? <KpiTiles /> : <EditToolbar />)}
                   {!floorPlanWorkspace && <MapControls />}
                   <Inspector stats={stats} />
                   {!floorPlanWorkspace && (mode === 'edit' ? <BuildBar /> : <RoomBar stats={stats} />)}

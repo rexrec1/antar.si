@@ -115,7 +115,7 @@ function Card({ active, img, Icon, label, sub, onPointerDown, onClick }: {
         {img ? <img src={img} alt="" draggable={false} className="h-[66px] w-[66px] object-contain drop-shadow-sm [@media(max-height:820px)]:h-[46px] [@media(max-height:820px)]:w-[46px] transition-transform group-hover:scale-105" /> : <Icon size={26} className="text-brand" />}
       </span>
       <span className="text-center text-[12px] font-semibold leading-tight text-ink">{label}</span>
-      <span className="font-mono text-[10px] leading-tight text-ink-3">{sub}</span>
+      <span className="text-[10.5px] leading-tight tabular-nums text-ink-3">{sub}</span>
     </button>
   )
 }

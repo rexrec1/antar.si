@@ -6,10 +6,19 @@
 import { kick } from './frame'
 
 const elements = new Map<string, HTMLElement>()
+/** Size of each label on screen (px), measured when it changes: reading it every frame would make the browser lay out the page */
+const sizes = new WeakMap<Element, { w: number; h: number }>()
+const measure = new ResizeObserver((entries) => {
+  for (const e of entries) sizes.set(e.target, { w: e.borderBoxSize[0].inlineSize, h: e.borderBoxSize[0].blockSize })
+  kick()
+})
 
 export function registerLabel(id: string, el: HTMLElement | null) {
+  const old = elements.get(id)
+  if (old && old !== el) measure.unobserve(old)
   if (el) {
     elements.set(id, el)
+    measure.observe(el)
     kick() // with on-demand rendering a new label requests a frame too, so it gets positioned
   } else elements.delete(id)
 }
@@ -17,3 +26,5 @@ export function registerLabel(id: string, el: HTMLElement | null) {
 export function labelEntries() {
   return elements
 }
+
+export const labelSize = (el: HTMLElement) => sizes.get(el) ?? { w: 0, h: 0 }

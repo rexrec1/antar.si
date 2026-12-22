@@ -1,15 +1,17 @@
-import { House, Luggage, Moon, Shield, ShieldOff, Siren, SlidersHorizontal, type LucideIcon } from 'lucide-react'
+import { Delete, House, Luggage, Moon, Shield, ShieldOff, Siren, SlidersHorizontal, X, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { alarmAction, type AlarmService } from '@/ha/actions'
 import { isUnavailable, num, stateLabel } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
-import { t } from '@/i18n'
+import { t, tc } from '@/i18n'
+import { tick } from './haptics'
+import { HOLD_MS, useHold } from './HoldButton'
 
 /*
  * Security system (alarm_control_panel): every mode the panel has can be set. The modes come from the entity's
  * supported_features bits, so a mode Home Assistant would not accept is not shown (e.g. a manual alarm whose arming_states
  * are only away and night). Without that info (old integrations): home, away, night. A panel that asks for a code
- * (code_format) gets a code field; the code is sent when arming too if that needs it (code_arm_required). Trigger (TRIGGER
+ * (code_format) gets a code field with a keypad; the code is sent when arming too if that needs it (code_arm_required). Trigger (TRIGGER
  * bit): when triggered the home shows a visual alarm (scene/AlarmFlash.tsx, ui/AlarmBanner).
  */
 
@@ -50,6 +52,7 @@ export function AlarmControl({ e }: { e: HassEntity }) {
   const dead = isUnavailable(e)
   const needCode = Boolean(e.attributes.code_format)
   const armCode = needCode && e.attributes.code_arm_required !== false
+  const modes = alarmModes(e)
   const run = (service: AlarmService) => {
     const withCode = service === 'alarm_disarm' ? needCode : armCode
     void alarmAction(e, service, withCode ? code : undefined)
@@ -61,46 +64,96 @@ export function AlarmControl({ e }: { e: HassEntity }) {
       type="button"
       disabled={dead}
       data-alarm={key}
-      onClick={onClick}
-      className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[12px] font-semibold transition-colors disabled:opacity-50 ${active ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
+      onClick={() => {
+        tick()
+        onClick()
+      }}
+      className={`flex min-h-16 min-w-0 touch-manipulation items-center gap-2.5 rounded-[20px] px-2.5 text-left text-[13.5px] font-semibold transition-colors disabled:opacity-50 text-ink ${active ? 'bg-(--tint)/14 ring-2 ring-inset ring-(--tint)' : 'bg-surface-2'}`}
+      style={{ '--tint': key === 'disarmed' ? 'var(--ink-2)' : 'var(--ok)' } as React.CSSProperties}
     >
-      <Icon size={18} />
-      {label}
+      <span className={`grid size-10 shrink-0 place-items-center rounded-full ${active ? 'bg-(--tint) text-surface' : 'bg-surface text-ink-2'}`}>
+        <Icon size={19} />
+      </span>
+      <span className="min-w-0 truncate">{label}</span>
     </button>
   )
+  // The mode's own button shows the state already; the line is for what has no button (arming, triggered) and who changed it
+  const who = typeof e.attributes.changed_by === 'string' ? e.attributes.changed_by : ''
+  const shown = e.state === 'disarmed' || modes.some((m) => m.state === e.state)
   return (
     <div className="grid gap-3">
-      <p className={`flex items-center justify-between rounded-xl px-3 py-2 text-[13px] font-semibold ${alarmTone(e.state)}`}>
-        <span>{stateLabel(e)}</span>
-        {typeof e.attributes.changed_by === 'string' && e.attributes.changed_by && <span className="text-[11px] font-medium opacity-80">{e.attributes.changed_by}</span>}
-      </p>
-      {needCode && (
-        <input
-          type="password"
-          inputMode={e.attributes.code_format === 'number' ? 'numeric' : 'text'}
-          autoComplete="off"
-          value={code}
-          onChange={(ev) => setCode(ev.target.value)}
-          placeholder={armCode ? t('Alarm code (to arm and disarm)') : t('Alarm code (to disarm)')}
-          className="min-h-11 rounded-xl border border-line bg-surface px-3 font-mono text-[15px] tracking-widest outline-none focus:border-brand"
-        />
+      {(!shown || who) && (
+        <p className={`flex items-center justify-between gap-3 rounded-2xl px-3.5 py-3 text-[14px] font-semibold ${alarmTone(e.state)}`}>
+          <span>{stateLabel(e)}</span>
+          {who && <span className="truncate text-[12.5px] font-medium opacity-80">{who}</span>}
+        </p>
       )}
-      <div className="grid grid-cols-2 gap-1.5">
+      {needCode && <CodeField digits={e.attributes.code_format === 'number'} value={code} onChange={setCode} placeholder={armCode ? t('Alarm code (to arm and disarm)') : t('Alarm code (to disarm)')} />}
+      <div className="grid grid-cols-2 gap-2">
         {btn('disarmed', t('Disarmed'), ShieldOff, e.state === 'disarmed', () => run('alarm_disarm'))}
-        {alarmModes(e).map((m) => btn(m.state, m.label, m.Icon, e.state === m.state, () => run(m.service)))}
-        {canTrigger(e) && (
-          <button
-            type="button"
-            disabled={dead}
-            data-alarm="triggered"
-            onClick={() => run('alarm_trigger')}
-            className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[12px] font-semibold transition-colors disabled:opacity-50 ${e.state === 'triggered' ? 'bg-miss text-white' : 'bg-miss-50 text-miss hover:brightness-95'}`}
-          >
-            <Siren size={18} />
-            {t('Trigger')}
-          </button>
-        )}
+        {modes.map((m) => btn(m.state, m.label, m.Icon, e.state === m.state, () => run(m.service)))}
+        {canTrigger(e) && <Trigger active={e.state === 'triggered'} disabled={dead} onHold={() => run('alarm_trigger')} />}
       </div>
+    </div>
+  )
+}
+
+/** Sounds the alarm: held, so a stray touch does not start the siren */
+function Trigger({ active, disabled, onHold }: { active: boolean; disabled: boolean; onHold: () => void }) {
+  const { held, hint, handlers } = useHold(onHold)
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      data-alarm="triggered"
+      data-hold={held ? '1' : '0'}
+      {...handlers}
+      title={t('Hold to sound the alarm')}
+      className={`relative flex min-h-16 min-w-0 touch-manipulation select-none items-center gap-2.5 overflow-hidden rounded-[20px] px-2.5 text-left text-[13.5px] font-semibold disabled:opacity-50 ${active ? 'bg-miss text-white' : 'bg-miss-50 text-miss'}`}
+    >
+      <span className="absolute inset-0 origin-left bg-miss/35" style={{ transform: held ? 'scaleX(1)' : 'scaleX(0)', transition: held ? `transform ${HOLD_MS}ms linear` : 'transform 180ms ease-out' }} />
+      <span className={`relative grid size-10 shrink-0 place-items-center rounded-full ${active ? 'bg-white/25' : 'bg-surface'}`}>
+        <Siren size={19} />
+      </span>
+      <span className="relative min-w-0 truncate">{hint ? t('Hold the button') : t('Trigger')}</span>
+    </button>
+  )
+}
+
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back']
+
+/** The code of the alarm: a field, and for a code of digits big keys below it (the tablet's own keyboard stays closed) */
+export function CodeField({ digits, value, onChange, placeholder }: { digits: boolean; value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <div className="grid gap-2">
+      <input
+        type="password"
+        inputMode={digits ? 'none' : 'text'}
+        autoComplete="off"
+        value={value}
+        onChange={(ev) => onChange(ev.target.value)}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="h-12 w-full rounded-2xl bg-surface-2 px-4 text-center text-[20px] tracking-[0.3em] text-ink outline-none placeholder:text-[13px] placeholder:tracking-normal placeholder:text-ink-3"
+      />
+      {digits && (
+        <div className="grid grid-cols-3 gap-2" data-keypad>
+          {KEYS.map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-label={k === 'clear' ? tc('action', 'Clear') : k === 'back' ? t('Delete the last digit') : k}
+              onClick={() => {
+                tick()
+                onChange(k === 'clear' ? '' : k === 'back' ? value.slice(0, -1) : value + k)
+              }}
+              className="grid h-13 touch-manipulation place-items-center rounded-[18px] bg-surface-2 text-[21px] font-semibold tabular-nums transition-colors active:bg-line"
+            >
+              {k === 'clear' ? <X size={20} className="text-ink-2" /> : k === 'back' ? <Delete size={20} className="text-ink-2" /> : k}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

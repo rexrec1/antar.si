@@ -5,6 +5,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { play } from '@/audio/engine'
 import { domainOf, isActive, isUnavailable, lightColor, lightLevel } from '@/ha/derive'
+import { needsHold } from '@/ha/guard'
 import { isSimulated, useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { toggle } from '@/ha/actions'
@@ -315,9 +316,10 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
           // On touch in view mode a tap toggles the item directly; the pill stays for a few seconds with "Details".
           // A mouse click does the same on the demo home's locally simulated devices; in other homes a click opens the detail
           // card (so a real device is not toggled by accident)
+          // What a stray touch must not switch (ha/guard.ts: a lock, the garage, the alarm) opens its card, where it is held to act
           const touch = isTouchPointer()
           const sim = s.mode === 'view' ? quickTarget(entity, related) : null
-          if (sim && isSimulated(sim.entity_id)) {
+          if (sim && isSimulated(sim.entity_id) && !needsHold(sim)) {
             void toggle(sim)
             pointAt(item.id, e.point)
             useQuick.getState().show(item.id, true)
@@ -325,7 +327,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
           }
           if (touch && s.mode === 'view') {
             const target = quickTarget(entity, related)
-            if (target) {
+            if (target && !needsHold(target)) {
               void toggle(target)
               pointAt(item.id, e.point)
               useQuick.getState().show(item.id, true)

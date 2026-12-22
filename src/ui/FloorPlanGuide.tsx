@@ -31,7 +31,7 @@ export function GuideSteps({ planKey }: { planKey: string }) {
             title={state === 'blocked' ? t('Finish the earlier steps first.') : state === 'attention' ? t('This step needs your attention.') : t(STEP_LABEL[step])}
             onClick={() => openStep(planKey, step)}
             className={`flex min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-lg border px-1 text-[11px] disabled:opacity-40 ${current ? 'border-brand bg-brand-50 font-semibold text-brand' : 'border-line text-ink-2'}`}>
-            {state === 'done' ? <Check size={14} className="text-ok" /> : state === 'attention' ? <AlertTriangle size={14} className="text-warn" /> : <span className="font-mono leading-[14px]">{index + 1}</span>}
+            {state === 'done' ? <Check size={14} className="text-ok" /> : state === 'attention' ? <AlertTriangle size={14} className="text-warn" /> : <span className="leading-[14px]">{index + 1}</span>}
             <span className="max-w-full truncate">{t(STEP_LABEL[step])}</span>
           </button>
         </li>

@@ -83,7 +83,7 @@ function Window() {
                 <button
                   type="button"
                   onClick={() => restore(c, i)}
-                  className={`flex min-h-9 shrink-0 touch-manipulation items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold ${ask === i ? 'bg-brand text-white' : 'text-brand hover:bg-surface'}`}
+                  className={`flex min-h-9 shrink-0 touch-manipulation items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold ${ask === i ? 'bg-brand text-on-brand' : 'text-brand hover:bg-surface'}`}
                 >
                   <RotateCcw size={13} />
                   {ask === i ? t('Click again to restore') : t('Restore')}

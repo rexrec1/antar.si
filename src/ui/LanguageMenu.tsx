@@ -1,4 +1,4 @@
-import { Check, Languages } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { UnitPicker } from './LengthField'
 import { currentLang, LANGUAGES, type Lang, savedLang, setLang, t } from '@/i18n'
@@ -29,7 +29,7 @@ export function LanguageList() {
         <button key={l.code} type="button" lang={l.code} data-language={l.code} className={row(saved === l.code)} onClick={() => pick(l.code)}>
           <Check size={15} className={`shrink-0 ${saved === l.code ? 'text-brand' : 'text-transparent'}`} />
           <span className="flex-1">{l.name}</span>
-          <span className="font-mono text-[10.5px] uppercase text-ink-3">{l.code}</span>
+          <span className="text-[10.5px] uppercase text-ink-3">{l.code}</span>
         </button>
       ))}
       <div className="mt-1 grid gap-1.5 border-t border-line px-1 pb-1 pt-2">
@@ -59,11 +59,10 @@ export function LanguageButton() {
         id="language-toggle"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex h-9 items-center gap-1.5 rounded-xl border border-line bg-surface px-2.5 text-ink-2 hover:text-ink"
+        className="grid h-10 min-w-10 touch-manipulation place-items-center rounded-full px-1.5 text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
         title={t('Language')}
       >
-        <Languages size={16} />
-        <span className="font-mono text-[11px] font-semibold uppercase">{currentLang()}</span>
+        <span className="text-[12.5px] font-semibold uppercase">{currentLang()}</span>
       </button>
       {open && (
         <div id="language-menu" className="glass absolute right-0 top-[calc(100%+8px)] z-50 max-h-[calc(100dvh-90px)] w-60 overflow-y-auto rounded-2xl p-2" role="dialog" aria-label={t('Language')}>

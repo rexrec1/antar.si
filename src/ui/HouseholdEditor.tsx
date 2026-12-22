@@ -8,6 +8,7 @@ import { bedChoices, MAX_PETS, MAX_RESIDENTS, newResident, PET_BEDS, petHome, pe
 import type { Gender, Item, Layout, Level, Resident } from '@/model/types'
 import { useView } from '@/scene/camera'
 import { PersonAvatar } from './PersonAvatar'
+import { Switch } from './Switch'
 import { useHousehold, useWhereabouts, type Whereabouts } from './useHousehold'
 
 /*
@@ -59,21 +60,11 @@ function bedLabel(b: BedChoice, floors: boolean) {
 }
 
 /** An on / off switch with its text on the left */
-function Switch({ id, label, on, onChange }: { id: string; label: string; on: boolean; onChange: (on: boolean) => void }) {
+function SwitchRow({ id, label, on, onChange }: { id: string; label: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <span className={`text-[12.5px] ${on ? 'text-ink' : 'text-ink-3'}`}>{label}</span>
-      <button
-        type="button"
-        id={id}
-        role="switch"
-        aria-checked={on}
-        aria-label={label}
-        onClick={() => onChange(!on)}
-        className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${on ? 'bg-brand' : 'bg-line'}`}
-      >
-        <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-[left] ${on ? 'left-[18px]' : 'left-0.5'}`} />
-      </button>
+    <div className="flex min-h-10 items-center justify-between gap-3">
+      <span className={`text-[13px] ${on ? 'text-ink' : 'text-ink-3'}`}>{label}</span>
+      <Switch id={id} on={on} onChange={() => onChange(!on)} label={label} />
     </div>
   )
 }
@@ -91,7 +82,7 @@ interface PersonRowProps {
 }
 
 function PersonRow({ person, where, index, count, beds, floors, onChange, onRemove }: PersonRowProps) {
-  const seg = (on: boolean) => `min-h-8 px-2.5 text-[12px] font-semibold ${on ? 'bg-brand text-white' : 'bg-surface text-ink-2 hover:text-ink'}`
+  const seg = (on: boolean) => `min-h-8 px-2.5 text-[12px] font-semibold ${on ? 'bg-brand text-on-brand' : 'bg-surface text-ink-2 hover:text-ink'}`
   const gender = (g: Gender) => g !== person.gender && onChange({ ...person, gender: g })
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 rounded-xl bg-surface-2 p-2" id={`resident-${index}`} data-person={person.entity}>
@@ -243,7 +234,7 @@ export default function HouseholdEditor() {
           {t('Add a person')}
         </button>
         {!beds.length && <p className="text-[11px] leading-relaxed text-ink-3">{t('Add beds in edit mode (Furniture) to choose where everyone sleeps.')}</p>}
-        {persons.length > 0 && <Switch id="people-auto" label={t('Add people from Home Assistant by themselves')} on={auto} onChange={setAuto} />}
+        {persons.length > 0 && <SwitchRow id="people-auto" label={t('Add people from Home Assistant by themselves')} on={auto} onChange={setAuto} />}
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 border-t border-line pt-3">
         <span className="text-[12px] font-semibold text-ink-2">{t('Pets')}</span>
@@ -265,7 +256,7 @@ export default function HouseholdEditor() {
         <p className="text-[11px] leading-relaxed text-ink-3">{t('A new pet joins the floor you are viewing; move it in edit mode. Cat and dog beds are in the Pets tab of edit mode.')}</p>
       </div>
       <div className="border-t border-line pt-3">
-        <Switch id="names-toggle" label={t('Names above people and pets')} on={names} onChange={setNames} />
+        <SwitchRow id="names-toggle" label={t('Names above people and pets')} on={names} onChange={setNames} />
       </div>
     </div>
   )

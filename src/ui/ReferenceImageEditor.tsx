@@ -160,8 +160,8 @@ export function ReferenceImageEditor({ planKey, plan, image }: Props) {
             <div className="lg:hidden"><GuideSteps planKey={planKey} /></div>
             <FloorCheck planKey={planKey} />
             <div role="group" aria-label={t('Kind of image')} className="grid grid-cols-2 gap-1 rounded-lg border border-line bg-surface p-1">
-              <button type="button" data-image-mode="crop" aria-pressed={!corners} onClick={() => setCorners(null)} className={`flex min-h-10 items-center justify-center gap-1.5 rounded px-1 ${corners ? 'text-ink-2' : 'bg-brand text-white'}`}><Crop size={14} className="shrink-0" />{t('Scan or drawing')}</button>
-              <button type="button" data-image-mode="corners" aria-pressed={Boolean(corners)} disabled={adjusted} onClick={() => setCorners(corners ?? START_CORNERS)} className={`flex min-h-10 items-center justify-center gap-1.5 rounded px-1 disabled:opacity-40 ${corners ? 'bg-brand text-white' : 'text-ink-2'}`}><Camera size={14} className="shrink-0" />{t('Angled photo')}</button>
+              <button type="button" data-image-mode="crop" aria-pressed={!corners} onClick={() => setCorners(null)} className={`flex min-h-10 items-center justify-center gap-1.5 rounded px-1 ${corners ? 'text-ink-2' : 'bg-brand text-on-brand'}`}><Crop size={14} className="shrink-0" />{t('Scan or drawing')}</button>
+              <button type="button" data-image-mode="corners" aria-pressed={Boolean(corners)} disabled={adjusted} onClick={() => setCorners(corners ?? START_CORNERS)} className={`flex min-h-10 items-center justify-center gap-1.5 rounded px-1 disabled:opacity-40 ${corners ? 'bg-brand text-on-brand' : 'text-ink-2'}`}><Camera size={14} className="shrink-0" />{t('Angled photo')}</button>
             </div>
             {adjusted && !corners && <p className="text-ink-3">{t('To straighten a photo, apply or discard the changes below first.')}</p>}
             {corners && <>
@@ -179,7 +179,7 @@ export function ReferenceImageEditor({ planKey, plan, image }: Props) {
             <button type="button" data-image-mirror onClick={() => change(mirrored(adjustment))} className="flex min-h-10 items-center justify-center gap-2 rounded-lg border border-line px-2"><TrianglesCenterlineDashedVertical size={14} />{t('Mirror left to right')}</button>
             <p className="text-ink-3">{t('Mirror the image if your home is laid out the other way around. Text is mirrored too, but measuring still works.')}</p>
             <label className="grid gap-1">
-              <span className="flex justify-between font-semibold text-ink-2">{t('Straighten')}<span className="font-mono">{formatNumber(angle, 1, 1)}°</span></span>
+              <span className="flex justify-between font-semibold text-ink-2">{t('Straighten')}<span className="tabular-nums">{formatNumber(angle, 1, 1)}°</span></span>
               <input data-image-angle type="range" min={-MAX_STRAIGHTEN} max={MAX_STRAIGHTEN} step={0.1} value={angle} onChange={(event) => change({ angle: Number(event.target.value) })} />
             </label>
             {adjusted && <button type="button" onClick={() => change(NO_ADJUSTMENT)} className="min-h-10 rounded-lg border border-line px-2">{t('Discard these changes')}</button>}
@@ -190,8 +190,8 @@ export function ReferenceImageEditor({ planKey, plan, image }: Props) {
           </div>
           <footer className="border-t border-line p-3">
             {corners
-              ? <button type="button" data-photo-straighten disabled={!validCorners(corners)} onClick={straighten} className="min-h-10 w-full rounded-lg bg-brand px-2 text-sm font-semibold text-white disabled:opacity-40">{t('Straighten photo')}</button>
-              : <button type="button" data-image-next onClick={next} className="min-h-10 w-full rounded-lg bg-brand px-2 text-sm font-semibold text-white">{adjusted ? t('Apply and continue') : t('Continue')}</button>}
+              ? <button type="button" data-photo-straighten disabled={!validCorners(corners)} onClick={straighten} className="min-h-10 w-full rounded-lg bg-brand px-2 text-sm font-semibold text-on-brand disabled:opacity-40">{t('Straighten photo')}</button>
+              : <button type="button" data-image-next onClick={next} className="min-h-10 w-full rounded-lg bg-brand px-2 text-sm font-semibold text-on-brand">{adjusted ? t('Apply and continue') : t('Continue')}</button>}
           </footer>
         </aside>
       </div>

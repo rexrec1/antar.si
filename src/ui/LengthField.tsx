@@ -54,7 +54,7 @@ export function LengthField({ value, label, hideLabel = false, id, min = 0, max 
         placeholder={formatLength(3.81, units)}
         aria-invalid={invalid}
         aria-describedby={`${fieldId}-hint`}
-        className={`w-full min-w-0 rounded-xl border bg-surface px-3 py-2 font-mono text-[13px] tabular-nums outline-none focus:border-brand ${invalid ? 'border-red-500' : 'border-line'}`}
+        className={`w-full min-w-0 rounded-xl border bg-surface px-3 py-2 text-[13px] tabular-nums outline-none focus:border-brand ${invalid ? 'border-red-500' : 'border-line'}`}
         onChange={(event) => {
           const text = event.target.value
           setDraft((previous) => ({ text, from: previous ? previous.from : value }))
@@ -100,7 +100,7 @@ export function UnitPicker() {
     <div role="group" aria-label={t('Units')} className="flex gap-1 rounded-lg border border-line bg-surface p-1">
       {(Object.keys(CHOICE_LABEL) as UnitChoice[]).map((value) => (
         <button key={value} type="button" data-unit-choice={value} aria-pressed={choice === value} title={t(CHOICE_LABEL[value])} onClick={() => setChoice(value)}
-          className={`min-h-9 min-w-0 flex-1 truncate rounded px-2 text-xs ${choice === value ? 'bg-brand text-white' : 'text-ink-2'}`}>
+          className={`min-h-9 min-w-0 flex-1 truncate rounded px-2 text-xs ${choice === value ? 'bg-brand text-on-brand' : 'text-ink-2'}`}>
           {t(CHOICE_LABEL[value])}
         </button>
       ))}

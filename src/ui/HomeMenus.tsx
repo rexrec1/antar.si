@@ -48,7 +48,7 @@ function useDismiss(open: boolean, close: () => void) {
 }
 
 // Below 1280 px the top bar is full: long home and floor names are cut with an ellipsis
-const trigger = 'flex h-9 max-w-[116px] xl:max-w-[180px] items-center gap-1.5 rounded-xl border border-line bg-surface px-2 text-[12.5px] font-semibold text-ink-2 hover:text-ink sm:px-2.5'
+const trigger = 'flex h-10 max-w-[124px] xl:max-w-[190px] touch-manipulation items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold text-ink hover:bg-surface-2 sm:px-3'
 const menu = 'glass absolute left-0 top-[calc(100%+8px)] z-50 grid w-[290px] gap-1 rounded-2xl p-2'
 const row = (on: boolean) => `group flex min-h-10 items-center gap-2 rounded-xl px-2.5 text-left text-[13px] ${on ? 'bg-brand-50 font-semibold text-brand' : 'text-ink hover:bg-surface-2'}`
 const iconBtn = 'grid size-7 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface hover:text-ink'
@@ -95,13 +95,13 @@ export function HomeSwitcher() {
   return (
     <div ref={ref} className="relative">
       <button type="button" id="home-switcher" className={trigger} onClick={() => setOpen((o) => !o)} aria-expanded={open} title={t('Homes: switch or add a new home')}>
-        <House size={15} className="shrink-0 text-brand" />
+        <House size={17} className="shrink-0 text-ink-2 sm:hidden" />
         <span className="hidden truncate sm:inline">{current.name}</span>
         <ChevronDown size={14} className="hidden shrink-0 text-ink-3 sm:block" />
       </button>
       {open && (
         <div className={menu} role="menu" aria-label={t('Homes')}>
-          <p className="px-2 pb-1 pt-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-ink-3">{t('Homes')}</p>
+          <p className="px-2 pb-1 pt-0.5 text-[12px] font-semibold text-ink-3">{t('Homes')}</p>
           {homes.map((h) =>
             editing === h.id ? (
               <div key={h.id} className="flex items-center gap-1 px-1">
@@ -229,7 +229,7 @@ function ExampleHomes({ resetAsk, setResetAsk, close }: { resetAsk: boolean; set
   }
   return (
     <>
-      <p className="px-2 pb-1 pt-2 font-mono text-[10px] font-medium uppercase tracking-wider text-ink-3">{t('Example homes')}</p>
+      <p className="px-2 pb-1 pt-2 text-[12px] font-semibold text-ink-3">{t('Example homes')}</p>
       <div className={row(false)}>
         <button type="button" id="home-demo-american" className="flex min-h-10 min-w-0 flex-1 items-center gap-2" onClick={() => open(false)} title={t('Example home that uses every item: for testing and trying things out')}>
           <Sparkles size={15} className="shrink-0 text-brand" />
@@ -290,14 +290,14 @@ export function FloorSwitcher() {
   return (
     <div ref={ref} className="relative">
       <button type="button" id="floor-switcher" className={trigger} onClick={() => setOpen((o) => !o)} aria-expanded={open} title={t('Floors: switch or add a floor')}>
-        <Layers size={15} className="shrink-0 text-brand" />
+        <Layers size={16} className="shrink-0 text-ink-3" />
         <span className="hidden truncate sm:inline">{levelName(active)}</span>
-        {levels.length > 1 && <span className="rounded-md bg-surface-2 px-1 font-mono text-[10.5px] text-ink-3">{levels.length}</span>}
+        {levels.length > 1 && <span className="rounded-md bg-surface-2 px-1 text-[10.5px] text-ink-3">{levels.length}</span>}
         <ChevronDown size={14} className="hidden shrink-0 text-ink-3 sm:block" />
       </button>
       {open && (
         <div className={menu} role="menu" aria-label={t('Floors')}>
-          <p className="px-2 pb-1 pt-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-ink-3">{t('Floors')}</p>
+          <p className="px-2 pb-1 pt-0.5 text-[12px] font-semibold text-ink-3">{t('Floors')}</p>
           {sorted.map((l) =>
             editing === l.id ? (
               <div key={l.id} className="flex items-center gap-1 px-1">
@@ -320,7 +320,7 @@ export function FloorSwitcher() {
                     setOpen(false)
                   }}
                 >
-                  <span className="grid size-6 shrink-0 place-items-center rounded-md bg-surface-2 font-mono text-[11px] font-semibold">{(l.elevation ?? 0) + base === 0 ? t('G') : (l.elevation ?? 0) + base < 0 ? t('B{number}', { number: -((l.elevation ?? 0) + base) }) : floorNumber((l.elevation ?? 0) + base)}</span>
+                  <span className="grid size-6 shrink-0 place-items-center rounded-md bg-surface-2 text-[11px] font-semibold">{(l.elevation ?? 0) + base === 0 ? t('G') : (l.elevation ?? 0) + base < 0 ? t('B{number}', { number: -((l.elevation ?? 0) + base) }) : floorNumber((l.elevation ?? 0) + base)}</span>
                   <span className="truncate">{levelName(l)}</span>
                   <span className="ml-auto shrink-0 text-[11px] font-normal text-ink-3">{tn(l.rooms.length, '{count} room', '{count} rooms')}</span>
                 </button>
@@ -376,7 +376,7 @@ export function FloorSwitcher() {
                     role="radio"
                     aria-checked={roof === m}
                     onClick={() => useView.getState().setRoof(m)}
-                    className={`min-h-8 flex-1 rounded-lg text-[12px] font-semibold ${roof === m ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
+                    className={`min-h-8 flex-1 rounded-lg text-[12px] font-semibold ${roof === m ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
                   >
                     {label}
                   </button>
@@ -393,7 +393,7 @@ export function FloorSwitcher() {
                     role="radio"
                     aria-checked={roofStyle === m}
                     onClick={() => useLayout.getState().setLook({ roof: m })}
-                    className={`min-h-8 flex-1 rounded-lg text-[12px] font-semibold ${roofStyle === m ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
+                    className={`min-h-8 flex-1 rounded-lg text-[12px] font-semibold ${roofStyle === m ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
                   >
                     {t(label)}
                   </button>

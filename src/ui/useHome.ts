@@ -1,14 +1,14 @@
 import { useMemo } from 'react'
 import { deviceClass, domainOf, isActive } from '@/ha/derive'
 import { useHa } from '@/ha/store'
-import type { HassEntity } from '@/ha/types'
+import type { HaRegistry, HassEntity } from '@/ha/types'
 import { airOf, averageTemp, ownersOf } from '@/model/air'
 import { bindingsOf, itemLightIds } from '@/model/bindings'
 import { isLightKind, isWallOpening } from '@/model/catalog'
 import { isOutdoor, ownsItem } from '@/model/geometry'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { formatNumber } from '@/i18n'
-import type { Level, Room } from '@/model/types'
+import type { Item, ItemKind, Level, Room } from '@/model/types'
 
 /* Derived home data the UI needs: room statistics, counters */
 
@@ -20,9 +20,29 @@ export interface RoomStats {
   lightEntities: HassEntity[]
 }
 
+const byRoom = new WeakMap<Level, Map<string, Item[]>>()
+/** The items of each room of a floor (geometry.ts > ownsItem), kept until the floor changes: device states change far more often */
+export function itemsOf(level: Level, roomId: string): Item[] {
+  let map = byRoom.get(level)
+  if (!map) byRoom.set(level, (map = new Map(level.rooms.map((r) => [r.id, level.items.filter((it) => ownsItem(r, it, level.rooms))]))))
+  return map.get(roomId) ?? []
+}
+
+/** Entities of each Home Assistant area */
+function areaEntities(registry: HaRegistry | null, entities: Record<string, HassEntity>) {
+  const byArea = new Map<string, HassEntity[]>()
+  for (const [id, area] of Object.entries(registry?.entityArea ?? {})) {
+    if (!area || !entities[id]) continue
+    const list = byArea.get(area)
+    if (list) list.push(entities[id])
+    else byArea.set(area, [entities[id]])
+  }
+  return byArea
+}
+
 /** Temperature and humidity of a room: from the sensors bound to its items (main and extras) and those in its HA area (model/air.ts says which ones tell the room's air) */
 export function roomAir(room: Room, level: Level, entities: Record<string, HassEntity>, areaEnts: HassEntity[]) {
-  const bound = level.items.filter((it) => ownsItem(room, it, level.rooms)).flatMap(bindingsOf).map((id) => entities[id]).filter((e): e is HassEntity => Boolean(e))
+  const bound = itemsOf(level, room.id).flatMap(bindingsOf).map((id) => entities[id]).filter((e): e is HassEntity => Boolean(e))
   const pool = [...new Set([...areaEnts, ...bound])]
   const owners = ownersOf(level.items)
   return { temp: airOf(pool, 'temperature', owners, isOutdoor(room)), humidity: airOf(pool, 'humidity', owners, isOutdoor(room)) }
@@ -36,21 +56,12 @@ export function useRoomStats(): Record<string, RoomStats> {
   return useMemo(() => {
     const out: Record<string, RoomStats> = {}
     if (!level) return out
-    const byArea = new Map<string, HassEntity[]>()
-    if (registry) {
-      for (const [id, area] of Object.entries(registry.entityArea)) {
-        if (!area || !entities[id]) continue
-        if (!byArea.has(area)) byArea.set(area, [])
-        byArea.get(area)!.push(entities[id])
-      }
-    }
+    const byArea = areaEntities(registry, entities)
     for (const r of level.rooms) {
-      const areaEnts = (r.areaId && byArea.get(r.areaId)) || []
-      const items = level.items.filter((it) => ownsItem(r, it, level.rooms))
       // Lamps and lights bound to items (headboard, counter LED, TV backlight...)
-      const lightEntities = [...new Set(items.flatMap(itemLightIds))].map((id) => entities[id]).filter((e): e is HassEntity => Boolean(e))
+      const lightEntities = [...new Set(itemsOf(level, r.id).flatMap(itemLightIds))].map((id) => entities[id]).filter((e): e is HassEntity => Boolean(e))
       out[r.id] = {
-        ...roomAir(r, level, entities, areaEnts),
+        ...roomAir(r, level, entities, (r.areaId && byArea.get(r.areaId)) || []),
         lights: lightEntities.length,
         lightsOn: lightEntities.filter(isActive).length,
         lightEntities,
@@ -60,37 +71,82 @@ export function useRoomStats(): Record<string, RoomStats> {
   }, [level, entities, registry])
 }
 
-export interface HomeTotals {
-  lightsOn: number
-  lights: number
-  avgTemp: number | null
-  openings: number
-  devicesOn: number
+/** A device of the plan and where it is */
+export interface Place {
+  e: HassEntity
+  item: Item
+  level: Level
+  room?: Room
 }
 
-export function useHomeTotals(stats: Record<string, RoomStats>): HomeTotals {
-  const level = useLayout((s) => activeLevel(s))
+export interface HomeLists {
+  /** Lights that are on, and how many lights there are */
+  lit: Place[]
+  lights: number
+  /** Doors, windows, gates and garage doors that are open */
+  open: Place[]
+  /** Plugs, players, climate, robots... that are on */
+  running: Place[]
+  /** Rooms with a temperature or humidity, indoor rooms first */
+  air: { level: Level; room: Room; temp: number | null; humidity: number | null; outdoor: boolean }[]
+  avgTemp: number | null
+}
+
+const RUNNING = ['switch', 'media_player', 'climate', 'fan', 'humidifier', 'vacuum', 'lawn_mower', 'water_heater', 'valve', 'siren']
+const OPENINGS: ItemKind[] = ['door', 'window', 'garageDoor', 'gate', 'drivewayGate']
+/**
+ * A door / window is open when its bound door / window sensor or door / window type cover (garage, garden gate) is open.
+ * An open curtain, blind or shade (cover: curtain, blind, shade, shutter, awning) does not count as an open window.
+ */
+const isOpening = (e?: HassEntity) =>
+  Boolean(e) &&
+  ((domainOf(e!.entity_id) === 'cover' && ['door', 'garage', 'gate', 'window'].includes(deviceClass(e))) || (domainOf(e!.entity_id) === 'binary_sensor' && ['door', 'window', 'opening', 'garage_door'].includes(deviceClass(e)))) &&
+  isActive(e)
+
+/** What is going on in the whole home, every floor: for the status chips and their lists (ui/KpiTiles.tsx) */
+export function useHomeLists(): HomeLists {
+  const levels = useLayout((s) => s.layout?.levels)
   const entities = useHa((s) => s.entities)
+  const registry = useHa((s) => s.registry)
   return useMemo(() => {
-    const items = level?.items ?? []
-    const bound = items.filter((it) => it.entityId && entities[it.entityId])
-    const st = Object.values(stats)
-    // A door / window is open when its bound door / window sensor or door / window type cover (garage, garden gate) is open.
-    // An open curtain, blind or shade (cover: curtain, blind, shade, shutter, awning) does not count as an open window.
-    const isOpening = (e?: HassEntity) =>
-      Boolean(e) &&
-      ((domainOf(e!.entity_id) === 'cover' && ['door', 'garage', 'gate', 'window'].includes(deviceClass(e))) || (domainOf(e!.entity_id) === 'binary_sensor' && ['door', 'window', 'opening', 'garage_door'].includes(deviceClass(e)))) &&
-      isActive(e)
-    return {
-      lights: st.reduce((a, s) => a + s.lights, 0),
-      lightsOn: st.reduce((a, s) => a + s.lightsOn, 0),
-      // Indoor rooms only: a terrace, balcony or garden sensor reads the weather, not the home
-      avgTemp: averageTemp((level?.rooms ?? []).filter((r) => !isOutdoor(r)).map((r) => stats[r.id]?.temp)),
-      // A fixed window (Item.fixed) never opens, whatever a sensor bound to it says; a doorless wall opening is no door
-      openings: items.filter((it) => ['door', 'window', 'garageDoor', 'gate', 'drivewayGate'].includes(it.kind) && !(it.kind === 'window' && it.fixed) && !isWallOpening(it) && bindingsOf(it).some((id) => isOpening(entities[id]))).length,
-      devicesOn: bound.filter((it) => !isLightKind(it.kind) && ['switch', 'media_player', 'climate', 'fan', 'humidifier', 'vacuum', 'lawn_mower', 'water_heater', 'valve', 'siren'].includes(it.entityId!.split('.')[0]) && isActive(entities[it.entityId!])).length,
+    const out: HomeLists = { lit: [], lights: 0, open: [], running: [], air: [], avgTemp: null }
+    const byArea = areaEntities(registry, entities)
+    // Each entity counts once, also when several items carry it (a light group)
+    const lights = new Set<string>()
+    const running = new Set<string>()
+    for (const level of levels ?? []) {
+      const roomOf = new Map<Item, Room>()
+      for (const r of level.rooms) for (const it of itemsOf(level, r.id)) roomOf.set(it, r)
+      for (const item of level.items) {
+        const place = (e: HassEntity): Place => ({ e, item, level, room: roomOf.get(item) })
+        for (const id of itemLightIds(item)) {
+          const e = entities[id]
+          if (!e || lights.has(id)) continue
+          lights.add(id)
+          if (isActive(e)) out.lit.push(place(e))
+        }
+        // A fixed window (Item.fixed) never opens, whatever a sensor bound to it says; a doorless wall opening is no door
+        if (OPENINGS.includes(item.kind) && !(item.kind === 'window' && item.fixed) && !isWallOpening(item)) {
+          const id = bindingsOf(item).find((x) => isOpening(entities[x]))
+          if (id) out.open.push(place(entities[id]))
+        }
+        const main = item.entityId ? entities[item.entityId] : undefined
+        if (main && !running.has(main.entity_id) && !isLightKind(item.kind) && RUNNING.includes(domainOf(main.entity_id)) && isActive(main)) {
+          running.add(main.entity_id)
+          out.running.push(place(main))
+        }
+      }
+      for (const room of level.rooms) {
+        const air = roomAir(room, level, entities, (room.areaId && byArea.get(room.areaId)) || [])
+        if (air.temp != null || air.humidity != null) out.air.push({ level, room, ...air, outdoor: isOutdoor(room) })
+      }
     }
-  }, [level, entities, stats])
+    out.lights = lights.size
+    // Indoor rooms only: a terrace, balcony or garden sensor reads the weather, not the home
+    out.avgTemp = averageTemp(out.air.filter((a) => !a.outdoor).map((a) => a.temp))
+    out.air.sort((a, b) => Number(a.outdoor) - Number(b.outdoor))
+    return out
+  }, [levels, entities, registry])
 }
 
 /** Number with a fixed number of decimals for display; '-' when missing */

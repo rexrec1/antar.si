@@ -22,6 +22,9 @@ const THEMES: { id: Theme; label: string; Icon: typeof Sun }[] = [
   { id: 'night', label: t('Night'), Icon: Moon },
 ]
 
+/** Icon button of the header: no frame of its own, the pill around the group is the frame */
+export const ghost = 'size-10 shrink-0 touch-manipulation place-items-center rounded-full text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink'
+
 function ConnectionPill({ onOpen }: { onOpen: () => void }) {
   const status = useHa((s) => s.status)
   const source = useHa((s) => s.source)
@@ -33,17 +36,19 @@ function ConnectionPill({ onOpen }: { onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      className="flex h-9 items-center gap-2 rounded-xl border border-line bg-surface px-3 text-[12px] font-semibold text-ink-2 hover:text-ink"
-      title={t('Home Assistant connection')}
+      id="connection-open"
+      className="flex h-10 items-center gap-2 rounded-full px-3 text-[12.5px] font-semibold text-ink-2 hover:bg-surface-2 hover:text-ink"
+      title={`${t('Home Assistant connection')}: ${text}`}
     >
-      <span className={`size-2 rounded-full ${dot}`} />
-      {live ? <Wifi size={14} /> : <WifiOff size={14} />}
-      <span className="hidden max-w-44 truncate xl:inline">{text}</span>
+      <span className="relative">
+        {live ? <Wifi size={17} /> : <WifiOff size={17} />}
+        <span className={`absolute -right-0.5 -top-0.5 size-2 rounded-full ring-2 ring-surface ${dot}`} />
+      </span>
+      <span className="hidden max-w-40 truncate 2xl:inline">{text}</span>
     </button>
   )
 }
 
-/** Lite mode, theme and connection on narrow screens */
 /** Demo site (src/site.ts): instead of the connection, how to get Homescape and the source on GitHub */
 function SiteLinks() {
   return (
@@ -52,7 +57,7 @@ function SiteLinks() {
         type="button"
         id="site-intro-open"
         onClick={openSiteIntro}
-        className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-brand px-2.5 text-[12.5px] font-semibold text-white hover:bg-brand-600"
+        className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-brand px-3 text-[12.5px] font-semibold text-on-brand hover:bg-brand-600"
         title={t('About Homescape and how to install it')}
       >
         <Download size={15} />
@@ -63,7 +68,7 @@ function SiteLinks() {
         href={REPO_URL}
         target="_blank"
         rel="noopener"
-        className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-line bg-surface px-2.5 text-[12.5px] font-semibold text-ink-2 hover:text-ink"
+        className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[12.5px] font-semibold text-ink-2 hover:bg-surface-2 hover:text-ink"
         title={t('Source code on GitHub')}
       >
         <Code size={15} />
@@ -73,6 +78,7 @@ function SiteLinks() {
   )
 }
 
+/** Lite mode, theme, weather, people, language and connection on narrow screens */
 function MoreMenu({ onConnect }: { onConnect: () => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -113,8 +119,12 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
           setOpen((o) => !o)
           setSky(false)
           setLangOpen(false)
-        }} aria-expanded={open} className="grid size-9 place-items-center rounded-xl border border-line bg-surface text-ink-2" title={t('More')}>
-        <EllipsisVertical size={16} />
+        }}
+        aria-expanded={open}
+        className={`${ghost} grid`}
+        title={t('More')}
+      >
+        <EllipsisVertical size={18} />
       </button>
       {open && (
         <div className={`glass absolute right-0 top-[calc(100%+8px)] z-50 grid max-h-[calc(100dvh-90px)] gap-1 overflow-y-auto rounded-2xl p-2 ${sky || lang ? 'w-72' : 'w-60'}`}>
@@ -247,10 +257,10 @@ function FullscreenButton() {
       id="fullscreen-toggle"
       onClick={fullscreenButton}
       aria-pressed={on}
-      className="hidden size-9 touch-manipulation place-items-center rounded-xl border border-line bg-surface text-ink-2 hover:text-ink sm:grid"
+      className={`${ghost} hidden sm:grid`}
       title={on ? t('Exit fullscreen') : t('Fullscreen')}
     >
-      {on ? <Minimize size={16} /> : <Maximize size={16} />}
+      {on ? <Minimize size={18} /> : <Maximize size={18} />}
     </button>
   )
 }
@@ -275,23 +285,20 @@ export default function TopBar({ onConnect }: { onConnect: () => void }) {
     setMode(id === 'edit' ? 'edit' : 'view')
   }
 
+  // The Dashboard and the floor plan surfaces scroll under the header: they bring their own background (index.css)
   return (
-    // On phones the logo and the home and floor names are hidden so the bar fits; below 1024 px (portrait tablets too) lite
-    // mode, theme and connection move into the "More" menu
-    <header className="glass pointer-events-auto relative z-40 flex h-16 items-center gap-1.5 rounded-none border-x-0 border-t-0 px-2 sm:gap-3 sm:px-4">
-      <div className="flex items-center gap-1.5 sm:gap-2.5">
-        <div className="hidden size-9 place-items-center sm:grid rounded-xl bg-gradient-to-br from-[#3f56e0] to-[#3346c4] text-white shadow-md shadow-[#3f56e0]/30">
-          <House size={19} strokeWidth={2.2} />
-        </div>
-        <div className="hidden shrink-0 whitespace-nowrap leading-tight xl:block">
-          <p className="text-[17px] font-bold tracking-tight">Homescape</p>
-          <p className="text-[11px] text-ink-3">Home Assistant 3D</p>
+    // Three glass pills float over the home: homes and floors, the tabs, the tools. On phones the logo and the names are hidden
+    // so they fit; below 1024 px (portrait tablets too) lite mode, theme and connection move into the "More" menu
+    <header className="pointer-events-none relative z-40 flex h-16 items-center gap-1.5 px-2 sm:gap-2.5 sm:px-4">
+      <div className="glass pointer-events-auto flex h-12 items-center gap-0.5 rounded-full pl-1 pr-1">
+        <div className="hidden size-10 place-items-center rounded-full bg-ink text-surface sm:grid" title="Homescape">
+          <House size={19} strokeWidth={2.3} />
         </div>
         <HomeSwitcher />
         <FloorSwitcher />
       </div>
 
-      <div className="mx-auto flex rounded-xl bg-surface-2 p-1" role="tablist" aria-label={t('Mode')}>
+      <div className="glass pointer-events-auto mx-auto flex h-12 rounded-full p-1" role="tablist" aria-label={t('Mode')}>
         {(
           [
             ['view', t('View'), Eye],
@@ -305,27 +312,20 @@ export default function TopBar({ onConnect }: { onConnect: () => void }) {
             role="tab"
             aria-selected={tab === id}
             aria-label={label}
+            title={label}
             onClick={() => pick(id)}
-            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-semibold transition-colors sm:px-3 ${
-              tab === id ? 'bg-surface text-brand shadow-sm' : 'text-ink-2 hover:text-ink'
-            }`}
+            className={`flex touch-manipulation items-center gap-2 rounded-full px-3 text-[13.5px] font-semibold transition-colors sm:px-4 ${tab === id ? 'bg-ink text-surface' : 'text-ink-2 hover:text-ink'}`}
           >
-            <Icon size={15} />
+            <Icon size={17} />
             {/* Between phone and laptop widths only the active tab is labelled (longer languages fit the bar) */}
-            <span className={tab === id ? 'hidden sm:inline' : 'hidden lg:inline'}>{label}</span>
+            <span className={tab === id ? 'hidden sm:inline' : 'hidden xl:inline'}>{label}</span>
           </button>
         ))}
       </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-2">
-        <button
-          type="button"
-          id="search-open"
-          onClick={() => window.dispatchEvent(new Event('homescape:search'))}
-          className="grid size-9 place-items-center rounded-xl border border-line bg-surface text-ink-2 hover:text-ink"
-          title={t('Search items and rooms (⌘K or /)')}
-        >
-          <Search size={16} />
+      <div className="glass pointer-events-auto flex h-12 items-center rounded-full px-1">
+        <button type="button" id="search-open" onClick={() => window.dispatchEvent(new Event('homescape:search'))} className={`${ghost} grid`} title={t('Search items and rooms (⌘K or /)')}>
+          <Search size={18} />
         </button>
         <FullscreenButton />
         <button
@@ -340,11 +340,11 @@ export default function TopBar({ onConnect }: { onConnect: () => void }) {
             useView.getState().setFps(on)
           }}
           aria-pressed={fps}
-          className={`flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-[12.5px] font-semibold ${fps ? 'border-brand bg-brand text-white' : 'border-line bg-surface text-ink-2 hover:text-ink'}`}
+          className={fps ? 'flex h-10 shrink-0 touch-manipulation items-center gap-1.5 whitespace-nowrap rounded-full bg-brand px-3 text-[13px] font-semibold text-on-brand' : `${ghost} grid`}
           title={fps ? t('Exit first-person walk (Esc)') : t('First-person walk: explore the home through the eyes of a person and control devices')}
         >
-          <PersonStanding size={16} />
-          <span className="hidden xl:inline">{fps ? t('Exit walk') : t('Walk')}</span>
+          <PersonStanding size={18} />
+          {fps && <span className="hidden sm:inline">{t('Exit walk')}</span>}
         </button>
         <SoundButton />
         <button
@@ -358,18 +358,13 @@ export default function TopBar({ onConnect }: { onConnect: () => void }) {
             })
           }}
           aria-pressed={lite}
-          className={`hidden size-9 place-items-center rounded-xl border lg:grid ${lite ? 'border-ok bg-ok-50 text-ok' : 'border-line bg-surface text-ink-2 hover:text-ink'}`}
+          className={`${ghost} hidden lg:grid ${lite ? 'text-ok' : ''}`}
           title={lite ? t('Lite mode is on (click to turn off)') : t('Lite mode: turns off shadows and animations for less powerful computers')}
         >
-          <Feather size={16} />
+          <Feather size={18} />
         </button>
-        <button
-          type="button"
-          onClick={() => setTheme(next.id)}
-          className="hidden size-9 place-items-center rounded-xl border border-line bg-surface text-ink-2 hover:text-ink lg:grid"
-          title={t('Theme: {name}. Click for: {next}', { name: current.label, next: next.label })}
-        >
-          <Current size={16} />
+        <button type="button" onClick={() => setTheme(next.id)} className={`${ghost} hidden lg:grid`} title={t('Theme: {name}. Click for: {next}', { name: current.label, next: next.label })}>
+          <Current size={18} />
         </button>
         <LanguageButton />
         <div className="hidden lg:block">{SITE ? <SiteLinks /> : <ConnectionPill onOpen={onConnect} />}</div>

@@ -28,7 +28,7 @@ export default function EditToolbar() {
   }, [armed])
 
   const btn = (active = false) =>
-    `grid size-10 place-items-center rounded-xl transition-colors disabled:opacity-35 ${active ? 'bg-brand text-white' : 'text-ink-2 hover:bg-surface-2 hover:text-ink'}`
+    `grid size-10 place-items-center rounded-xl transition-colors disabled:opacity-35 ${active ? 'bg-brand text-on-brand' : 'text-ink-2 hover:bg-surface-2 hover:text-ink'}`
 
   return (
     <div className="pointer-events-auto absolute left-4 top-4 z-30">

@@ -17,11 +17,11 @@ export function AlarmBanner() {
   return (
     <>
       <div className="alarm-vignette pointer-events-none absolute inset-0 z-40" aria-hidden />
-      <div className="pointer-events-none absolute inset-x-0 top-[124px] z-50 flex justify-center px-4 lg:pr-(--panel)">
-        <div role="alert" className="pointer-events-auto flex items-center gap-3 rounded-2xl bg-miss py-2 pl-4 pr-2 text-white shadow-lg">
+      <div className="pointer-events-none absolute inset-x-0 top-[132px] z-50 flex justify-center px-4 lg:pr-(--panel)">
+        <div role="alert" className="pointer-events-auto flex items-center gap-3 rounded-full bg-miss py-2 pl-5 pr-2 text-white shadow-lg">
           <Siren size={20} className="animate-pulse" />
-          <span className="text-[14px] font-semibold">{t('Alarm is sounding')}</span>
-          <span className="hidden text-[12px] opacity-85 sm:inline">{friendlyName(alarm)}</span>
+          <span className="text-[15px] font-semibold">{t('Alarm is sounding')}</span>
+          <span className="hidden text-[13px] opacity-85 sm:inline">{friendlyName(alarm)}</span>
           {needCode && (
             <input
               type="password"
@@ -29,7 +29,8 @@ export function AlarmBanner() {
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder={t('Code')}
-              className="w-24 rounded-lg bg-white/20 px-2 py-1.5 text-[13px] text-white placeholder:text-white/70 outline-none"
+              inputMode={alarm.attributes.code_format === 'number' ? 'numeric' : 'text'}
+              className="h-11 w-28 rounded-full bg-white/20 px-4 text-[15px] text-white placeholder:text-white/70 outline-none"
             />
           )}
           <button
@@ -38,7 +39,7 @@ export function AlarmBanner() {
               void alarmAction(alarm, 'alarm_disarm', needCode ? code : undefined)
               setCode('')
             }}
-            className="rounded-xl bg-white px-3 py-1.5 text-[13px] font-semibold text-miss hover:bg-white/90"
+            className="h-11 touch-manipulation rounded-full bg-white px-5 text-[14px] font-semibold text-miss hover:bg-white/90"
           >
             {t('Disarm alarm')}
           </button>

@@ -18,7 +18,7 @@ export function PlanUpload({ upload }: { upload: PlanUploadState }) {
         accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml,application/pdf,.png,.jpg,.jpeg,.webp,.avif,.svg,.pdf,.json,application/json"
         disabled={upload.busy}
         aria-label={t('Upload reference image')}
-        className="w-full cursor-pointer rounded-lg border border-line p-2 text-xs file:mr-3 file:min-h-9 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand file:px-4 file:font-medium file:text-white"
+        className="w-full cursor-pointer rounded-lg border border-line p-2 text-xs file:mr-3 file:min-h-9 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand file:px-4 file:font-medium file:text-on-brand"
         onChange={(event) => {
           const file = event.target.files?.[0]
           event.target.value = ''

@@ -104,7 +104,7 @@ export function FloorPlanDetectStep({ plan, session, counts, busy, error, choice
                 const { wallColor: _previous, wallHex: _picked, ...rest } = options
                 setOptions(value ? { ...rest, wallColor: value } : rest)
               }}
-              className={`min-h-9 min-w-0 flex-1 truncate rounded px-1 ${!wallHex && wallColor === value ? 'bg-brand text-white' : 'text-ink-2'}`}>
+              className={`min-h-9 min-w-0 flex-1 truncate rounded px-1 ${!wallHex && wallColor === value ? 'bg-brand text-on-brand' : 'text-ink-2'}`}>
               {value === 'dark' ? t('Dark walls') : value === 'light' ? t('Light walls') : t('Automatic')}
             </button>
           ))}
@@ -138,7 +138,7 @@ export function FloorPlanDetectStep({ plan, session, counts, busy, error, choice
 
       {outdated.map((reason) => <p key={reason} data-outdated={reason} role="status" className="rounded-lg border border-warn/60 p-2 text-ink-2">{t(OUTDATED[reason])}</p>)}
       <button type="button" data-detect disabled={busy} onClick={() => onDetect(false)}
-        className={`min-h-10 w-full rounded-lg px-3 text-sm font-semibold disabled:opacity-60 ${ready && !outdated.length ? 'border border-line' : 'bg-brand text-white'}`}>
+        className={`min-h-10 w-full rounded-lg px-3 text-sm font-semibold disabled:opacity-60 ${ready && !outdated.length ? 'border border-line' : 'bg-brand text-on-brand'}`}>
         {busy ? t('Detecting rooms…') : autoType ? t('Compare plan types') : t('Detect rooms')}
       </button>
       {busy && <button type="button" data-detect-cancel onClick={onCancel} className="min-h-9 rounded-lg border border-line px-2">{t('Cancel')}</button>}
@@ -156,7 +156,7 @@ export function FloorPlanDetectStep({ plan, session, counts, busy, error, choice
         {skipped.length > 0 && <p className="text-warn">{tn(skipped.length, '{count} enclosed region was left out as too small, narrow or irregular. Lower Minimum room area, or split it with a Virtual boundary.', '{count} enclosed regions were left out as too small, narrow or irregular. Lower Minimum room area, or split them with a Virtual boundary.')}</p>}
         {lost.length > 0 && <p data-lost-names className="text-warn">{t('These rooms were not found again: {names}. Undo brings them back.', { names: lost.join(', ') })}</p>}
       </div>}
-      {ready && <button type="button" data-continue-review onClick={onReview} className="min-h-10 w-full rounded-lg bg-brand px-3 text-sm font-semibold text-white">{t('Continue to review')}</button>}
+      {ready && <button type="button" data-continue-review onClick={onReview} className="min-h-10 w-full rounded-lg bg-brand px-3 text-sm font-semibold text-on-brand">{t('Continue to review')}</button>}
     </div>
   )
 }

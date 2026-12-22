@@ -1,25 +1,31 @@
-import { Blinds, ChevronDown, ChevronUp, House, Lock, LockOpen, Minus, Pause, Play, Plus, Power, ShieldCheck, ShieldOff, Square } from 'lucide-react'
+import { Blinds, ChevronDown, ChevronUp, House, Lock, LockOpen, type LucideIcon, Minus, Pause, Play, Plus, Power, ShieldCheck, ShieldOff, Square } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { coverCommand, MOMENTARY, mediaPlayPause, setBrightness, setFanPercentage, setTemperature, toggle, vacuumCommand } from '@/ha/actions'
 import { domainOf, isActive, num } from '@/ha/derive'
+import { needsHold } from '@/ha/guard'
 import type { HassEntity } from '@/ha/types'
 import { formatNumber, t, tc } from '@/i18n'
+import type { Item } from '@/model/types'
+import { tick } from './haptics'
+import { HOLD_MS, useHold } from './HoldButton'
 import { useQuick } from './quickState'
+import { onTint, tintIn, tintOf } from './tints'
 
 /*
  * Actions of the quick pill (ui/QuickPill.tsx). The main button depends on the device type: power (light, plug, fan,
  * climate, media), lock, cover, run (scene, script, button), vacuum (start / return to dock), alarm (arm / disarm). Next to
  * it an extra control by type: brightness for lights, a speed slider for fans, target temperature -/+ for climate, play /
  * pause for media, stop for a moving cover. While dragging, the slider sends commands sparingly, and the last value on
- * release. On touch screens (coarse pointer) the buttons are 44 px.
+ * release. On touch screens (coarse pointer) the buttons are at least 44 px.
  */
 
-const btn = (on: boolean) =>
-  `grid size-9 shrink-0 touch-manipulation place-items-center rounded-full transition-colors pointer-coarse:size-11 ${on ? 'bg-sun text-white shadow-[0_0_12px] shadow-sun/60' : 'bg-brand text-white hover:bg-brand-600'}`
-const ghost = 'grid size-8 shrink-0 touch-manipulation place-items-center rounded-full text-ink-2 hover:bg-surface-2 hover:text-ink pointer-coarse:size-11'
+const btn = (on: boolean) => `grid size-10 shrink-0 touch-manipulation place-items-center rounded-full transition-colors pointer-coarse:size-12 ${on ? '' : 'bg-surface-2 text-ink hover:bg-line'}`
+/** An active button takes the color of what the device does (ui/tints.ts) */
+const tinted = (tint: string): React.CSSProperties => ({ background: tint, color: onTint(tint) })
+const ghost = 'grid size-9 shrink-0 touch-manipulation place-items-center rounded-full text-ink-2 hover:bg-surface-2 hover:text-ink pointer-coarse:size-11'
 
 /** Main button: icon and action by type; tests find it by `data-quick-toggle` */
-export function QuickMain({ target }: { target: HassEntity }) {
+export function QuickMain({ target, item }: { target: HassEntity; item?: Item }) {
   const d = domainOf(target.entity_id)
   const on = isActive(target)
   const keep = () => useQuick.getState().keep()
@@ -47,6 +53,7 @@ export function QuickMain({ target }: { target: HassEntity }) {
     label = off ? t('Arm alarm (away)') : t('Disarm alarm')
     active = !off
   }
+  if (needsHold(target)) return <QuickHold target={target} Icon={Icon} />
   return (
     <button
       type="button"
@@ -56,11 +63,43 @@ export function QuickMain({ target }: { target: HassEntity }) {
       onClick={(ev) => {
         ev.stopPropagation()
         keep()
+        tick()
         void toggle(target)
       }}
       className={btn(active)}
+      style={active ? tinted(tintIn(item, target)) : undefined}
     >
-      <Icon size={16} strokeWidth={2.4} className="pointer-coarse:size-5" />
+      <Icon size={18} strokeWidth={2.3} className="pointer-coarse:size-5" />
+    </button>
+  )
+}
+
+/** What a stray touch must not do (ha/guard.ts): unlock, open the garage, disarm. The ring around the button fills while it is held. */
+function QuickHold({ target, Icon }: { target: HassEntity; Icon: LucideIcon }) {
+  const { held, hint, handlers } = useHold(() => void toggle(target))
+  const keep = () => useQuick.getState().keep()
+  const d = domainOf(target.entity_id)
+  const label = d === 'lock' ? t('Hold to unlock') : d === 'alarm_control_panel' ? t('Hold to disarm') : d === 'siren' ? t('Hold to turn on') : t('Hold to open')
+  const tint = tintOf(target)
+  return (
+    <button
+      type="button"
+      data-quick-toggle
+      data-hold={held ? '1' : '0'}
+      aria-label={label}
+      title={label}
+      {...handlers}
+      onPointerDown={(e) => {
+        keep()
+        handlers.onPointerDown(e)
+      }}
+      className={`${btn(false)} relative select-none`}
+    >
+      <svg viewBox="0 0 40 40" className="absolute inset-0 size-full -rotate-90" aria-hidden>
+        <circle cx="20" cy="20" r="18.5" fill="none" stroke={tint} strokeWidth="3" pathLength="1" strokeDasharray="1" strokeDashoffset={held ? 0 : 1} style={{ transition: held ? `stroke-dashoffset ${HOLD_MS}ms linear` : 'stroke-dashoffset 180ms ease-out' }} />
+      </svg>
+      <Icon size={18} strokeWidth={2.3} style={{ color: tint }} className="pointer-coarse:size-5" />
+      {hint && <span className="glass absolute bottom-[calc(100%+10px)] left-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold">{label}</span>}
     </button>
   )
 }
@@ -104,9 +143,9 @@ function QuickSlider({ value, label, onSet }: { value: number; label: string; on
         onPointerUp={done}
         onKeyUp={done}
         onBlur={done}
-        className="h-6 w-24 cursor-pointer touch-none accent-[var(--brand)] pointer-coarse:h-9 pointer-coarse:w-32"
+        className="w-28 cursor-pointer touch-none pointer-coarse:h-11 pointer-coarse:w-36"
       />
-      <span className="w-8 text-right font-mono text-[11px] tabular-nums text-ink-2 pointer-coarse:text-[12.5px]">{t('{percent}%', { percent: Math.round(shown) })}</span>
+      <span className="w-9 text-right text-[12px] font-semibold tabular-nums text-ink-2 pointer-coarse:text-[13px]">{t('{percent}%', { percent: Math.round(shown) })}</span>
     </label>
   )
 }
@@ -141,7 +180,7 @@ export function QuickExtras({ target }: { target: HassEntity }) {
         <button type="button" className={ghost} onClick={() => set(temp - step)} aria-label={t('Lower temperature')} title={t('Lower temperature')} data-quick-minus>
           <Minus size={15} />
         </button>
-        <span className="min-w-12 text-center font-mono text-[13px] font-semibold tabular-nums text-ink pointer-coarse:text-[14px]">{formatNumber(temp, 1, step < 1 ? 1 : 0)}°</span>
+        <span className="min-w-12 text-center text-[13px] font-semibold tabular-nums text-ink pointer-coarse:text-[14px]">{formatNumber(temp, 1, step < 1 ? 1 : 0)}°</span>
         <button type="button" className={ghost} onClick={() => set(temp + step)} aria-label={t('Raise temperature')} title={t('Raise temperature')} data-quick-plus>
           <Plus size={15} />
         </button>

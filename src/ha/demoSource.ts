@@ -90,6 +90,8 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
         else if (d === 'light' && e.attributes.brightness == null) attrs.brightness = 255
         if (Array.isArray(data.rgb_color)) Object.assign(attrs, { rgb_color: data.rgb_color, color_mode: 'rgb' })
         if (typeof data.color_temp_kelvin === 'number') Object.assign(attrs, { color_temp_kelvin: data.color_temp_kelvin, color_mode: 'color_temp', rgb_color: null })
+        // A color picked by hand ends the running effect
+        if (e.attributes.effect_list) attrs.effect = data.effect ?? (attrs.color_mode ? null : (e.attributes.effect ?? null))
         // A water heater turned on switches to its operating mode (eco); everything else to "on"
         patch(id, d === 'water_heater' ? 'eco' : 'on', attrs)
       } else if (service === 'turn_off') {
@@ -98,6 +100,11 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
         patch(id, e.state === 'playing' ? 'paused' : 'playing', e.attributes.volume_level == null ? { volume_level: 0.4 } : undefined)
       } else if (domain === 'media_player' && service === 'volume_set') {
         patch(id, undefined, { volume_level: Number(data.volume_level) })
+      } else if (domain === 'media_player' && (service === 'volume_up' || service === 'volume_down')) {
+        const v = Number(e.attributes.volume_level ?? 0.4) + (service === 'volume_up' ? 0.05 : -0.05)
+        patch(id, undefined, e.attributes.volume_level == null ? {} : { volume_level: Math.round(Math.min(1, Math.max(0, v)) * 100) / 100 })
+      } else if (domain === 'media_player' && service === 'media_seek') {
+        patch(id, undefined, { media_position: Number(data.seek_position), media_position_updated_at: new Date().toISOString() })
       } else if (domain === 'climate' && service === 'set_hvac_mode') {
         const mode = String(data.hvac_mode)
         patch(id, mode, { hvac_action: mode === 'off' ? 'off' : mode === 'cool' ? 'cooling' : 'heating' })
@@ -122,19 +129,22 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
         }
         if (service === 'set_cover_tilt_position') patch(id, undefined, { current_tilt_position: Number(data.tilt_position) })
       } else if (domain === 'lock') {
-        patch(id, service === 'lock' ? 'locked' : 'unlocked')
+        patch(id, service === 'lock' ? 'locked' : service === 'open' ? 'open' : 'unlocked')
       } else if (domain === 'alarm_control_panel') {
         const map: Record<string, string> = { alarm_arm_away: 'armed_away', alarm_arm_home: 'armed_home', alarm_arm_night: 'armed_night', alarm_arm_vacation: 'armed_vacation', alarm_arm_custom_bypass: 'armed_custom_bypass', alarm_disarm: 'disarmed', alarm_trigger: 'triggered' }
         if (map[service]) patch(id, map[service])
       } else if (domain === 'vacuum') {
         const map: Record<string, string> = { start: 'cleaning', pause: 'paused', return_to_base: 'docked', stop: 'idle' }
         if (map[service]) patch(id, map[service])
+        if (service === 'set_fan_speed') patch(id, undefined, { fan_speed: data.fan_speed })
       } else if (domain === 'humidifier' && service === 'set_mode') {
         patch(id, undefined, { mode: data.mode })
       } else if (domain === 'fan' && service === 'set_percentage') {
         patch(id, Number(data.percentage) > 0 ? 'on' : 'off', { percentage: data.percentage })
       } else if (domain === 'fan' && service === 'oscillate') {
         patch(id, undefined, { oscillating: Boolean(data.oscillating) })
+      } else if (domain === 'fan' && service === 'set_direction') {
+        patch(id, undefined, { direction: data.direction })
       } else if (domain === 'fan' && service === 'set_preset_mode') {
         patch(id, 'on', { preset_mode: data.preset_mode })
       } else if (domain === 'humidifier' && service === 'set_humidity') {

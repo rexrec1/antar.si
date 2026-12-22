@@ -119,7 +119,7 @@ export function FloorPlanReviewStep(props: Props) {
       </section>
 
       <FloorCheck planKey={planKey} />
-      <button type="button" disabled={busy || !empty || !rooms.length || !session.wallMask} onClick={props.onPreview} className={`min-h-10 rounded-lg px-3 text-sm font-semibold disabled:opacity-40 ${preview ? 'border border-line' : 'bg-brand text-white'}`}>
+      <button type="button" disabled={busy || !empty || !rooms.length || !session.wallMask} onClick={props.onPreview} className={`min-h-10 rounded-lg px-3 text-sm font-semibold disabled:opacity-40 ${preview ? 'border border-line' : 'bg-brand text-on-brand'}`}>
         {busy ? t('Preparing 3D plan…') : t('Preview 3D floor plan')}
       </button>
       {error && <p role="alert" className="text-miss">{error}</p>}
@@ -137,7 +137,7 @@ export function FloorPlanReviewStep(props: Props) {
         {preview.unresolvedVirtualBoundary && <p className="text-warn">{t('Some virtual boundaries were not matched to a complete shared wall. Review the geometry before generation.')}</p>}
         <p className="text-ink-3">{t('Grouped regions retain their shared room name. Use Erase before generation if a physical partition should be removed.')}</p>
         <FloorPlanReadiness issues={issues} />
-        <button type="button" disabled={blocked} onClick={props.onGenerate} className="min-h-10 rounded-lg bg-brand px-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">{t('Generate 3D floor plan')}</button>
+        <button type="button" disabled={blocked} onClick={props.onGenerate} className="min-h-10 rounded-lg bg-brand px-3 text-sm font-semibold text-on-brand disabled:cursor-not-allowed disabled:opacity-40">{t('Generate 3D floor plan')}</button>
         <button type="button" onClick={props.onCancelPreview} className="min-h-9 rounded-lg border border-line px-2">{t('Cancel preview')}</button>
       </>}
     </div>

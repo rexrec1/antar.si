@@ -38,7 +38,7 @@ export default function SyncPrompt() {
             <RefreshCw size={18} className="text-brand" />
           </span>
           <div className="min-w-0">
-            <p className="font-mono text-[10.5px] font-medium uppercase tracking-wider text-brand">Home Assistant</p>
+            <p className="text-[12px] font-semibold text-brand">Home Assistant</p>
             <h2 className="text-[15px] font-semibold text-ink">{t('The home plan on this device is different')}</h2>
             <p className="mt-1 text-[12.5px] leading-relaxed text-ink-2">{text}</p>
           </div>
@@ -48,7 +48,7 @@ export default function SyncPrompt() {
             type="button"
             id="sync-use-remote"
             onClick={() => resolveConflict('remote')}
-            className="flex min-h-10 flex-1 touch-manipulation items-center justify-center gap-2 rounded-xl bg-brand px-3 text-[13px] font-semibold text-white hover:bg-brand-600"
+            className="flex min-h-10 flex-1 touch-manipulation items-center justify-center gap-2 rounded-xl bg-brand px-3 text-[13px] font-semibold text-on-brand hover:bg-brand-600"
           >
             <CloudDownload size={16} />
             {t('Use the one in Home Assistant')}

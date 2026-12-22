@@ -180,6 +180,15 @@ export function roomTypeOf(name: string): RoomType {
   return ROOM_TESTS.find(([, re]) => re.test(s))?.[0] ?? 'other'
 }
 
+export type RoomUse = RoomType | 'dining' | 'kids' | 'laundry' | 'storage' | 'gym' | 'tech' | 'wc'
+/** What a room is used for, finer than its type: its icon in the interface (ui/roomIcons.ts) */
+export function roomUseOf(name: string): RoomUse {
+  const s = nameText(name)
+  if (isWc(name)) return 'wc'
+  const use = ([['dining', DINING], ['kids', KIDS], ['laundry', LAUNDRY], ['gym', GYM], ['tech', TECH_ROOM], ['storage', STORAGE]] as [RoomUse, RegExp][]).find(([, re]) => re.test(s))
+  return use?.[0] ?? roomTypeOf(name)
+}
+
 /** A room with a toilet and no bath */
 const isWc = (name: string) => /\bwc\b|toilet|tuvalet|gastebad|aseo|toilettes|\bbagno di servizio|toaleta|lavabo|stranisc|туалет|санузел|トイレ|화장실|洗手间|शौचालय/.test(nameText(name)) && !/bath|banyo|\bbad\b|badezimmer|bano|salle de bain|badkamer|lazienk|banheiro|kopalnic|ванная/.test(nameText(name))
 

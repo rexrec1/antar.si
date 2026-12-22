@@ -147,7 +147,7 @@ export default function FpsHud() {
               touchInput.run = !run
               setRun(!run)
             }}
-            className={`pointer-events-auto absolute bottom-12 left-48 h-12 rounded-2xl px-4 text-[13px] font-semibold ${run ? 'bg-brand text-white' : 'glass text-ink'}`}
+            className={`pointer-events-auto absolute bottom-12 left-48 h-12 rounded-2xl px-4 text-[13px] font-semibold ${run ? 'bg-brand text-on-brand' : 'glass text-ink'}`}
           >
             {t('Sprint')}
           </button>

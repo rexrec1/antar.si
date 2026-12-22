@@ -24,7 +24,7 @@ import { ScaleCalibration } from './ScaleCalibration'
 
 /** Reference images can be moved this far from the center (m) */
 const MAX_OFFSET = 200
-const primary = 'min-h-10 w-full rounded-lg bg-brand px-3 text-sm font-semibold text-white'
+const primary = 'min-h-10 w-full rounded-lg bg-brand px-3 text-sm font-semibold text-on-brand'
 const secondary = 'min-h-10 w-full rounded-lg border border-line px-3 text-[12px]'
 
 function scaleText(plan: ReferencePlan) {
@@ -69,7 +69,7 @@ function Alignment({ planKey, plan }: { planKey: string; plan: ReferencePlan }) 
       <summary className="cursor-pointer font-semibold text-ink-2">{t('Alignment')}</summary>
       <div className="mt-2 grid grid-cols-1 gap-3">
         <label className="grid gap-1.5">
-          <span className="flex justify-between font-semibold text-ink-2">{t('Opacity')}<span className="font-mono">{Math.round(plan.opacity * 100)}%</span></span>
+          <span className="flex justify-between font-semibold text-ink-2">{t('Opacity')}<span className="tabular-nums">{Math.round(plan.opacity * 100)}%</span></span>
           <input type="range" min={0.1} max={1} step={0.05} value={plan.opacity} onChange={(event) => update(planKey, { opacity: Number(event.target.value) })} />
         </label>
         <div className="grid grid-cols-2 gap-2">
@@ -81,7 +81,7 @@ function Alignment({ planKey, plan }: { planKey: string; plan: ReferencePlan }) 
           <span className="font-semibold text-ink-2">{t('Rotation')}</span>
           <div role="group" aria-label={t('Rotation')} className="flex gap-1 rounded-lg border border-line bg-surface p-1">
             {[0, 90, 180, 270].map((angle) => <button key={angle} type="button" data-rotation={angle} aria-pressed={plan.rotation === angle} onClick={() => update(planKey, { rotation: angle })}
-              className={`min-h-9 flex-1 rounded text-xs ${plan.rotation === angle ? 'bg-brand text-white' : 'text-ink-2'}`}>{angle}°</button>)}
+              className={`min-h-9 flex-1 rounded text-xs ${plan.rotation === angle ? 'bg-brand text-on-brand' : 'text-ink-2'}`}>{angle}°</button>)}
           </div>
         </div>
         <button type="button" className={secondary} onClick={() => {

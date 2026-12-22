@@ -24,6 +24,12 @@ const text = (v: unknown) => (typeof v === 'string' && v ? v : null)
 /** Home Assistant gives paths ("/api/..."); the app may be opened from another origin */
 const full = (source: HaSource | null, path: string) => (/^(https?:|data:|blob:)/.test(path) ? path : (source?.url?.(path) ?? path))
 
+/** Address of an entity's picture as it is (a player's cover art, a person's photo); null when it has none */
+export function pictureOf(source: HaSource | null, e: HassEntity | undefined): string | null {
+  const picture = text(e?.attributes.entity_picture)
+  return picture ? full(source, picture) : null
+}
+
 /** Address of the camera's current picture; tick changes it, so the browser loads a new one */
 export function stillUrl(source: HaSource | null, e: HassEntity, tick: number | string): string | null {
   const picture = text(e.attributes.entity_picture)

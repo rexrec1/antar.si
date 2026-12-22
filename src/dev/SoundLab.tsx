@@ -209,7 +209,7 @@ function VoiceRow({ name, label, param }: { name: VoiceName; label: string; para
   const rec = Boolean(voiceSample(name, p)) || hasSample(SCATTER[name]?.[0])
   return (
     <div className="flex items-center gap-3 rounded-xl bg-surface px-3 py-2">
-      <button type="button" className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand text-white" onClick={() => audition('voice', name, { p, seconds: 5 })} title="Play for 5 s">
+      <button type="button" className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand text-on-brand" onClick={() => audition('voice', name, { p, seconds: 5 })} title="Play for 5 s">
         <Play size={14} />
       </button>
       <span className="min-w-0 flex-1 text-[13px] text-ink">{label}</span>

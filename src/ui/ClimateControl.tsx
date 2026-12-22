@@ -4,6 +4,7 @@ import { setFanMode, setHvacMode, setPresetMode, setSwingMode, setTemperature, s
 import { isUnavailable, num } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
 import { formatNumber, t } from '@/i18n'
+import { tick } from './haptics'
 
 /*
  * Climate control (boiler, air conditioner), like in HomeKit and Home Assistant. Round dial: drag the target temperature
@@ -16,13 +17,13 @@ import { formatNumber, t } from '@/i18n'
 export const CLIMATE_FEATURE = { TARGET_TEMPERATURE: 1, TARGET_TEMPERATURE_RANGE: 2, FAN_MODE: 8, PRESET_MODE: 16, SWING_MODE: 32 }
 
 const MODE: Record<string, { label: string; color: string; Icon: LucideIcon }> = {
-  off: { label: t('Off'), color: '#9aa0b8', Icon: Power },
-  heat: { label: t('Heat'), color: '#ff7a45', Icon: Flame },
-  cool: { label: t('Cool'), color: '#3d8bff', Icon: Snowflake },
-  heat_cool: { label: t('Heat / cool'), color: '#2fbf71', Icon: ThermometerSun },
-  auto: { label: t('Auto'), color: '#2fbf71', Icon: Sparkles },
-  dry: { label: t('Dry'), color: '#e6b52e', Icon: Droplets },
-  fan_only: { label: t('Fan'), color: '#3cc6c6', Icon: Fan },
+  off: { label: t('Off'), color: 'var(--ink-3)', Icon: Power },
+  heat: { label: t('Heat'), color: 'var(--heat)', Icon: Flame },
+  cool: { label: t('Cool'), color: 'var(--cool)', Icon: Snowflake },
+  heat_cool: { label: t('Heat / cool'), color: 'var(--ok)', Icon: ThermometerSun },
+  auto: { label: t('Auto'), color: 'var(--ok)', Icon: Sparkles },
+  dry: { label: t('Dry'), color: 'var(--sun)', Icon: Droplets },
+  fan_only: { label: t('Fan'), color: 'var(--air)', Icon: Fan },
 }
 const ACTION: Record<string, string> = {
   heating: t('Heating'),
@@ -104,7 +105,7 @@ function Dial({
     <svg
       ref={svg}
       viewBox="0 0 200 200"
-      className={`size-[200px] touch-none select-none ${disabled ? 'opacity-50' : 'cursor-pointer'}`}
+      className={`size-[236px] touch-none select-none ${disabled ? 'opacity-50' : 'cursor-pointer'}`}
       role="slider"
       tabIndex={disabled ? -1 : 0}
       aria-label={t('Target temperature')}
@@ -131,27 +132,32 @@ function Dial({
         onChange(snap(value + d * step), true)
       }}
     >
-      <path d={arc(START, START + SWEEP)} fill="none" stroke="var(--line)" strokeWidth={14} strokeLinecap="round" />
-      <path d={arc(START, Math.max(START + 0.5, a))} fill="none" stroke={color} strokeWidth={14} strokeLinecap="round" />
-      {cur && <circle cx={cur[0]} cy={cur[1]} r={3.2} fill="var(--ink-2)" />}
-      <circle cx={kx} cy={ky} r={11} fill="#ffffff" stroke={color} strokeWidth={4} />
+      <path d={arc(START, START + SWEEP)} fill="none" stroke="var(--surface-2)" strokeWidth={18} strokeLinecap="round" />
+      <path d={arc(START, Math.max(START + 0.5, a))} fill="none" stroke={color} strokeWidth={18} strokeLinecap="round" />
+      {cur && <circle cx={cur[0]} cy={cur[1]} r={4} fill="var(--ink)" stroke="var(--surface-solid)" strokeWidth={1.5} />}
+      <circle cx={kx} cy={ky} r={12.5} fill="#ffffff" stroke="rgb(0 0 0 / 0.12)" strokeWidth={1.2} />
+      <circle cx={kx} cy={ky} r={4.5} fill={color} />
     </svg>
   )
 }
 
 /* ---------- control ---------- */
 
-/** − value + : large touch targets (44 px) */
+/** − value + : large touch targets (56 px) */
 function Stepper({ label, value, step, snap, disabled, onSet }: { label?: string; value: number; step: number; snap: (v: number) => number; disabled: boolean; onSet: (v: number) => void }) {
   return (
-    <div className="flex items-center gap-2">
-      {label && <span className="w-24 text-[12px] font-semibold text-ink-2">{label}</span>}
-      <button type="button" disabled={disabled} onClick={() => onSet(snap(value - step))} className="grid size-11 place-items-center rounded-xl bg-surface text-ink-2 shadow-sm hover:text-ink disabled:opacity-50" title={t('Decrease')} aria-label={t('Decrease')}>
-        <Minus size={18} />
+    <div className="flex items-center justify-between gap-3">
+      <button type="button" disabled={disabled} onClick={() => (tick(), onSet(snap(value - step)))} className="grid size-14 shrink-0 touch-manipulation place-items-center rounded-full bg-surface-2 text-ink transition-transform active:scale-95 disabled:opacity-50" title={t('Decrease')} aria-label={t('Decrease')}>
+        <Minus size={22} />
       </button>
-      <span className="min-w-20 text-center font-mono text-[18px] font-semibold tabular-nums">{deg(value, step)}</span>
-      <button type="button" disabled={disabled} onClick={() => onSet(snap(value + step))} className="grid size-11 place-items-center rounded-xl bg-surface text-ink-2 shadow-sm hover:text-ink disabled:opacity-50" title={t('Increase')} aria-label={t('Increase')}>
-        <Plus size={18} />
+      {label && (
+        <span className="min-w-0 text-center leading-tight">
+          <span className="block truncate text-[12.5px] text-ink-2">{label}</span>
+          <span className="block text-[24px] font-semibold tabular-nums">{deg(value, step)}</span>
+        </span>
+      )}
+      <button type="button" disabled={disabled} onClick={() => (tick(), onSet(snap(value + step)))} className="grid size-14 shrink-0 touch-manipulation place-items-center rounded-full bg-surface-2 text-ink transition-transform active:scale-95 disabled:opacity-50" title={t('Increase')} aria-label={t('Increase')}>
+        <Plus size={22} />
       </button>
     </div>
   )
@@ -161,15 +167,15 @@ function Chips({ title, items, labels, value, onPick, disabled }: { title: strin
   if (!items.length) return null
   return (
     <div className="grid gap-1.5">
-      <span className="text-[12px] font-semibold text-ink-2">{title}</span>
-      <div className="flex flex-wrap gap-1.5">
+      <span className="px-1 text-[12.5px] font-semibold text-ink-2">{title}</span>
+      <div className="flex flex-wrap gap-2">
         {items.map((m) => (
           <button
             key={m}
             type="button"
             disabled={disabled}
-            onClick={() => onPick(m)}
-            className={`min-h-10 rounded-lg px-3 text-[12.5px] font-semibold transition-colors disabled:opacity-50 ${value === m ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
+            onClick={() => (tick(), onPick(m))}
+            className={`h-11 touch-manipulation rounded-full px-4 text-[13px] font-semibold transition-colors disabled:opacity-50 ${value === m ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
           >
             {labels[m] ?? m}
           </button>
@@ -218,54 +224,47 @@ export function ClimateControl({ e }: { e: HassEntity }) {
 
   const modes = list(a.hvac_modes)
   return (
-    <div className="grid gap-3">
-      {dead && <p className="rounded-xl bg-warn-50 px-3 py-2 text-[12.5px] text-ink-2">{t("Home Assistant can't reach the device right now; the settings may change when it is back.")}</p>}
-      <div className="grid justify-items-center gap-2 rounded-2xl bg-surface-2 px-3 py-3">
+    <div className="grid gap-4">
+      {dead && <p className="rounded-2xl bg-warn-50 px-3.5 py-3 text-[13px] text-ink-2">{t("Home Assistant can't reach the device right now; the settings may change when it is back.")}</p>}
+      <div className="grid justify-items-center">
         {hasTarget ? (
-          <>
-            <div className="relative">
-              <Dial value={shown} min={min} max={max} step={step} color={mode.color} current={current} disabled={dead} onChange={sendTarget} />
-              <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-wider" style={{ color: mode.color }}>
-                  {mode.label}
-                </p>
-                <p id={`clim-target-${e.entity_id}`} className="font-mono text-[34px] font-semibold leading-tight tabular-nums">
-                  {deg(shown, step)}
-                </p>
-                <p className="text-[11.5px] text-ink-2">
-                  {current != null ? t('Now {temperature}', { temperature: deg(current, 0.1) }) : t('No room temperature')}
-                  {action ? ` · ${action}` : ''}
-                </p>
-              </div>
+          <div className="relative grid justify-items-center">
+            <Dial value={shown} min={min} max={max} step={step} color={mode.color} current={current} disabled={dead} onChange={sendTarget} />
+            <div className="pointer-events-none absolute inset-x-0 top-[62px] grid justify-items-center text-center">
+              <p className="text-[13px] font-semibold text-ink-2">{action ?? mode.label}</p>
+              <p id={`clim-target-${e.entity_id}`} className="text-[50px] font-semibold leading-[1.1] tracking-[-0.03em] tabular-nums">
+                {deg(shown, step)}
+              </p>
+              <p className="text-[13px] text-ink-2">{current != null ? t('Now {temperature}', { temperature: deg(current, 0.1) }) : t('No room temperature')}</p>
             </div>
-            <Stepper value={shown} step={step} snap={snap} disabled={dead} onSet={(v) => sendTarget(v, false)} />
-          </>
+            {/* The dial is open at the bottom: the buttons stand in the gap */}
+            <div className="-mt-9 w-[172px]">
+              <Stepper value={shown} step={step} snap={snap} disabled={dead} onSet={(v) => sendTarget(v, false)} />
+            </div>
+          </div>
         ) : hasRange ? (
-          <div className="grid w-full gap-2 py-1">
-            <p className="text-center text-[12px] text-ink-2">
-              {current != null ? t('Now {temperature}', { temperature: deg(current, 0.1) }) : ''}
-              {action ? ` · ${action}` : ''}
+          <div className="grid w-full gap-3 py-1">
+            <p className="text-center text-[13px] text-ink-2">
+              {[current != null ? t('Now {temperature}', { temperature: deg(current, 0.1) }) : null, action].filter(Boolean).join(' · ')}
             </p>
             <Stepper label={t('Heat below')} value={lo} step={step} snap={snap} disabled={dead} onSet={(v) => sendRange(Math.min(v, hi - step), hi)} />
             <Stepper label={t('Cool above')} value={hi} step={step} snap={snap} disabled={dead} onSet={(v) => sendRange(lo, Math.max(v, lo + step))} />
           </div>
         ) : (
-          <div className="py-2 text-center">
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-wider" style={{ color: mode.color }}>
-              {mode.label}
-            </p>
-            <p className="font-mono text-[30px] font-semibold tabular-nums">{current != null ? deg(current, 0.1) : '-'}</p>
-            <p className="text-[11.5px] text-ink-3">{t("Room temperature · the target temperature of this device can't be set from Home Assistant")}</p>
+          <div className="py-1 text-center">
+            <p className="text-[13px] font-semibold text-ink-2">{mode.label}</p>
+            <p className="text-[44px] font-semibold leading-tight tracking-[-0.03em] tabular-nums">{current != null ? deg(current, 0.1) : '-'}</p>
+            <p className="text-[12.5px] text-ink-3">{t("Room temperature · the target temperature of this device can't be set from Home Assistant")}</p>
           </div>
         )}
       </div>
 
       {modes.length > 0 && (
         <div className="grid gap-1.5">
-          <span className="text-[12px] font-semibold text-ink-2">{t('Mode')}</span>
-          <div className="grid grid-cols-3 gap-1.5">
+          <span className="px-1 text-[12.5px] font-semibold text-ink-2">{t('Mode')}</span>
+          <div className="grid grid-cols-3 gap-2">
             {modes.map((m) => {
-              const meta = MODE[m] ?? { label: m, color: '#9aa0b8', Icon: Power }
+              const meta = MODE[m] ?? { label: m, color: 'var(--ink-3)', Icon: Power }
               const on = e.state === m
               return (
                 <button
@@ -273,12 +272,12 @@ export function ClimateControl({ e }: { e: HassEntity }) {
                   type="button"
                   disabled={dead}
                   data-hvac={m}
-                  onClick={() => setHvacMode(e, m)}
-                  className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11.5px] font-semibold transition-colors disabled:opacity-50 ${on ? 'text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
-                  style={on ? { background: meta.color } : undefined}
+                  onClick={() => (tick(), setHvacMode(e, m))}
+                  className={`flex min-h-16 min-w-0 touch-manipulation flex-col items-center justify-center gap-1 rounded-[20px] px-1 text-[12.5px] font-semibold transition-colors disabled:opacity-50 ${on ? 'tinted ring-2 ring-inset ring-(--tint)' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
+                  style={{ '--tint': meta.color } as React.CSSProperties}
                 >
-                  <meta.Icon size={17} />
-                  {meta.label}
+                  <meta.Icon size={20} />
+                  <span className="max-w-full truncate">{meta.label}</span>
                 </button>
               )
             })}

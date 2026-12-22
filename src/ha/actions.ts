@@ -75,7 +75,24 @@ export function toggle(e: HassEntity) {
 
 export const setBrightness = (e: HassEntity, pct: number) => call('light', 'turn_on', { entity_id: e.entity_id, brightness_pct: Math.round(pct) })
 export const setRgb = (e: HassEntity, rgb: [number, number, number]) => call('light', 'turn_on', { entity_id: e.entity_id, rgb_color: rgb })
-export const setKelvin = (e: HassEntity, k: number) => call('light', 'turn_on', { entity_id: e.entity_id, color_temp_kelvin: k })
+export const setKelvin = (e: HassEntity, k: number) => call('light', 'turn_on', { entity_id: e.entity_id, color_temp_kelvin: Math.round(k) })
+/** One of the light's own effects (effect_list: color loop, candle...) */
+export const setEffect = (e: HassEntity, effect: string) => call('light', 'turn_on', { entity_id: e.entity_id, effect })
+
+/**
+ * On or off for several lamps in one command (a plug that powers a lamp is a switch). `data` goes to the lights only
+ * (brightness, color); Home Assistant leaves out what a light cannot do.
+ */
+export function switchLights(ids: string[], on: boolean, data: Record<string, unknown> = {}) {
+  const service = on ? 'turn_on' : 'turn_off'
+  for (const d of new Set(ids.map(domainOf))) {
+    const entity_id = ids.filter((id) => domainOf(id) === d)
+    void call(d, service, { entity_id, ...(on && d === 'light' ? data : {}) })
+  }
+}
+
+/** Brightness from a slider that reaches zero: zero switches the light off */
+export const setLightLevel = (e: HassEntity, pct: number) => (pct < 1 ? call('light', 'turn_off', { entity_id: e.entity_id }) : setBrightness(e, pct))
 export const setTemperature = (e: HassEntity, t: number) => call('climate', 'set_temperature', { entity_id: e.entity_id, temperature: t })
 export const setHvacMode = (e: HassEntity, mode: string) => call('climate', 'set_hvac_mode', { entity_id: e.entity_id, hvac_mode: mode })
 export const setCoverPosition = (e: HassEntity, p: number) => call('cover', 'set_cover_position', { entity_id: e.entity_id, position: Math.round(p) })
@@ -84,6 +101,10 @@ export const setCoverTilt = (e: HassEntity, p: number) => call('cover', 'set_cov
 export const mediaPlayPause = (e: HassEntity) => call('media_player', 'media_play_pause', { entity_id: e.entity_id })
 /** Volume (%; Home Assistant expects 0-1). */
 export const setVolume = (e: HassEntity, pct: number) => call('media_player', 'volume_set', { entity_id: e.entity_id, volume_level: Math.round(pct) / 100 })
+/** Louder or quieter by one step: players that do not tell their volume (many TVs) */
+export const volumeStep = (e: HassEntity, up: boolean) => call('media_player', up ? 'volume_up' : 'volume_down', { entity_id: e.entity_id })
+/** Jumps to a place in the song or film (seconds) */
+export const mediaSeek = (e: HassEntity, seconds: number) => call('media_player', 'media_seek', { entity_id: e.entity_id, seek_position: Math.round(seconds) })
 export type AlarmService = 'alarm_arm_away' | 'alarm_arm_home' | 'alarm_arm_night' | 'alarm_arm_vacation' | 'alarm_arm_custom_bypass' | 'alarm_disarm' | 'alarm_trigger'
 /** Alarm mode; on a panel that requires a code, the code is sent too. */
 export const alarmAction = (e: HassEntity, service: AlarmService, code?: string) =>
@@ -99,6 +120,7 @@ export const setTempRange = (e: HassEntity, low: number, high: number) => call('
 export const setFanPercentage = (e: HassEntity, pct: number) => call('fan', 'set_percentage', { entity_id: e.entity_id, percentage: Math.round(pct) })
 export const setFanOscillate = (e: HassEntity, on: boolean) => call('fan', 'oscillate', { entity_id: e.entity_id, oscillating: on })
 export const setFanPreset = (e: HassEntity, preset_mode: string) => call('fan', 'set_preset_mode', { entity_id: e.entity_id, preset_mode })
+export const setFanDirection = (e: HassEntity, direction: 'forward' | 'reverse') => call('fan', 'set_direction', { entity_id: e.entity_id, direction })
 export const setHumidity = (e: HassEntity, humidity: number) => call('humidifier', 'set_humidity', { entity_id: e.entity_id, humidity: Math.round(humidity) })
 export const setHumidifierMode = (e: HassEntity, mode: string) => call('humidifier', 'set_mode', { entity_id: e.entity_id, mode })
 export const setWaterTemp = (e: HassEntity, temperature: number) => call('water_heater', 'set_temperature', { entity_id: e.entity_id, temperature })
@@ -109,11 +131,9 @@ export const mediaCommand = (e: HassEntity, cmd: 'media_next_track' | 'media_pre
   call('media_player', cmd, cmd === 'volume_mute' ? { entity_id: e.entity_id, is_volume_muted: !e.attributes.is_volume_muted } : { entity_id: e.entity_id })
 export const selectSource = (e: HassEntity, source: string) => call('media_player', 'select_source', { entity_id: e.entity_id, source })
 export const vacuumCommand = (e: HassEntity, cmd: 'start' | 'pause' | 'return_to_base' | 'locate') => call('vacuum', cmd, { entity_id: e.entity_id })
+export const setVacuumSpeed = (e: HassEntity, fan_speed: string) => call('vacuum', 'set_fan_speed', { entity_id: e.entity_id, fan_speed })
+/** Lock commands; `open` also pulls the latch, so the door opens. `code` only for locks that ask for one. */
+export const lockCommand = (e: HassEntity, cmd: 'lock' | 'unlock' | 'open', code?: string) => call('lock', cmd, { entity_id: e.entity_id, ...(code ? { code } : {}) })
 export const mowerCommand = (e: HassEntity, cmd: 'start_mowing' | 'pause' | 'dock') => call('lawn_mower', cmd, { entity_id: e.entity_id })
 export const setNumber = (e: HassEntity, value: number) => call(e.entity_id.split('.')[0], 'set_value', { entity_id: e.entity_id, value })
 export const selectOption = (e: HassEntity, option: string) => call(e.entity_id.split('.')[0], 'select_option', { entity_id: e.entity_id, option })
-
-/** Turns off all the given entities that are on (e.g. every light in a room). */
-export function turnOffAll(entities: HassEntity[]) {
-  for (const e of entities) if (isActive(e)) void toggle(e)
-}

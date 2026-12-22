@@ -1,6 +1,7 @@
-import { Check, ChevronDown, Plus, Power, Search, Star, TriangleAlert, X } from 'lucide-react'
+import { Check, ChevronDown, Plus, Search, Star, TriangleAlert, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { deviceClass, domainOf, friendlyName, isActive, isReading, isUnavailable, roleLabel, stateLabel } from '@/ha/derive'
+import { needsHold } from '@/ha/guard'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { bindingsOf, ledTag, socketLabel } from '@/model/bindings'
@@ -11,6 +12,9 @@ import type { Item, ItemKind, Room } from '@/model/types'
 import { canToggle, MOMENTARY, toggle } from '@/ha/actions'
 import { currentLang, formatNumber, lower, t } from '@/i18n'
 import { EntityControls } from './Controls'
+import { tick } from './haptics'
+import { Switch } from './Switch'
+import { tintIn } from './tints'
 
 /*
  * Binding Home Assistant entities to items. An item is independent of HA; any entity can be bound to any item. The first
@@ -107,7 +111,7 @@ function BoundRow({ item, id, main, e }: { item: Item; id: string; main: boolean
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <span className="truncate text-[13px] font-medium">{e ? friendlyName(e) : id}</span>
-          {main && <span className="shrink-0 rounded-md bg-brand px-1.5 py-px text-[10px] font-semibold text-white">{t('Main')}</span>}
+          {main && <span className="shrink-0 rounded-md bg-brand px-1.5 py-px text-[10px] font-semibold text-on-brand">{t('Main')}</span>}
         </span>
         <span className="block truncate text-[11px] text-ink-3">
           {e ? (
@@ -166,7 +170,7 @@ function EntityPicker({ item, room, onClose }: { item: Item; room?: Room; onClos
   }, [scored, q, all])
 
   const L = useLayout.getState()
-  const chip = (on: boolean) => `rounded-lg px-2.5 py-1 text-[11.5px] font-semibold ${on ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`
+  const chip = (on: boolean) => `rounded-lg px-2.5 py-1 text-[11.5px] font-semibold ${on ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:text-ink'}`
 
   return (
     <div className="grid gap-2 rounded-xl border border-line p-2.5">
@@ -204,7 +208,7 @@ function EntityPicker({ item, room, onClose }: { item: Item; room?: Room; onClos
               onClick={() => (on ? L.unbind(item.id, e.entity_id) : L.bind(item.id, e.entity_id))}
               className={`flex w-full items-center gap-2 border-b border-line px-3 py-2 text-left last:border-0 ${on ? 'bg-brand-50' : 'hover:bg-surface-2'}`}
             >
-              <span className={`grid size-5 shrink-0 place-items-center rounded-md border ${on ? 'border-brand bg-brand text-white' : 'border-line'}`}>{on && <Check size={12} />}</span>
+              <span className={`grid size-5 shrink-0 place-items-center rounded-md border ${on ? 'border-brand bg-brand text-on-brand' : 'border-line'}`}>{on && <Check size={12} />}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px] font-medium">{friendlyName(e)}</span>
                 <span className="block truncate font-mono text-[10.5px] text-ink-3">
@@ -252,33 +256,33 @@ export function BindingEditor({ item, room }: { item: Item; room?: Room }) {
 /* ---------- View: extra entities ---------- */
 
 /** tag: a short item specific label (the socket number on a power strip). */
-function ExtraRow({ e, tag }: { e: HassEntity; tag?: string | null }) {
+function ExtraRow({ e, item, tag }: { e: HassEntity; item: Item; tag?: string | null }) {
   const [open, setOpen] = useState(false)
+  const on = isActive(e)
   return (
-    <div className="rounded-xl border border-line">
-      <div className="flex items-center gap-2 px-3 py-2">
-        <span className={`size-2 shrink-0 rounded-full ${isActive(e) ? 'bg-sun' : 'bg-line'}`} />
-        <button type="button" onClick={() => setOpen((o) => !o)} className="flex min-w-0 flex-1 items-center gap-1 text-left">
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-medium">{friendlyName(e)}</span>
-            <span className="block text-[11px] text-ink-3">{[tag, roleLabel(e), stateLabel(e)].filter(Boolean).join(' · ')}</span>
+    <div className="rounded-[20px] bg-surface-2">
+      <div className="flex min-h-14 items-center gap-2 py-1.5 pl-3.5 pr-3">
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-w-0 flex-1 touch-manipulation items-center gap-2 text-left">
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block truncate text-[13.5px] font-semibold">{friendlyName(e)}</span>
+            <span className="block truncate text-[12.5px] text-ink-3">{[tag, roleLabel(e), stateLabel(e)].filter(Boolean).join(' · ')}</span>
           </span>
-          <ChevronDown size={14} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+          <ChevronDown size={17} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
-        {canToggle(e) && (
-          <button
-            type="button"
-            onClick={() => toggle(e)}
-            className={`grid size-8 shrink-0 place-items-center rounded-lg ${isActive(e) ? 'bg-sun-50 text-ink ring-1 ring-sun/50' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
-            title={MOMENTARY.includes(domainOf(e.entity_id)) ? t('Run') : isActive(e) ? t('Turn off') : t('Turn on')}
-          >
-            <Power size={14} />
-          </button>
-        )}
+        {canToggle(e) &&
+          // What a stray touch must not do (a lock, the garage) is held in the opened row
+          !needsHold(e) &&
+          (MOMENTARY.includes(domainOf(e.entity_id)) ? (
+            <button type="button" onClick={() => (tick(), void toggle(e))} className="h-10 touch-manipulation rounded-full bg-surface px-4 text-[13px] font-semibold active:bg-brand active:text-on-brand" title={t('Run')}>
+              {t('Run')}
+            </button>
+          ) : (
+            <Switch on={on} tint={tintIn(item, e)} onChange={() => (tick(), void toggle(e))} label={on ? t('Turn off') : t('Turn on')} />
+          ))}
       </div>
       {open && (
-        <div className="border-t border-line px-3 py-3">
-          <EntityControls e={e} />
+        <div className="px-3 pb-3 pt-1 [--surface-2:var(--surface-solid)]">
+          <EntityControls e={e} item={item} />
         </div>
       )}
     </div>
@@ -300,15 +304,15 @@ export function BindingSummary({ item }: { item: Item }) {
       {readings.length > 0 && (
         <div className="grid grid-cols-2 gap-2">
           {readings.map((e) => (
-            <div key={e.entity_id} className="min-w-0 rounded-xl bg-surface-2 px-3 py-2" title={`${friendlyName(e)} (${e.entity_id})`}>
-              <p className="truncate text-[11px] text-ink-3">{roleLabel(e)}</p>
-              <p className="truncate font-mono text-[16px] font-semibold tabular-nums">{stateLabel(e)}</p>
+            <div key={e.entity_id} className="min-w-0 rounded-[18px] bg-surface-2 px-3.5 py-2.5" title={`${friendlyName(e)} (${e.entity_id})`}>
+              <p className="truncate text-[12.5px] text-ink-2">{roleLabel(e)}</p>
+              <p className="truncate text-[17px] font-semibold tabular-nums">{stateLabel(e)}</p>
             </div>
           ))}
         </div>
       )}
       {actions.map((e) => (
-        <ExtraRow key={e.entity_id} e={e} tag={socketLabel(item, e.entity_id) ?? ledTag(item, e.entity_id)} />
+        <ExtraRow key={e.entity_id} e={e} item={item} tag={socketLabel(item, e.entity_id) ?? ledTag(item, e.entity_id)} />
       ))}
     </div>
   )

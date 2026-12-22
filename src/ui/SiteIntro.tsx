@@ -15,7 +15,7 @@ export default function SiteIntro() {
       <div id="site-intro" className="glass max-h-[calc(100dvh-2rem)] w-full max-w-[520px] overflow-y-auto rounded-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Homescape">
         <div className="flex items-start justify-between gap-3 px-5 pb-2 pt-5">
           <div className="flex items-center gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand text-white shadow-sm">
+            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand text-on-brand shadow-sm">
               <House size={22} strokeWidth={2.2} />
             </span>
             <div>
@@ -49,7 +49,7 @@ export default function SiteIntro() {
           </p>
         </div>
         <div className="grid gap-2 px-5 pb-5 pt-1 sm:grid-cols-2">
-          <button type="button" id="site-intro-explore" onClick={close} className={`${button} bg-brand text-white hover:bg-brand-600 sm:col-span-2`}>
+          <button type="button" id="site-intro-explore" onClick={close} className={`${button} bg-brand text-on-brand hover:bg-brand-600 sm:col-span-2`}>
             {t('Explore the demo')}
           </button>
           <a id="site-intro-install" href={ADD_TO_HA_URL} target="_blank" rel="noopener" className={`${button} border border-line bg-surface text-ink hover:bg-surface-2`}>

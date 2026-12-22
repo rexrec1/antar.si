@@ -121,13 +121,13 @@ export function GeneratedFloorPlanPreview({ plan, image, wallMask, preview, sele
           <header className="flex flex-wrap items-center gap-2 border-b border-line bg-card px-4 py-3 shadow">
             <strong className="text-sm">{t('Preview 3D floor plan')}</strong>
             <div className="ml-auto flex rounded-lg border border-line bg-surface p-1" aria-label={t('Preview layers')}>
-              {(Object.keys(PREVIEW_LAYER_LABEL) as PreviewLayer[]).map((value) => <button key={value} type="button" aria-pressed={layer === value} onClick={() => setLayer(value)} className={`rounded px-2 py-1 text-xs ${layer === value ? 'bg-brand text-white' : ''}`}>{t(PREVIEW_LAYER_LABEL[value])}</button>)}
+              {(Object.keys(PREVIEW_LAYER_LABEL) as PreviewLayer[]).map((value) => <button key={value} type="button" aria-pressed={layer === value} onClick={() => setLayer(value)} className={`rounded px-2 py-1 text-xs ${layer === value ? 'bg-brand text-on-brand' : ''}`}>{t(PREVIEW_LAYER_LABEL[value])}</button>)}
             </div>
             <button type="button" title={t('Fit to view')} onClick={fit} className="rounded-lg border border-line bg-surface p-2"><Focus size={16} /></button>
             <button type="button" title={t('Zoom out')} onClick={() => zoomCenter(1 / 1.25)} className="rounded-lg border border-line bg-surface p-2"><Minus size={16} /></button>
             <span className="w-12 text-center text-xs">{Math.round((transform.scale / whole) * 100)}%</span>
             <button type="button" title={t('Zoom in')} onClick={() => zoomCenter(1.25)} className="rounded-lg border border-line bg-surface p-2"><Plus size={16} /></button>
-            <button type="button" title={`${t('Cancel preview')} (Esc)`} aria-label={t('Cancel preview')} onClick={onClose} className="rounded-lg bg-brand p-2 text-white"><X size={16} /></button>
+            <button type="button" title={`${t('Cancel preview')} (Esc)`} aria-label={t('Cancel preview')} onClick={onClose} className="rounded-lg bg-brand p-2 text-on-brand"><X size={16} /></button>
           </header>
           <div ref={viewport} data-generated-preview-viewport className={`relative flex-1 touch-none overflow-hidden ${panning ? 'cursor-grabbing' : panMode ? 'cursor-grab' : ''}`}
             {...handlers} onContextMenu={(event) => event.preventDefault()}>

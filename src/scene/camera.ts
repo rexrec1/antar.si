@@ -19,8 +19,11 @@ let fpsCamera: Camera | null = null
 export const FOV = 32
 /** View direction from the target to the camera (isometric feel) */
 const DIR = [0.55, 0.72, 0.68] as const
-/** Vertical shift caused by the top bar and the bottom room bar (px) */
-const BIAS_PX = 30
+/** Wide screens: the tool column beside the right panel and, in edit mode, the toolbar on the left (px, with their gaps) */
+const TOOLS_PX = 66
+const EDIT_TOOLS_PX = 114
+/** Vertical shift between the chips at the top and the room bar at the bottom (px): the drawn home rises above its floor's center */
+const BIAS_PX = 22
 /** In edit mode the bottom build bar is this much taller than the room bar (px) */
 const BUILD_BAR_EXTRA_PX = 120
 /** Editing on a phone: shift to the middle of the gap between the top bar (~64) and the build bar (~190), and the total vertical margin */
@@ -293,15 +296,15 @@ function panelOffset(d: number): [number, number, number] {
   const wpp = worldPerPx(d, h)
   // +y moves the scene up. On a wide screen by half the build bar's extra height;
   // on a phone above the bottom card in view mode, between the top bar and the build bar in edit mode.
-  // With the right panel (ui/panelState.ts) open the scene moves left by half the panel width; centered when closed
-  if (wide) return [(panelSpace() / 2) * wpp, (-BIAS_PX + used / 2) * wpp, 0]
+  // It is centered between what stands on the left (the edit toolbar) and on the right (the tool column and the panel, ui/panelState.ts)
+  if (wide) return [((panelSpace() + TOOLS_PX - (edit ? EDIT_TOOLS_PX : 0)) / 2) * wpp, (-BIAS_PX + used / 2) * wpp, 0]
   // On a narrow screen the scene moves up while the bottom card is open (proportional to the card height), centered when closed
   return [0, (edit ? NARROW_EDIT_UP_PX : Math.min(0.5, sheetSpace()) * 0.4 * h) * wpp, 0]
 }
 
 function fit(b: ReturnType<typeof bounds>, plan: boolean) {
-  const { w, h, wide, used } = viewport()
-  const free = wide ? w - panelSpace(w) - 24 : w
+  const { w, h, wide, edit, used } = viewport()
+  const free = wide ? w - panelSpace(w) - TOOLS_PX - (edit ? EDIT_TOOLS_PX : 0) - 24 : w
   const vfree = (h - used) / h
   const bw = b.maxX - b.minX
   const bd = b.maxZ - b.minZ

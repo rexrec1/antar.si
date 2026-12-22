@@ -1,6 +1,6 @@
 import { formatThickness, useUnits, type Units } from '@/model/units'
-import { Box, BrickWall, CircleHelp, Hand, House, Map, Minus, PanelRightClose, PanelRightOpen, Plus, Rotate3d, RotateCcw, RotateCw, Tag, Users, Warehouse, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Box, BrickWall, Check, CircleHelp, Ellipsis, Hand, House, type LucideIcon, Map, Minus, PanelRightClose, PanelRightOpen, Plus, Rotate3d, RotateCcw, RotateCw, Tag, Users, Warehouse, X } from 'lucide-react'
+import { Fragment, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cameraApi, type StreetKinds, toggleRoof, useView } from '@/scene/camera'
 import { usePeoplePlan } from '@/scene/peoplePlan'
@@ -10,7 +10,8 @@ import { useLayout } from '@/model/layoutStore'
 import HouseholdEditor from './HouseholdEditor'
 import { usePanel } from './panelState'
 import { usePeoplePanel } from './peoplePanelState'
-import { useWide } from './useWide'
+import { Switch } from './Switch'
+import { useShort, useWide } from './useWide'
 
 // Key names (Q, F, Esc, ...) stay untranslated
 const KEYS: [string, string][] = [
@@ -49,11 +50,11 @@ const editKeys = (units: Units): [string, string][] => {
 function Help({ onClose }: { onClose: () => void }) {
   const units = useUnits()
   return (
-    <div className="glass absolute right-[52px] top-0 max-h-[calc(100dvh-10.5rem)] w-[300px] overflow-y-auto overscroll-contain rounded-2xl p-4 [@media(max-height:820px)]:right-[88px]">
+    <div className="glass pop-in absolute right-[calc(100%+8px)] top-0 max-h-[calc(100dvh-10.5rem)] w-[320px] overflow-y-auto overscroll-contain rounded-3xl p-4">
       <div className="mb-2 flex items-center justify-between">
         <p className="text-[13px] font-semibold">{t('Controls')}</p>
-        <button type="button" onClick={onClose} className="grid size-7 place-items-center rounded-lg text-ink-3 hover:bg-surface-2" title={t('Close')}>
-          <X size={15} />
+        <button type="button" onClick={onClose} className="grid size-10 place-items-center rounded-full text-ink-2 hover:bg-surface-2" title={t('Close')}>
+          <X size={17} />
         </button>
       </div>
       {[
@@ -61,7 +62,7 @@ function Help({ onClose }: { onClose: () => void }) {
         [t('In edit mode'), editKeys(units)],
       ].map(([title, rows]) => (
         <div key={title as string} className="mb-2.5 last:mb-0">
-          <p className="mb-1 font-mono text-[10px] font-medium uppercase tracking-wider text-ink-3">{title as string}</p>
+          <p className="mb-1 text-[12px] font-semibold text-ink-3">{title as string}</p>
           <dl className="grid gap-1">
             {(rows as [string, string][]).map(([k, v]) => (
               <div key={k} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-2 text-[12px]">
@@ -100,13 +101,13 @@ function PeoplePanel({ onClose, sheet = false }: { onClose: () => void; sheet?: 
   const nameOf = (id: string) => level?.rooms.find((r) => r.id === id)?.name
   const names = (plan?.active ?? []).map((id) => nameOf(id) && (plan?.desk.includes(id) ? t('{room} (at the computer)', { room: nameOf(id)! }) : nameOf(id))).filter(Boolean)
   const litNames = (plan?.lit ?? []).map(nameOf).filter(Boolean)
-  const seg = (on: boolean) => `min-h-9 flex-1 rounded-lg text-[12.5px] font-semibold ${on ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`
+  const seg = (on: boolean) => `min-h-9 flex-1 rounded-lg text-[12.5px] font-semibold ${on ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:text-ink'}`
   return (
     <div
-      className={`glass grid grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto overscroll-contain rounded-2xl p-4 ${
+      className={`glass grid grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto overscroll-contain rounded-3xl p-4 ${
         sheet
           ? 'absolute inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] mx-auto max-h-[min(85dvh,calc(100dvh-1rem))] max-w-[460px]'
-          : 'absolute right-[52px] top-0 max-h-[calc(100dvh-10.5rem)] w-[340px] [@media(max-height:820px)]:right-[88px]'
+          : 'pop-in absolute right-[calc(100%+8px)] top-0 max-h-[calc(100dvh-10.5rem)] w-[350px]'
       }`}
       id="people-panel"
       role={sheet ? 'dialog' : undefined}
@@ -115,8 +116,8 @@ function PeoplePanel({ onClose, sheet = false }: { onClose: () => void; sheet?: 
     >
       <div className="flex items-center justify-between">
         <p className="text-[13px] font-semibold">{t('People')}</p>
-        <button type="button" id="people-close" onClick={onClose} className={`grid place-items-center rounded-lg text-ink-3 hover:bg-surface-2 ${sheet ? 'size-10' : 'size-7'}`} title={t('Close')} aria-label={t('Close')}>
-          <X size={sheet ? 18 : 15} />
+        <button type="button" id="people-close" onClick={onClose} className="grid size-10 place-items-center rounded-full text-ink-2 hover:bg-surface-2" title={t('Close')} aria-label={t('Close')}>
+          <X size={17} />
         </button>
       </div>
       <div className="flex gap-1.5">
@@ -148,17 +149,7 @@ function PeoplePanel({ onClose, sheet = false }: { onClose: () => void; sheet?: 
         {STREET_ROWS.map(([k, label]) => (
           <div key={k} className="flex items-center justify-between gap-3">
             <span className={`text-[12.5px] ${street[k] ? 'text-ink' : 'text-ink-3'}`}>{label}</span>
-            <button
-              type="button"
-              id={`street-${k}`}
-              role="switch"
-              aria-checked={street[k]}
-              aria-label={label}
-              onClick={() => setStreet(k, !street[k])}
-              className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${street[k] ? 'bg-brand' : 'bg-line'}`}
-            >
-              <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-[left] ${street[k] ? 'left-[18px]' : 'left-0.5'}`} />
-            </button>
+            <Switch id={`street-${k}`} on={street[k]} onChange={() => setStreet(k, !street[k])} label={label} />
           </div>
         ))}
         <p className="text-[11px] leading-relaxed text-ink-3">
@@ -188,112 +179,178 @@ function PeopleSheet({ onClose }: { onClose: () => void }) {
   )
 }
 
-export default function MapControls() {
+interface Tool {
+  key: string
+  Icon: LucideIcon
+  /** Short name (the list on short screens) */
+  label: string
+  /** What it does, with its key */
+  title: string
+  onClick: () => void
+  /** On or off; undefined for buttons that do one thing */
+  on?: boolean
+  id?: string
+}
+
+/** The tools, in groups; `main` ones stay in the column on short screens, the others move into a list behind "More" */
+function useTools() {
   const plan = useView((s) => s.plan)
-  const setPlan = useView((s) => s.setPlan)
-  const request = useView((s) => s.request)
-  const [help, setHelp] = useState(false)
-  // Shared with the top bar's "More" menu, which opens it on narrow screens (ui/peoplePanelState.ts)
-  const people = usePeoplePanel((s) => s.open)
-  const setPeople = usePeoplePanel((s) => s.setOpen)
-  const wide = useWide()
   const leftDrag = useView((s) => s.leftDrag)
   const innerWalls = useView((s) => s.innerWalls)
   const roof = useView((s) => s.roof)
+  const labels = useView((s) => s.labels)
   // A flat (apartment mode) has no roof, so no roof button either
   const flat = useLayout((s) => isApartment(s.layout))
-  const labels = useView((s) => s.labels)
-  const setInnerWalls = useView((s) => s.setInnerWalls)
-  const setLeftDrag = useView((s) => s.setLeftDrag)
+  const V = useView.getState
+  const home: Tool[] = [
+    { key: 'house', Icon: House, label: t('Whole home'), title: t('Whole home (F)'), onClick: () => V().request({ kind: 'house' }) },
+    { key: 'plan', Icon: plan ? Box : Map, label: t('Plan view'), title: plan ? t('3D view') : t("Plan view (bird's-eye)"), onClick: () => V().setPlan(!plan), on: plan },
+  ]
+  if (!flat)
+    // Roof: hide / show with one click (scene/roof.ts > toggleRoof); Automatic is in the floor menu
+    home.push({
+      key: 'roof',
+      id: 'roof-toggle',
+      Icon: Warehouse,
+      label: t('Roof'),
+      title: roof === 'off' ? t('Roof removed. Click to bring it back (visible from afar, lifts as you come closer) (T)') : t('Remove the roof completely (T)'),
+      onClick: () => toggleRoof(),
+      on: roof !== 'off',
+    })
+  const camera: Tool[] = [
+    { key: 'in', Icon: Plus, label: t('Zoom in'), title: t('Zoom in (+)'), onClick: cameraApi.zoomIn },
+    { key: 'out', Icon: Minus, label: t('Zoom out'), title: t('Zoom out (-)'), onClick: cameraApi.zoomOut },
+    { key: 'left', Icon: RotateCcw, label: t('Rotate left'), title: t('Rotate left (Q)'), onClick: () => cameraApi.rotate(45) },
+    { key: 'right', Icon: RotateCw, label: t('Rotate right'), title: t('Rotate right (E)'), onClick: () => cameraApi.rotate(-45) },
+  ]
+  // What a left drag does: pan or rotate (remembered)
+  const drag: Tool[] = [
+    { key: 'rotate', Icon: Rotate3d, label: t('Drag to rotate'), title: t('Left drag: rotate (to pan, drag with the right button or with Space held)'), onClick: () => V().setLeftDrag('rotate'), on: leftDrag === 'rotate' },
+    { key: 'pan', Icon: Hand, label: t('Drag to pan'), title: t('Left drag: pan (to rotate, use the right button or ⌥ / ⇧)'), onClick: () => V().setLeftDrag('pan'), on: leftDrag === 'pan' },
+  ]
+  const look: Tool[] = [
+    {
+      key: 'walls',
+      Icon: BrickWall,
+      label: t('Low inner walls'),
+      title: innerWalls === 'full' ? t('Inner walls at full height (they hide what is behind). Click: low, like a sketch') : t('Inner walls low (sketch). Click: full height'),
+      onClick: () => V().setInnerWalls(innerWalls === 'full' ? 'low' : 'full'),
+      on: innerWalls === 'low',
+    },
+    // Room names in view mode (remembered); edit mode always shows them
+    {
+      key: 'labels',
+      id: 'labels-toggle',
+      Icon: Tag,
+      label: t('Room names'),
+      title: labels ? t('Room names are shown. Click to hide them (edit mode always shows them)') : t('Room names are hidden. Click to show them'),
+      onClick: () => V().setLabels(!labels),
+      on: labels,
+    },
+  ]
+  return { home, camera, drag, look }
+}
+
+const toolBtn = (on?: boolean) => `grid size-10 touch-manipulation place-items-center rounded-full transition-colors pointer-coarse:size-11 ${on ? 'bg-brand-50 text-brand' : 'text-ink-2 hover:bg-surface-2 hover:text-ink'}`
+
+function ToolButton({ tool }: { tool: Tool }) {
+  return (
+    <button type="button" id={tool.id} className={toolBtn(tool.on)} onClick={tool.onClick} title={tool.title} aria-pressed={tool.on}>
+      <tool.Icon size={18} />
+    </button>
+  )
+}
+
+/** A row of the list behind "More": icon, name, a check when it is on */
+function ToolRow({ tool }: { tool: Tool }) {
+  return (
+    <button type="button" id={tool.id} title={tool.title} aria-pressed={tool.on} onClick={tool.onClick} className="flex min-h-11 w-full touch-manipulation items-center gap-3 rounded-xl px-2.5 text-left text-[13.5px] font-medium hover:bg-surface-2">
+      <tool.Icon size={18} className={tool.on ? 'text-brand' : 'text-ink-2'} />
+      <span className="flex-1">{tool.label}</span>
+      {tool.on && <Check size={17} className="text-brand" />}
+    </button>
+  )
+}
+
+const Line = () => <div className="mx-2 my-1 h-px bg-line" />
+
+export default function MapControls() {
+  const { home, camera, drag, look } = useTools()
+  /** What is open beside the column: the key list, or the tools that did not fit */
+  const [open, setOpen] = useState<'help' | 'more' | null>(null)
+  // Shared with the top bar's "More" menu, which opens it on narrow screens (ui/peoplePanelState.ts)
+  const people = usePeoplePanel((s) => s.open)
+  const wide = useWide()
+  const short = useShort()
   const panelOpen = usePanel((s) => s.open)
-  const btn = 'grid size-9 place-items-center text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink'
-  const seg = (on: boolean) => `grid size-9 place-items-center transition-colors ${on ? 'bg-brand text-white' : 'text-ink-2 hover:bg-surface-2 hover:text-ink'}`
+  const show = (what: 'help' | 'more') => {
+    closePeople()
+    setOpen((o) => (o === what ? null : what))
+  }
+  const help: Tool = { key: 'help', Icon: CircleHelp, label: t('Controls and shortcuts'), title: t('Controls and shortcuts'), onClick: () => show('help'), on: open === 'help' }
   return (
     // Left of the right panel; moves with it when the panel closes or narrows (ui/panelState.ts, --panel)
     <div className="pointer-events-auto absolute right-4 top-4 z-30 hidden transition-[right] duration-200 ease-out lg:right-(--panel) lg:block">
-      {/* Two columns on short screens (so it does not end up behind the bottom bar) */}
-      <div className="glass flex flex-col overflow-hidden rounded-xl [@media(max-height:820px)]:grid [@media(max-height:820px)]:grid-cols-2">
+      <div className="glass flex flex-col gap-0.5 rounded-full p-1" data-tools>
         {/* Close / open the right panel (P) */}
         <button
           type="button"
           id="panel-toggle"
-          className={`${btn} ${panelOpen ? '' : 'text-brand'}`}
+          className={toolBtn(!panelOpen)}
           onClick={() => usePanel.getState().toggle()}
           title={panelOpen ? t('Close the right panel (P); drag its edge to make it narrower or wider') : t('Open the right panel (P)')}
           aria-pressed={panelOpen}
         >
-          {panelOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
+          {panelOpen ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
         </button>
-        <div className="mx-2 h-px bg-line [@media(max-height:820px)]:hidden" />
-        {/* What a left drag does: pan or rotate (remembered) */}
-        <button type="button" className={seg(leftDrag === 'rotate')} onClick={() => setLeftDrag('rotate')} title={t('Left drag: rotate (to pan, drag with the right button or with Space held)')} aria-pressed={leftDrag === 'rotate'}>
-          <Rotate3d size={16} />
-        </button>
-        <button type="button" className={seg(leftDrag === 'pan')} onClick={() => setLeftDrag('pan')} title={t('Left drag: pan (to rotate, use the right button or ⌥ / ⇧)')} aria-pressed={leftDrag === 'pan'}>
-          <Hand size={16} />
-        </button>
-        <div className="mx-2 h-px bg-line [@media(max-height:820px)]:hidden" />
-        <button type="button" className={btn} onClick={cameraApi.zoomIn} title={t('Zoom in (+)')}>
-          <Plus size={17} />
-        </button>
-        <button type="button" className={btn} onClick={cameraApi.zoomOut} title={t('Zoom out (-)')}>
-          <Minus size={17} />
-        </button>
-        <button type="button" className={btn} onClick={() => cameraApi.rotate(45)} title={t('Rotate left (Q)')}>
-          <RotateCcw size={16} />
-        </button>
-        <button type="button" className={btn} onClick={() => cameraApi.rotate(-45)} title={t('Rotate right (E)')}>
-          <RotateCw size={16} />
-        </button>
-        <div className="mx-2 h-px bg-line [@media(max-height:820px)]:hidden" />
-        <button type="button" className={`${btn} ${plan ? 'text-brand' : ''}`} onClick={() => setPlan(!plan)} title={plan ? t('3D view') : t("Plan view (bird's-eye)")}>
-          {plan ? <Box size={16} /> : <Map size={16} />}
-        </button>
+        <Line />
+        {home.map((x) => (
+          <ToolButton key={x.key} tool={x} />
+        ))}
+        {!short &&
+          [camera, drag, look].map((group) => (
+            <Fragment key={group[0].key}>
+              <Line />
+              {group.map((x) => (
+                <ToolButton key={x.key} tool={x} />
+              ))}
+            </Fragment>
+          ))}
+        <Line />
         <button
           type="button"
-          className={`${btn} ${innerWalls === 'low' ? 'text-brand' : ''}`}
-          onClick={() => setInnerWalls(innerWalls === 'full' ? 'low' : 'full')}
-          title={innerWalls === 'full' ? t('Inner walls at full height (they hide what is behind). Click: low, like a sketch') : t('Inner walls low (sketch). Click: full height')}
-          aria-pressed={innerWalls === 'low'}
+          className={toolBtn(people)}
+          onClick={() => {
+            usePeoplePanel.getState().setOpen(!people)
+            setOpen(null)
+          }}
+          title={t('People: at home and outside (cars, pedestrians)')}
+          aria-pressed={people}
         >
-          <BrickWall size={16} />
+          <Users size={18} />
         </button>
-        <button type="button" className={btn} onClick={() => request({ kind: 'house' })} title={t('Whole home (F)')}>
-          <House size={16} />
-        </button>
-        {/* Roof: hide / show with one click (scene/roof.ts > toggleRoof); Automatic is in the floor menu */}
-        {!flat && (
-          <button
-            type="button"
-            id="roof-toggle"
-            className={`${btn} ${roof === 'off' ? 'text-ink-3' : 'text-brand'}`}
-            onClick={() => toggleRoof()}
-            title={roof === 'off' ? t('Roof removed. Click to bring it back (visible from afar, lifts as you come closer) (T)') : t('Remove the roof completely (T)')}
-            aria-pressed={roof !== 'off'}
-          >
-            <Warehouse size={16} />
+        {short ? (
+          <button type="button" id="tools-more" className={toolBtn(open === 'more')} onClick={() => show('more')} title={t('More')} aria-expanded={open === 'more'}>
+            <Ellipsis size={18} />
           </button>
+        ) : (
+          <ToolButton tool={help} />
         )}
-        {/* Room names in view mode (remembered); edit mode always shows them */}
-        <button
-          type="button"
-          id="labels-toggle"
-          className={`${btn} ${labels ? 'text-brand' : 'text-ink-3'}`}
-          onClick={() => useView.getState().setLabels(!labels)}
-          title={labels ? t('Room names are shown. Click to hide them (edit mode always shows them)') : t('Room names are hidden. Click to show them')}
-          aria-pressed={labels}
-        >
-          <Tag size={16} />
-        </button>
-        <div className="mx-2 h-px bg-line [@media(max-height:820px)]:hidden" />
-        <button type="button" className={`${btn} ${people ? 'text-brand' : ''}`} onClick={() => (setPeople(!people), setHelp(false))} title={t('People: at home and outside (cars, pedestrians)')} aria-pressed={people}>
-          <Users size={16} />
-        </button>
-        <button type="button" className={`${btn} ${help ? 'text-brand' : ''}`} onClick={() => (setHelp((h) => !h), setPeople(false))} title={t('Controls and shortcuts')}>
-          <CircleHelp size={16} />
-        </button>
       </div>
-      {help && <Help onClose={() => setHelp(false)} />}
+      {open === 'more' && short && (
+        <div className="pop-in glass absolute right-[calc(100%+8px)] top-0 grid max-h-[calc(100dvh-10.5rem)] w-60 overflow-y-auto overscroll-contain rounded-3xl p-2" id="tools-list">
+          {[look, drag, camera].map((group) => (
+            <Fragment key={group[0].key}>
+              {group.map((x) => (
+                <ToolRow key={x.key} tool={x} />
+              ))}
+              <Line />
+            </Fragment>
+          ))}
+          <ToolRow tool={help} />
+        </div>
+      )}
+      {open === 'help' && <Help onClose={() => setOpen(null)} />}
       {people && wide && <PeoplePanel onClose={closePeople} />}
       {people && !wide && <PeopleSheet onClose={closePeople} />}
     </div>

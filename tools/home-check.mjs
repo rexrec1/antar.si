@@ -1633,7 +1633,7 @@ await p.evaluate(() => window.__homescape.select(null))
     await p.click('[aria-label="Security mode"] [data-alarm="armed_away"]')
     await p.waitForTimeout(250)
     const away = await p.isVisible('#kpi-security >> text=Away')
-    await p.click('[aria-label="Security mode"] [data-alarm="triggered"]')
+    await p.click('[aria-label="Security mode"] [data-alarm="triggered"]', { delay: 900 }) // held: a stray touch must not start the siren
     await p.waitForTimeout(400)
     const banner = await p.isVisible('[role="alert"] >> text=Alarm is sounding')
     const alarmLights = (await p.evaluate(() => window.__homescape.roomLights())).filter((l) => l.alarm).length
@@ -2096,7 +2096,7 @@ await p.evaluate(() => window.__homescape.select(null))
   await p.evaluate(() => window.__homescape.setMode('view'))
   await p.evaluate((id) => window.__homescape.select({ type: 'item', id }), lamp.id)
   await p.waitForTimeout(300)
-  if (await p.isVisible('aside button:text-is("Turn on")')) await p.click('aside button:text-is("Turn on")')
+  if (await p.isVisible('aside button[aria-label="Turn on"]')) await p.click('aside button[aria-label="Turn on"]')
   await p.waitForTimeout(400)
   const near = (a, b) => Math.abs(a - b) < 1e-6
   const lights = await p.evaluate(() => window.__homescape.roomLights())

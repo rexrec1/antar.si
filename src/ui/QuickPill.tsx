@@ -14,6 +14,7 @@ import { t } from '@/i18n'
 import { useCameras } from './cameraState'
 import { QuickExtras, QuickMain } from './QuickActions'
 import { quickPill, quickTarget, resetPill, useQuick, useQuickId } from './quickState'
+import { tintIn } from './tints'
 
 /*
  * Quick pill (ui/quickState.ts): a single instance in the app, in the #quick-layer layer (outside the scene's event
@@ -85,15 +86,15 @@ export default function QuickPill() {
       <div
         key={item.id}
         data-quick={item.id}
-        className="quick-in glass flex items-center gap-1.5 whitespace-nowrap rounded-full py-1 pl-1 pr-1.5 shadow-lg pointer-coarse:gap-2 pointer-coarse:py-1.5 pointer-coarse:pl-1.5"
+        className="quick-in glass flex items-center gap-2 whitespace-nowrap rounded-full p-1 pr-1.5 shadow-lg pointer-coarse:p-1.5"
       >
-        {target && <QuickMain target={target} />}
+        {target && <QuickMain target={target} item={item} />}
         <div className={`flex min-w-0 flex-col leading-tight ${target ? 'pl-0.5' : 'pl-2'}`}>
-          <span className="max-w-44 truncate text-[12.5px] font-semibold text-ink pointer-coarse:text-[14px]">{itemName(item, entity)}</span>
-          <span className={`flex max-w-52 items-center gap-1 truncate text-[11px] pointer-coarse:text-[12.5px] ${on ? 'font-medium text-ink' : 'text-ink-2'}`}>
-            {on && <span className="size-1.5 shrink-0 rounded-full bg-sun shadow-[0_0_6px] shadow-sun" />}
+          <span className="max-w-44 truncate text-[13px] font-semibold text-ink pointer-coarse:text-[14.5px]">{itemName(item, entity)}</span>
+          <span className={`flex max-w-52 items-center gap-1.5 truncate text-[12px] pointer-coarse:text-[13px] ${on ? 'font-medium text-ink' : 'text-ink-2'}`}>
+            {on && <span className="size-1.5 shrink-0 rounded-full" style={{ background: tintIn(item, target && isActive(target) ? target : shown) }} />}
             {itemStateLabel(item, shown)}
-            {readings.length > 0 && <span className="font-mono tabular-nums text-ink-3"> · {readings.join(' · ')}</span>}
+            {readings.length > 0 && <span className="tabular-nums text-ink-3"> · {readings.join(' · ')}</span>}
           </span>
         </div>
         {target && <QuickExtras target={target} />}
@@ -103,10 +104,10 @@ export default function QuickPill() {
           type="button"
           onClick={details}
           data-quick-details
-          className="flex h-8 shrink-0 touch-manipulation items-center gap-1 rounded-full px-1.5 text-[11.5px] font-semibold text-brand hover:bg-surface-2 pointer-coarse:h-11 pointer-coarse:px-2.5 pointer-coarse:text-[13px]"
+          className="flex h-9 shrink-0 touch-manipulation items-center gap-1 rounded-full px-2 text-[12.5px] font-semibold text-brand hover:bg-surface-2 pointer-coarse:h-11 pointer-coarse:px-3 pointer-coarse:text-[13.5px]"
           title={t('Details and all controls')}
         >
-          {pinned ? t('Details') : <ChevronRight size={15} className="text-ink-3" />}
+          {pinned ? t('Details') : <ChevronRight size={17} className="text-ink-2" />}
         </button>
       </div>
     </div>
@@ -123,11 +124,11 @@ function CameraButton({ id }: { id: string }) {
         useQuick.getState().hide()
         useCameras.getState().show(id, { x: e.clientX, y: e.clientY })
       }}
-      className="grid size-8 shrink-0 touch-manipulation place-items-center rounded-full text-brand hover:bg-surface-2 pointer-coarse:size-11"
+      className="grid size-9 shrink-0 touch-manipulation place-items-center rounded-full text-brand hover:bg-surface-2 pointer-coarse:size-11"
       aria-label={t('Live picture')}
       title={t('Live picture')}
     >
-      <Cctv size={16} />
+      <Cctv size={18} />
     </button>
   )
 }
@@ -147,12 +148,12 @@ function DoorsButton({ id }: { id: string }) {
         useQuick.getState().keep()
         useBins.getState().toggle(id)
       }}
-      className={`grid size-8 shrink-0 touch-manipulation place-items-center rounded-full hover:bg-surface-2 pointer-coarse:size-11 ${open ? 'text-brand' : 'text-ink-2'}`}
+      className={`grid size-9 shrink-0 touch-manipulation place-items-center rounded-full hover:bg-surface-2 pointer-coarse:size-11 ${open ? 'text-brand' : 'text-ink-2'}`}
       aria-label={label}
       title={label}
       aria-pressed={open}
     >
-      {open ? <DoorOpen size={16} /> : <DoorClosed size={16} />}
+      {open ? <DoorOpen size={18} /> : <DoorClosed size={18} />}
     </button>
   )
 }

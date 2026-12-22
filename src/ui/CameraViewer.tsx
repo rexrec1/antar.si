@@ -94,7 +94,7 @@ function Clock() {
     return () => window.clearInterval(id)
   }, [])
   return (
-    <time className="font-mono text-[12px] tabular-nums text-white/85 drop-shadow">
+    <time className="text-[12px] tabular-nums text-white/85 drop-shadow">
       {now.toLocaleString(currentLang(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' })}
     </time>
   )
@@ -505,7 +505,7 @@ function Player({ mini }: { mini: boolean }) {
                   <p className="flex min-w-0 flex-wrap items-center gap-x-3 text-[12.5px] text-white/75">
                     {cur.room && <span className="truncate">{cur.room}</span>}
                     <Clock />
-                    {near.battery && <span className="font-mono tabular-nums">{t('Battery {value}%', { value: num(near.battery.state) ?? 0 })}</span>}
+                    {near.battery && <span className="tabular-nums">{t('Battery {value}%', { value: num(near.battery.state) ?? 0 })}</span>}
                     {near.seen.map((s) => (
                       <span key={s.entity_id} className="rounded-full bg-[#f5c04a] px-2 py-0.5 text-[11px] font-semibold text-[#1b1405]">
                         {friendlyName(s)}

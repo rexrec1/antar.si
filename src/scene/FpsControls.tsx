@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { stepAt } from '@/audio/floor'
 import { passDoors } from './doorTraffic'
 import { BATCH_LAYER } from './kit/batch'
+import { needsHold } from '@/ha/guard'
 import { useHa } from '@/ha/store'
 import { t } from '@/i18n'
 import { toggle } from '@/ha/actions'
@@ -138,7 +139,9 @@ function FpsRig() {
         return useCameras.getState().show(cameraIdOf(it) ?? it.id)
       }
       const target = quickTarget(it.entityId ? ents[it.entityId] : undefined, (it.extras ?? []).map((id) => ents[id]).filter((e): e is HassEntity => Boolean(e)))
-      if (target) void toggle(target)
+      // A lock, the garage, the alarm: its card, where it is held to act (ha/guard.ts)
+      if (target && needsHold(target)) details()
+      else if (target) void toggle(target)
       // Cabinet, drawer: opens and closes the door
       else if (OPENS(it.kind)) useBins.getState().toggle(it.id)
       // An unbound light, plug, fan, TV or cover: on and off here only (model/localDevices.ts)
