@@ -300,10 +300,14 @@ function viewport() {
   return { w, h, wide, edit, used }
 }
 
+/** The interface is off the screen (the clock over the living home, ui/Saver.tsx): the home has all of it */
+let bare = false
+
 const tanHalf = Math.tan((FOV * Math.PI) / 360)
 const worldPerPx = (d: number, h: number) => (2 * d * tanHalf) / h
 
 function panelOffset(d: number): [number, number, number] {
+  if (bare) return [0, 0, 0]
   const { h, wide, edit, used } = viewport()
   const wpp = worldPerPx(d, h)
   // +y moves the scene up. On a wide screen by half the build bar's extra height;
@@ -333,7 +337,7 @@ function tallness(rooms: Room[], layout: Layout | null) {
 
 function fit(b: ReturnType<typeof bounds>, plan: boolean, more = 0) {
   const { w, h, wide, edit, used } = viewport()
-  const free = wide ? w - panelSpace(w) - TOOLS_PX - (edit ? EDIT_TOOLS_PX : 0) - 24 : w
+  const free = wide && !bare ? w - panelSpace(w) - TOOLS_PX - (edit ? EDIT_TOOLS_PX : 0) - 24 : w
   const vfree = (h - used) / h
   const bw = b.maxX - b.minX
   const bd = b.maxZ - b.minZ
@@ -432,6 +436,12 @@ export const cameraApi = {
   reoffset: () => {
     if (!controls || useView.getState().fps) return
     void controls.setFocalOffset(...panelOffset(controls.distance), true)
+  },
+  /** The interface leaves the screen or comes back: what is framed gets the place it had, or gives it back */
+  setBare: (on: boolean) => {
+    bare = on
+    const v = useView.getState()
+    v.request(v.focus)
   },
   zoomIn: () => controls?.dolly(3, true),
   zoomOut: () => controls?.dolly(-3, true),

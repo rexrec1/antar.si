@@ -150,6 +150,11 @@ function HomeFace() {
   const night = useNight()
   const lite = useView((s) => s.lite)
   const move = drift(Math.floor(now.getTime() / 60_000))
+  // Without cards and bars around it the home stands in the middle
+  useEffect(() => {
+    cameraApi.setBare(true)
+    return () => cameraApi.setBare(false)
+  }, [])
   useEffect(() => {
     if (lite) return
     let last = performance.now()
@@ -162,8 +167,11 @@ function HomeFace() {
     return () => clearInterval(timer)
   }, [lite])
   return (
-    <div className="absolute bottom-0 left-0 p-10 transition-transform duration-[3000ms]" style={{ transform: `translate(${move.x}px, ${move.y}px)` }}>
-      <SmallClock now={now} sky={w.entity && w.temperature != null ? { icon: w.sky, temperature: w.temperature } : null} night={night} className={night ? 'text-white [text-shadow:0_2px_18px_rgb(0_0_0/0.55)]' : 'text-ink'} />
+    // A shade in the corner keeps the clock readable over a bright street or a dark lawn
+    <div className="absolute inset-0" style={{ background: `radial-gradient(70% 62% at 0% 100%, ${night ? 'rgb(8 10 16 / 0.72)' : 'rgb(255 255 255 / 0.82)'} 0%, transparent 100%)` }}>
+      <div className="absolute bottom-0 left-0 p-10 transition-transform duration-[3000ms]" style={{ transform: `translate(${move.x}px, ${move.y}px)` }}>
+        <SmallClock now={now} sky={w.entity && w.temperature != null ? { icon: w.sky, temperature: w.temperature } : null} night={night} className={night ? 'text-white' : 'text-ink'} />
+      </div>
     </div>
   )
 }

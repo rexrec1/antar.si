@@ -267,8 +267,24 @@ const stored = (key) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 
   await p.mouse.click(600, 400)
   await gone('#saver')
   await change('alarm_control_panel.home', 'armed_home')
+
+  // The living home: without the cards around it, it stands in the middle of the screen, and goes back to its place
   await openSettings(p, 'tablet')
-  await p.click('#settings [data-segment="clock"]')
+  await p.click('#settings [role="group"][aria-label="What it shows"] [data-segment="home"]')
+  await p.click('#settings-close')
+  const middle = () => p.evaluate(() => Math.round(window.__homescape.project(...window.__homescape.camera().target).x - innerWidth / 2))
+  await until(async () => (await middle()) < -80)
+  const beside = await middle()
+  await idle(6)
+  await seen('#saver[data-look="home"]')
+  const alone = await until(async () => Math.abs(await middle()) < 12, 15000)
+  await p.screenshot({ path: 'shots/tablet-home-clock.png' })
+  await p.mouse.click(600, 400)
+  await gone('#saver')
+  const again = await until(async () => Math.abs((await middle()) - beside) < 12, 15000)
+  ok(beside < -80 && alone && again, `The clock over the living home has the home in the middle of the screen, which goes back beside the card at a touch (${beside} px, ${alone}, ${again})`)
+  await openSettings(p, 'tablet')
+  await p.click('#settings [role="group"][aria-label="What it shows"] [data-segment="clock"]')
   await p.click('#settings-close')
 }
 
