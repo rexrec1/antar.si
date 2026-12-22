@@ -3,7 +3,7 @@ import { deviceClass, domainOf, isActive } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { HaRegistry, HassEntity } from '@/ha/types'
 import { airOf, averageTemp, ownersOf } from '@/model/air'
-import { bindingsOf, itemLightIds } from '@/model/bindings'
+import { bindingsOf, homeAlarm, itemLightIds } from '@/model/bindings'
 import { isLightKind, isWallOpening } from '@/model/catalog'
 import { isOutdoor, ownsItem } from '@/model/geometry'
 import { activeLevel, useLayout } from '@/model/layoutStore'
@@ -117,6 +117,12 @@ const isOpening = (e?: HassEntity) =>
   Boolean(e) &&
   ((domainOf(e!.entity_id) === 'cover' && ['door', 'garage', 'gate', 'window'].includes(deviceClass(e))) || (domainOf(e!.entity_id) === 'binary_sensor' && ['door', 'window', 'opening', 'garage_door'].includes(deviceClass(e)))) &&
   isActive(e)
+
+/** The alarm of the home (model/bindings.ts > homeAlarm) */
+export function useHomeAlarm() {
+  const levels = useLayout((s) => s.layout?.levels)
+  return useHa((s) => homeAlarm(s.entities, levels))
+}
 
 /** What is going on in the whole home, every floor: for the status chips and their lists (ui/KpiTiles.tsx) */
 export function useHomeLists(): HomeLists {

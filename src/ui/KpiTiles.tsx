@@ -29,7 +29,7 @@ import { TimerChip } from './Timers'
 import { nameIn } from './shortName'
 import { tintIn } from './tints'
 import { useCameraList } from './useCameraList'
-import { fmt, type HomeLists, type Place, useHomeLists, useRoles } from './useHome'
+import { fmt, type HomeLists, type Place, useHomeAlarm, useHomeLists, useRoles } from './useHome'
 import { useWhereabouts } from './useHousehold'
 import { useWheelScrollX } from './useWheelScrollX'
 import { WeatherTile } from './WeatherTile'
@@ -282,7 +282,7 @@ function PeopleChip() {
 
 export default function KpiTiles() {
   const lists = useHomeLists()
-  const alarm = useHa((s) => Object.values(s.entities).find((e) => e.entity_id.startsWith('alarm_control_panel.')))
+  const alarm = useHomeAlarm()
   const row = useWheelScrollX<HTMLDivElement>()
   return (
     // As wide as the right panel and the tool column leave (ui/panelState.ts, --panel); the quick pill avoids the chips

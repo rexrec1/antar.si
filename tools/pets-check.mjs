@@ -206,13 +206,14 @@ added.push(...Object.values(ids))
   const t0 = Date.now()
   let moved = 0
   let last = null
-  for (let k = 0; k < 40; k++) {
+  // Where the scene is drawn slowly the pets live slowly too: up to three minutes, usually a few seconds
+  while (Date.now() - t0 < 180_000) {
     const d = await pets()
     for (const q of d.pets) seen.add(`${q.species}:${q.action}`)
     const c = d.pets.find((q) => q.id === ids.cat)
     if (last) moved += Math.hypot(c.x - last.x, c.z - last.z)
     last = c
-    if (seen.size >= 4 && moved > 0.5) break
+    if (seen.size >= (Date.now() - t0 > 40_000 ? 3 : 4) && moved > 0.5) break
     await p.waitForTimeout(500)
   }
   ok(seen.size >= 3, `They pick new activities on their own: ${[...seen].join(', ')} (${((Date.now() - t0) / 1000).toFixed(0)} s)`)

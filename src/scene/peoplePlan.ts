@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useHa } from '@/ha/store'
 import { isApartment } from '@/model/apartment'
+import { homeAlarm } from '@/model/bindings'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { planPeople, stairsPoint } from '@/model/people'
 import { placesOf } from '@/model/persons'
@@ -34,7 +35,7 @@ export function usePeoplePlan() {
     const id = window.setInterval(() => setNow(Date.now()), 15_000)
     return () => window.clearInterval(id)
   }, [])
-  const alarm = useMemo(() => Object.values(entities).find((e) => e.entity_id.startsWith('alarm_control_panel.'))?.state, [entities])
+  const alarm = useMemo(() => homeAlarm(entities, layout?.levels)?.state, [entities, layout?.levels])
   const apartment = useLayout((s) => isApartment(s.layout))
   // Home or away, and the room a presence sensor sees them in (model/persons.ts)
   const sensors = useRoomSensors(people, persons)

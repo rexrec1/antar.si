@@ -69,7 +69,7 @@ import { tintOf } from './tints'
 import { clockText, dayText, useClock } from './useClock'
 import { useCameraList } from './useCameraList'
 import { useHelpers } from './useHelpers'
-import { areaEntities, fmt, itemsOf, roomAir, useHomeLists, useItemOf, useRoles } from './useHome'
+import { areaEntities, fmt, itemsOf, roomAir, useHomeAlarm, useHomeLists, useItemOf, useRoles } from './useHome'
 import { wantsSlider } from './Values'
 
 /*
@@ -495,7 +495,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
   const bound = useMemo(() => new Set(levels.flatMap((l) => l.items.flatMap(bindingsOf))), [levels])
   const planLights = useMemo(() => [...new Set(levels.flatMap((l) => l.items.flatMap(itemLightIds)))].map((id) => entities[id]).filter((e): e is HassEntity => Boolean(e)), [levels, entities])
   const lightsOn = planLights.filter(isActive)
-  const alarm = all.find((e) => e.entity_id.startsWith('alarm_control_panel.'))
+  const alarm = useHomeAlarm()
   const scenes = all.filter((e) => /^(scene|script)\./.test(e.entity_id)).slice(0, 16)
   const locks = all.filter((e) => e.entity_id.startsWith('lock.') && !isSetting(e))
   const cameras = useCameraList()

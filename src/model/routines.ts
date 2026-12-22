@@ -2,6 +2,7 @@ import { deviceClass, domainOf, isActive, isBusy, isUnavailable, num, tellsWork 
 import { WAY_IN, WAY_ITEMS } from '@/ha/guard'
 import type { Entities, HassEntity } from '@/ha/types'
 import { bindingsOf, itemLightIds } from './bindings'
+import { VEHICLES } from './deviceParts'
 import { type RoomUse, roomUseOf } from './generate'
 import { doorSides, frontDoor, isOutdoor, roomAt } from './geometry'
 import type { Item, ItemKind, Level, Room } from './types'
@@ -38,7 +39,9 @@ const AIRING: ItemKind[] = ['exhaustFan', 'ventilation', 'rangeHood', 'airPurifi
 const COOLING = ['cool', 'dry', 'fan_only']
 
 /** The task a device belongs to; item: what it is bound to in the plan */
-function taskOf(e: HassEntity, item?: Item): TaskId | null {
+function taskOf(e: HassEntity, routine: RoutineId, item?: Item): TaskId | null {
+  // Whoever leaves may be about to drive the car, warmed up already; at night it is only locked
+  if (item && VEHICLES.includes(item.kind)) return routine === 'night' && domainOf(e.entity_id) === 'lock' ? 'locks' : null
   if (item && itemLightIds(item).includes(e.entity_id)) return 'lights'
   switch (domainOf(e.entity_id)) {
     case 'media_player':
@@ -104,14 +107,14 @@ export function devicesOf(routine: RoutineId, levels: Level[], entities: Entitie
       const place = at.get(item)
       for (const id of bindingsOf(item)) {
         const e = entities[id]
-        const task = e && taskOf(e, item)
+        const task = e && taskOf(e, routine, item)
         // A lamp on the outer face of a house wall belongs to the room behind it, but it shines outside
         if (task) add(part(task, routine, Boolean(place?.bedroom), Boolean(place && (isOutdoor(place.room) || !roomAt(level.rooms, item.x, item.z)))), { e, item, room: place?.room })
       }
     }
   }
   for (const e of others) {
-    const task = taskOf(e)
+    const task = taskOf(e, routine)
     if (task === 'locks' || task === 'garage') add(task, { e })
   }
   return out
@@ -144,8 +147,10 @@ export function isSettled(task: TaskId, e: HassEntity, kind?: ItemKind, alarm?: 
   }
 }
 
+/** Whether the house is shut depends on these: one that does not say what it did has to be looked at */
+const SURE: TaskId[] = ['windows', 'garage', 'locks', 'alarm']
 /** Radio blinds and scenes: Home Assistant never hears back from them */
-export const saysNothing = (task: TaskId, e?: HassEntity) => task === 'also' || e?.state === 'unknown'
+export const saysNothing = (task: TaskId, e?: HassEntity) => task === 'also' || (e?.state === 'unknown' && !SURE.includes(task))
 
 /* ---------- on a tablet by the door ---------- */
 

@@ -7,6 +7,7 @@ import { passDoors } from './doorTraffic'
 import { useHa } from '@/ha/store'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { homePart, isApartment } from '@/model/apartment'
+import { homeAlarm } from '@/model/bindings'
 import {
   ACTION_LABEL,
   buildPetGrid,
@@ -334,7 +335,8 @@ export function Pets() {
       setNow(Date.now())
     }
   }, [])
-  const alarm = useMemo(() => Object.values(entities).find((e) => e.entity_id.startsWith('alarm_control_panel.'))?.state, [entities])
+  const levels = useLayout((s) => s.layout?.levels)
+  const alarm = useMemo(() => homeAlarm(entities, levels)?.state, [entities, levels])
   const h = hour ?? new Date(now).getHours()
   const petMd = petMode(alarm, h)
   // daytime: the sun in HA is above the horizon (otherwise 07:00-19:00); for the sunny spot and daytime visitors

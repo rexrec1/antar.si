@@ -84,7 +84,7 @@ const STATUS_LIGHT = /display|indicator|status|\bled ?(ring|bar|light|indicator)
 const CHANNEL = /(socket|outlet|relay|channel|output|gang|zone|port|steckdose|enchufe|prise|presa|stopcontact|gniazd\w*|tomada|vticnic\w*|rele|kanal|izhod|priz)s? ?\d+$|\bl\d$|\b(left|right|center|middle|top|bottom|links|rechts|mitte|lev[aio]|desn[aio]|sredin\w*|zgornj\w*|spodnj\w*)$/
 /** Temperature of the electronics, not of the air */
 const CHIP = /device temp|chip|internal|\bcpu\b|processor|board|module|\besp\b|gerat|dispositiv|appareil|naprav|interna|notranja temp/
-const VEHICLES: ItemKind[] = ['car', 'motorcycle', 'eScooter', 'tractor', 'caravan', 'bicycle']
+export const VEHICLES: ItemKind[] = ['car', 'motorcycle', 'eScooter', 'tractor', 'caravan', 'bicycle']
 /** What a phone or a watch tells about itself (the Home Assistant app) */
 const PHONE = /geocoded|\bssid\b|\bbssid\b|\bsim ?\d|connection type|last update trigger|app version|\bfocus\b|detected activity|next alarm|ringer mode|do not disturb sensor|audio output|battery state|charger type|step(s| count)|heart rate/
 const PRINTER_3D = /nozzle|hotend|extruder|print ?(status|progress|state|job|stage|speed)|hot ?bed|bed temp|bambu|prusa|creality|\bender ?\d|voron|anycubic|elegoo|octoprint|moonraker|klipper|ultimaker|flashforge|\bqidi\b/

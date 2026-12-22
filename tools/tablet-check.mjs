@@ -601,6 +601,24 @@ const stored = (key) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 
 
 // --- "Leaving" and "Good night": the whole home with one press ---
 {
+  // What they leave alone and what they are sure of, by the rules alone
+  const r = await p.evaluate(async () => {
+    const [m, b] = await Promise.all([import('/src/model/routines.ts'), import('/src/model/bindings.ts')])
+    const items = [
+      { id: 'car', kind: 'car', x: 3, z: 3, rot: 0, entityId: 'device_tracker.car', extras: ['lock.car', 'climate.car'] },
+      { id: 'side', kind: 'door', x: 3, z: 0.2, rot: 0, entityId: 'lock.side' },
+      { id: 'panel', kind: 'alarmPanel', x: 1, z: 0.1, rot: 0, entityId: 'alarm_control_panel.house' },
+    ]
+    const level = { id: 'l', name: '', rooms: [{ id: 'g', name: 'Garage', type: 'garage', x: 0, z: 0, w: 6, d: 6, floor: 'concrete' }], items }
+    const states = { 'device_tracker.car': 'home', 'lock.car': 'unlocked', 'climate.car': 'cool', 'lock.side': 'unlocked', 'alarm_control_panel.garden': 'disarmed', 'alarm_control_panel.house': 'disarmed' }
+    const entities = Object.fromEntries(Object.entries(states).map(([entity_id, state]) => [entity_id, { entity_id, state, attributes: {} }]))
+    const list = (id) => Object.entries(m.devicesOf(id, [level], entities, () => items, [])).map(([k, l]) => `${k}: ${l.map((d) => d.e.entity_id).join('+')}`).join(', ')
+    return { leave: list('leave'), night: list('night'), sure: ['locks', 'garage', 'alarm', 'blinds'].map((task) => m.saysNothing(task, { state: 'unknown' })).join(), alarm: b.homeAlarm(entities, [level]).entity_id, first: b.homeAlarm(entities).entity_id }
+  })
+  ok(r.leave === 'locks: lock.side' && r.night === 'locks: lock.car+lock.side', `"Leaving" leaves the car alone, someone may be about to drive it; "Good night" locks it (${r.leave} / ${r.night})`)
+  ok(r.sure === 'false,false,false,true', `A lock, a garage door or an alarm that does not say what it did gets no check mark, a radio blind does (${r.sure})`)
+  ok(r.alarm === 'alarm_control_panel.house' && r.first === 'alarm_control_panel.garden', `With several alarm panels the one in the plan is the alarm of the home (${r.alarm})`)
+
   await change('light.kitchen', 'on')
   await change('light.hall', 'on')
   await change('media_player.kitchen', 'playing')

@@ -1,6 +1,7 @@
+import type { Entities, HassEntity } from '@/ha/types'
 import { t } from '@/i18n'
 import { isLightKind } from './catalog'
-import type { Item, ItemKind } from './types'
+import type { Item, ItemKind, Level } from './types'
 
 /*
  * Item ↔ Home Assistant bindings. Items are independent of HA; the user binds as many entities to an item as they like.
@@ -13,6 +14,13 @@ export function bindingsOf(item: Item): string[] {
   if (item.entityId) out.push(item.entityId)
   for (const id of item.extras ?? []) if (!out.includes(id)) out.push(id)
   return out
+}
+
+const isPanel = (id: string) => id.startsWith('alarm_control_panel.')
+/** The alarm of the home: the panel an item of the plan stands for, else the first of Home Assistant (a system with areas has several) */
+export function homeAlarm(entities: Entities, levels: Level[] = []): HassEntity | undefined {
+  for (const l of levels) for (const it of l.items) for (const id of [it.entityId, ...(it.extras ?? [])]) if (id && isPanel(id) && entities[id]) return entities[id]
+  for (const id in entities) if (isPanel(id)) return entities[id]
 }
 
 export const isBound = (item: Item) => Boolean(item.entityId) || (item.extras?.length ?? 0) > 0

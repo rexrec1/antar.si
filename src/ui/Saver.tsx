@@ -26,7 +26,7 @@ import { SkyIcon } from './SkyIcon'
 import { useTablet } from './tablet'
 import { useAttention } from './useAttention'
 import { dayText, useClock } from './useClock'
-import { useHomeLists } from './useHome'
+import { useHomeAlarm, useHomeLists } from './useHome'
 import { useWhereabouts } from './useHousehold'
 import { whenText } from './whenText'
 
@@ -60,7 +60,7 @@ function useLines(now: Date) {
   const alerts = useAttention()
   const notices = useNotices((s) => s.list)
   const events = useEvents(3)
-  const alarm = useHa((s) => Object.values(s.entities).find((e) => e.entity_id.startsWith('alarm_control_panel.')))
+  const alarm = useHomeAlarm()
   const player = useHa((s) => Object.values(s.entities).find((e) => e.entity_id.startsWith('media_player.') && e.state === 'playing' && (e.attributes.media_title || e.attributes.media_channel)))
   const people = useWhereabouts()
   const timers = useTimers()
