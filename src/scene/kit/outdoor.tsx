@@ -11,7 +11,7 @@ import { U_FLIGHT, U_GAP, U_LANDING, U_SIZE, wallSides } from '@/model/stairs'
 import { roofView, useView } from '../camera'
 import { markShadows } from '../frame'
 import { charges, entitiesOf, useMotor } from './common'
-import { Glow, Mist, Spin, useAmbient, useEased, useLitMaterial, useWaterClock, useWhole, WholeCtx } from './effects'
+import { Glow, Mist, Shine, Spin, useAmbient, useEased, useLitMaterial, useWaterClock, useWhole, WholeCtx } from './effects'
 import { C, shadeOf } from './palette'
 import { FenceHedge } from './plants'
 import { Ball, Box, Cyl, mat, rng } from './primitives'
@@ -746,7 +746,7 @@ function poolLadderGeometry() {
  * surface: ~15 cm stone coping (top at ~5 cm), the water (kit/surface.ts > waterMaterial: tiles and a web of light seen
  * through waves) and a ladder on top. While the pump runs (main entity a switch that is on, or an extra switch that is on)
  * the water moves. With a light bound (main entity a light that is on, or an extra light that is on) the water glows in that
- * light's color; a halo above it at night.
+ * light's color, with a shine on it at night.
  */
 export function Pool({ v }: P) {
   const w = Math.max(1, v.opts.len ?? 4)
@@ -767,7 +767,7 @@ export function Pool({ v }: P) {
         <planeGeometry args={[iw, id]} />
       </mesh>
       <M g={poolLadderGeometry()} m={mat(C.steel, { roughness: 0.25, metalness: 0.6 })} position={[w / 2 - 0.7, 0, -d / 2 + COPING]} />
-      {light && v.night && <Glow position={[0, 0.25, 0]} color={light.color} opacity={Math.min(0.8, light.level * 0.6)} size={Math.min(iw, id) * 1.6} />}
+      {light && v.night && <Shine position={[0, 0.07, 0]} color={light.color} opacity={Math.min(0.7, light.level * 0.5)} size={[iw * 1.1, id * 1.3]} />}
     </group>
   )
 }
@@ -857,7 +857,7 @@ export function HotTub({ v }: P) {
       <group position={[0, TUB_WATER, 0]}>
         <Mist active={on} y={0.05} color="#ffffff" size={1.7} />
       </group>
-      {light && v.night && <Glow position={[0, 1.0, 0]} color={light.color} opacity={Math.min(0.8, light.level * 0.6)} size={2.2} />}
+      {light && v.night && <Shine position={[0, TUB_WATER + 0.02, 0]} color={light.color} opacity={Math.min(0.7, light.level * 0.5)} size={[1.9, 1.9]} />}
     </group>
   )
 }

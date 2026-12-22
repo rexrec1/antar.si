@@ -48,6 +48,18 @@ export function Glow({ position, color, opacity, size = 1.4 }: { position: [numb
 /** Shared properties of additive light materials. */
 const ADDITIVE = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide } as const
 
+/** Light on water: a halo that lies flat (width, depth), so the surface does not cut it. */
+export function Shine({ position, color, opacity, size }: { position: [number, number, number]; color: string; opacity: number; size: [number, number] }) {
+  const tex = useMemo(() => glowTexture(), [])
+  if (opacity <= 0.01) return null
+  return (
+    <mesh position={position} rotation-x={-Math.PI / 2} scale={[size[0], size[1], 1]} renderOrder={10} raycast={noHit} userData={{ selectionAid: true }}>
+      <planeGeometry />
+      <meshBasicMaterial map={tex} color={color} opacity={opacity} {...ADDITIVE} />
+    </mesh>
+  )
+}
+
 type GroupProps = { position?: [number, number, number]; rotation?: [number, number, number] }
 
 /**

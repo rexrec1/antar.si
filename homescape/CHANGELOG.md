@@ -44,6 +44,7 @@
 - **Small tablets**: on an 8 inch tablet on its side the card stands beside the home, no longer over its lower half, in Edit too.
   On an upright tablet and a phone the scene moves up in Edit, so what you picked stays in view above its card.
 - **Presses reach what you see**: a window in a wall that is cut away no longer takes the touch meant for the things behind it.
+- A camera without a connection shows the 3D home in color at night where a lamp is on, and in infrared where it is dark.
 - **Color of the walls**: every room can have its own (Edit > a room > Wall color).
 - **Home battery**: its charge in numbers, and a light that runs up while it charges and down while it gives power.
 - **Names** above people and pets no longer lie on each other.

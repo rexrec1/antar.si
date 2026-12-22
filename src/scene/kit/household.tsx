@@ -273,7 +273,7 @@ export function LightPanels({ v }: P) {
       {HEX_TILES.map(([x, y], i) => (
         <mesh key={i} position={[x, Y + y, -0.012]} rotation={[Math.PI / 2, 0, 0]} geometry={hexTile()} material={v.on ? glowing(tiles[i], true, k) : mat('#eceef4')} castShadow />
       ))}
-      {v.on && <Glow position={[0, Y, 0.1]} color={v.color} opacity={v.night ? 0.7 : 0.3} size={1.4} />}
+      {v.on && <Glow position={[0, Y, 0.1]} color={v.color} opacity={v.night ? 0.4 : 0.15} size={1.2} />}
     </group>
   )
 }
@@ -325,7 +325,7 @@ export function NeonSign({ v }: P) {
     <group position={[0, Y, -0.012]}>
       <Box size={[0.6, 0.46, 0.008]} position={[0, 0, -0.008]} material={clear('#ffffff', 0.16, 0.2)} shadow={false} />
       <mesh geometry={neonTube(kind)} material={v.on ? glowing(color, true, 2.4) : mat('#dcdde6', { roughness: 0.3 })} />
-      {v.on && <Glow position={[0, 0, 0.06]} color={color} opacity={v.night ? 0.95 : 0.45} size={1.1} />}
+      {v.on && <Glow position={[0, 0, 0.06]} color={color} opacity={v.night ? 0.5 : 0.25} size={0.95} />}
     </group>
   )
 }
@@ -1939,7 +1939,7 @@ export function Greenhouse({ v }: P) {
       <Box size={[1.9, 0.62, 0.42]} position={[0, 0.37, 0.6]} color={C.oak} radius={0.006} />
       <Box size={[1.82, 0.02, 0.34]} position={[0, 0.685, 0.6]} color="#4b3a2f" shadow={false} />
       <GreenhouseCrops />
-      {grow && <Glow position={[0, 1.2, 0]} color="#c77dff" opacity={v.night ? 0.7 : 0.35} size={2.6} />}
+      {grow && <Glow position={[0, 1.2, 0]} color="#c77dff" opacity={v.night ? 0.45 : 0.16} size={1.8} />}
     </group>
   )
 }
