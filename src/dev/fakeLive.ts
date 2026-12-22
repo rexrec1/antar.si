@@ -45,6 +45,8 @@ export const fakeHome = {
   camera: { types: ['web_rtc'] as string[], webrtc: true },
   /** Answers to other commands (a value, or a function of the command); a missing one fails like an unknown command */
   answers: {} as Record<string, unknown>,
+  /** Services it refuses ("tts.speak") and the reason it gives */
+  refuses: {} as Record<string, string>,
   /** Commands received, newest last */
   messages: [] as HaMessage[],
 }
@@ -145,6 +147,8 @@ export async function fakeLive(areas: HaArea[] = []) {
     },
     async callService(domain, service, data) {
       fakeCalls.push({ domain, service, data })
+      const reason = fakeHome.refuses[`${domain}.${service}`]
+      if (reason) throw { code: 'home_assistant_error', message: reason }
     },
     async registry() {
       return { areas, floors: fakeHome.floors, entityArea: { ...fakeHome.areas }, skip: [], entityDevice: { ...fakeHome.devices }, entityModel: { ...fakeHome.models }, entityWords: { ...fakeHome.words }, cleanAreas: { ...fakeHome.cleanAreas } }

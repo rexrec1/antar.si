@@ -51,7 +51,7 @@ automatically from your Home Assistant areas and devices; you shape it further d
   garage, disarm) has to be held.
 - **For the tablet on the wall**: one switch keeps the screen on, shows a clock or your photos while nobody touches it, brings
   the whole home back and protects the settings with a PIN. **Leaving** and **Good night** see to the whole home with one
-  press. See [Homescape on a wall tablet](docs/wall-tablet.md).
+  press, **Announce** lets every speaker say that dinner is ready. See [Homescape on a wall tablet](docs/wall-tablet.md).
 - **What the home wants to tell you**: a window open while heating, water where it should not be, empty batteries, a stuck
   robot; Home Assistant's messages; timers with a bell; calendars and to-do lists; the forecast; the history of every
   sensor; where power comes from and goes; Assist in the search.

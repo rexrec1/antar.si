@@ -40,6 +40,7 @@ import { guarded } from '@/ui/pin'
 import PinPad from '@/ui/PinPad'
 import QuickPill from '@/ui/QuickPill'
 import Saver from '@/ui/Saver'
+import AnnounceDialog from '@/ui/AnnounceDialog'
 import RoutineDialog from '@/ui/RoutineDialog'
 import SettingsDialog from '@/ui/SettingsDialog'
 import { useTablet } from '@/ui/tablet'
@@ -707,6 +708,7 @@ export default function App() {
       <HomeScreenGuide />
       <SettingsDialog onConnect={() => setConnectOpen(true)} />
       <RoutineDialog />
+      <AnnounceDialog />
       <PinPad />
       <Saver />
       <TimerDone />

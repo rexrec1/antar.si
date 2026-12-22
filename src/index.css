@@ -406,8 +406,10 @@ body[data-glass='0'] .pop-in {
  * their own columns.
  */
 @layer components {
+  /* Rows keep their full height: one that scrolls sideways (the scenes) counts as empty for an automatic row and was squeezed to nothing in a short window */
   .panel-body {
     overflow-x: hidden;
+    grid-auto-rows: max-content;
   }
   .panel-body,
   .panel-body :where(.grid) {

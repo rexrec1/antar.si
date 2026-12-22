@@ -33,6 +33,7 @@ import {
 import { createContext, Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTodoLists } from '@/ha/agenda'
 import { canToggle, switchLights, toggle } from '@/ha/actions'
+import { isOfThisHome } from '@/ha/demoSource'
 import { deviceClass, domainOf, friendlyName, isActive, isReading, isUnavailable, stateLabel, supportsBrightness } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
@@ -58,6 +59,7 @@ import { tick } from './haptics'
 import { KIND_ICON } from './kindIcons'
 import PeopleRows from './PeopleRows'
 import { RoomIcon } from './RoomIcon'
+import { AnnounceButton } from './AnnounceDialog'
 import { RoutineButtons } from './RoutineDialog'
 import { nameIn } from './shortName'
 import { guarded } from './pin'
@@ -483,7 +485,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
   const ctx = useMemo<DashEditState>(() => ({ editing, dash, drag, setDrag }), [editing, dash, drag])
   const home = homesOf({ homes: rawHomes, homeId: rawId }).find((h) => h.id === activeHomeId({ homes: rawHomes, homeId: rawId }))
   const levels = useMemo(() => [...(layout?.levels ?? [])].sort((a, b) => (a.elevation ?? 0) - (b.elevation ?? 0)), [layout])
-  const all = useMemo(() => Object.values(entities), [entities])
+  const all = useMemo(() => Object.values(entities).filter((e) => isOfThisHome(e.entity_id)), [entities])
 
   const byArea = useMemo(() => areaEntities(registry, entities), [registry, entities])
   // The lock of a charging cable or the door of a dishwasher is none of the home's (model/deviceParts.ts)
@@ -494,7 +496,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
   const planLights = useMemo(() => [...new Set(levels.flatMap((l) => l.items.flatMap(itemLightIds)))].map((id) => entities[id]).filter((e): e is HassEntity => Boolean(e)), [levels, entities])
   const lightsOn = planLights.filter(isActive)
   const alarm = all.find((e) => e.entity_id.startsWith('alarm_control_panel.'))
-  const scenes = all.filter((e) => e.entity_id.startsWith('scene.') || e.entity_id.startsWith('script.')).slice(0, 16)
+  const scenes = all.filter((e) => /^(scene|script)\./.test(e.entity_id)).slice(0, 16)
   const locks = all.filter((e) => e.entity_id.startsWith('lock.') && !isSetting(e))
   const cameras = useCameraList()
   const safety = all.filter((e) => e.entity_id.startsWith('binary_sensor.') && ['smoke', 'gas', 'carbon_monoxide', 'moisture', 'safety', 'problem'].includes(deviceClass(e)) && !isSetting(e))
@@ -761,6 +763,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
                 {resetAsk ? t('Click again to reset') : t('Reset layout')}
               </button>
             )}
+            {!editing && <AnnounceButton round />}
             {!editing && <RoutineButtons pill className="flex flex-wrap gap-2.5" />}
             {lightsOn.length > 0 && !editing && (
               <button type="button" id="dash-lights-off" onClick={() => (tick(), switchLights(lightsOn.map((l) => l.entity_id), false))} className="glass flex h-11 touch-manipulation items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold">

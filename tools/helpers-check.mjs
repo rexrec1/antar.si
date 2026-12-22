@@ -247,6 +247,13 @@ const names = (sel) => p.$$eval(`${sel} [data-entity-row]`, (els) => els.map((x)
   const c = await sent(() => p.locator('[data-favorites] [data-entity-row="automation.sunset"] [data-run]').click())
   ok(fav.length === 3 && c.startsWith('automation.trigger'), `The card of the home shows the favorites with their controls (${fav.join(', ')})`)
 
+  await p.setViewportSize({ width: 1280, height: 620 })
+  await p.waitForTimeout(300)
+  const tall = await p.$eval('[data-overview] [data-wheel-row="scenes"]', (x) => x.getBoundingClientRect().height)
+  ok(tall >= 44, `On a short screen the card scrolls and the row of scenes keeps its height (${Math.round(tall)} px)`)
+  await p.setViewportSize({ width: 1366, height: 900 })
+  await p.waitForTimeout(300)
+
   await select({ type: 'room', id: 'bedroom' })
   await p.waitForSelector('[data-room-helpers]', { timeout: 5000 }).catch(() => {})
   ok((await names('[data-room-helpers]')).join() === 'input_datetime.wake_up', 'The card of the bedroom shows its helpers, without the one hidden on the Dashboard')

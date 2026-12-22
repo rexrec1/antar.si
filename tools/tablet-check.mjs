@@ -715,6 +715,75 @@ const stored = (key) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 
   await p.screenshot({ path: 'shots/tablet-dashboard.png' })
 }
 
+// --- A message for everyone at home: an assistant, an Echo and speakers, each in its own way ---
+{
+  const mute = await p.isVisible('[data-announce]')
+  await p.evaluate(async () => {
+    const H = window.__homescape
+    const e = (entity_id, state, attributes) => ({ entity_id, state, attributes, last_changed: new Date().toISOString() })
+    for (const x of [
+      e('tts.english', 'unknown', { friendly_name: 'English voice' }),
+      e('tts.house', 'unknown', { friendly_name: 'House voice' }),
+      // The assistant in the hall is a player too, the Echo has two ways to speak: each is one speaker
+      e('assist_satellite.hall', 'idle', { friendly_name: 'Hall assistant', supported_features: 1 }),
+      e('media_player.hall_assistant', 'idle', { friendly_name: 'Hall assistant', supported_features: 512 }),
+      e('notify.echo_announce', 'unknown', { friendly_name: 'Bedroom Echo Announce' }),
+      e('notify.echo_speak', 'unknown', { friendly_name: 'Bedroom Echo Speak' }),
+      e('notify.phone', 'unknown', { friendly_name: 'Phone' }),
+      e('media_player.tv', 'off', { friendly_name: 'TV', device_class: 'tv', supported_features: 512 }),
+      e('media_player.radio', 'idle', { friendly_name: 'Old radio', supported_features: 1 }),
+    ])
+      await H.fakeEntity(x)
+    await H.fakeHome({
+      devices: { 'assist_satellite.hall': 'hall', 'media_player.hall_assistant': 'hall', 'notify.echo_announce': 'echo', 'notify.echo_speak': 'echo' },
+      words: { 'sensor.dishwasher_state': 'homely.operation', 'notify.echo_announce': 'alexa_devices.announce', 'notify.echo_speak': 'alexa_devices.speak' },
+    })
+    await H.fakeHome({
+      answers: {
+        'tts/engine/list': (m) => ({ providers: [{ engine_id: 'tts.english', supported_languages: m.language === 'en' ? ['en-US'] : [] }] }),
+        'assist_pipeline/pipeline/list': { preferred_pipeline: 'b', pipelines: [{ id: 'a', tts_engine: 'tts.english', tts_language: 'en-US', tts_voice: null }, { id: 'b', tts_engine: 'tts.house', tts_language: 'en-GB', tts_voice: 'Alma' }] },
+      },
+    })
+    await H.fakeLive([])
+  })
+  await seen('#dashboard [data-announce]')
+  await p.click('#dashboard [data-announce]')
+  await seen('#announce')
+  const speakers = await p.$$eval('#announce [data-speaker]', (xs) => xs.map((x) => `${x.innerText.trim()}${x.getAttribute('aria-pressed') === 'true' ? '' : ' (off)'}`))
+  ok(!mute && speakers.join() === 'Bathroom speaker,Bedroom Echo,Hall assistant,Kitchen speaker,TV (off)', `Without a voice of Home Assistant there is no announcement; with one every speaker is there once, the television left out until it is picked: ${speakers.join(', ')}`)
+
+  const idleButton = await p.isDisabled('#announce-go')
+  await p.click('#announce [data-message="Dinner is ready."]')
+  await p.click('#announce [data-speaker="media_player.bathroom"]')
+  await p.screenshot({ path: 'shots/tablet-announce.png' })
+  const from = (await calls()).length
+  await p.click('#announce-go')
+  await until(async () => (await calls()).length >= from + 3)
+  const sent = Object.fromEntries((await calls()).slice(from).map((c) => [`${c.domain}.${c.service}`, c.data]))
+  const { 'assist_satellite.announce': hall, 'notify.send_message': echo, 'tts.speak': voice } = sent
+  ok(idleButton && [hall, echo, voice].every((x) => x?.message === 'Dinner is ready.') && hall.entity_id.join() === 'assist_satellite.hall' && echo.entity_id.join() === 'notify.echo_announce' && voice.media_player_entity_id.join() === 'media_player.kitchen', `One press tells it to the assistant, the Echo and the picked speaker (${Object.keys(sent).join(', ')})`)
+  ok(voice?.entity_id === 'tts.house' && voice.language === 'en-GB' && voice.options?.voice === 'Alma', `in the voice that was picked for Assist (${voice?.entity_id}, ${voice?.language}, ${voice?.options?.voice})`)
+  ok(await gone('#announce'), 'The window closes by itself')
+
+  // An own message; Home Assistant refuses it first
+  await p.evaluate(() => window.__homescape.fakeHome({ refuses: { 'tts.speak': 'The speaker is not reachable' } }))
+  await p.click('#dashboard [data-announce]')
+  await seen('#announce')
+  const kept = (await p.getAttribute('#announce [data-speaker="media_player.bathroom"]', 'aria-pressed')) === 'false'
+  await p.fill('#announce-text', 'The cake is in the oven')
+  await p.press('#announce-text', 'Enter')
+  const said = await seen('#announce [role="alert"]')
+  const why = said ? await p.locator('#announce [role="alert"]').innerText() : ''
+  await p.evaluate(() => window.__homescape.fakeHome({ refuses: {} }))
+  await p.click('#announce-go')
+  const closed = await gone('#announce')
+  ok(kept && /not reachable/.test(why) && closed, `The picked speakers stay; what Home Assistant refuses is told in its words and can be sent again (${why})`)
+  await p.click('#dashboard [data-announce]')
+  ok(await seen('#announce [data-message="The cake is in the oven"]'), 'The own message is offered again')
+  await p.keyboard.press('Escape')
+  ok(await gone('#announce'), 'Escape closes the window')
+}
+
 ok(errors.length === 0, `No page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`)
 console.log(`\n${failures ? `${failures} checks failed` : 'All checks passed'}`)
 await b.close()

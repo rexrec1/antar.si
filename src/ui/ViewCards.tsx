@@ -2,6 +2,7 @@ import { Bot, ChartSpline, Check, ChevronDown, ChevronUp, Droplets, Fish, Group,
 import { useEffect, useState, type CSSProperties } from 'react'
 import { switchLights, toggle, vacuumCommand } from '@/ha/actions'
 import { cleanerOf, cleanRooms, useCleanJobs } from '@/ha/cleaning'
+import { isOfThisHome } from '@/ha/demoSource'
 import { domainOf, friendlyName, isActive, isReading, isUnavailable, num, relativeTime, supportsBrightness } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
@@ -33,6 +34,8 @@ import { regenerateFromHa } from './regenerate'
 import { RoomIcon } from './RoomIcon'
 import { roomIcon } from './roomIcons'
 import { RoomLights } from './RoomLights'
+import { AnnounceButton } from './AnnounceDialog'
+import { useSpeakers } from './announceState'
 import { RoutineButtons } from './RoutineDialog'
 import { rich } from './rich'
 import { nameIn } from './shortName'
@@ -352,11 +355,13 @@ function Scenes() {
     return () => clearTimeout(id)
   }, [ran])
   const scenes = Object.values(entities)
-    .filter((e) => /^(scene|script)\./.test(e.entity_id) && !isUnavailable(e) && !isRowHidden(dash, 'scenes', e.entity_id))
+    .filter((e) => /^(scene|script)\./.test(e.entity_id) && isOfThisHome(e.entity_id) && !isUnavailable(e) && !isRowHidden(dash, 'scenes', e.entity_id))
     .slice(0, 16)
-  if (!scenes.length) return null
+  const speaks = useSpeakers().all.length > 0
+  if (!scenes.length && !speaks) return null
   return (
     <div ref={row} data-wheel-row="scenes" className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
+      <AnnounceButton />
       {scenes.map((e) => (
         <button
           key={e.entity_id}

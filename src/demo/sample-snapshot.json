@@ -48,6 +48,7 @@
 
     { "entity_id": "scene.movie_night", "area_id": null, "state": "unknown", "attributes": { "friendly_name": "Movie night" } },
     { "entity_id": "scene.good_morning", "area_id": null, "state": "unknown", "attributes": { "friendly_name": "Good morning" } },
+    { "entity_id": "tts.home_voice", "area_id": null, "state": "unknown", "attributes": { "friendly_name": "Home Voice" } },
     { "entity_id": "script.cleaning_time", "area_id": null, "state": "off", "attributes": { "friendly_name": "Cleaning time", "last_triggered": null } },
     { "entity_id": "automation.entrance_light", "area_id": null, "state": "on", "attributes": { "friendly_name": "Entrance light when someone comes home", "last_triggered": null } },
     { "entity_id": "automation.curtain", "area_id": null, "state": "off", "attributes": { "friendly_name": "Open the curtain in the morning", "last_triggered": null } },

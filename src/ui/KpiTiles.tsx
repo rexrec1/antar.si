@@ -1,6 +1,7 @@
 import { Cctv, DoorOpen, Lightbulb, type LucideIcon, Plug, ShieldHalf, Thermometer, Zap } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { canToggle, switchLights, toggle } from '@/ha/actions'
+import { isOfThisHome } from '@/ha/demoSource'
 import { friendlyName, isActive, stateLabel } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
@@ -196,7 +197,7 @@ function Places({ title, places, close, none, state }: { title: string; places: 
 function EnergyChip() {
   const entities = useHa((s) => s.entities)
   const roles = useRoles()
-  const now = useMemo(() => energyNow(Object.values(entities).filter((e) => !roles.get(e.entity_id)?.carried)), [entities, roles])
+  const now = useMemo(() => energyNow(Object.values(entities).filter((e) => isOfThisHome(e.entity_id) && !roles.get(e.entity_id)?.carried)), [entities, roles])
   if (now.home == null && now.solar == null && now.grid == null) return null
   return (
     <Chip id="kpi-energy" icon={Zap} label={t('Power now')} value={powerText(mainPower(now) ?? 0)} tint={now.solar && now.solar > 50 ? 'var(--ok)' : null}>

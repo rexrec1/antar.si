@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { pictureOf } from '@/ha/camera'
-import { hasDemoExtras, isDemoExtra } from '@/ha/demoSource'
+import { isOfThisHome } from '@/ha/demoSource'
 import { useHa } from '@/ha/store'
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
 import { t } from '@/i18n'
@@ -18,10 +18,7 @@ import { useView } from '@/scene/camera'
  */
 
 /** The people of the open home: while the sample home is open only its own family, never the people of the connected Home Assistant */
-const peopleHere = (entities: Entities, registry: HaRegistry | null) => {
-  const all = personEntities(entities, registry)
-  return hasDemoExtras() ? all.filter((e) => isDemoExtra(e.entity_id)) : all
-}
+const peopleHere = (entities: Entities, registry: HaRegistry | null) => personEntities(entities, registry).filter((e) => isOfThisHome(e.entity_id))
 
 export function useHousehold() {
   const household = useLayout((s) => s.layout?.household)

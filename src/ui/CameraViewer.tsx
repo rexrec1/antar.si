@@ -26,6 +26,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from 'react-dom'
 import { canToggle, toggle } from '@/ha/actions'
 import { cameraDown, deviceMates, isVirtual, ptzButtons, type PtzMove } from '@/ha/camera'
+import { isOfThisHome } from '@/ha/demoSource'
 import { deviceClass, domainOf, friendlyName, isActive, num, stateLabel } from '@/ha/derive'
 import { needsHold } from '@/ha/guard'
 import { useHa } from '@/ha/store'
@@ -342,7 +343,7 @@ function useCompanions(ref: NamedCamera | undefined) {
     }
     // A doorbell that is not placed next to a door: the only lock of the home is the one
     if (!doors.length && (ref?.item?.kind === 'doorbell' || ref?.item?.kind === 'intercom' || /doorbell/.test(ref?.entityId ?? ''))) {
-      const locks = Object.values(entities).filter((e) => e.entity_id.startsWith('lock.') && e.state !== 'unavailable')
+      const locks = Object.values(entities).filter((e) => e.entity_id.startsWith('lock.') && isOfThisHome(e.entity_id) && e.state !== 'unavailable')
       if (locks.length === 1) doors.push(locks[0])
     }
     return { switches: switches.filter((e) => !doors.includes(e)).slice(0, 6), seen: seen.slice(0, 3), battery, doors: doors.slice(0, 3), ptz: ptzButtons(mates) }

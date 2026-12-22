@@ -162,6 +162,12 @@ and the tablet shows the dark clock.
   Home Assistant lists for that player. What was chosen last stays on its card, one press away. The radio stations come from
   the integration **Radio Browser**, which Home Assistant sets up by itself. Speakers that Home Assistant can group (Sonos,
   Bluesound, Music Assistant and others) show **Plays together with**.
+- **Announcements:** **Announce** in the card of the home (the megaphone on the Dashboard) tells everyone something: press a
+  ready message such as "Dinner is ready." or write one, pick the speakers once, and they say it. It speaks on voice
+  assistants of Home Assistant, on Amazon Echo devices (integration **Alexa Devices**), on a tablet with **Fully Kiosk** and on
+  every speaker Home Assistant can play something on. Speakers need a voice of Home Assistant: **Settings > Voice
+  assistants**, or an integration such as **Google Translate text-to-speech** or **Piper**. The button is there as soon as
+  something at home can speak.
 - **Timers** of Home Assistant start with one touch (1 to 30 minutes) and ring on the tablet. Create one under **Settings >
   Devices & services > Helpers > Timer**.
 - **Lists and calendars:** the shopping list and the family calendar of Home Assistant have a chip and a card on the Dashboard.

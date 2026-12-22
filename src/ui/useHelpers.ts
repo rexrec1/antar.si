@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { isOfThisHome } from '@/ha/demoSource'
 import { friendlyName } from '@/ha/derive'
 import { helperOrder, isHelper } from '@/ha/helpers'
 import { useHa } from '@/ha/store'
@@ -26,7 +27,7 @@ export function useHelpers(): Helpers {
     const roomOf = new Map<string, string>()
     for (const l of levels) for (const r of l.rooms) if (r.areaId && !roomOf.has(r.areaId)) roomOf.set(r.areaId, r.id)
     for (const e of Object.values(entities)) {
-      if (e.state === 'unavailable' || taken.has(e.entity_id)) continue
+      if (e.state === 'unavailable' || taken.has(e.entity_id) || !isOfThisHome(e.entity_id)) continue
       if (e.entity_id.startsWith('automation.')) out.automations.push(e)
       if (!isHelper(e)) continue
       const room = roomOf.get(registry?.entityArea[e.entity_id] ?? '')

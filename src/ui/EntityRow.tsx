@@ -59,7 +59,7 @@ export function RowControl({ e, tint, kind }: { e: HassEntity; tint: string; kin
             </button>
           </>
         )}
-        <span className="ml-1.5">
+        <span className="ml-1.5 flex">
           <Switch on={on} tint={tint} onChange={run} label={t('Turn climate on or off')} />
         </span>
       </div>

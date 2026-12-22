@@ -30,6 +30,8 @@
 - **Leaving and Good night**: two buttons for the whole home. They show what is still on, open or unlocked, then turn off the
   lights and players, lock the doors, close the blinds and set the alarm; every line can be switched off and single devices
   left out. On the wall the front door locks when it has closed behind you, and every device that does not follow is named.
+- **Announce**: tell everyone at home that dinner is ready. Write a message or press a ready one, and the speakers you picked
+  say it: voice assistants, Amazon Echo, a Fully Kiosk tablet and every player Home Assistant can speak on.
 - **Photo frame**: while nobody uses the wall tablet it can show your own photos from Home Assistant's media, with a small
   clock, the weather and what is worth knowing right now (Settings > Wall tablet > What it shows).
 - **Music and radio**: press a speaker or a TV and choose from its library: stations, playlists, albums. What was chosen last

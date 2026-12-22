@@ -12,6 +12,8 @@ import type { Entities, HaMessage, HaSnapshot, HaSource, HassEntity } from './ty
 type Data = Record<string, unknown>
 
 const ON_OFF_DOMAINS = ['light', 'switch', 'fan', 'humidifier', 'input_boolean']
+/** So long a speaker says a message */
+const SPEECH_MS = 5000
 
 function ids(data: Data): string[] {
   const v = data.entity_id
@@ -24,18 +26,22 @@ function ids(data: Data): string[] {
  * the first alarm and the first weather are the sample home's. The live source never sees them.
  */
 let extras: HassEntity[] = []
+let extraSet = new Set<string>()
 const extraHooks = new Set<() => void>()
 
 /** Puts the sample home's entities into the demo source or removes them (empty list); existing ones keep their state. */
 export function setDemoExtras(list: HassEntity[]) {
   extras = list
+  extraSet = new Set(list.map((e) => e.entity_id))
   extraHooks.forEach((fn) => fn())
 }
 
 /** Whether the sample home's entities are present (for the local simulation layer on a live connection; ha/store.ts) */
 export const hasDemoExtras = () => extras.length > 0
 /** Whether the entity belongs to the sample home */
-export const isDemoExtra = (id: string) => extras.some((e) => e.entity_id === id)
+export const isDemoExtra = (id: string) => extraSet.has(id)
+/** Whether it is a thing of the open home: while the sample home is open only its own, never those of the connected Home Assistant */
+export const isOfThisHome = (id: string) => !hasDemoExtras() || isDemoExtra(id)
 
 /** Notifies when the sample home's entities change (ha/store.ts); returns an unsubscribe function */
 export function onDemoExtras(fn: () => void) {
@@ -120,6 +126,25 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
     else if (service === 'cancel' || service === 'finish') patch(id, 'idle', { finishes_at: null, remaining: null })
   }
 
+  /** A spoken message: the speaker says it and goes on with what it did before */
+  const before = new Map<string, HassEntity>()
+  const speak = (id: string, message: string) => {
+    const e = entities[id]
+    if (!e) return
+    const plays = id.startsWith('media_player.')
+    if (!before.has(id)) {
+      before.set(id, e)
+      timers.push(
+        setTimeout(() => {
+          before.delete(id)
+          patch(id, e.state, plays ? { media_title: e.attributes.media_title, media_artist: e.attributes.media_artist } : undefined)
+          emit()
+        }, SPEECH_MS),
+      )
+    }
+    patch(id, plays ? 'playing' : 'responding', plays ? { media_title: message, media_artist: null } : undefined)
+  }
+
   /** A machine on a plug: its power meter and its state in words follow the plug */
   const drawn = new Map<string, string>()
   const follow = (id: string) => {
@@ -144,6 +169,11 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
       const e = entities[id]
       if (!e) continue
       const d = id.split('.')[0]
+      if (service === 'announce' || service === 'speak') {
+        const speakers = d === 'tts' ? ids({ entity_id: data.media_player_entity_id }) : [id]
+        speakers.forEach((x) => speak(x, String(data.message)))
+        continue
+      }
       if (runsSteps(d, service)) {
         for (const [target, command, more] of DEMO_STEPS[id] ?? []) carryOut(target.split('.')[0], command, { entity_id: target, ...more })
         const now = new Date().toISOString()

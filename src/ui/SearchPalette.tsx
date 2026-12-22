@@ -2,6 +2,7 @@ import { LoaderCircle, MessageCircle, Mic, Power, Search, X } from 'lucide-react
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { canToggle, MOMENTARY, toggle } from '@/ha/actions'
 import { askAssist, canListen, listen, say } from '@/ha/assist'
+import { isOfThisHome } from '@/ha/demoSource'
 import { domainOf, friendlyName, isActive, isReading, stateLabel } from '@/ha/derive'
 import { needsHold } from '@/ha/guard'
 import { isSettable } from '@/ha/helpers'
@@ -97,7 +98,7 @@ export default function SearchPalette() {
     const skip = new Set(registry?.skip ?? [])
     for (const e of Object.values(entities)) {
       const id = e.entity_id
-      if (!isFound(e) || places.has(id) || skip.has(id) || roles.get(id)?.as === 'setting') continue
+      if (!isFound(e) || !isOfThisHome(id) || places.has(id) || skip.has(id) || roles.get(id)?.as === 'setting') continue
       const area = areas.get(registry?.entityArea[id] ?? '')
       if (fold([friendlyName(e), id, area].join(' ')).includes(q)) out.push({ type: 'entity', e, area })
     }

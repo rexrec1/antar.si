@@ -241,6 +241,7 @@ export function demoAnswer(msg: HaMessage, entities: Entities, todos: (id: strin
     const url = demoPhoto(String(msg.media_content_id))
     return url && { url, mime_type: 'image/svg+xml' }
   }
+  if (msg.type === 'tts/engine/list') return { providers: Object.keys(entities).flatMap((id) => (id.startsWith('tts.') ? [{ engine_id: id, supported_languages: [String(msg.language)] }] : [])) }
   if (msg.type === 'conversation/process') return { conversation_id: null, response: { response_type: 'query_answer', speech: { plain: { speech: t('This is the sample home. Connect your Home Assistant and Assist answers here.') } } } }
   return undefined
 }

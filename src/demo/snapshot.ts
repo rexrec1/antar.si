@@ -13,6 +13,7 @@ const local = import.meta.env.DEV ? import.meta.glob<{ default: HaSnapshot }>('.
 
 /** Texts of sample-snapshot.json (registered here for the key extractor; keep in sync with the JSON) */
 const SAMPLE_TEXTS = new Set([
+  msg('Home Voice'),
   msg('Living Room'),
   msg('Kitchen'),
   msg('Bedroom'),

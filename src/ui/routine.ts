@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import { alarmAction, type AlarmService, lockCommand, moveCovers, playerOff, setHvacMode, switchLights, toggle, vacuumCommand } from '@/ha/actions'
-import { hasDemoExtras, isDemoExtra } from '@/ha/demoSource'
+import { isOfThisHome } from '@/ha/demoSource'
 import { deviceClass, domainOf, friendlyName, isActive, isUnavailable } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
@@ -122,7 +122,7 @@ const MODE: Record<RoutineId, string[]> = { leave: ['armed_away', 'armed_vacatio
 
 function planOf(id: RoutineId, levels: Level[], entities: Entities, registry: HaRegistry | null, choice: Choice): Plan {
   // While the sample home is open only its own devices, never the doors of the connected Home Assistant
-  const here = Object.values(entities).filter((e) => !hasDemoExtras() || isDemoExtra(e.entity_id))
+  const here = Object.values(entities).filter((e) => isOfThisHome(e.entity_id))
   const roles = rolesOf(registry, entities)
   const bound = new Set(levels.flatMap((l) => l.items.flatMap(bindingsOf)))
   const others = here.filter((e) => ['lock', 'cover'].includes(domainOf(e.entity_id)) && !bound.has(e.entity_id) && roles.get(e.entity_id)?.as !== 'setting')
@@ -158,7 +158,7 @@ export const useExtras = () => {
   return useMemo(
     () =>
       Object.values(entities)
-        .filter((e) => /^(scene|script)\./.test(e.entity_id) && !isUnavailable(e))
+        .filter((e) => /^(scene|script)\./.test(e.entity_id) && isOfThisHome(e.entity_id) && !isUnavailable(e))
         .sort((a, b) => friendlyName(a).localeCompare(friendlyName(b))),
     [entities],
   )
@@ -304,5 +304,5 @@ export function saidGoodNight(slept: number, now: number) {
 /** Open doors and windows that nothing here can close, also the ones that are not in the plan */
 export const strayOpenings = (entities: Entities, registry: HaRegistry | null, bound: Set<string>) => {
   const roles = rolesOf(registry, entities)
-  return Object.values(entities).filter((e) => domainOf(e.entity_id) === 'binary_sensor' && ['door', 'window', 'opening', 'garage_door'].includes(deviceClass(e)) && e.state === 'on' && !bound.has(e.entity_id) && (roles.get(e.entity_id)?.as ?? 'thing') === 'thing')
+  return Object.values(entities).filter((e) => domainOf(e.entity_id) === 'binary_sensor' && isOfThisHome(e.entity_id) && ['door', 'window', 'opening', 'garage_door'].includes(deviceClass(e)) && e.state === 'on' && !bound.has(e.entity_id) && (roles.get(e.entity_id)?.as ?? 'thing') === 'thing')
 }
