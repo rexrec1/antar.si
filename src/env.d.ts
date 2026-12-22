@@ -16,7 +16,7 @@ interface Window {
     /** Pans the camera (x right, z forward; on the ground plane) */
     cameraPan: (x: number, z: number) => void
     /** Usual framing of rooms: target, camera position (before the focal shift), focal shift */
-    framePose: (rooms: import('@/model/types').Room[], pad?: number) => { target: [number, number, number]; position: [number, number, number]; focal: [number, number, number] }
+    framePose: (rooms: import('@/model/types').Room[], pad?: number, y?: number, home?: boolean) => { target: [number, number, number]; position: [number, number, number]; focal: [number, number, number] }
     placement: () => unknown
     perf: () => Promise<Record<string, number>>
     setEntity: (e: { entity_id: string; state: string; attributes: Record<string, unknown>; last_changed?: string }) => boolean
@@ -75,6 +75,7 @@ interface Window {
     }>
     /** Pets and outdoor visitors (scene/petsDebug.ts): positions, tasks; test commands (forceVisitor, command, poke, setHour) */
     pets: () => Promise<unknown>
+    robots: () => Promise<unknown>
     /** Sound (audio/engine.ts): state, playing loops, recent short sounds, output level; unlock; measure a sound offline; play a short sound */
     sound: () => Promise<unknown>
     soundUnlock: () => Promise<void>

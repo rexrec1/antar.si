@@ -188,6 +188,9 @@ export function joins(item: Item, e: HassEntity, kind: ItemKind) {
 }
 
 const SHADES: [string, RegExp][] = [
+  // Outside: slats on rails, wooden wings
+  ['louver', /raffstore|raffst|aussen ?jalousi|zunanj[aeio]+ zaluz|\bkrpan|external venetian|outdoor venetian|brise ?soleil|\bbso\b|zaluzje fasad|veneziana estern|外付けブラインド|외부 ?블라인드|外百叶/],
+  ['hinged', /\bpolkn|\boknic|fensterladen|klapplad|volets? battant|persiana a battente|\bluiken\b|okiennic|contraventana|portada de madera|ставень|雨戸|덧문/],
   ['zebra', /zebra|day ?(and|&) ?night|doppelrollo|\bplise|plissee|plisse|duorol/],
   ['curtain', /perde|curtain|drape|vorhang|gardine|cortina|rideau|\btend[ae]\b|gordijn|zaslon[ay]|firan|zaves|штор|занавес|カーテン|커튼|窗帘|पर्दा/],
   ['blinds', /jaluzi|venetian|jalousie|veneciana|venitien|veneziana|jaloezie|zaluzj|persianas? veneziana|zaluzij|жалюзи|ブラインド|블라인드|百叶|ब्लाइंड/],

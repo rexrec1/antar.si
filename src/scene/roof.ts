@@ -39,6 +39,11 @@ export interface RoofGeo {
   gutter: THREE.BufferGeometry
   /** id: the fireplace or stove below */
   chimneys: { id: string; x: number; z: number; y0: number; y1: number }[]
+  /**
+   * The roof as a grid for what lies on it (roofSolar.ts): cells above the rooms, heights at the grid corners; flat: the
+   * height of a flat roof (0: sloped), pitch of the slopes
+   */
+  grid: { x0: number; z0: number; cell: number; nx: number; nz: number; on: Uint8Array; y: Float32Array; flat: number; pitch: number; at: (x: number, z: number) => number }
   /** Area it covers (for display) */
   box: { minX: number; maxX: number; minZ: number; maxZ: number; maxY: number }
 }
@@ -322,7 +327,17 @@ export function roofGeometry(level: Level, above: Level[], style: RoofStyle = 't
     })
   let maxY = WALL_H
   for (let k = 1; k < pos.length; k += 3) maxY = Math.max(maxY, pos[k])
-  return { top, trim, caps, gutter, chimneys, box: { minX, maxX, minZ, maxZ, maxY } }
+  const y = Float32Array.from(dv, hOf)
+  const heightAt = (x: number, z: number) => {
+    const u = (x - minX) / CELL
+    const v = (z - minZ) / CELL
+    const i = Math.max(0, Math.min(nx - 1, Math.floor(u)))
+    const j = Math.max(0, Math.min(nz - 1, Math.floor(v)))
+    const [fu, fv] = [u - i, v - j]
+    return (y[j * vx + i] * (1 - fu) + y[j * vx + i + 1] * fu) * (1 - fv) + (y[(j + 1) * vx + i] * (1 - fu) + y[(j + 1) * vx + i + 1] * fu) * fv
+  }
+  const grid = { x0: minX, z0: minZ, cell: CELL, nx, nz, on: eave, y, flat: 0, pitch: ROOF_PITCH, at: heightAt }
+  return { top, trim, caps, gutter, chimneys, grid, box: { minX, maxX, minZ, maxZ, maxY } }
 }
 
 /**
@@ -438,5 +453,7 @@ function flatRoof(level: Level, own: Rect[], cover: Rect[]): RoofGeo | null {
   const chimneys = level.items
     .filter((it: Item) => CHIMNEY_KINDS.includes(it.kind) && g(Math.floor((it.x - minX) / CELL), Math.floor((it.z - minZ) / CELL)) === 1)
     .map((it) => ({ id: it.id, x: it.x, z: it.z, y0: WALL_H - 0.1, y1: top + 1 }))
-  return { top: slab, trim: merged(boxes), caps: merged(copings), gutter: new THREE.BufferGeometry(), chimneys, box: { minX, maxX, minZ, maxZ, maxY: y1 } }
+  const on = grid.map((v) => (v === 1 ? 1 : 0))
+  const field = { x0: minX, z0: minZ, cell: CELL, nx, nz, on, y: new Float32Array(0), flat: top, pitch: 0, at: () => top }
+  return { top: slab, trim: merged(boxes), caps: merged(copings), gutter: new THREE.BufferGeometry(), chimneys, grid: field, box: { minX, maxX, minZ, maxZ, maxY: y1 } }
 }

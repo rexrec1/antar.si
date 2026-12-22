@@ -1,7 +1,8 @@
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useContext, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useAmbient, useLitMaterial } from './effects'
+import { DryCtx, withDry } from './foliage'
 import { C } from './palette'
 import { Ball, Box, Cyl, mat, rng } from './primitives'
 import { useScreen } from './screens'
@@ -428,8 +429,14 @@ const PALM_LEAVES = (() => {
  */
 export function DeskPalm({ v }: { v: Visual }) {
   const pot = v.opts.body ?? C.white
-  const leaf = useMemo(() => new THREE.MeshStandardMaterial({ color: C.leaf, roughness: 0.6, side: THREE.DoubleSide }), [])
-  const leafDark = useMemo(() => new THREE.MeshStandardMaterial({ color: C.leafDark, roughness: 0.6, side: THREE.DoubleSide }), [])
+  const dry = useContext(DryCtx)
+  const [leaf, leafDark] = useMemo(
+    () => [C.leaf, C.leafDark].map((color) => {
+      const m = new THREE.MeshStandardMaterial({ color, roughness: 0.6, side: THREE.DoubleSide })
+      return dry ? withDry(m, dry, 0.3) : m
+    }),
+    [dry],
+  )
   useEffect(
     () => () => {
       leaf.dispose()

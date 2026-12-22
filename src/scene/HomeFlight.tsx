@@ -166,11 +166,11 @@ export function HomeFlight() {
     const start = (req: FlightRequest, restore: Flight['restore']) => {
       const real = c.camera as THREE.PerspectiveCamera
       const from = current(c)
-      const fit = poseOf(cameraApi.framePose(homeRooms(), 0.4))
+      const fit = poseOf(cameraApi.framePose(homeRooms(), 0.4, 0, true))
       // Also the framing of the target home when known (so the camera does not climb again while landing at a large home)
       const next = req.peek?.()
       const lv = next ? (next.levels.find((l) => (l.elevation ?? 0) === 0) ?? next.levels[0]) : null
-      const nextD = lv ? poseOf(cameraApi.framePose(lv.rooms, 0.4)).d : 0
+      const nextD = lv ? poseOf(cameraApi.framePose(lv.rooms, 0.4, 0, true)).d : 0
       const plan = useView.getState().plan
       // Top: the distance that shows both homes completely or one and a half times the current distance (capped so the fog stays within the far plane)
       const peak = { d: Math.min(200, Math.max(30, Math.max(from.d, fit.d, nextD) * 1.5)), polar: plan ? from.polar : PEAK_POLAR, az: fit.az }
@@ -254,7 +254,7 @@ export function HomeFlight() {
           dbg.switchMs = performance.now() - f.t0
           f.req.fn()
           useView.setState({ focus: { kind: 'house' } })
-          const to = poseOf(cameraApi.framePose(homeRooms(), 0.4))
+          const to = poseOf(cameraApi.framePose(homeRooms(), 0.4, 0, true))
           homeBox(useLayout.getState().layout, newBox.current)
           // The new home is in the travel direction, just outside the frame: B back from the target home's framing
           f.B = clearance(real, to.tx, to.tz, -ux, -uz, peak, newBox.current) + GAP / 2

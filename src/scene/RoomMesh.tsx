@@ -18,7 +18,7 @@ import { useAmbient } from './kit/effects'
 import { asUnit, BatchCtx, type Unit } from './kit/batch'
 import { C } from './kit/palette'
 import { mat, rng } from './kit/primitives'
-import { advanceSurface, floorMaterial, floorSlab, outerSeed } from './kit/surface'
+import { floorMaterial, floorSlab, outerSeed } from './kit/surface'
 import { markedFloor } from './kit/textures'
 import { roadSub, roadTexture, type NetPiece, type RoadTexture } from './kit/roads'
 import { StairwellRail } from './kit/outdoor'
@@ -405,9 +405,6 @@ export function GroundEdging({ runs, floor }: { runs: WallRun[]; floor: FloorMat
 /** Keeps the water's ripples moving (kit/surface.ts > water) while a pond is on the active floor */
 function WaterMotion({ still }: { still: boolean }) {
   useAmbient(!still, true)
-  useFrame((_, dt) => {
-    if (!still) advanceSurface(Math.min(dt, 0.1))
-  })
   return null
 }
 

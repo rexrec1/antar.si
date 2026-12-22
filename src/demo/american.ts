@@ -125,7 +125,7 @@ function groundFloor(): Level {
   wall(foyer, 'front', 0.5, 'door', bind('lock.us_front_door', 'binary_sensor.us_front_door'))
   put('doormat', 0.5, 9.4, PI, { len: 0.9, len2: 0.55, variant: 'coir', body: '#b08452' })
   // Stairs on the left wall, bottom end at the front (+z), rising toward the back (-z); the upstairs hall covers them
-  put('stairs', -0.94, 7.2, 0)
+  put('stairs', -0.94, 7.2, 0, bind('light.us_stairs'))
   wall(living, 'right', 9.45, 'door')
   wall(foyer, 'back', 0.45, 'door')
   wall(half, 'left', 6.05, 'door')
@@ -137,7 +137,7 @@ function groundFloor(): Level {
   wall(foyer, 'back', 1.2, 'thermostat', bind('climate.us_thermostat'))
   wall(foyer, 'front', -0.75, 'motionSensor', bind('binary_sensor.us_foyer_motion'))
   put('pendant', 0.5, 7.6, 0, bind('light.us_foyer_chandelier'))
-  put('plant', 1.2, 6.95, 0)
+  put('plant', 1.2, 6.95, 0, bind('sensor.us_ficus_soil'))
 
   /* --- living room: home theater corner with a projector --- */
   wall(living, 'back', -5.2, 'projectorScreen', { ...bind('cover.us_living_screen'), len: 2 })
@@ -191,7 +191,7 @@ function groundFloor(): Level {
   wall(family, 'back', -5.3, 'window', { variant: 'curtain', len: 1.6, body: '#eee3cc' })
   wall(family, 'left', 1.2, 'window', { variant: 'roller', len: 1.2 })
   wall(family, 'left', 0.6, 'plug', bind('switch.us_family_plug'))
-  wall(family, 'front', -6.5, 'motionSensor', bind('binary_sensor.us_family_motion'))
+  wall(family, 'front', -6.5, 'motionSensor', { ...bind('binary_sensor.us_family_motion'), variant: 'mmwave' })
   put('robotVacuum', -6.6, 0.4, PI / 2, bind('vacuum.us_robot'))
   put('plant', -1.9, 0.5, 0)
   // The dog's home: bed and toy in the family room
@@ -273,7 +273,7 @@ function groundFloor(): Level {
   wall(office, 'front', 3.75, 'window', { variant: 'zebra', len: 1.6, body: '#ffffff' })
   put('trackLight', 3.75, 8.6, 0, { ...bind('light.us_office_track'), len: 1.8 })
   put('plant', 2, 9.55, 0)
-  wall(office, 'front', 5.3, 'motionSensor', bind('binary_sensor.us_office_motion'))
+  wall(office, 'front', 5.3, 'motionSensor', { ...bind('binary_sensor.us_office_motion'), variant: 'mmwave' })
 
   /* --- laundry room (mudroom): opens to the garage, the kitchen and the backyard --- */
   wall(laundry, 'left', 2.95, 'door')
@@ -371,6 +371,7 @@ function groundFloor(): Level {
   put('gate', 13.75, 10.05, 0, { ...bind('lock.us_side_gate'), variant: 'metal' })
   put('fence', 12.85, 10.05, 0, { variant: 'metal', len: 0.6 })
   put('fence', 14.65, 10.05, 0, { variant: 'metal', len: 0.6 })
+  put('fence', 14.92, 4.95, PI / 2, { variant: 'slats', len: 9.9 })
   put('bush', 14.6, 13.5, PI / 2, { variant: 'hedge', len: 6 })
 
   /* --- back deck: dining table under a pergola, string lights, grill, awning --- */
@@ -615,7 +616,7 @@ function upperFloor(): Level {
   put('nightstand', -6.74, 8.35, PI / 2)
   put('tableLamp', -6.74, 5.65, PI / 2, { ...bind('light.us_master_bedside_left'), y: 0.48, variant: 'classic' })
   put('tableLamp', -6.74, 8.35, PI / 2, { ...bind('light.us_master_bedside_right'), y: 0.48, variant: 'globe' })
-  put('smartButton', -6.62, 8.5, PI / 2, { ...bind('event.us_bedside_button'), y: 0.48 })
+  put('smartButton', -6.62, 8.5, PI / 2, { ...bind('event.us_bedside_button'), y: 0.48, variant: 'dial' })
   put('rug', -5.4, 7, PI / 2, { len: 2.8, len2: 2.6, variant: 'rect', body: '#bfc3cf' })
   wall(master, 'right', 7.1, 'tv', { ...bind('media_player.us_master_tv'), variant: 'wall', y: 0.15 })
   wall(master, 'back', -5.6, 'dresser', { ...bind('light.us_master_dresser'), top: '#ffffff', body: '#8a5a3b' })
@@ -769,7 +770,7 @@ function upperFloor(): Level {
   put('vase', bonus.x + WALL_IN + 0.12, 7.2, PI / 2, { y: 1.52, variant: 'tulips' })
   put('candles', bonus.x + WALL_IN + 0.22, 7.42, PI / 2, { y: 0.5 })
   put('christmasTree', 8, 9.35, 0, bind('light.us_christmas_tree'))
-  put('hangingPlant', 7.4, 9.65, 0)
+  put('hangingPlant', 7.4, 9.65, 0, bind('sensor.us_pothos_soil'))
   put('chevalMirror', 10.45, 9.5, (-3 * PI) / 4)
   /* --- decor: a wake-up light on Ethan's nightstand, a photo on the master dresser --- */
   put('alarmClock', 5.84, 5.27, 0, { ...bind('light.us_ethan_wakeup'), y: 0.48 })
@@ -797,7 +798,7 @@ function upperFloor(): Level {
 
 /** Plan of the American house (two floors, yards and street). A new object on every call. */
 export function americanLayout(): Layout {
-  return { version: 1, levels: [groundFloor(), upperFloor()], up: 0, household: { people: FAMILY.map((p) => ({ ...p })) } }
+  return { version: 1, levels: [groundFloor(), upperFloor()], up: 0, look: { solar: 'sun' }, household: { people: FAMILY.map((p) => ({ ...p })) } }
 }
 
 /* ---------- Home Assistant demo entities ---------- */
@@ -868,6 +869,7 @@ export function americanEntities(): HassEntity[] {
     light('us_street_lamp', t('Street Lamp'), true, warm(255, 3000)),
     light('us_reading_lamp', t('Reading Nook Lamp'), false),
     light('us_hall_sconce', t('Upstairs Hall Sconce'), true, warm(140, 2700)),
+    light('us_stairs', t('Stair Lights'), true, warm(170, 2700), 30),
     light('us_upstairs_hall', t('Upstairs Hall Downlights'), false),
     light('us_master_headboard', t('Master Headboard'), true, warm(120, 2400)),
     light('us_master_bedside_left', t('Bedside Lamp Left'), true, warm(130, 2400)),
@@ -1024,6 +1026,8 @@ export function americanEntities(): HassEntity[] {
     sensor('us_hot_tub_temperature', t('Hot Tub Temperature'), 38.5, 'temperature', '°C'),
     sensor('us_aquarium_temperature', t('Aquarium Temperature'), 25.2, 'temperature', '°C'),
     sensor('us_office_co2', t('Office CO2'), 612, 'carbon_dioxide', 'ppm'),
+    sensor('us_ficus_soil', t('Ficus Soil Moisture'), 46, 'moisture', '%'),
+    sensor('us_pothos_soil', t('Pothos Soil Moisture'), 14, 'moisture', '%'),
     sensor('us_mia_pm25', t('Mia Room PM2.5'), 6, 'pm25', 'µg/m³'),
     sensor('us_master_pm25', t('Master Bedroom PM2.5'), 4, 'pm25', 'µg/m³'),
     // locations, cameras, sirens, button

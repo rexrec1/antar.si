@@ -10,12 +10,14 @@ import { APERTURE_INSET, WALL_CUT_H, WALL_H, WALL_INNER_H, WALL_T } from '@/mode
 import { U_FLIGHT, U_GAP, U_LANDING, U_SIZE, wallSides } from '@/model/stairs'
 import { roofView, useView } from '../camera'
 import { markShadows } from '../frame'
+import { useMotor } from './common'
 import { Glow, Mist, Spin, useAmbient, useEased, useLitMaterial, useWaterClock, useWhole } from './effects'
 import { C, shadeOf } from './palette'
 import { FenceHedge } from './plants'
 import { Ball, Box, Cyl, mat, rng } from './primitives'
+import { panelGeometry, solarMaterial } from './solar'
 import { pane, waterMaterial } from './surface'
-import { glowTexture, pegboardTexture, woodGrainTexture } from './textures'
+import { glowTexture, pegboardTexture, pixelTexture, rgb01, washTexture, woodGrainTexture } from './textures'
 import { gainOf, type Visual } from './visual'
 
 /*
@@ -134,41 +136,6 @@ type MeshProps = Omit<ThreeElements['mesh'], 'args' | 'material' | 'geometry' | 
 function M({ g, m, shadow = true, ...rest }: MeshProps & { g: THREE.BufferGeometry; m: THREE.Material; shadow?: boolean }) {
   return <mesh geometry={g} material={m} castShadow={shadow} receiveShadow {...rest} />
 }
-
-/** sRGB components of a color (0-1). */
-function rgb01(hex: string): [number, number, number] {
-  const n = parseInt(new THREE.Color(hex).getHexString(), 16)
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
-}
-
-/**
- * Repeating texture with every pixel written directly by f(u, v) => [r, g, b, a] (0-1, sRGB). No canvas gradients (see the
- * flicker note in textures.ts). Built once per key.
- */
-const texCache = new Map<string, THREE.DataTexture>()
-function pixelTexture(key: string, w: number, h: number, f: (u: number, v: number) => [number, number, number, number]) {
-  let t = texCache.get(key)
-  if (t) return t
-  const data = new Uint8Array(w * h * 4)
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const px = f((x + 0.5) / w, (y + 0.5) / h)
-      const i = (y * w + x) * 4
-      for (let k = 0; k < 4; k++) data[i + k] = Math.round(Math.min(1, Math.max(0, px[k])) * 255)
-    }
-  t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat)
-  t.colorSpace = THREE.SRGBColorSpace
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.magFilter = THREE.LinearFilter
-  t.minFilter = THREE.LinearMipmapLinearFilter
-  t.generateMipmaps = true
-  t.anisotropy = 4
-  t.needsUpdate = true
-  texCache.set(key, t)
-  return t
-}
-
-const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
 /**
  * Eases towards a value and calls apply on every step (lid, flag, awning, garage door); requests frames and shadow updates
@@ -480,81 +447,6 @@ export function Sprinkler({ v }: P) {
           <meshBasicMaterial color="#5fa8d8" transparent opacity={0.12} depthWrite={false} />
         </mesh>
       )}
-    </group>
-  )
-}
-
-/* ---------- robot mower ---------- */
-
-const MOWER_DOCK = new THREE.Vector3(0, 0, 0.03)
-const MOWER_DOCK_YAW = Math.PI
-const _target = new THREE.Vector3()
-const _prev = new THREE.Vector3()
-const angleDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b))
-
-/**
- * Robot lawn mower: charging station (base plate, post with an LED) and body (white shell, green cover, red stop button,
- * large rear wheels). While mowing (lawn_mower 'mowing' or v.on) it follows a smooth path within about ±1.5 m in front of
- * the station, turns towards its heading and spins the blade disc underneath; otherwise it returns to the station and
- * requests frames until it is docked. Docked and bound: the post LED is green (charging).
- */
-export function LawnMower({ v }: P) {
-  const body = useRef<THREE.Group>(null)
-  const mowing = v.state === 'mowing' || v.on
-  const invalidate = useThree((s) => s.invalidate)
-  useAmbient(mowing)
-  useEffect(() => invalidate(), [mowing, invalidate])
-  useFrame((state, dt) => {
-    const g = body.current
-    if (!g) return
-    const step = Math.min(dt, 0.1)
-    if (!mowing && g.position.distanceToSquared(MOWER_DOCK) < 4e-6 && Math.abs(angleDiff(g.rotation.y, MOWER_DOCK_YAW)) < 0.002) return
-    _prev.copy(g.position)
-    if (mowing) {
-      const t = state.clock.elapsedTime * 0.22
-      _target.set(Math.sin(t) * 1.3, 0, 1.05 + Math.sin(t * 1.7 + 0.6) * 0.65)
-    } else _target.copy(MOWER_DOCK)
-    g.position.lerp(_target, Math.min(1, step * 2.5))
-    // Turns towards its heading; near the station it turns to face the post (-z)
-    const dx = g.position.x - _prev.x
-    const dz = g.position.z - _prev.z
-    let yaw = g.rotation.y
-    if (!mowing && g.position.distanceTo(MOWER_DOCK) < 0.25) yaw = MOWER_DOCK_YAW
-    else if (dx * dx + dz * dz > 1e-8) yaw = Math.atan2(dx, dz)
-    g.rotation.y += angleDiff(yaw, g.rotation.y) * Math.min(1, step * 4)
-    markShadows(1)
-    if (!mowing) state.invalidate()
-  })
-  const docked = !mowing && v.state !== 'returning'
-  const dockLed = useLitMaterial('#5a5f70', v.bound && !v.unavailable && docked, C.ok, 1, 2.4)
-  const runLed = useLitMaterial('#5a5f70', mowing, C.ok, 1, 2.4)
-  const shell = v.unavailable ? DIM : '#f1f2f6'
-  return (
-    <group>
-      {/* station */}
-      <Box size={[0.5, 0.012, 0.42]} position={[0, 0.006, 0]} color="#3a3f4c" radius={0.005} shadow={false} />
-      <Box size={[0.17, 0.22, 0.05]} position={[0, 0.12, -0.19]} color="#3a3f4c" radius={0.02} />
-      <Box size={[0.06, 0.012, 0.012]} position={[0, 0.2, -0.163]} material={dockLed} shadow={false} />
-      {/* body (local +z is the driving direction) */}
-      <group ref={body} position={[MOWER_DOCK.x, 0, MOWER_DOCK.z]} rotation-y={MOWER_DOCK_YAW}>
-        <Box size={[0.34, 0.07, 0.36]} position={[0, 0.075, 0]} color="#2c3140" radius={0.025} />
-        <Box size={[0.38, 0.11, 0.38]} position={[0, 0.15, 0.0]} color={shell} radius={0.05} />
-        <Box size={[0.22, 0.02, 0.17]} position={[0, 0.21, -0.03]} color={C.leafDark} radius={0.008} shadow={false} />
-        <Cyl r={0.028} h={0.02} position={[0, 0.215, 0.09]} color={C.alarm} segments={14} shadow={false} />
-        <Ball r={0.01} position={[0.08, 0.208, 0.12]} material={runLed} shadow={false} />
-        {[-1, 1].map((sx) => (
-          <Cyl key={sx} r={0.085} h={0.045} position={[sx * 0.2, 0.085, -0.09]} rotation-z={Math.PI / 2} color="#23262e" segments={16} />
-        ))}
-        <Ball r={0.035} position={[0, 0.035, 0.13]} color="#23262e" detail={1} shadow={false} />
-        <group position={[0, 0.03, 0.02]}>
-          <Spin speed={mowing ? 14 : 0} axis="y">
-            <Cyl r={0.1} h={0.006} color={C.steel} segments={16} shadow={false} />
-            {[0, 1, 2].map((i) => (
-              <Box key={i} size={[0.035, 0.004, 0.012]} position={[Math.cos((i * 2 * Math.PI) / 3) * 0.1, -0.004, Math.sin((i * 2 * Math.PI) / 3) * 0.1]} rotation-y={(-i * 2 * Math.PI) / 3} color={C.white} shadow={false} />
-            ))}
-          </Spin>
-        </group>
-      </group>
     </group>
   )
 }
@@ -1179,22 +1071,6 @@ function ClassicMailbox({ v }: P) {
 
 /* ---------- solar panel ---------- */
 
-/** Solar cells: 10 × 6 dark blue cells, silver gaps, thin bus bars (built once). */
-function solarTexture() {
-  const gap = rgb01('#c8d2ea')
-  const bus = rgb01('#5c6f9e')
-  const c0 = rgb01('#1d2f6b')
-  const c1 = rgb01('#2c4a94')
-  return pixelTexture('solar', 512, 256, (u, v) => {
-    const cu = (u * 10) % 1
-    const cv = (v * 6) % 1
-    if (cu < 0.025 || cu > 0.975 || cv < 0.04 || cv > 0.96) return [...gap, 1]
-    if (Math.abs(cu - 1 / 3) < 0.008 || Math.abs(cu - 2 / 3) < 0.008) return [...bus, 1]
-    const t = cv * 0.7 + 0.15 * Math.sin(u * 9)
-    return [mix(c0[0], c1[0], t), mix(c0[1], c1[1], t), mix(c0[2], c1[2], t), 1]
-  })
-}
-
 /** Panel mount: ground rails, short front and long rear legs, diagonal braces (built once). */
 function solarFrameGeometry() {
   return cached('solar-frame', () => {
@@ -1210,25 +1086,19 @@ function solarFrameGeometry() {
 }
 
 /**
- * Solar panel (1.7 × 1.1 m): aluminum framed panel with a dark blue cell texture, tilted ~30° on a mount; the high edge
- * is at -z. While producing (main entity a sensor with a value > 0, or an extra power sensor > 0) the cells glow slightly.
+ * Solar panel (1.7 × 1.1 m): black glass panel tilted ~30° on a mount; the high edge is at -z. While producing (main entity
+ * a sensor with a value > 0, or an extra power sensor > 0) the cells glow slightly.
  */
 export function SolarPanel({ v }: P) {
   const power = (e: HassEntity) => domainOf(e.entity_id) === 'sensor' && deviceClass(e) === 'power' && (num(e.state) ?? 0) > 0
   const producing = (v.domain === 'sensor' && (num(v.state) ?? 0) > 0) || v.related.some(power)
-  const cells = sharedMat(`solar-${producing}`, () => {
-    const map = solarTexture()
-    return new THREE.MeshStandardMaterial({ map, roughness: 0.28, metalness: 0.35, emissive: producing ? '#5b86ff' : '#000000', emissiveMap: producing ? map : null, emissiveIntensity: producing ? 0.55 : 0 })
-  })
+  useAmbient(producing, true)
   const alu = mat('#d5d9e6', { roughness: 0.3, metalness: 0.6 })
   return (
     <group>
       <M g={solarFrameGeometry()} m={alu} />
       <group position={[0, 0.55, 0]} rotation-x={0.52}>
-        <Box size={[1.68, 0.035, 1.02]} material={alu} />
-        <mesh position-y={0.0185} rotation-x={-Math.PI / 2} material={cells} receiveShadow>
-          <planeGeometry args={[1.62, 0.96]} />
-        </mesh>
+        <M g={panelGeometry(1.04, 1.7)} m={solarMaterial(producing)} rotation-y={Math.PI / 2} />
       </group>
     </group>
   )
@@ -1956,11 +1826,84 @@ function uStairsGeometry(sB: number, wallA: boolean, wallB: boolean) {
   })
 }
 
+/** Where the LED strips of the stairs run: [x, height, z of the riser's face, direction it faces, width, order from the bottom] */
+function stairStrips(u: boolean, sB: number): [number, number, number, number, number, number][] {
+  if (!u) return Array.from({ length: STEPS }, (_, i) => [0, (i + 1) * RISE, STAIR_L / 2 - i * RUN, 1, 0.84, i / (STEPS - 1)])
+  const z0 = U_SIZE.len2 / 2
+  const zl = -U_SIZE.len2 / 2 + U_LANDING
+  const run = (z0 - zl) / 7
+  const rise = STAIR_H / 14
+  const x = (U_GAP + U_FLIGHT) / 2
+  return Array.from({ length: 14 }, (_, i) => {
+    const up = i >= 7
+    const k = up ? i - 7 : i
+    return [up ? sB * x : -sB * x, (i + 1) * rise, up ? zl + k * run : z0 - k * run, up ? -1 : 1, U_FLIGHT - 0.16, i / 13]
+  })
+}
+/** The strips themselves, and the light each one throws on the riser below it (aStep: order from the bottom) */
+function stairLightGeometry(u: boolean, sB: number) {
+  return cached(`stair-lights-${u}-${sB}`, () => {
+    const strips = stairStrips(u, sB)
+    const profile = merge(strips.map(([x, y, z, f, w]) => ({ g: boxG(w, 0.008, 0.01), p: [x, y - 0.044, z + f * 0.005] as V3 })))
+    const list = strips.map(([x, y, z, f, w, order]) => {
+      const g = new THREE.PlaneGeometry(w, 0.15).rotateY(f > 0 ? 0 : Math.PI).translate(x, y - 0.12, z + f * 0.003)
+      g.setAttribute('aStep', new THREE.BufferAttribute(new Float32Array(4).fill(order), 1))
+      return g
+    })
+    const wash = mergeGeometries(list)
+    list.forEach((g) => g.dispose())
+    return { profile, wash }
+  })
+}
+
+/** Light in the stairs (a bound light): an LED strip under every tread; they come on one after the other from the bottom up */
+function StairLights({ v, u, sB }: P & { u: boolean; sB: number }) {
+  const lamps = v.related
+  const lamp = v.domain === 'light' || v.domain === 'switch' ? { on: v.on, color: v.color, level: v.level } : undefined
+  const other = lamps.find((e) => domainOf(e.entity_id) === 'light') ?? lamps.find((e) => domainOf(e.entity_id) === 'switch')
+  const on = v.domain === 'light' ? v.on : other && domainOf(other.entity_id) === 'light' ? isActive(other) : lamp ? lamp.on : !!other && isActive(other)
+  const src = v.domain !== 'light' && other ? { color: lightColor(other), level: lightLevel(other) } : { color: v.color, level: v.level }
+  const color = domainOf(other?.entity_id ?? '') === 'switch' || v.domain === 'switch' ? '#ffd9a8' : src.color
+  const strength = on ? Math.max(0.35, src.level || 1) : 0
+  const g = stairLightGeometry(u, sB)
+  const { wash, front } = useMemo(() => {
+    const front = { value: 0 }
+    const m = new THREE.MeshBasicMaterial({ map: washTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.uFront = front
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float aStep;\nvarying float vStep;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvStep = aStep;')
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uFront;\nvarying float vStep;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= smoothstep( vStep, vStep + 0.12, uFront * 1.12 );')
+    }
+    m.customProgramCacheKey = () => 'stair-light'
+    return { wash: m, front }
+  }, [])
+  useEffect(() => () => wash.dispose(), [wash])
+  useEffect(() => tintWash(wash, color, strength || 1), [wash, color, strength])
+  useMotor(on ? 1 : 0, 1.5, (k) => setFront(front, k))
+  const strip = useLitMaterial('#dcdad4', on, color, src.level || 1, 2)
+  if (!lamp && !other) return null
+  return (
+    <group>
+      <M g={g.profile} m={strip} shadow={false} />
+      <mesh geometry={g.wash} material={wash} raycast={() => null} userData={{ selectionAid: true }} renderOrder={2} />
+    </group>
+  )
+}
+const setFront = (front: { value: number }, k: number) => {
+  front.value = k
+}
+const tintWash = (m: THREE.MeshBasicMaterial, color: string, k: number) => {
+  m.color.set(color).multiplyScalar(1.25 * k)
+}
+
 /**
  * Stairs: straight (1 × 3.2 m, 14 steps from the first step at the +z end up to 2.8 m, the floor height, at the -z end;
  * wooden treads (woodGrainTexture), white risers and stringers, railing on the +x side) or U-shaped (uStairsGeometry).
  * Optional walls along the long sides (Item.walls, model/stairs.ts): full height like an interior wall, low in the plan
- * view or when interior walls are set to low. Repeated parts are merged.
+ * view or when interior walls are set to low. A bound light shines from under the treads (StairLights). Repeated parts are
+ * merged.
  */
 export function Stairs({ v }: P) {
   const plan = useView((s) => s.plan)
@@ -1980,6 +1923,7 @@ export function Stairs({ v }: P) {
         <M g={g.treads} m={woodMat(C.kraft)} />
         <M g={g.blocks} m={mat(C.offWhite)} />
         <M g={g.rail} m={vcMat(0.6)} />
+        <StairLights v={v} u sB={sB} />
         {walls}
       </group>
     )
@@ -1991,6 +1935,7 @@ export function Stairs({ v }: P) {
       <M g={g.risers} m={mat(C.offWhite)} />
       <M g={g.stringers} m={mat(C.white)} />
       <M g={g.rail} m={vcMat(0.6)} />
+      <StairLights v={v} u={false} sB={1} />
       {walls}
     </group>
   )

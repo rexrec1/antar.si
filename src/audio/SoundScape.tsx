@@ -13,6 +13,7 @@ import { fpsDebug } from '@/scene/FpsControls'
 import { indoorAt } from '@/scene/fps'
 import { peopleDebug } from '@/scene/People'
 import { petsDebug } from '@/scene/petsDebug'
+import { robotAt } from '@/scene/robotLive'
 import { streetDebug } from '@/scene/streetPlan'
 import { sunOf } from '@/scene/sun'
 import { amb } from './ambienceState'
@@ -521,7 +522,9 @@ function tick() {
     // Motor while a curtain, awning or garage door moves
     if (!v && main && domainOf(main.entity_id) === 'cover' && ['opening', 'closing'].includes(main.state)) v = { voice: 'motor', p: HEAVY.includes(it.kind) ? 1 : 0, gain: 0.7 }
     if (!v) continue
-    out.push({ key: it.id, voice: v.voice, x: it.x, y: heightOf(it), z: it.z, gain: v.gain, p: v.p, ref: v.ref })
+    // A robot at work is heard where it drives
+    const from = robotAt(it) ?? it
+    out.push({ key: it.id, voice: v.voice, x: from.x, y: heightOf(it), z: from.z, gain: v.gain, p: v.p, ref: v.ref })
   }
   for (const [id, tr] of transient) {
     if (now > tr.until) transient.delete(id)

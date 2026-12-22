@@ -14,9 +14,11 @@ import * as Ls from './leisure'
 import * as O from './outdoor'
 import * as Pt from './pets'
 import * as Pl from './plants'
+import * as R from './robots'
 import * as Se from './sensors'
 import * as S from './smart'
 import * as St from './street'
+import { thirsty } from './thirst'
 import * as U from './utility'
 import type { Visual } from './visual'
 import * as Y from './yard'
@@ -46,7 +48,7 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   camera: Cm.Camera,
   homepod: D.HomePod,
   deskCamera: Cm.DeskCamera,
-  robotVacuum: D.RobotVacuum,
+  robotVacuum: R.RobotVacuum,
   stickVacuum: D.StickVacuum,
   alarmPanel: D.AlarmPanel,
   motionSensor: Se.MotionSensor,
@@ -78,7 +80,7 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   washbasin: F.Washbasin,
   shoeCabinet: F.ShoeCabinet,
   bookshelf: F.Bookshelf,
-  plant: F.Plant,
+  plant: thirsty(F.Plant, 1.62),
   drawerUnit: F.DrawerUnit,
   wardrobeSingle: F.WardrobeSingle,
   dresser: F.Dresser,
@@ -101,8 +103,8 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   mouse: Dc.Mouse,
   mousePad: Dc.MousePad,
   monitorV: Dc.MonitorV,
-  deskPlant: Pl.DeskPlant,
-  deskPalm: Dc.DeskPalm,
+  deskPlant: thirsty(Pl.DeskPlant, 0.24, 0.035),
+  deskPalm: thirsty(Dc.DeskPalm, 0.5, 0.055),
   pegboard: Dc.Pegboard,
   painting: Dc.Painting,
   aquarium: Dc.Aquarium,
@@ -144,11 +146,11 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   homeBattery: S.HomeBattery,
   tree: Pl.Tree,
   bush: Pl.Bush,
-  flowerBed: Pl.FlowerBed,
+  flowerBed: thirsty(Pl.FlowerBed, 0.85, 0.15, 0.13),
   gardenLight: O.GardenLight,
   stringLights: O.StringLights,
   sprinkler: O.Sprinkler,
-  lawnMower: O.LawnMower,
+  lawnMower: R.LawnMower,
   grill: O.Grill,
   parasol: O.Parasol,
   lounger: O.Lounger,
@@ -185,7 +187,7 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   busStop: St.BusStop,
   steppingStones: St.SteppingStones,
   rock: St.Rock,
-  planter: Pl.Planter,
+  planter: thirsty(Pl.Planter, 1.15, 0.15, 0.5),
   pergola: St.Pergola,
   fountain: St.Fountain,
   birdBath: St.BirdBath,
@@ -257,7 +259,7 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   candles: H.Candles,
   christmasTree: Pl.ChristmasTree,
   wallShelf: H.WallShelf,
-  hangingPlant: Pl.HangingPlant,
+  hangingPlant: thirsty(Pl.HangingPlant, 2.36, 0.1),
   chevalMirror: H.ChevalMirror,
   whiteboard: H.Whiteboard,
   petFountain: H.PetFountain,

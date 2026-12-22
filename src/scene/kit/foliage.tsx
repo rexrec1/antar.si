@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { createContext, useContext, useMemo } from 'react'
 import * as THREE from 'three'
 import { asUnit, BatchCtx } from './batch'
 import { rng } from './primitives'
@@ -430,8 +430,54 @@ export function limbs(key: string, list: { pts: V3[]; r: [number, number]; sides
   })
 }
 
+/** How dry a plant is (0-1, kit/thirst.tsx); soil: height of the soil of a bed of many small plants, which sink toward it instead of hanging */
+export interface Dryness {
+  value: number
+  soil?: number
+}
+/** null: nobody knows, the leaves are drawn with all others */
+export const DryCtx = createContext<Dryness | null>(null)
+
+/** Lets the leaves of a material hang, the further out the more, and turn yellow with the dryness; k: how much they hang */
+export function withDry(m: THREE.MeshStandardMaterial, dry: Dryness, k = 1) {
+  const bed = dry.soil != null
+  const hang = bed ? `0.38 * max( position.y - ${dry.soil!.toFixed(3)}, 0.0 )` : `${k.toFixed(2)} * ( 0.5 * reach + 1.1 * reach * reach )`
+  m.onBeforeCompile = (shader, renderer) => {
+    THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(m, shader, renderer)
+    shader.uniforms.uDry = dry
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uDry;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+  float reach = length( position.xz );
+  transformed.y -= uDry * ${hang};${bed ? '' : '\n  transformed.xz *= 1.0 - 0.14 * uDry;'}`,
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uDry;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.5, 0.36, 0.12 ) * ( 0.45 + 2.2 * dot( diffuseColor.rgb, vec3( 0.3, 0.6, 0.1 ) ) ), 0.62 * uDry );')
+  }
+  m.customProgramCacheKey = () => `leaf-dry-${hang}`
+  return m
+}
+
+interface LeavesProps {
+  g: THREE.BufferGeometry
+  shadow?: boolean
+  position?: [number, number, number]
+  rotation?: [number, number, number]
+  scale?: number | [number, number, number]
+}
 /** Mesh of a leaf geometry */
-export function Leaves({ g, shadow = true, ...rest }: { g: THREE.BufferGeometry; shadow?: boolean; position?: [number, number, number]; rotation?: [number, number, number]; scale?: number | [number, number, number] }) {
+export function Leaves(props: LeavesProps) {
+  const dry = useContext(DryCtx)
   const batch = useContext(BatchCtx)
+  if (dry) return <DryLeaves {...props} dry={dry} />
+  const { g, shadow = true, ...rest } = props
   return <mesh ref={batch?.add} geometry={g} material={leafMaterial} castShadow={shadow} receiveShadow {...rest} />
+}
+/** Leaves of a plant with a sensor in its pot: a material of its own, not part of the batch */
+function DryLeaves({ g, shadow = true, dry, ...rest }: LeavesProps & { dry: Dryness }) {
+  const m = useMemo(() => withDry(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, side: THREE.DoubleSide }), dry), [dry])
+  return <mesh geometry={g} material={m} castShadow={shadow} receiveShadow {...rest} />
 }

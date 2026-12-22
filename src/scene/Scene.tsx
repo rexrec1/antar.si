@@ -23,7 +23,7 @@ import { HomeFlight } from './HomeFlight'
 import { QuickAnchor } from './QuickAnchor'
 import { ItemNode } from './ItemNode'
 import { C } from './kit/palette'
-import { setFacade, wallCap } from './kit/surface'
+import { advanceSurface, setFacade, wallCap } from './kit/surface'
 import { contactKey, drawContact } from './contact'
 import './tone'
 import { isWeak, STEPS, useAuto } from './quality'
@@ -145,6 +145,8 @@ function AmbientTicker() {
     }, (weak ? 2000 : 1000) / AMBIENT_FPS)
     return () => clearInterval(t)
   }, [invalidate, weak])
+  // Water, leaves and the sheen of solar panels move with every frame that is drawn
+  useFrame((_, dt) => advanceSurface(Math.min(dt, 0.1)))
   return null
 }
 

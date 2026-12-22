@@ -502,3 +502,38 @@ export function rugTexture(shape: string, color: string, w: number, d: number) {
   rugCache.set(key, t)
   return t
 }
+
+/* ---------- pixel textures ---------- */
+
+/** sRGB components of a color (0-1). */
+export function rgb01(hex: string): [number, number, number] {
+  const n = parseInt(new THREE.Color(hex).getHexString(), 16)
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
+}
+
+/**
+ * Repeating texture with every pixel written directly by f(u, v) => [r, g, b, a] (0-1, sRGB). No canvas gradients (see the
+ * flicker note in textures.ts). Built once per key.
+ */
+const texCache = new Map<string, THREE.DataTexture>()
+export function pixelTexture(key: string, w: number, h: number, f: (u: number, v: number) => [number, number, number, number]) {
+  let t = texCache.get(key)
+  if (t) return t
+  const data = new Uint8Array(w * h * 4)
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const px = f((x + 0.5) / w, (y + 0.5) / h)
+      const i = (y * w + x) * 4
+      for (let k = 0; k < 4; k++) data[i + k] = Math.round(Math.min(1, Math.max(0, px[k])) * 255)
+    }
+  t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.magFilter = THREE.LinearFilter
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.generateMipmaps = true
+  t.anisotropy = 4
+  t.needsUpdate = true
+  texCache.set(key, t)
+  return t
+}

@@ -120,10 +120,11 @@ function household(h: unknown) {
 }
 
 const ROOFS: Record<RoofStyle, true> = { tile: true, metal: true, concrete: true }
+const SOLAR: Record<NonNullable<HouseLook['solar']>, true> = { none: true, sun: true, all: true }
 const ACCENTS: Record<NonNullable<HouseLook['accent']>, true> = { none: true, wood: true, stone: true, panel: true }
 const optColor = (v: unknown) => v === undefined || (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v))
 /** Layout.look: known roof style and cladding, colors as #rrggbb */
-const look = (l: unknown) => l == null || (isObj(l) && (l.roof === undefined || has(ROOFS, l.roof)) && (l.accent === undefined || has(ACCENTS, l.accent)) && optColor(l.roofColor) && optColor(l.facade))
+const look = (l: unknown) => l == null || (isObj(l) && (l.roof === undefined || has(ROOFS, l.roof)) && (l.accent === undefined || has(ACCENTS, l.accent)) && (l.solar === undefined || has(SOLAR, l.solar)) && optColor(l.roofColor) && optColor(l.facade))
 
 /** A plan the scene can draw (Layout version 1) */
 export function isPlan(v: unknown): v is Layout {

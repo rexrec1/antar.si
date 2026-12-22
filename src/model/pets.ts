@@ -128,16 +128,20 @@ export interface PetGrid {
   rooms: Room[]
 }
 
-/** Who walks on the grid: pets and the people at home (model/people.ts > route) */
-export type Mover = Species | 'person'
+/** Who moves on the grid: pets, the people at home (model/people.ts > route), the robot vacuum and the robot mower (model/robots.ts) */
+export type Mover = Species | 'person' | 'robot' | 'mower'
 /** Clearance kept from walls and items (m) */
-export const CLEAR: Record<Mover, number> = { cat: 0.1, dog: 0.15, person: 0.18 }
+export const CLEAR: Record<Mover, number> = { cat: 0.1, dog: 0.15, person: 0.18, robot: 0.19, mower: 0.27 }
 /** Items it can pass under (table, chair); people pass through gates, pets do not (they stay in the yard) */
 const UNDER: Record<Mover, ItemKind[]> = {
   person: ['gate', 'drivewayGate', 'barrier'],
   cat: ['diningTable', 'coffeeTable', 'roundTable', 'desk', 'chair', 'gamingChair', 'outdoorTable', 'lounger', 'swing', 'clothesRack', 'workbench'],
   dog: ['diningTable', 'desk', 'outdoorTable', 'swing', 'clothesRack'],
+  robot: ['diningTable', 'coffeeTable', 'roundTable', 'desk', 'chair', 'workbench', 'ironingBoard', 'clothesRack'],
+  mower: ['outdoorTable', 'swing', 'clothesRack'],
 }
+/** What walkers step over or around by themselves but a robot has to drive around */
+const STOPS: Partial<Record<Mover, ItemKind[]>> = { robot: ['stairs'], mower: ['gardenLight', 'parasol', 'petToy'] }
 /** Items that can be walked over or through */
 const PASS: ItemKind[] = ['rug', 'doormat', 'robotVacuum', 'lawnMower', 'leakSensor', 'sprinkler', 'door', 'window', 'garageDoor', 'stringLights', 'gardenLight', 'parasol', 'cat', 'dog', 'petToy', 'stairs']
 
@@ -205,7 +209,8 @@ function makeGrid(level: Level, species: Mover, cell: number): PetGrid {
       const hit = rects.find((r) => r.rs.some((q) => x > q.x && x < q.x + q.w && z > q.z && z < q.z + q.d))
       if (!hit) continue
       room[j * nx + i] = hit.i
-      walk[j * nx + i] = isOutdoor(rooms[hit.i]) ? 2 : 1
+      // A mower stays on the grass
+      walk[j * nx + i] = species === 'mower' ? (isOutdoor(rooms[hit.i]) && rooms[hit.i].floor === 'grass' ? 2 : 0) : isOutdoor(rooms[hit.i]) ? 2 : 1
     }
   const block = (minX: number, maxX: number, minZ: number, maxZ: number, test: (x: number, z: number) => boolean) => {
     const i0 = Math.max(0, Math.floor((minX - x0) / cell))
@@ -248,10 +253,11 @@ function makeGrid(level: Level, species: Mover, cell: number): PetGrid {
   // large floor items (tables and chairs can be passed under; small items are no obstacle)
   const under = UNDER[species]
   for (const it of level.items) {
-    if (PASS.includes(it.kind) || under.includes(it.kind)) continue
+    if ((PASS.includes(it.kind) && !STOPS[species]?.includes(it.kind)) || under.includes(it.kind)) continue
     if (layerOf(it.kind, it.y, it.variant, it.mount) !== 'floor') continue
     for (const f of footprints({ kind: it.kind, x: it.x, z: it.z, rot: it.rot, len: it.len, len2: it.len2, variant: it.variant, mount: it.mount })) {
-      if (Math.min(f.maxX - f.minX, f.maxZ - f.minZ) < 0.1) continue
+      // A fence is thin, but it ends the lawn
+      if (species !== 'mower' && Math.min(f.maxX - f.minX, f.maxZ - f.minZ) < 0.1) continue
       const m = clear * 0.7
       block(f.minX - m, f.maxX + m, f.minZ - m, f.maxZ + m, () => true)
     }

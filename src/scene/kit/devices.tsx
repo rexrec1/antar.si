@@ -1050,55 +1050,6 @@ export function WallSwitch({ v }: P) {
   )
 }
 
-const DOCK = new THREE.Vector3(0, 0, 0.22)
-
-/** Robot vacuum and its dock: roams while it cleans (round body, bumper, laser turret, a light), returns and docks otherwise */
-export function RobotVacuum({ v }: P) {
-  const body = useRef<THREE.Group>(null)
-  const brush = useRef<THREE.Group>(null)
-  const invalidate = useThree((s) => s.invalidate)
-  const led = useLitMaterial('#c9cacc', v.bound && !v.unavailable, v.state === 'error' ? C.alarm : v.on ? C.ok : '#cfe0ff', v.on ? 1 : 0.35, 2.2)
-  useAmbient(v.on)
-  useEffect(() => invalidate(), [v.on, invalidate])
-  useFrame((state) => {
-    const g = body.current
-    if (!g) return
-    if (v.on) {
-      const t = state.clock.elapsedTime * 0.5
-      g.position.set(Math.sin(t) * 0.8, 0, Math.cos(t * 0.7) * 0.6 + 0.6)
-      g.rotation.y = t
-      if (brush.current) brush.current.rotation.y = -t * 18
-      markShadows(1)
-    } else if (g.position.distanceToSquared(DOCK) > 1e-5) {
-      // Returning to the dock: request frames until it arrives.
-      g.position.lerp(DOCK, 0.1)
-      markShadows(1)
-      state.invalidate()
-    }
-  })
-  return (
-    <group>
-      <Box size={[0.3, 0.34, 0.13]} position={[0, 0.17, -0.06]} color={C.white} radius={0.03} />
-      <Box size={[0.24, 0.1, 0.02]} position={[0, 0.075, 0.0]} color={C.ink} radius={0.008} shadow={false} />
-      <Box size={[0.3, 0.012, 0.2]} position={[0, 0.006, 0.06]} color={C.ink} radius={0.005} />
-      <group ref={body} position={[0, 0, 0.22]}>
-        <Cyl r={0.172} h={0.045} position={[0, 0.04, 0]} color={C.ink} segments={48} />
-        <Cyl r={0.17} rTop={0.166} h={0.028} position={[0, 0.074, 0]} color={C.white} segments={48} />
-        <Cyl r={0.045} h={0.022} position={[0, 0.098, -0.03]} color={C.ink} segments={32} />
-        <Cyl r={0.046} h={0.004} position={[0, 0.111, -0.03]} color={C.white} segments={32} shadow={false} />
-        <Box size={[0.05, 0.003, 0.012]} position={[0, 0.0895, 0.09]} material={led} radius={0.001} shadow={false} />
-        <group ref={brush} position={[0.12, 0.012, 0.11]}>
-          {[0, 1, 2].map((i) => (
-            <group key={i} rotation-y={(i * 2 * Math.PI) / 3}>
-              <Box size={[0.07, 0.003, 0.006]} position={[0.035, 0, 0]} color="#8f9299" shadow={false} />
-            </group>
-          ))}
-        </group>
-      </group>
-    </group>
-  )
-}
-
 /** Battery and bolt shapes (charging badge): horizontal battery frame, its tip, three filled bars, a bolt. Built once. */
 let chargeGeos: { frame: THREE.ShapeGeometry; bars: THREE.ShapeGeometry; bolt: THREE.ShapeGeometry } | null = null
 function chargeGeometries() {

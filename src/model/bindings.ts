@@ -33,6 +33,9 @@ const PRIMARY: Partial<Record<ItemKind, string[]>> = {
   // The boiler's actual device is a climate (heating) or water heater entity; a plug goes to the extras
   boiler: ['climate', 'water_heater'],
   car: ['device_tracker', 'person'],
+  plant: ['plant'],
+  hangingPlant: ['plant'],
+  deskPlant: ['plant'],
 }
 const domain = (id: string) => id.split('.')[0]
 const isPrimaryFor = (kind: ItemKind, id: string) => PRIMARY[kind]?.includes(domain(id)) ?? false
@@ -168,8 +171,9 @@ export function socketLabel(item: Item, id: string): string | null {
 }
 
 /** Devices with a lamp of their own beside their main job: the bound light lights it (scene/roomLights.ts > BUILT_IN) */
-const WITH_LAMP: ItemKind[] = ['rangeHood', 'carport']
-export const lampOf = (item: Item) => bindingsOf(item).find((id) => id.startsWith('light.'))
+const WITH_LAMP: ItemKind[] = ['rangeHood', 'carport', 'stairs']
+/** The light of such an item; light in the stairs often hangs on a relay */
+export const lampOf = (item: Item) => bindingsOf(item).find((id) => id.startsWith('light.')) ?? (item.kind === 'stairs' ? bindingsOf(item).find((id) => id.startsWith('switch.')) : undefined)
 
 /** Whether the item lights the room ("Light intensity" slider on the card): lamps, mirror cabinet, counter, bed, TV, diffuser and ceiling fan with the LED on. */
 export function emitsLight(item: Item): boolean {

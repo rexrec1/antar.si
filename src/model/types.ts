@@ -527,6 +527,8 @@ export interface HouseLook {
   facade?: string
   /** Cladding of the walls around the front door and of a garage */
   accent?: 'none' | 'wood' | 'stone' | 'panel'
+  /** Solar panels on the roof: on the side that looks at the sun or on every side; missing: model/houseLook.ts > solarOf */
+  solar?: 'none' | 'sun' | 'all'
 }
 
 /** Gender of a household member: picks their look (hair, clothes) in scene/humanModel.ts > residentLooks */

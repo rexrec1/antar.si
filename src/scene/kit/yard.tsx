@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { deviceClass, domainOf, num } from '@/ha/derive'
 import { AID, atWork, bodyOf, entitiesOf, keep, planeG, reading, TAU, tint, useBreath, useEase } from './common'
@@ -274,6 +274,7 @@ const FLAG = { w: 1.15, h: 0.72, nx: 16, ny: 3 }
 /** Cloth that waves: its vertices follow a wave that grows toward the free edge */
 function Cloth({ bands, live }: { bands: string[]; live: boolean }) {
   const g = useMemo(() => bands.map(() => new THREE.PlaneGeometry(FLAG.w, FLAG.h / bands.length, FLAG.nx, FLAG.ny)), [bands])
+  useEffect(() => () => g.forEach((x) => x.dispose()), [g])
   useAmbient(live, true)
   useFrame(({ clock }) => {
     const t = clock.elapsedTime

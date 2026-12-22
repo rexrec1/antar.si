@@ -17,7 +17,7 @@ function apply() {
     // A room on a flat's street is framed down there (model/apartment.ts)
     if (room) return cameraApi.frame([room], 0.6, -dropFloors(s.layout, level, room) * FLOOR_H)
   }
-  cameraApi.frame(level.rooms, 0.4)
+  cameraApi.frame(level.rooms, 0.4, 0, true)
 }
 
 /** Applies framing requests (home, room, plan view); fits the home on first load and when the window changes. */

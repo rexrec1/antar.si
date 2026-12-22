@@ -1,6 +1,6 @@
 import { msg } from '@/i18n'
 import { doorSides, frontDoor, isOutdoor } from './geometry'
-import type { HouseLook, Level, RoofStyle } from './types'
+import type { HouseLook, Layout, Level, RoofStyle } from './types'
 
 /*
  * How the house looks from outside (Layout.look): roof style and color, facade, cladding at the entrance. Saved with the
@@ -43,10 +43,25 @@ export const ACCENTS: [Accent, string][] = [
   ['panel', msg('Panels')],
 ]
 
+export type Solar = NonNullable<HouseLook['solar']>
+/** Solar panels on the roof (scene/roofSolar.ts) */
+export const SOLAR: [Solar, string][] = [
+  ['none', msg('None')],
+  ['sun', msg('Sunny side')],
+  ['all', msg('All sides')],
+]
+/** Panels on the roof: as chosen; without a choice a home with an inverter but no panels in the garden has them on the roof */
+export function solarOf(layout: Layout | null | undefined): Solar {
+  if (!layout) return 'none'
+  if (layout.look?.solar) return layout.look.solar
+  const has = (kind: string) => layout.levels.some((l) => l.items.some((i) => i.kind === kind))
+  return has('solarInverter') && !has('solarPanel') ? 'sun' : 'none'
+}
+
 export const DEFAULT_LOOK = { roof: 'tile', roofColor: ROOF_COLORS[0][1], facade: FACADE_COLORS[0][1], accent: 'wood' } satisfies HouseLook
 
 /** The look with everything filled in; roof: the style this browser remembered before plans had a look (camera.ts > roofStyle) */
-export const lookOf = (look: HouseLook | undefined, roof?: RoofStyle): Required<HouseLook> => ({ ...DEFAULT_LOOK, ...(roof ? { roof } : {}), ...look })
+export const lookOf = (look: HouseLook | undefined, roof?: RoofStyle): Required<Omit<HouseLook, 'solar'>> => ({ ...DEFAULT_LOOK, ...(roof ? { roof } : {}), ...look })
 
 const accents = new WeakMap<Level, string[]>()
 /** Rooms whose outer walls get the cladding: the one behind the front door and garages (worked out once per plan change) */

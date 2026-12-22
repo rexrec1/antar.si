@@ -168,6 +168,7 @@ const LABELS: Record<string, Record<string, string>> = {
   person: { home: t('At home'), not_home: t('Away') },
   update: { on: t('Update available'), off: t('Up to date') },
   calendar: { on: t('Event now'), off: t('No event') },
+  plant: { ok: t('Healthy'), problem: t('Needs care') },
 }
 
 const OPEN_CLOSED: [string, string] = [t('Open'), t('Closed')]
@@ -266,6 +267,7 @@ const DC_LABEL: Record<string, string> = {
   gas: t('Gas'),
   plug: t('Plug'),
   connectivity: t('Connectivity'),
+  conductivity: t('Soil nutrients'),
 }
 
 const DOMAIN_LABEL: Record<string, string> = {
@@ -302,19 +304,23 @@ const DOMAIN_LABEL: Record<string, string> = {
   siren: t('Siren'),
   valve: t('Valve'),
   water_heater: t('Water heater'),
+  plant: t('Plant'),
+  lawn_mower: t('Lawn mower'),
 }
 
 /** Name of the entity's kind: the device_class first (Temperature, Humidity, Power...), else the domain */
 export function roleLabel(e?: HassEntity) {
   if (!e) return ''
   const dc = String(e.attributes.device_class ?? '')
+  // A binary sensor of this class reports water where none should be, a sensor how wet the soil is
+  if (dc === 'moisture' && domainOf(e.entity_id) === 'sensor') return t('Soil moisture')
   return DC_LABEL[dc] ?? DOMAIN_LABEL[domainOf(e.entity_id)] ?? domainOf(e.entity_id)
 }
 
 /** Is it a read-only value (sensor, binary sensor, weather, person...)? */
 export function isReading(e?: HassEntity) {
   if (!e) return false
-  return ['sensor', 'binary_sensor', 'weather', 'person', 'device_tracker', 'sun', 'number', 'select', 'input_number', 'input_select', 'input_text', 'update', 'event', 'assist_satellite', 'todo', 'calendar', 'image'].includes(domainOf(e.entity_id))
+  return ['sensor', 'binary_sensor', 'weather', 'person', 'device_tracker', 'sun', 'number', 'select', 'input_number', 'input_select', 'input_text', 'update', 'event', 'assist_satellite', 'todo', 'calendar', 'image', 'plant'].includes(domainOf(e.entity_id))
 }
 
 export const deviceClass = (e?: HassEntity) => String(e?.attributes.device_class ?? '')

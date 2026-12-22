@@ -5,15 +5,19 @@ import { isActive } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import { isApartment } from '@/model/apartment'
 import { isOutdoor } from '@/model/geometry'
+import { producing } from '@/model/energy'
+import { solarOf } from '@/model/houseLook'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import type { Level } from '@/model/types'
 import { useHouseLook } from '@/ui/useHouseLook'
 import { cameraApi, roofView, useView } from './camera'
 import { addWhole } from './cameraFeed'
 import { markShadows } from './frame'
-import { Mist } from './kit/effects'
+import { Mist, useAmbient } from './kit/effects'
+import { newSolarMaterial } from './kit/solar'
 import { roofMaterial, setEaves } from './kit/surface'
 import { CHIMNEY_KINDS, roofGeometry, type RoofGeo } from './roof'
+import { solarGeometry } from './roofSolar'
 import { weatherLight } from './weatherState'
 
 /*
@@ -24,6 +28,8 @@ import { weatherLight } from './weatherState'
  *   roof lifts and fades (like the lid of a dollhouse) and comes down when zooming out. Exposed roofs of the floors below
  *   the active floor (a single storey garage next to a two storey home) follow the same rule.
  * - Always: the roof of the active floor is always shown too. Off: no roof.
+ * Solar panels (Layout.look.solar, scene/roofSolar.ts) belong to the roof: they lift and fade with it, and shine while Home
+ * Assistant's solar sensors say they produce.
  * In first person walk mode all floors and their roofs are drawn (the ceiling covers from inside). The roof is not
  * clickable (whatever is below it gets selected).
  */
@@ -53,6 +59,9 @@ interface Entry {
   id: string
   elevation: number
   geo: RoofGeo
+  /** Solar panels on it */
+  panels: THREE.BufferGeometry | null
+  cells: THREE.MeshStandardMaterial
   /** Roof surface, soffit and fascia (or parapet), ridge caps (or coping), gutter, chimney */
   top: THREE.MeshStandardMaterial
   trim: THREE.MeshStandardMaterial
@@ -102,6 +111,9 @@ export function Roofs() {
   const sig = useLayout((s) => (s.layout ? sigOf(s.layout.levels) : ''))
   // Roof and facade of the home (House exterior in the edit card; the style is in the floor menu too)
   const { roof: style, roofColor, facade } = useHouseLook()
+  const solar = useLayout((s) => solarOf(s.layout))
+  const up = useLayout((s) => s.layout?.up ?? 0)
+  const sunny = useHa((s) => solar !== 'none' && producing(s.entities))
   const geos = useMemo(() => {
     const levels = (useLayout.getState().layout?.levels ?? []).filter((l) => (l.elevation ?? 0) >= 0)
     return levels.flatMap((l) => {
@@ -111,13 +123,13 @@ export function Roofs() {
         levels.filter((o) => (o.elevation ?? 0) > e),
         style,
       )
-      return geo ? [{ id: l.id, elevation: e, geo }] : []
+      return geo ? [{ id: l.id, elevation: e, geo, panels: solarGeometry(geo, solar, up) }] : []
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig, style])
+  }, [sig, style, solar, up])
   useEffect(
     () => () => {
-      for (const { geo } of geos) for (const g of [geo.top, geo.trim, geo.caps, geo.gutter]) g.dispose()
+      for (const { geo, panels } of geos) for (const g of [geo.top, geo.trim, geo.caps, geo.gutter, panels]) g?.dispose()
     },
     [geos],
   )
@@ -133,16 +145,19 @@ export function Roofs() {
         const caps = plain(flat ? dark : shade(roofColor, 0.86), style === 'tile' ? 0.62 : 0.45, style === 'tile' ? 0 : 0.4)
         const gutter = plain(dark, 0.45, 0.4)
         const stack = plain(facade, 0.9)
+        const cells = newSolarMaterial(sunny)
+        cells.transparent = true
         const all = [
+          { m: cells, color: '#ffffff', snow: 0 },
           { m: top, color: base, snow: 0 },
           { m: trim, color: flat ? facade : SOFFIT, snow: 0 },
           { m: caps, color: `#${caps.color.getHexString()}`, snow: 0.85 },
           { m: gutter, color: dark, snow: 0.3 },
           { m: stack, color: facade, snow: 0.15 },
         ]
-        return { ...g, top, trim, caps, gutter, stack, all }
+        return { ...g, cells, top, trim, caps, gutter, stack, all }
       }),
-    [geos, style, roofColor, facade],
+    [geos, style, roofColor, facade, sunny],
   )
   useEffect(
     () => () => {
@@ -162,6 +177,7 @@ export function Roofs() {
   // A flat (apartment mode) has no roof: the roofs stay lifted and hidden, the walls are never "covered"
   const flat = useLayout((s) => isApartment(s.layout))
   const e0 = level?.elevation ?? 0
+  useAmbient(sunny && !flat && pref !== 'off' && mode === 'view' && !plan && (fps || (focus.kind === 'house' && !selected)), true)
   const groups = useRef(new Map<string, THREE.Group>())
   const alpha = useRef(new Map<string, number>())
   const near = useRef(false)
@@ -256,6 +272,7 @@ export function Roofs() {
           <mesh geometry={en.geo.top} material={en.top} castShadow receiveShadow raycast={noRay} />
           <mesh geometry={en.geo.trim} material={en.trim} castShadow receiveShadow={style === 'concrete'} raycast={noRay} />
           <mesh geometry={en.geo.caps} material={en.caps} castShadow raycast={noRay} />
+          {en.panels && <mesh geometry={en.panels} material={en.cells} castShadow receiveShadow raycast={noRay} />}
           {style !== 'concrete' && <mesh geometry={en.geo.gutter} material={en.gutter} castShadow raycast={noRay} />}
           {en.geo.chimneys.map((c) => (
             <Chimney key={c.id} c={c} en={en} />

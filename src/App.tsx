@@ -519,7 +519,7 @@ export default function App() {
       floorPlan: () => floorPlanDebug.get?.() ?? { plans: {}, sessions: {}, planView: useView.getState().plan },
       // Camera commands and framing (tests do not import the camera module: after HMR it would be a second copy)
       cameraPan: (x, z) => cameraApi.pan(x, z),
-      framePose: (rooms, pad) => cameraApi.framePose(rooms, pad),
+      framePose: (rooms, pad, y, home) => cameraApi.framePose(rooms, pad, y, home),
       project: (x, y, z) => cameraApi.project(x, y, z),
       perf: () => import('@/scene/perf').then((m) => ({ ...m.perf })),
       walls: (roomId) =>
@@ -544,6 +544,7 @@ export default function App() {
       bins: () => import('@/scene/bins').then((m) => ({ ...m.binsDebug })),
       homeFlight: () => import('@/scene/camera').then((m) => JSON.parse(JSON.stringify(m.flightDebug))),
       pets: () => import('@/scene/petsDebug').then((m) => m.petsDebug),
+      robots: () => import('@/scene/robotLive').then((m) => m.allRobots()),
       street: () => import('@/scene/streetPlan').then((m) => m.streetDebug),
       roof: () => import('@/scene/camera').then((m) => ({ ...m.roofView })),
       weather: () => import('@/scene/weatherState').then((m) => ({ ...m.weatherDebug, light: { ...m.weatherLight } })),

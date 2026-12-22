@@ -87,7 +87,7 @@ ok(
 ok(before.us.length === 0 && st.us.length === usCount, `The entities of the sample home are in the demo source only while that home is open (before ${before.us.length}, now ${st.us.length}/${usCount})`)
 await shot('overview')
 
-// --- Fog: scales with the distance of the camera to the target (the overview is from ~87 m), absent in plan view (Scene > FogRange) ---
+// --- Fog: scales with the distance of the camera to the target (the overview is from ~60 m), absent in plan view (Scene > FogRange) ---
 const fogNow = () => p.evaluate(async () => ({ d: window.__homescape.camera().distance, fog: (await window.__homescape.lighting()).fog }))
 const fogView = await fogNow()
 await p.evaluate(() => window.__homescape.planView(true))

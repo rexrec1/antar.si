@@ -368,6 +368,7 @@ const SPEC: Partial<Record<ItemKind, { at: [number, number, number]; range: numb
 const BUILT_IN: Partial<Record<ItemKind, { by: 'lamp' | 'work' | 'on'; at: [number, number, number]; range: number; power: number; type: 0 | 1; color: string }>> = {
   rangeHood: { by: 'lamp', at: [0, 1.68, 0], range: 2.6, power: 2.6, type: 1, color: '#ffe2b8' },
   carport: { by: 'lamp', at: [0, 2.2, 0], range: 7, power: 4, type: 0, color: '#ffdcae' },
+  stairs: { by: 'lamp', at: [0, 1.4, 0.3], range: 3.4, power: 1.1, type: 0, color: '#ffd9a8' },
   smartGarden: { by: 'lamp', at: [0, 0.36, 0.05], range: 1.7, power: 0.9, type: 0, color: '#ffe6f4' },
   aquarium: { by: 'lamp', at: [0, 1.15, 0.1], range: 2.4, power: 0.9, type: 0, color: '#bfe6ff' },
   arcade: { by: 'on', at: [0, 1.3, 0.4], range: 2.4, power: 0.8, type: 0, color: '#c59bff' },
@@ -655,9 +656,9 @@ export function computeRoomLights(level: Level, entities: Record<string, HassEnt
     const own = BUILT_IN[it.kind]
     if (own) {
       const all = [e, ...(it.extras ?? []).map((id) => entities[id])].filter((x): x is HassEntity => Boolean(x))
-      const lamp = own.by === 'lamp' ? all.find((x) => x.entity_id.startsWith('light.')) : undefined
+      const lamp = own.by === 'lamp' ? all.find((x) => x.entity_id.startsWith('light.')) ?? (it.kind === 'stairs' ? all.find((x) => x.entity_id.startsWith('switch.')) : undefined) : undefined
       // The lamp of an aquarium is only a bound light: its filter or temperature sensor does not light it
-      const lit = lamp ? isActive(lamp) : own.by === 'work' ? isWorking(all) : it.kind !== 'aquarium' && !!e && !e.entity_id.startsWith('sensor.') && isActive(e)
+      const lit = lamp ? isActive(lamp) : own.by === 'work' ? isWorking(all) : !['aquarium', 'stairs'].includes(it.kind) && !!e && !e.entity_id.startsWith('sensor.') && isActive(e)
       const src = lamp ?? (e?.entity_id.startsWith('light.') ? e : undefined)
       if (lit) push(it, own.at, own.range, own.power, own.type, _c.set(src?.attributes.rgb_color || src?.attributes.color_temp_kelvin ? lightColor(src) : own.color).multiplyScalar(src ? Math.max(0.3, lightLevel(src)) : 1))
       continue

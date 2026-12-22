@@ -110,7 +110,7 @@ export const CATALOG: Record<ItemKind, KindMeta> = {
   washbasin: { label: t('Washbasin'), group: 'bath', domains: [], size: [0.6, 0.45], labelY: 1.1, wall: true },
   shoeCabinet: { label: t('Shoe cabinet'), group: 'furniture', domains: [], size: [1, 0.35], labelY: 1.2, wall: true },
   bookshelf: { label: t('Bookshelf'), group: 'furniture', domains: [], size: [1.2, 0.35], labelY: 2.1, wall: true },
-  plant: { label: t('Potted plant'), group: 'furniture', domains: [], size: [0.45, 0.45], labelY: 1.5 },
+  plant: { label: t('Potted plant'), group: 'furniture', domains: ['plant', 'sensor'], size: [0.45, 0.45], labelY: 1.5 },
   drawerUnit: { label: t('Drawer unit'), group: 'furniture', domains: [], size: [0.42, 0.5], labelY: 0.95 },
   wardrobeSingle: { label: t('Single wardrobe'), group: 'furniture', domains: [], size: [0.6, 0.6], labelY: 2.3, wall: true },
   dresser: { label: t('Dresser with mirror'), group: 'furniture', domains: ['light', 'switch'], size: [1, 0.45], labelY: 1.85, wall: true },
@@ -136,8 +136,8 @@ export const CATALOG: Record<ItemKind, KindMeta> = {
   mouse: { label: t('Mouse'), group: 'decor', domains: [], size: [0.07, 0.11], labelY: 0.12 },
   mousePad: { label: t('Mouse pad'), group: 'decor', domains: [], size: [0.36, 0.28], labelY: 0.1 },
   monitorV: { label: t('Vertical monitor'), group: 'decor', domains: ['switch'], size: [0.4, 0.22], labelY: 0.85 },
-  deskPlant: { label: t('Desk plant'), group: 'decor', domains: [], size: [0.14, 0.14], labelY: 0.32 },
-  deskPalm: { label: t('Mini palm'), group: 'decor', domains: [], size: [0.2, 0.2], labelY: 0.5 },
+  deskPlant: { label: t('Desk plant'), group: 'decor', domains: ['plant', 'sensor'], size: [0.14, 0.14], labelY: 0.32 },
+  deskPalm: { label: t('Mini palm'), group: 'decor', domains: ['plant', 'sensor'], size: [0.2, 0.2], labelY: 0.5 },
   pegboard: { label: t('Pegboard'), group: 'decor', domains: [], size: [0.76, 0.08], labelY: 1.85, wall: true },
   painting: { label: t('Painting'), group: 'decor', domains: [], size: [0.8, 0.05], labelY: 2.05, wall: true },
   aquarium: { label: t('Aquarium'), group: 'decor', domains: ['light', 'switch', 'sensor', 'button'], size: [1, 0.42], labelY: 1.45 },
@@ -210,7 +210,7 @@ export const CATALOG: Record<ItemKind, KindMeta> = {
   workbench: { label: t('Workbench'), group: 'garage', domains: [], size: [1.6, 0.65], labelY: 1.2, wall: true },
   toolWall: { label: t('Tool wall'), group: 'garage', domains: [], size: [1.2, 0.06], labelY: 2.1, wall: true },
   storageRack: { label: t('Metal shelf'), group: 'garage', domains: [], size: [1.2, 0.45], labelY: 2.1, wall: true },
-  stairs: { label: t('Stairs'), group: 'structure', domains: [], size: [1, 3.2], labelY: 3 },
+  stairs: { label: t('Stairs'), group: 'structure', domains: ['light', 'switch'], size: [1, 3.2], labelY: 3 },
   garageDoor: { label: t('Garage door'), group: 'structure', domains: ['cover', 'binary_sensor', 'switch'], size: [2.6, 0.2], labelY: 2.6, wall: true },
   // Front of the house and street; models in kit/street.tsx. Floors like road and sidewalk are drawn as rooms
   // (placement.ts > ROOM_PRESETS).
@@ -226,7 +226,7 @@ export const CATALOG: Record<ItemKind, KindMeta> = {
   busStop: { label: t('Bus stop'), group: 'outdoor', domains: [], size: [3.3, 1.5], labelY: 3.0 },
   steppingStones: { label: t('Stepping stones'), group: 'outdoor', domains: [], size: [2.4, 0.5], labelY: 0.3 },
   rock: { label: t('Rock / stone cluster'), group: 'outdoor', domains: [], size: [1.0, 0.8], labelY: 0.8 },
-  planter: { label: t('Large planter'), group: 'outdoor', domains: [], size: [1.2, 0.5], labelY: 1.0 },
+  planter: { label: t('Large planter'), group: 'outdoor', domains: ['plant', 'sensor'], size: [1.2, 0.5], labelY: 1.0 },
   pergola: { label: t('Pergola / gazebo'), group: 'outdoor', domains: [], size: [3, 3], labelY: 3.0 },
   fountain: { label: t('Fountain / ornamental pond'), group: 'outdoor', domains: ['switch', 'valve'], size: [1.85, 1.85], labelY: 1.55 },
   birdBath: { label: t('Bird bath'), group: 'outdoor', domains: [], size: [0.5, 0.5], labelY: 1.0 },
@@ -348,7 +348,7 @@ export const CATALOG: Record<ItemKind, KindMeta> = {
   // Floating wall shelf; small items stand on it
   wallShelf: { label: t('Wall shelf'), group: 'decor', domains: [], size: [0.8, 0.22], labelY: 1.8, wall: true },
   // Plant in a macrame hanger from the ceiling
-  hangingPlant: { label: t('Hanging plant'), group: 'decor', domains: [], size: [0.36, 0.36], labelY: 2.4 },
+  hangingPlant: { label: t('Hanging plant'), group: 'decor', domains: ['plant', 'sensor'], size: [0.36, 0.36], labelY: 2.4 },
   // Standing (cheval) mirror that tilts between two posts
   chevalMirror: { label: t('Standing mirror'), group: 'decor', domains: [], size: [0.65, 0.5], labelY: 1.85 },
   // Whiteboard: a line per open to-do item, a red pin while a calendar event is on
@@ -815,6 +815,17 @@ export const OPTIONS: Partial<
     note: t('Spot casts a cone of light downward (set its angle below); all directions lights the whole room like a pendant light.'),
   },
   console: { note: t("Bind the console's media player or plug: while it is on, the PlayStation's blue light strip or the Xbox logo lights up.") },
+  robotVacuum: { body: t('Color'), bodyList: [[t('White'), '#f4f4f2'], [t('Black'), '#2a2c33']], bodyDef: '#f4f4f2' },
+  lawnMower: {
+    body: t('Color'),
+    bodyList: [
+      [t('White'), '#e9eaec'],
+      [t('Gray'), '#8f949b'],
+      [t('Orange'), '#e0702e'],
+      [t('Green'), '#3f7f45'],
+    ],
+    bodyDef: '#e9eaec',
+  },
   stickVacuum: {
     body: t('Body color'),
     bodyList: [
@@ -1621,6 +1632,10 @@ export const ITEM_PRESETS: ItemPreset[] = [
   { id: 'windowFixed', kind: 'window', label: t('Fixed window'), sub: t('does not open'), extra: { fixed: true } },
   // Two sashes opening from the middle, each with its own sensor; Opens / Double / Fixed in its card switches it
   { id: 'windowDouble', kind: 'window', label: t('Double window'), sub: t('opens on both sides'), extra: { double: true, len: 1.6 } },
+  // What shades it from outside; the card has the other shades and their colors
+  { id: 'windowShutter', kind: 'window', label: t('Window with roller shutter'), sub: t('rolls down outside'), extra: { variant: 'shutter' } },
+  { id: 'windowLouver', kind: 'window', label: t('Window with outdoor blinds'), sub: t('slats outside'), extra: { variant: 'louver' } },
+  { id: 'windowHinged', kind: 'window', label: t('Window with wooden shutters'), sub: t('two wings outside'), extra: { variant: 'hinged' } },
   // A sliding glass door (patio door): two glass panels, the width is set in its card
   { id: 'doorSliding', kind: 'door', label: t('Sliding glass door'), sub: t('slides open'), extra: { variant: 'sliding', len: SLIDING_DOOR.def } },
   // A passage cut into the wall with no door (an open plan with a wall stub, a hallway arch)

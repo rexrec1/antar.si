@@ -6,9 +6,10 @@ import type { HassEntity } from '@/ha/types'
 import { bindingsOf, ledTag, socketLabel } from '@/model/bindings'
 import { CATALOG, isSlidingDoor, isWallOpening } from '@/model/catalog'
 import { activeLevel, useLayout } from '@/model/layoutStore'
+import { PLANT_KINDS, thirstOf } from '@/model/plants'
 import type { Item, ItemKind, Room } from '@/model/types'
 import { canToggle, MOMENTARY, toggle } from '@/ha/actions'
-import { currentLang, lower, t } from '@/i18n'
+import { currentLang, formatNumber, lower, t } from '@/i18n'
 import { EntityControls } from './Controls'
 
 /*
@@ -37,6 +38,12 @@ const COMPANION: Partial<Record<ItemKind, string[]>> = {
   fridge: ['power', 'energy', 'temperature', 'door'],
   stove: ['power', 'gas', 'smoke'],
   sink: ['moisture'],
+  plant: ['moisture', 'conductivity', 'illuminance'],
+  deskPlant: ['moisture', 'conductivity', 'illuminance'],
+  deskPalm: ['moisture', 'conductivity', 'illuminance'],
+  hangingPlant: ['moisture', 'conductivity', 'illuminance'],
+  planter: ['moisture', 'conductivity', 'illuminance'],
+  flowerBed: ['moisture', 'conductivity', 'illuminance'],
   washbasin: ['moisture'],
   bathtub: ['moisture', 'humidity'],
   sofa: ['occupancy', 'presence'],
@@ -323,6 +330,12 @@ export function quickReadings(item: Item, entities: Record<string, HassEntity>) 
  */
 export function itemStateLabel(item: Item, entity: HassEntity) {
   if (item.kind === 'stickVacuum' && domainOf(entity.entity_id) === 'switch' && !isUnavailable(entity)) return isActive(entity) ? t('Charging') : t('Not charging')
+  // A plant says whether it wants water, and how wet its soil is
+  if (PLANT_KINDS.includes(item.kind)) {
+    const { entities } = useHa.getState()
+    const plant = thirstOf(bindingsOf(item).flatMap((id) => entities[id] ?? []))
+    if (plant) return [plant.thirsty ? t('Needs water') : t('Enough water'), plant.moisture != null && `${formatNumber(plant.moisture, 0)}%`].filter(Boolean).join(' · ')
+  }
   return stateLabel(entity)
 }
 

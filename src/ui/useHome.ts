@@ -1,12 +1,14 @@
 import { useMemo } from 'react'
-import { deviceClass, domainOf, isActive, num } from '@/ha/derive'
+import { deviceClass, domainOf, isActive } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
+import { airOf, averageTemp, ownersOf } from '@/model/air'
 import { bindingsOf, itemLightIds } from '@/model/bindings'
 import { isLightKind, isWallOpening } from '@/model/catalog'
 import { isOutdoor, ownsItem } from '@/model/geometry'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { formatNumber } from '@/i18n'
+import type { Level, Room } from '@/model/types'
 
 /* Derived home data the UI needs: room statistics, counters */
 
@@ -18,8 +20,13 @@ export interface RoomStats {
   lightEntities: HassEntity[]
 }
 
-const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
-
+/** Temperature and humidity of a room: from the sensors bound to its items (main and extras) and those in its HA area (model/air.ts says which ones tell the room's air) */
+export function roomAir(room: Room, level: Level, entities: Record<string, HassEntity>, areaEnts: HassEntity[]) {
+  const bound = level.items.filter((it) => ownsItem(room, it, level.rooms)).flatMap(bindingsOf).map((id) => entities[id]).filter((e): e is HassEntity => Boolean(e))
+  const pool = [...new Set([...areaEnts, ...bound])]
+  const owners = ownersOf(level.items)
+  return { temp: airOf(pool, 'temperature', owners, isOutdoor(room)), humidity: airOf(pool, 'humidity', owners, isOutdoor(room)) }
+}
 
 export function useRoomStats(): Record<string, RoomStats> {
   const level = useLayout((s) => activeLevel(s))
@@ -40,21 +47,10 @@ export function useRoomStats(): Record<string, RoomStats> {
     for (const r of level.rooms) {
       const areaEnts = (r.areaId && byArea.get(r.areaId)) || []
       const items = level.items.filter((it) => ownsItem(r, it, level.rooms))
-      // All entities bound to the items in the room (main + extras) and the entities in the room's HA area
-      const itemEnts = items.flatMap(bindingsOf).map((id) => entities[id]).filter((e): e is HassEntity => Boolean(e))
-      const pool = [...new Set([...areaEnts, ...itemEnts])]
-      const reading = (dc: string) =>
-        pool
-          .filter((e) => e.attributes.device_class === dc && e.entity_id.startsWith('sensor.'))
-          .map((e) => num(e.state))
-          .filter((n): n is number => n != null)
-      const temps = reading('temperature')
-      const hums = reading('humidity')
       // Lamps and lights bound to items (headboard, counter LED, TV backlight...)
       const lightEntities = [...new Set(items.flatMap(itemLightIds))].map((id) => entities[id]).filter((e): e is HassEntity => Boolean(e))
       out[r.id] = {
-        temp: avg(temps),
-        humidity: avg(hums),
+        ...roomAir(r, level, entities, areaEnts),
         lights: lightEntities.length,
         lightsOn: lightEntities.filter(isActive).length,
         lightEntities,
@@ -89,7 +85,7 @@ export function useHomeTotals(stats: Record<string, RoomStats>): HomeTotals {
       lights: st.reduce((a, s) => a + s.lights, 0),
       lightsOn: st.reduce((a, s) => a + s.lightsOn, 0),
       // Indoor rooms only: a terrace, balcony or garden sensor reads the weather, not the home
-      avgTemp: avg((level?.rooms ?? []).filter((r) => !isOutdoor(r)).map((r) => stats[r.id]?.temp).filter((n): n is number => n != null)),
+      avgTemp: averageTemp((level?.rooms ?? []).filter((r) => !isOutdoor(r)).map((r) => stats[r.id]?.temp)),
       // A fixed window (Item.fixed) never opens, whatever a sensor bound to it says; a doorless wall opening is no door
       openings: items.filter((it) => ['door', 'window', 'garageDoor', 'gate', 'drivewayGate'].includes(it.kind) && !(it.kind === 'window' && it.fixed) && !isWallOpening(it) && bindingsOf(it).some((id) => isOpening(entities[id]))).length,
       devicesOn: bound.filter((it) => !isLightKind(it.kind) && ['switch', 'media_player', 'climate', 'fan', 'humidifier', 'vacuum', 'lawn_mower', 'water_heater', 'valve', 'siren'].includes(it.entityId!.split('.')[0]) && isActive(entities[it.entityId!])).length,

@@ -306,7 +306,7 @@ let L = await level()
   const end = await p.evaluate(() => {
     const s = window.__homescape.getState().layout
     const L = s.layout.levels.find((l) => l.id === s.levelId) ?? s.layout.levels[0]
-    return { want: window.__homescape.framePose(L.rooms, 0.4), cam: window.__homescape.camera() }
+    return { want: window.__homescape.framePose(L.rooms, 0.4, 0, true), cam: window.__homescape.camera() }
   })
   const wantD = Math.hypot(...end.want.position.map((v, i) => v - end.want.target[i]))
   const off = Math.hypot(end.cam.target[0] - end.want.target[0], end.cam.target[2] - end.want.target[2])

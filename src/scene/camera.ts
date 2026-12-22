@@ -1,7 +1,7 @@
 import type CameraControlsImpl from 'camera-controls'
 import type { Camera } from 'three'
 import { create } from 'zustand'
-import { bounds } from '@/model/geometry'
+import { bounds, homeBounds } from '@/model/geometry'
 import { useLayout } from '@/model/layoutStore'
 import type { RoofStyle, Room } from '@/model/types'
 import { panelSpace, sheetSpace } from '@/ui/panelState'
@@ -355,7 +355,11 @@ export const cameraApi = {
     }
   },
   /** Test hook: puts the camera somewhere at once (position, then the point it looks at) */
-  look: (px: number, py: number, pz: number, tx: number, ty: number, tz: number) => void controls?.setLookAt(px, py, pz, tx, ty, tz, false),
+  look: (px: number, py: number, pz: number, tx: number, ty: number, tz: number) => {
+    if (!controls) return
+    void controls.setLookAt(px, py, pz, tx, ty, tz, false)
+    void controls.setFocalOffset(0, 0, 0, false)
+  },
   /** Walk mode camera (FpsControls registers it on enter and clears it on exit). */
   setFpsCamera: (cam: Camera | null) => {
     fpsCamera = cam
@@ -415,10 +419,12 @@ export const cameraApi = {
 
   /**
    * Framing: target, camera position (before the focal offset) and focal offset. `frame` applies it; the flight between
-   * homes (scene/HomeFlight.tsx) uses it as the arrival framing. y: height of the floor framed (a flat's street is lower).
+   * homes (scene/HomeFlight.tsx) uses it as the arrival framing. y: height of the floor framed (a flat's street is lower);
+   * home: the rooms are the whole home, its grounds may reach out of the picture (geometry.ts > homeBounds; not while
+   * drawing it, nor in the plan view).
    */
-  framePose: (rooms: Room[], pad = 0, y = 0) => {
-    const b = bounds(rooms)
+  framePose: (rooms: Room[], pad = 0, y = 0, home = false) => {
+    const b = home && !useView.getState().plan && !viewport().edit ? homeBounds(rooms) : bounds(rooms)
     const bb = { minX: b.minX - pad, maxX: b.maxX + pad, minZ: b.minZ - pad, maxZ: b.maxZ + pad }
     const plan = useView.getState().plan
     const d = fit(bb, plan)
@@ -429,9 +435,9 @@ export const cameraApi = {
     return { target: [cx, y, cz] as [number, number, number], position, focal: panelOffset(d) }
   },
   /** Fits the given rooms (or the whole home) into the area not covered by the cards. */
-  frame: (rooms: Room[], pad = 0, y = 0) => {
+  frame: (rooms: Room[], pad = 0, y = 0, home = false) => {
     if (!controls) return
-    const f = cameraApi.framePose(rooms, pad, y)
+    const f = cameraApi.framePose(rooms, pad, y, home)
     controls.setLookAt(...f.position, ...f.target, true)
     controls.setFocalOffset(...f.focal, true)
   },

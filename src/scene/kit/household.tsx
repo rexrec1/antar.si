@@ -15,7 +15,7 @@ import { C } from './palette'
 import { GreenhouseCrops } from './plants'
 import { Ball, Box, Cyl, lathe, mat, ring, Shape, shape, tube } from './primitives'
 import { rockShape } from './street'
-import { waterMaterial } from './surface'
+import { pane, waterMaterial } from './surface'
 import { artTexture } from './textures'
 import type { Visual } from './visual'
 
@@ -967,29 +967,79 @@ export function Toothbrush({ v }: P) {
   )
 }
 
+/** Wall of horizontal boards (w wide, h high, facing +z), 9.5 cm each with a shadow gap */
+const boards = (w: number, h: number) =>
+  shape(`boards-${w},${h}`, () => {
+    const n = Math.round(h / 0.1)
+    const step = h / n
+    const parts = Array.from({ length: n }, (_, i) => new THREE.BoxGeometry(w, step - 0.008, 0.026).translate(0, (i + 0.5) * step - h / 2, 0.013))
+    parts.push(new THREE.BoxGeometry(w, h, 0.02).translate(0, 0, -0.01))
+    const g = mergeGeometries(parts.map((x) => x.toNonIndexed()))
+    parts.forEach((x) => x.dispose())
+    return g
+  })
+
 /**
- * Sauna cabin (a free-standing 1.8 m cabin, indoors or in the garden): wooden walls, a glass door, benches and a stove
- * with stones. While it heats the stones glow, the cabin is lit warm inside and heat shimmers above the stove.
+ * Sauna cabin (1.8 m, indoors or in the garden): walls of thermo wood boards in a black frame, a glass front with the
+ * door, a glass roof (so the inside shows from above), two benches with light below them, a stove with stones, bucket and
+ * thermometer. While it heats the stones glow, the lights under the benches are on and heat shimmers above the stove.
  */
 export function Sauna({ v }: P) {
-  const wood = mat(bodyOf(v, '#c99a63'), { roughness: 0.75 })
+  const color = bodyOf(v, '#a9713f')
+  const wood = mat(color, { roughness: 0.72, finish: 'wood' })
+  const bench = mat('#d9b98a', { roughness: 0.7, finish: 'wood' })
+  const black = mat('#1d1f22', { roughness: 0.45, metalness: 0.25 })
+  const glass = pane('#cfd8d6', 0.16, 0.04)
   const heating = v.on && (v.domain !== 'climate' || v.state !== 'off')
   const stones = useLitMaterial('#5a5e6b', heating, '#ff7a3d', 1, 1.8)
-  const H = 2.0
+  const strip = useLitMaterial('#d9d3c8', heating, '#ffc07a', 1, 1.8)
+  const H = 2.1
+  const W = 1.8
   return (
     <group>
-      <Box size={[1.8, 0.04, 1.8]} position={[0, 0.02, 0]} material={wood} />
-      <Box size={[1.8, H, 0.06]} position={[0, H / 2, -0.87]} material={wood} />
-      <Box size={[0.06, H, 1.8]} position={[-0.87, H / 2, 0]} material={wood} />
-      <Box size={[0.06, H, 1.8]} position={[0.87, H / 2, 0]} material={wood} />
-      <Box size={[1.1, H, 0.06]} position={[-0.35, H / 2, 0.87]} material={wood} />
-      <Box size={[0.6, H - 0.1, 0.02]} position={[0.55, (H - 0.1) / 2 + 0.02, 0.88]} material={clear('#ffd7a8', 0.35, 0.1)} shadow={false} />
-      <Box size={[1.6, 0.06, 0.5]} position={[0, 0.45, -0.55]} material={wood} />
-      <Box size={[1.6, 0.06, 0.45]} position={[0, 0.9, -0.62]} material={wood} />
-      <Box size={[0.4, 0.45, 0.4]} position={[0.55, 0.26, 0.35]} color="#2b2d33" radius={0.02} />
-      {[-0.1, 0, 0.1].flatMap((x) => [-0.08, 0.06].map((z) => <Ball key={`${x}${z}`} r={0.05} position={[0.55 + x, 0.52, 0.35 + z]} material={stones} flat detail={0} />))}
-      {heating && <Glow position={[0, 1.4, 0]} color="#ffb35a" opacity={v.night ? 0.6 : 0.3} size={2.2} />}
-      <group position={[0.55, 0.5, 0.35]}>
+      <Box size={[W, 0.05, W]} position={[0, 0.025, 0]} material={black} />
+      <Box size={[W - 0.08, 0.012, W - 0.08]} position={[0, 0.056, 0]} material={bench} shadow={false} />
+      <mesh geometry={boards(W - 0.1, H - 0.14)} material={wood} position={[0, H / 2, -W / 2 + 0.04]} rotation-y={Math.PI} castShadow receiveShadow />
+      <mesh geometry={boards(W - 0.1, H - 0.14)} material={wood} position={[-W / 2 + 0.04, H / 2, 0]} rotation-y={-Math.PI / 2} castShadow receiveShadow />
+      <mesh geometry={boards(W - 0.1, H - 0.14)} material={wood} position={[W / 2 - 0.04, H / 2, 0]} rotation-y={Math.PI / 2} castShadow receiveShadow />
+      {/* Light wood inside */}
+      <Box size={[W - 0.12, H - 0.16, 0.012]} position={[0, H / 2, -W / 2 + 0.056]} material={bench} shadow={false} />
+      <Box size={[0.012, H - 0.16, W - 0.12]} position={[-W / 2 + 0.056, H / 2, 0]} material={bench} shadow={false} />
+      <Box size={[0.012, H - 0.16, W - 0.12]} position={[W / 2 - 0.056, H / 2, 0]} material={bench} shadow={false} />
+      {[-1, 1].flatMap((x) => [-1, 1].map((z) => <Box key={`${x}${z}`} size={[0.06, H, 0.06]} position={[(x * (W - 0.06)) / 2, H / 2, (z * (W - 0.06)) / 2]} material={black} />))}
+      {[-1, 1].map((k) => (
+        <group key={k}>
+          <Box size={[W, 0.09, 0.07]} position={[0, H + 0.005, (k * (W - 0.07)) / 2]} material={black} />
+          <Box size={[0.07, 0.09, W]} position={[(k * (W - 0.07)) / 2, H + 0.005, 0]} material={black} />
+        </group>
+      ))}
+      <Box size={[W - 0.12, 0.012, W - 0.12]} position={[0, H + 0.03, 0]} material={glass} shadow={false} />
+      {/* Glass front: a fixed pane and the door with its wooden handle */}
+      <Box size={[1.0, H - 0.1, 0.014]} position={[-0.34, H / 2, W / 2 - 0.03]} material={glass} shadow={false} />
+      <Box size={[0.62, H - 0.14, 0.014]} position={[0.5, H / 2, W / 2 - 0.018]} material={glass} shadow={false} />
+      <Box size={[0.028, H - 0.1, 0.03]} position={[0.175, H / 2, W / 2 - 0.03]} material={black} />
+      <Box size={[0.035, 0.42, 0.04]} position={[0.25, 1.05, W / 2 + 0.012]} material={bench} />
+      {/* Benches of slats, light below them */}
+      {[
+        [0.46, -0.28, 0.5],
+        [0.92, -0.62, 0.42],
+      ].map(([y, z, d]) => (
+        <group key={y}>
+          {[-1, 0, 1].map((k) => (
+            <Box key={k} size={[W - 0.16, 0.035, d / 3 - 0.014]} position={[0, y, z + (k * d) / 3]} material={bench} />
+          ))}
+          <Box size={[W - 0.16, 0.07, 0.025]} position={[0, y - 0.05, z + d / 2 - 0.03]} material={bench} />
+          <Box size={[W - 0.24, 0.012, 0.012]} position={[0, y - 0.09, z + d / 2 - 0.05]} material={strip} shadow={false} />
+        </group>
+      ))}
+      <Box size={[0.62, 0.2, 0.03]} position={[-0.45, 1.13, -W / 2 + 0.16]} rotation-x={-0.3} material={bench} />
+      <Box size={[0.4, 0.5, 0.36]} position={[0.58, 0.33, 0.52]} material={black} radius={0.02} />
+      {[-0.12, 0, 0.12].flatMap((x) => [-0.09, 0.03, 0.12].map((z) => <Ball key={`${x}${z}`} r={0.055} position={[0.58 + x, 0.6 + ((x * 50 + z * 70) % 3) * 0.008, 0.5 + z]} material={stones} flat detail={0} />))}
+      <Cyl r={0.085} rTop={0.1} h={0.16} position={[-0.6, 0.14, 0.5]} material={bench} segments={16} />
+      <Cyl r={0.103} h={0.014} position={[-0.6, 0.2, 0.5]} material={black} segments={16} />
+      <Cyl r={0.06} h={0.012} position={[W / 2 - 0.07, 1.45, 0.1]} rotation-z={Math.PI / 2} material={black} segments={20} />
+      {heating && <Glow position={[0, 1.3, 0]} color="#ffb35a" opacity={v.night ? 0.5 : 0.22} size={1.9} />}
+      <group position={[0.58, 0.62, 0.52]}>
         <Mist active={heating} y={0.1} size={0.4} color="#fff3e4" />
       </group>
     </group>

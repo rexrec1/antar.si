@@ -21,7 +21,7 @@ import { mountCenter, mountY, setMountY, setWallMount } from './mount'
 import type { FloorMaterial, Item, ItemKind, Room, RoomType } from '@/model/types'
 import { currentLang, floorNumber, lower, msg, t, tc, tn } from '@/i18n'
 import { clampFloor, DEFAULT_BUILDING_FLOOR, isApartment, MAX_BUILDING_FLOOR } from '@/model/apartment'
-import { ACCENTS, FACADE_COLORS, ROOF_COLORS, ROOF_STYLES } from '@/model/houseLook'
+import { ACCENTS, FACADE_COLORS, ROOF_COLORS, ROOF_STYLES, SOLAR, solarOf } from '@/model/houseLook'
 import { useHouseLook } from './useHouseLook'
 import { useView } from '@/scene/camera'
 import { BindingEditor, BindingSummary, itemName, itemStateLabel } from './Bindings'
@@ -2008,6 +2008,7 @@ function HomeType() {
 /** How the house looks from outside (Layout.look, model/houseLook.ts): roof, facade, cladding around the front door. Every change is one undo step. */
 function HouseExterior() {
   const look = useHouseLook()
+  const solar = useLayout((s) => solarOf(s.layout))
   const flat = useLayout((s) => isApartment(s.layout))
   const { setLook } = useLayout.getState()
   const names = (list: [string, string][]) => list.map(([name, hex]) => [t(name), hex] as [string, string])
@@ -2030,6 +2031,16 @@ function HouseExterior() {
               <Swatches list={names(ROOF_COLORS)} value={look.roofColor} onPick={(roofColor) => setLook({ roofColor })} />
             </div>
           )}
+          <div className="grid gap-1.5">
+            <span className={label}>{t('Solar panels on the roof')}</span>
+            <div className="flex gap-1.5" role="radiogroup" aria-label={t('Solar panels on the roof')}>
+              {SOLAR.map(([id, name]) => (
+                <button key={id} type="button" role="radio" aria-checked={solar === id} data-solar={id} title={t(name)} className={seg(solar === id)} onClick={() => setLook({ solar: id })}>
+                  {t(name)}
+                </button>
+              ))}
+            </div>
+          </div>
         </>
       )}
       <div className="grid gap-1.5">

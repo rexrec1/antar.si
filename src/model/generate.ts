@@ -5,6 +5,8 @@ import { bindingsOf, TV_BACKLIGHT, withBinding } from './bindings'
 import { CATALOG, CONSOLE_LEN, STRIP_SIZES, stripWidth } from './catalog'
 import { APERTURE_INSET, isAperture, isOutdoor, WALL_IN, wallRuns } from './geometry'
 import { connectRooms, foldName, keywords as kw, nameText, plainName, ROOM_WORDS } from './doors'
+import { powerRole } from './energy'
+import { isSoil, plantName, potsOf } from './plants'
 import { FLOOR_HEATING, joins, namedExtra, namedKind } from './recognize'
 import { blocksDoor, CEILING, checkItem, footprints, layerOf, surfaceAt } from './rules'
 import { uid } from './ids'
@@ -761,7 +763,8 @@ export function kindFor(e: HassEntity, model = ''): ItemKind | null {
     case 'lock':
       return 'door'
     case 'cover':
-      if (any(PROJECTOR, SCREEN).test(n)) return 'projectorScreen'
+      // "Screens" are also fabric shades in front of windows
+      if (PROJECTOR.test(n) || (SCREEN.test(n) && !['shade', 'blind', 'curtain', 'shutter', 'awning'].includes(dc))) return 'projectorScreen'
       if (dc === 'garage' || (GARAGE.test(n) && !['window', 'shutter', 'blind', 'shade', 'curtain'].includes(dc))) return 'garageDoor'
       if (dc === 'gate' || GATE.test(n)) return 'drivewayGate'
       if (dc === 'awning' || AWNING.test(n)) return 'awning'
@@ -780,9 +783,13 @@ export function kindFor(e: HassEntity, model = ''): ItemKind | null {
       if (dc === 'connectivity' && any(COMPUTER, /\bmac\b|windows/).test(n)) return 'computer'
       if (dc === 'connectivity' && ROUTER.test(n)) return 'router'
       return null
+    case 'plant':
+      return 'plant'
     case 'sensor':
+      if (isSoil(e)) return 'plant'
       if (['carbon_dioxide', 'pm25', 'aqi', 'volatile_organic_compounds'].includes(dc)) return 'airQuality'
-      if ((dc === 'power' || dc === 'energy') && SOLAR.test(n)) return 'solarPanel'
+      // The panels themselves lie on the roof (houseLook.ts > solarOf); their inverter hangs in the house
+      if (dc === 'power' ? powerRole(e)?.role === 'solar' : dc === 'energy' && SOLAR.test(n)) return 'solarInverter'
       return dc === 'temperature' ? 'tempSensor' : null
     default:
       return null
@@ -872,7 +879,7 @@ const ON_SURFACE: Partial<Record<ItemKind, ItemKind[]>> = {
 }
 
 const SINGLETON: ItemKind[] = ['tv', 'console', 'radiator', 'boiler', 'diffuser', 'robotVacuum', 'door', 'tempSensor', 'alarmPanel', 'thermostat', 'powerMeter', 'solarInverter', 'smartHub']
-const DOMAIN_ORDER = ['climate', 'water_heater', 'media_player', 'assist_satellite', 'humidifier', 'light', 'fan', 'vacuum', 'lawn_mower', 'cover', 'valve', 'lock', 'alarm_control_panel', 'siren', 'camera', 'device_tracker', 'remote', 'binary_sensor', 'event', 'sensor', 'switch']
+const DOMAIN_ORDER = ['climate', 'water_heater', 'media_player', 'assist_satellite', 'humidifier', 'light', 'fan', 'vacuum', 'lawn_mower', 'cover', 'valve', 'lock', 'alarm_control_panel', 'siren', 'camera', 'device_tracker', 'remote', 'binary_sensor', 'event', 'plant', 'sensor', 'switch']
 
 /** Rooms a device goes to when Home Assistant names no area for it, best first: rooms by name, then by type */
 const HOME_OF: [ItemKind[], (RegExp | RoomType)[]][] = [
@@ -880,6 +887,7 @@ const HOME_OF: [ItemKind[], (RegExp | RoomType)[]][] = [
   [['washer', 'dryer', 'ironingBoard'], [LAUNDRY, 'bathroom', TECH_ROOM, 'other', 'kitchen']],
   [['fridge', 'freezer', 'wineFridge', 'oven', 'stove', 'rangeHood', 'dishwasher', 'microwave', 'coffeeMachine', 'kettle', 'airFryer', 'blender', 'toaster', 'multicooker', 'standMixer', 'waterDispenser', 'smartGarden'], ['kitchen']],
   [['toothbrush', 'bathScale', 'towelWarmer', 'exhaustFan'], ['bathroom']],
+  [['plant'], ['living', 'office', 'other', 'bedroom']],
   [['alarmPanel', 'doorbell', 'intercom', 'keypad', 'chime', 'accessPoint'], ['entrance', 'other', 'living']],
   [['acUnit', 'radiator', 'thermostat', 'tv', 'avReceiver', 'subwoofer', 'soundbar', 'voiceAssistant', 'irBlaster', 'router', 'woodStove', 'fireplace', 'turntable'], ['living']],
   [['car', 'evCharger', 'motorcycle', 'bicycle', 'eScooter', 'garageDoor', 'generator', 'tractor'], ['garage', 'garden', 'terrace']],
@@ -1004,11 +1012,22 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     .filter((e) => !skip.has(e.entity_id) && DOMAIN_ORDER.includes(domainOf(e.entity_id)))
     .sort((a, b) => DOMAIN_ORDER.indexOf(domainOf(a.entity_id)) - DOMAIN_ORDER.indexOf(domainOf(b.entity_id)))
 
+  // The readings of one plant (soil, light, temperature) belong to one plant
+  const pots = potsOf(candidates.filter((e) => domainOf(e.entity_id) === 'plant' || namedKind(e) === undefined), registry.entityDevice)
+  const potted = new Map<string, Item>()
+
   for (const e of candidates) {
     const model = registry.entityModel?.[e.entity_id] ?? ''
-    const kind = kindFor(e, model)
-    if (!kind) continue
-    const name = friendlyName(e)
+    const pot = pots.get(e.entity_id)
+    const known = pot ? 'plant' : kindFor(e, model)
+    if (!known) continue
+    let kind: ItemKind = known
+    const plant = pot && potted.get(pot)
+    if (plant) {
+      join(plant, e)
+      continue
+    }
+    const name = (pot && plantName(friendlyName(e))) || friendlyName(e)
     const lname = nameText(name)
 
     // One more entity of a machine that is in the plan already (same device): its door, its power
@@ -1027,6 +1046,8 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
       unplaced.push(e.entity_id)
       continue
     }
+
+    if (kind === 'plant' && isOutdoor(room)) kind = room.type === 'garden' ? 'flowerBed' : 'planter'
 
     const here = itemsIn(room)
     const same = here.find((i) => joins(i, e, kind))
@@ -1092,6 +1113,7 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     const spare = here.find((i) => i.kind === kind && !i.entityId)
     if (spare) {
       Object.assign(spare, { entityId: e.entity_id, name }, kind === 'window' ? extraFor(kind, e, model) : {})
+      if (pot) potted.set(pot, spare)
       continue
     }
     if (SINGLETON.includes(kind) && here.some((i) => i.kind === kind)) {
@@ -1162,6 +1184,7 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
       stripStem.set(it.id, stemOf(e.entity_id))
       it.name = CATALOG.powerStrip.label
     }
+    if (pot) potted.set(pot, it)
     items.push(it)
   }
 
@@ -1180,8 +1203,10 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     const room = rooms.find((r) => inRoom(r, it.x, it.z))
     if (!room?.areaId) continue
     const have = it.extras ?? []
+    // Not what a fridge or a plant measures
+    const taken = new Set(items.flatMap((i) => (i.kind === 'tempSensor' ? [] : bindingsOf(i))))
     const extras = Object.values(entities)
-      .filter((e) => !have.includes(e.entity_id) && domainOf(e.entity_id) === 'sensor' && ['temperature', 'humidity'].includes(String(e.attributes.device_class)))
+      .filter((e) => !taken.has(e.entity_id) && domainOf(e.entity_id) === 'sensor' && ['temperature', 'humidity'].includes(String(e.attributes.device_class)))
       .filter((e) => registry.entityArea[e.entity_id] === room.areaId && !skip.has(e.entity_id))
       .map((e) => e.entity_id)
       .slice(0, 3)

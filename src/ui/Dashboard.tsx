@@ -36,6 +36,7 @@ import { deviceClass, domainOf, friendlyName, isActive, isReading, isUnavailable
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { t, tc, tn } from '@/i18n'
+import { averageTemp } from '@/model/air'
 import { bindingsOf, itemLightIds } from '@/model/bindings'
 import { arrange, isHidden, isPinned, isRowHidden, place, roomKey, rowOrder, step, stepPin, stepRow, toggleHidden, togglePin, toggleRow } from '@/model/dashboardLayout'
 import { inRoom, isOutdoor, isStreetSurface, ownsItem } from '@/model/geometry'
@@ -50,7 +51,7 @@ import { useCameras } from './cameraState'
 import { KIND_ICON } from './kindIcons'
 import PeopleRows from './PeopleRows'
 import { useCameraList } from './useCameraList'
-import { fmt } from './useHome'
+import { fmt, roomAir } from './useHome'
 
 /*
  * Dashboard: the "Dashboard" tab of the top bar. The rooms of every floor as cards, with a direct control on each device
@@ -357,13 +358,7 @@ function RoomCard({ room, level, entities, areaEnts, onOpen }: { room: Room; lev
   const rows = arrange(keys, rowOrder(dash, card))
     .filter((k) => editing || !isRowHidden(dash, card, k))
     .map((k) => at.get(k)!)
-  const pool = [...areaEnts, ...rows.map((r) => r.e)]
-  const reading = (dc: string) => {
-    const xs = pool.filter((e) => e.entity_id.startsWith('sensor.') && deviceClass(e) === dc).map((e) => num(e.state)).filter((n): n is number => n != null)
-    return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null
-  }
-  const temp = reading('temperature')
-  const hum = reading('humidity')
+  const { temp, humidity: hum } = useMemo(() => roomAir(room, level, entities, areaEnts), [room, level, entities, areaEnts])
   const lightsOn = lights.filter(isActive)
   return (
     <section className={cardCls} data-dash-room={room.name}>
@@ -561,8 +556,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
   const media = all.filter((e) => e.entity_id.startsWith('media_player.') && isActive(e))
   const people = all.filter((e) => e.entity_id.startsWith('person.'))
   // Average temperature of the indoor rooms (a terrace or garden sensor reads the weather, not the home)
-  const temps = levels.flatMap((l) => l.rooms).filter((r) => !isOutdoor(r)).flatMap((r) => (r.areaId ? (byArea.get(r.areaId) ?? []) : [])).filter((e) => e.entity_id.startsWith('sensor.') && deviceClass(e) === 'temperature').map((e) => num(e.state)).filter((n): n is number => n != null)
-  const avgTemp = temps.length ? temps.reduce((a, b) => a + b, 0) / temps.length : null
+  const avgTemp = useMemo(() => averageTemp(levels.flatMap((l) => l.rooms.filter((r) => !isOutdoor(r)).map((r) => roomAir(r, l, entities, (r.areaId && byArea.get(r.areaId)) || []).temp))), [levels, entities, byArea])
   const CONTROL = ['light', 'switch', 'fan', 'cover', 'climate', 'media_player', 'lock', 'humidifier', 'vacuum', 'lawn_mower', 'valve', 'water_heater', 'siren']
   const unplaced = all.filter((e) => CONTROL.includes(domainOf(e.entity_id)) && !bound.has(e.entity_id) && !registry?.skip.includes(e.entity_id))
 

@@ -1,4 +1,3 @@
-import { useFrame } from '@react-three/fiber'
 import { useRef } from 'react'
 import * as THREE from 'three'
 import { domainOf, isActive, num } from '@/ha/derive'
@@ -7,7 +6,8 @@ import { bodyOf, entitiesOf, keep, MONO, openness, planeG, textTexture, tint, us
 import { Glow, useAmbient, useLitMaterial } from './effects'
 import { C } from './palette'
 import { Box, Cyl, mat } from './primitives'
-import { pane, surfaceTime } from './surface'
+import { panelGeometry, solarMaterial } from './solar'
+import { pane } from './surface'
 import type { Visual } from './visual'
 
 /*
@@ -312,10 +312,6 @@ export function Carport({ v }: P) {
   const producing = all.some((e) => domainOf(e.entity_id) === 'sensor' && ['W', 'kW'].includes(String(e.attributes.unit_of_measurement)) && (num(e.state) ?? 0) > 0)
   const frame = mat(bodyOf(v, IRON), { roughness: 0.4, metalness: 0.2 })
   useAmbient(solar && producing, true)
-  useFrame(({ clock }) => {
-    if (solar && producing) surfaceTime.value = clock.elapsedTime
-  })
-  const cell = mat('#1b2747', { roughness: 0.16, metalness: 0.35, emissive: producing ? '#3f6bd8' : '#000000', emissiveIntensity: producing ? 0.25 : 0 })
   return (
     <group>
       {[-1.5, 1.5].flatMap((x) => [-2.45, 0, 2.45].map((z) => <Box key={`${x},${z}`} size={[0.09, 2.3, 0.09]} position={[x, 1.15, z]} material={frame} />))}
@@ -331,16 +327,7 @@ export function Carport({ v }: P) {
       {solar ? (
         [-0.77, 0.77].flatMap((x) =>
           [-1.83, 0, 1.83].map((z) => (
-            <group key={`${x},${z}`} position={[x, 2.43, z]}>
-              <Box size={[1.48, 0.03, 1.76]} material={mat('#c9ccd0', { metalness: 0.4, roughness: 0.35 })} />
-              <Box size={[1.44, 0.004, 1.72]} position-y={0.0165} material={cell} shadow={false} />
-              {[-0.5, -0.25, 0, 0.25, 0.5].map((k) => (
-                <Box key={k} size={[1.44, 0.002, 0.008]} position={[0, 0.0195, k * 1.15]} color="#9fb0c8" shadow={false} />
-              ))}
-              {[-0.36, 0, 0.36].map((k) => (
-                <Box key={k} size={[0.008, 0.002, 1.72]} position={[k, 0.0195, 0]} color="#9fb0c8" shadow={false} />
-              ))}
-            </group>
+            <mesh key={`${x},${z}`} geometry={panelGeometry(1.48, 1.76)} material={solarMaterial(producing)} position={[x, 2.43, z]} castShadow receiveShadow />
           )),
         )
       ) : (
