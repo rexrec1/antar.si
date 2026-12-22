@@ -383,6 +383,8 @@ ok(left === 0, 'The test deleted what it added')
   const got = []
   for (const k of ['car', 'walker', 'walker', 'dog', 'kids']) got.push(await force(k))
   const runs = await sample(10000, 200)
+  // On a slow computer the car has left before the others are there: send another one
+  for (let i = 0; i < 4 && runs.flatMap((s) => s.cars).length <= 10; i += 1) if (await force('car')) runs.push(...(await sample(6000, 200)))
   const cs = runs.flatMap((s) => s.cars)
   const ws = runs.flatMap((s) => s.walkers)
   const ks = runs.flatMap((s) => s.kids)

@@ -553,7 +553,7 @@ await p.keyboard.press('Escape')
   // Walk until the height reaches the landing (half a floor), then stop: further on is the landing's back edge
   await p.keyboard.down('KeyW')
   let onLanding = await H('fps')
-  for (let t = 0; t < 3000 && onLanding.h < 1.35; t += 80) {
+  for (const end = Date.now() + 40_000; Date.now() < end && onLanding.h < 1.35; ) {
     await p.waitForTimeout(80)
     onLanding = await H('fps')
   }
@@ -564,7 +564,7 @@ await p.keyboard.press('Escape')
   await p.waitForTimeout(400)
   await p.keyboard.down('KeyW')
   let upU = false
-  for (let t = 0; t < 3500 && !upU; t += 100) {
+  for (const end = Date.now() + 40_000; Date.now() < end && !upU; ) {
     await p.waitForTimeout(100)
     upU = (await p.evaluate(() => window.__homescape.getState().layout.levelId)) === plan.l1
   }

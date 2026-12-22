@@ -9,9 +9,9 @@ import type { HassEntity } from './types'
  */
 
 /** Covers that let someone (or a car) in; curtains, blinds and awnings are harmless */
-const WAY_IN = ['garage', 'gate', 'door']
+export const WAY_IN = ['garage', 'gate', 'door']
 /** Items that let someone in: whatever moves them is held, also a motor that does not say what it is and the relay of an old garage door */
-const WAY_ITEMS: ItemKind[] = ['garageDoor', 'gate', 'drivewayGate', 'barrier', 'door', 'intercom']
+export const WAY_ITEMS: ItemKind[] = ['garageDoor', 'gate', 'drivewayGate', 'barrier', 'door', 'intercom']
 
 /** Whether the next press of the device's main button (ha/actions.ts > toggle) needs a held press; kind: the item it is bound to */
 export function needsHold(e?: HassEntity, kind?: ItemKind): boolean {

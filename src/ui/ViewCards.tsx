@@ -30,6 +30,7 @@ import { regenerateFromHa } from './regenerate'
 import { RoomIcon } from './RoomIcon'
 import { roomIcon } from './roomIcons'
 import { RoomLights } from './RoomLights'
+import { RoutineButtons } from './RoutineDialog'
 import { rich } from './rich'
 import { tintIn } from './tints'
 import { dayText, useClock } from './useClock'
@@ -434,6 +435,7 @@ export function Overview({ stats }: { stats: Record<string, RoomStats> }) {
             </div>
           )}
           <AttentionTop />
+          {missing < boundIds.length && <RoutineButtons className="grid grid-cols-2 gap-2" />}
           <Scenes />
           {rooms.length > 0 && (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-2">

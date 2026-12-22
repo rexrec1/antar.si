@@ -20,6 +20,7 @@ import { weekday } from './Forecast'
 import { screenDim } from './kiosk'
 import { mediaWords } from './MediaControl'
 import { PhotoFrame } from './PhotoFrame'
+import { saidGoodNight, useRoutine } from './routine'
 import { useSaver } from './saverState'
 import { SkyIcon } from './SkyIcon'
 import { useTablet } from './tablet'
@@ -210,11 +211,12 @@ function PhotoFace({ onEmpty }: { onEmpty: () => void }) {
   )
 }
 
-/** Bedtime (people in the 3D home go to bed then too), or an alarm that is set to night */
+/** Bedtime (people in the 3D home go to bed then too), an alarm that is set to night, or "Good night" was pressed here */
 function useAsleep() {
   const now = useClock()
   const armed = useHa((s) => Object.values(s.entities).some((e) => e.state === 'armed_night' && e.entity_id.startsWith('alarm_control_panel.')))
-  return armed || lateNight(now.getTime())
+  const slept = useRoutine((s) => s.slept)
+  return armed || lateNight(now.getTime()) || saidGoodNight(slept, now.getTime())
 }
 
 /** How dark the clock is at night, and the real screen of a tablet with Fully Kiosk Browser (0-255) */

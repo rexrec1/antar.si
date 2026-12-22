@@ -8,7 +8,9 @@ part can be changed.
 - [Turning the wall tablet on](#turning-the-wall-tablet-on)
 - [Keeping the screen on](#keeping-the-screen-on)
 - [The clock](#the-clock)
+- [Photos](#photos)
 - [The PIN](#the-pin)
+- [Leaving and good night](#leaving-and-good-night)
 - [What helps in daily use](#what-helps-in-daily-use)
 - [If the tablet is slow](#if-the-tablet-is-slow)
 
@@ -103,6 +105,37 @@ not need it. Locks and alarms that ask for a code in Home Assistant still ask fo
 the front door at all, give it a Home Assistant user of its own and leave the lock out of its plan.
 
 If you forget it, clear the site data of the browser: the plan comes back from Home Assistant.
+
+## Leaving and good night
+
+Two buttons in the card of the home (and on the Dashboard) see to the whole home at once. Each opens a window that first
+shows what is still on, open or unlocked:
+
+| | **Leaving** | **Good night** |
+| --- | --- | --- |
+| Lights | all inside; the ones outside if you want | all but the bedrooms; those if you want |
+| Music and TV | off | off, not in the bedrooms |
+| Air conditioning, fans | off | stay as they are |
+| Door locks | locked | locked |
+| Garage and gate | if you want | closed |
+| Windows with a motor | closed | closed, not in the bedrooms |
+| Blinds and curtains | if you want | closed |
+| Robot vacuum | starts if you want | |
+| Alarm | away | night |
+
+Every line has a switch, and a press on a line with several devices lets you leave single ones out (the lamp of the
+aquarium). The tablet remembers both. **Also run** adds a scene or a script of Home Assistant, for instance one that lowers
+the heating. Open doors and windows that cannot be closed from here, and a stove or an iron that is still on, are named at
+the top.
+
+After the press every line gets a check mark when its devices have followed, and says which one does not answer.
+
+On a tablet on the wall, **Leaving** does not lock you in: the lock of the front door, the light in its room, the garage
+and the alarm wait until the door has been opened and closed again (with a door contact bound to the door in **Edit**),
+or for a minute (without one). **Now** does not wait, **Stop** leaves the rest as it is. Any other lock waits too while
+its own door stands open. On a phone nothing waits: whoever presses it there is on the way already. After **Good night**
+the light in the room of the tablet stays on for 45 seconds (if the tablet is in your plan: the item **Wall tablet**),
+and the tablet shows the dark clock.
 
 ## What helps in daily use
 

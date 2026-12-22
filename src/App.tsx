@@ -40,6 +40,7 @@ import { guarded } from '@/ui/pin'
 import PinPad from '@/ui/PinPad'
 import QuickPill from '@/ui/QuickPill'
 import Saver from '@/ui/Saver'
+import RoutineDialog from '@/ui/RoutineDialog'
 import SettingsDialog from '@/ui/SettingsDialog'
 import { useTablet } from '@/ui/tablet'
 import { useCameras } from '@/ui/cameraState'
@@ -703,6 +704,7 @@ export default function App() {
       <PlanHistory />
       <HomeScreenGuide />
       <SettingsDialog onConnect={() => setConnectOpen(true)} />
+      <RoutineDialog />
       <PinPad />
       <Saver />
       <TimerDone />

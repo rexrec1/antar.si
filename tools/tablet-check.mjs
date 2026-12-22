@@ -35,6 +35,7 @@ const start = () =>
     const e = (entity_id, state, attributes = {}, last_changed = ago(5)) => ({ entity_id, state, attributes, last_changed })
     const list = [
       e('light.kitchen', 'off', { friendly_name: 'Kitchen light' }),
+      e('light.hall', 'off', { friendly_name: 'Hall light' }),
       e('lock.front', 'locked', { friendly_name: 'Front lock' }),
       e('binary_sensor.front_door', 'on', { friendly_name: 'Front door', device_class: 'door' }, ago(2)),
       e('sensor.motion_battery', '8', { friendly_name: 'Motion sensor battery', device_class: 'battery', unit_of_measurement: '%' }),
@@ -142,6 +143,7 @@ const start = () =>
           items: [
             { id: 'door', kind: 'door', x: 2, z: 3.79, rot: Math.PI, entityId: 'lock.front', extras: ['binary_sensor.front_door'] },
             { id: 'lamp', kind: 'pendant', x: 6.5, z: 2, rot: 0, entityId: 'light.kitchen' },
+            { id: 'hallLamp', kind: 'pendant', x: 2, z: 2, rot: 0, entityId: 'light.hall' },
             { id: 'thermo', kind: 'tempSensor', x: 5, z: 0.07, rot: 0, entityId: 'sensor.kitchen_temperature' },
             { id: 'meter', kind: 'powerMeter', x: 0.8, z: 0.12, rot: 0, entityId: 'sensor.grid_power', extras: ['sensor.solar_power'] },
             { id: 'washer', kind: 'washer', x: 3.4, z: 0.36, rot: 0, entityId: 'switch.washer', extras: ['sensor.washer_power'] },
@@ -579,6 +581,112 @@ const stored = (key) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 
   const text = answered ? await p.locator('[data-assist-answer]').innerText() : ''
   ok(text === 'Turned on (en: turn on something nice)', `The search asks Assist when nothing in the plan fits (${text})`)
   await p.keyboard.press('Escape')
+}
+
+// --- "Leaving" and "Good night": the whole home with one press ---
+{
+  await change('light.kitchen', 'on')
+  await change('light.hall', 'on')
+  await change('media_player.kitchen', 'playing')
+  await change('lock.front', 'unlocked')
+  await change('binary_sensor.front_door', 'on')
+  await change('alarm_control_panel.home', 'disarmed')
+  const row = (task) => `#routine [data-task="${task}"]`
+  const states = () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#routine [data-task]')].map((x) => [x.dataset.task, x.dataset.state])))
+  const run = () => p.getAttribute('#routine', 'data-run')
+  await p.click('aside [data-routine="leave"]')
+  await seen('#routine')
+  const s = await states()
+  const text = (await p.locator('#routine').innerText()).replace(/\s+/g, ' ')
+  await p.waitForTimeout(400)
+  await p.screenshot({ path: 'shots/tablet-leaving.png' })
+  ok(
+    s.lights === 'todo' && s.players === 'todo' && s.locks === 'todo' && s.garage === 'settled' && s.alarm === 'todo' && /2 lights on/.test(text) && /Unlocked: Front lock/.test(text) && /Kitchen speaker/.test(text) && /Still open Hall/.test(text),
+    `"Leaving" shows what is still on, unlocked and open (${JSON.stringify(s)})`,
+  )
+  // The music may go on, the kitchen lamp stays as it is: both are remembered
+  await p.click('#routine-players')
+  await p.click(`${row('lights')} [aria-expanded]`)
+  await p.click('[data-routine-device="light.kitchen"]')
+  await p.click('#routine-close')
+  await gone('#routine')
+  await p.click('aside [data-routine="leave"]')
+  await seen('#routine')
+  const kept = await p.locator(row('lights')).innerText()
+  ok((await states()).players === 'off' && /1 light on · 1 stays as it is/.test(kept.replace(/\s+/g, ' ')), `A line that was switched off and a lamp that was left out are remembered (${kept.replace(/\s+/g, ' ')})`)
+
+  // On the wall the lock, the light in the hall and the alarm wait until the door has closed behind whoever leaves
+  await p.click(`${row('lights')} [aria-expanded]`)
+  await p.click('[data-routine-device="light.kitchen"]')
+  await change('binary_sensor.front_door', 'off')
+  let from = (await calls()).length
+  const sent = async () => (await calls()).slice(from).map((c) => `${c.domain}.${c.service}:${[c.data.entity_id].flat().join('+')}`)
+  await p.click('#routine-go')
+  const first = await sent()
+  const rest = await p.locator('#routine-rest').innerText()
+  const waits = await run()
+  await change('light.kitchen', 'off')
+  await change('binary_sensor.front_door', 'on')
+  await p.waitForTimeout(1200)
+  const outside = await sent()
+  await change('binary_sensor.front_door', 'off')
+  await until(async () => (await sent()).length >= 3, 6000)
+  const closed = await sent()
+  ok(
+    first.join() === 'light.turn_off:light.kitchen' && waits === 'waits' && /closed behind you/.test(rest) && outside.length === 1 && closed.join() === 'light.turn_off:light.kitchen,light.turn_off:light.hall,lock.lock:lock.front',
+    `Whoever leaves is not locked in: the light in the hall and the lock follow when the door has closed (${first.join()} / ${closed.slice(1).join()})`,
+  )
+  await change('light.hall', 'off')
+  await p.waitForTimeout(700)
+  const early = (await sent()).length
+  await change('lock.front', 'locked')
+  await until(async () => (await sent()).length > early)
+  const armed = (await sent()).at(-1)
+  await change('alarm_control_panel.home', 'arming')
+  const over = await until(async () => (await run()) === 'over')
+  await p.screenshot({ path: 'shots/tablet-left.png' })
+  ok(early === 3 && armed === 'alarm_control_panel.alarm_arm_away:alarm_control_panel.home' && over && (await until(async () => !(await p.isVisible('#routine')), 9000)), `The alarm comes last, then the window closes by itself (${armed})`)
+
+  // Whoever stays after all stops it: the door is not locked, the alarm not set
+  await change('alarm_control_panel.home', 'disarmed')
+  await change('lock.front', 'unlocked')
+  await p.click('aside [data-routine="leave"]')
+  await seen('#routine')
+  from = (await calls()).length
+  await p.click('#routine-go')
+  await p.click('#routine-stop')
+  await change('binary_sensor.front_door', 'on')
+  await p.waitForTimeout(700)
+  await change('binary_sensor.front_door', 'off')
+  await p.waitForTimeout(2600)
+  ok((await gone('#routine')) && (await sent()).length === 0, `Stopped in time, nothing is locked and no alarm set (${(await sent()).join() || 'no commands'})`)
+
+  // At night: with the code of the alarm, a lamp that does not follow is named, then the tablet goes dark
+  await change('light.kitchen', 'on')
+  await change('alarm_control_panel.home', 'disarmed', { code_format: 'number' })
+  await p.click('aside [data-routine="night"]')
+  await seen('#routine')
+  await p.click('#routine-go')
+  const asks = (await run()) === '' && (await p.isVisible('#routine [data-keypad]'))
+  for (const n of '1234') await p.click(`#routine [data-keypad] button:has-text("${n}")`)
+  await p.screenshot({ path: 'shots/tablet-night.png' })
+  from = (await calls()).length
+  await p.click('#routine-go')
+  await until(async () => (await sent()).some((c) => c.startsWith('lock.')))
+  await change('media_player.kitchen', 'off')
+  await change('lock.front', 'locked')
+  await until(async () => (await sent()).some((c) => c.startsWith('alarm')))
+  const arm = (await calls()).at(-1)
+  await change('alarm_control_panel.home', 'armed_night')
+  const late = await until(async () => (await states()).lights === 'late', 25_000)
+  const names = (await p.locator(row('lights')).innerText()).replace(/\s+/g, ' ')
+  ok(asks && arm?.service === 'alarm_arm_night' && arm.data.code === '1234' && (await sent()).some((c) => c.startsWith('media_player.turn_off')) && late && /Does not answer: Kitchen light/.test(names), `"Good night" asks for the code, sets the alarm and says what does not follow (${arm?.service}, ${names})`)
+  await p.click('#routine-done')
+  ok(await seen('#saver.saver-night'), 'After "Good night" the tablet shows the dark clock')
+  await p.mouse.click(600, 400)
+  await gone('#saver')
+  await change('light.kitchen', 'off')
+  await change('alarm_control_panel.home', 'disarmed', { code_format: null })
 }
 
 // --- The connection drops and comes back ---

@@ -664,19 +664,24 @@ let L = await level()
     await w.evaluate(([id, e]) => window.__homescape.getState().layout.updateItem(id, { entityId: e, led: 'cabinet' }), [counter.id, led])
     await focus(roomAt(WL, counter.x, counter.z).id, w)
     const cp = await w.evaluate(([x, z]) => window.__homescape.project(x, 0.5, z), [counter.x, counter.z])
+    const doors = async () => (await w.evaluate(() => window.__homescape.bins()))[counter.id] ?? false
     await w.touchscreen.tap(cp.x, cp.y)
     await until(() => w.isVisible('[data-quick-doors]'), 4000)
-    const doors0 = (await w.evaluate(() => window.__homescape.bins()))[counter.id] ?? false
+    const doors0 = await doors()
     const hasDoors = await w.isVisible('[data-quick-doors]')
     const l0 = (await w.evaluate((id) => window.__homescape.entity(id), led))?.state
     const pw = await still('[data-quick-toggle]', w)
     if (pw) await w.touchscreen.tap(pw.x + pw.width / 2, pw.y + pw.height / 2)
     await w.waitForTimeout(400)
     const l1 = (await w.evaluate((id) => window.__homescape.entity(id), led))?.state
+    // The pill stays for 5 seconds: on a slow computer it may be gone by now, then the counter is tapped again
+    if (!(await w.isVisible('[data-quick-doors]'))) {
+      await w.touchscreen.tap(cp.x, cp.y)
+      await until(() => w.isVisible('[data-quick-doors]'), 4000)
+    }
     const dr = await still('[data-quick-doors]', w)
     if (dr) await w.touchscreen.tap(dr.x + dr.width / 2, dr.y + dr.height / 2)
-    await w.waitForTimeout(400)
-    const doors1 = (await w.evaluate(() => window.__homescape.bins()))[counter.id] ?? false
+    const doors1 = await until(doors, 4000)
     ok(!doors0 && hasDoors && l1 !== l0 && doors1, `Tapping a counter bound to a light does not open the doors, the pill shows: LED (${l0} -> ${l1}) and doors (opened ${doors1}) on the pill`)
     await ictx.close()
   }

@@ -11,6 +11,9 @@
 - **The washing machine has finished**: the home says so with a melody, a chip, a line on the clock and a green display on the
   machine in the 3D home, until someone opens it or presses "Emptied". Also for the dryer, the dishwasher and a 3D printer:
   by the state of the machine, or by a power sensor of its plug.
+- **Leaving and Good night**: two buttons for the whole home. They show what is still on, open or unlocked, then turn off the
+  lights and players, lock the doors, close the blinds and set the alarm; every line can be switched off and single devices
+  left out. On the wall the front door locks when it has closed behind you, and every device that does not follow is named.
 - **Photo frame**: while nobody uses the wall tablet it can show your own photos from Home Assistant's media, with a small
   clock, the weather and what is worth knowing right now (Settings > Wall tablet > What it shows).
 - **Music and radio**: press a speaker or a TV and choose from its library: stations, playlists, albums. What was chosen last

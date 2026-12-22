@@ -1,4 +1,4 @@
-import { domainOf, isActive } from './derive'
+import { domainOf, isActive, num } from './derive'
 import { useHa } from './store'
 import type { HassEntity } from './types'
 
@@ -127,6 +127,8 @@ export const setWaterTemp = (e: HassEntity, temperature: number) => call('water_
 export const setWaterMode = (e: HassEntity, operation_mode: string) => call('water_heater', 'set_operation_mode', { entity_id: e.entity_id, operation_mode })
 export const setValvePosition = (e: HassEntity, p: number) => call('valve', 'set_valve_position', { entity_id: e.entity_id, position: Math.round(p) })
 export const coverCommand = (e: HassEntity, cmd: 'open_cover' | 'close_cover' | 'stop_cover') => call('cover', cmd, { entity_id: e.entity_id })
+/** Several blinds, windows or doors in one command */
+export const moveCovers = (ids: string[], cmd: 'open_cover' | 'close_cover' | 'stop_cover') => call('cover', cmd, { entity_id: ids })
 export const mediaCommand = (e: HassEntity, cmd: 'media_next_track' | 'media_previous_track' | 'volume_mute') =>
   call('media_player', cmd, cmd === 'volume_mute' ? { entity_id: e.entity_id, is_volume_muted: !e.attributes.is_volume_muted } : { entity_id: e.entity_id })
 /** Plays something from its library (ha/media.ts) */
@@ -134,6 +136,12 @@ export const playMedia = (e: HassEntity, what: { id: string; type: string }) => 
 /** Several speakers play the same: another one joins the player, or leaves the group again */
 export const joinPlayer = (e: HassEntity, other: string) => call('media_player', 'join', { entity_id: e.entity_id, group_members: [other] })
 export const unjoinPlayer = (id: string) => call('media_player', 'unjoin', { entity_id: id })
+/** Switches a player off; one that cannot be switched off stops, or at least pauses */
+export function playerOff(e: HassEntity) {
+  const features = num(e.attributes.supported_features)
+  const can = (bit: number) => features == null || (features & bit) !== 0
+  return call('media_player', can(256) ? 'turn_off' : can(4096) ? 'media_stop' : 'media_pause', { entity_id: e.entity_id })
+}
 export const selectSource = (e: HassEntity, source: string) => call('media_player', 'select_source', { entity_id: e.entity_id, source })
 export const vacuumCommand = (e: HassEntity, cmd: 'start' | 'pause' | 'return_to_base' | 'locate') => call('vacuum', cmd, { entity_id: e.entity_id })
 /** Cleans these areas only (Home Assistant 2026.3 or newer; ha/cleaning.ts tells which ones the robot knows) */

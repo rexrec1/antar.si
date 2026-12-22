@@ -62,6 +62,7 @@ import { HoldButton } from './HoldButton'
 import { KIND_ICON } from './kindIcons'
 import PeopleRows from './PeopleRows'
 import { RoomIcon } from './RoomIcon'
+import { RoutineButtons } from './RoutineDialog'
 import { nameIn } from './shortName'
 import { guarded } from './pin'
 import { Switch } from './Switch'
@@ -848,6 +849,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
                 {resetAsk ? t('Click again to reset') : t('Reset layout')}
               </button>
             )}
+            {!editing && <RoutineButtons pill className="flex flex-wrap gap-2.5" />}
             {lightsOn.length > 0 && !editing && (
               <button type="button" id="dash-lights-off" onClick={() => (tick(), switchLights(lightsOn.map((l) => l.entity_id), false))} className="glass flex h-11 touch-manipulation items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold">
                 <Power size={16} className="text-sun" />
