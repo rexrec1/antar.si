@@ -1,6 +1,6 @@
-import { ArrowDown, ArrowUp, Lock, LockOpen, Minus, Pause, Play, Plus, Power, Square, Sun, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowUp, Lock, LockOpen, Pause, Play, Power, Square, Sun, type LucideIcon } from 'lucide-react'
 import { createElement, type CSSProperties, type ReactNode } from 'react'
-import { canToggle, coverCommand, MOMENTARY, mediaPlayPause, setBrightness, setTemperature, toggle } from '@/ha/actions'
+import { canToggle, coverCommand, MOMENTARY, mediaPlayPause, setBrightness, toggle } from '@/ha/actions'
 import { domainOf, friendlyName, isActive, isReading, isUnavailable, num, roleLabel, stateLabel, supportsBrightness } from '@/ha/derive'
 import { needsHold } from '@/ha/guard'
 import { isSettable } from '@/ha/helpers'
@@ -13,8 +13,8 @@ import { domainIcon } from './domainIcons'
 import { tick } from './haptics'
 import { HoldButton } from './HoldButton'
 import { Switch } from './Switch'
+import { TargetSteps } from './TargetSteps'
 import { inkOn, lightFill, tintIn } from './tints'
-import { fmt } from './useHome'
 import { lastRun, RowSlider, RowValue, RunButton, wantsSlider } from './Values'
 
 /*
@@ -45,21 +45,9 @@ export function RowControl({ e, tint, kind }: { e: HassEntity; tint: string; kin
   if (isSettable(e) && e.state !== 'unavailable') return <RowValue e={e} />
   if (isUnavailable(e)) return <span className="text-[12.5px] text-ink-3">{t('Unavailable')}</span>
   if (d === 'climate') {
-    const target = num(e.attributes.temperature)
-    const step = num(e.attributes.target_temp_step) ?? 0.5
     return (
       <div className="flex items-center gap-1">
-        {target != null && (
-          <>
-            <button type="button" className={round} aria-label={t('Lower target')} onClick={() => (tick(), setTemperature(e, target - step))}>
-              <Minus size={17} />
-            </button>
-            <span className="w-12 text-center text-[15px] font-semibold tabular-nums">{fmt(target)}°</span>
-            <button type="button" className={round} aria-label={t('Raise target')} onClick={() => (tick(), setTemperature(e, target + step))}>
-              <Plus size={17} />
-            </button>
-          </>
-        )}
+        <TargetSteps e={e} button={round} value="text-[15px]" />
         <span className="ml-1.5 flex">
           <Switch on={on} tint={tint} onChange={run} label={t('Turn climate on or off')} />
         </span>

@@ -78,7 +78,7 @@ export function EntityControls({ e, item }: { e: HassEntity; item?: Item }) {
     case 'light':
       return <LightControl e={e} />
     case 'climate':
-      return <ClimateControl e={e} />
+      return <ClimateControl key={e.entity_id} e={e} />
     case 'cover':
       return <CoverControl e={e} item={item} />
     case 'media_player':

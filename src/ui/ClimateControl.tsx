@@ -1,11 +1,13 @@
 import { Droplets, Fan, Flame, Minus, Plus, Power, Snowflake, Sparkles, ThermometerSun, type LucideIcon } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef } from 'react'
 import { setFanMode, setHvacMode, setPresetMode, setSwingMode, setTemperature, setTempRange } from '@/ha/actions'
 import { isUnavailable, num } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
 import { wordOf } from '@/ha/words'
 import { formatNumber, t } from '@/i18n'
 import { tick } from './haptics'
+import { targetOf } from './TargetSteps'
+import { useDraft } from './useDraft'
 
 /*
  * Climate control (boiler, air conditioner), like in HomeKit and Home Assistant. Round dial: drag the target temperature
@@ -191,10 +193,7 @@ export function ClimateControl({ e }: { e: HassEntity }) {
   const f = num(a.supported_features) ?? 0
   const dead = isUnavailable(e)
   const mode = MODE[e.state] ?? MODE.off
-  const min = num(a.min_temp) ?? 7
-  const max = num(a.max_temp) ?? 35
-  const step = num(a.target_temp_step) ?? 0.5
-  const target = num(a.temperature)
+  const { min, max, step, target, snap } = targetOf(e)
   const low = num(a.target_temp_low)
   const high = num(a.target_temp_high)
   const hasTarget = target != null && (f === 0 || (f & CLIMATE_FEATURE.TARGET_TEMPERATURE) !== 0)
@@ -202,26 +201,11 @@ export function ClimateControl({ e }: { e: HassEntity }) {
   const current = num(a.current_temperature)
   const action = typeof a.hvac_action === 'string' ? ACTION[a.hvac_action] : undefined
 
-  // Draft: the value picked with the dial or + / − that has not gone to HA yet (or not come back from HA)
-  const [draft, setDraft] = useState<number | null>(null)
-  const [draftRange, setDraftRange] = useState<[number, number] | null>(null)
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
-  const later = (fn: () => unknown, delay: number, clear: () => void) => {
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => void Promise.resolve(fn()).finally(() => window.setTimeout(clear, 900)), delay)
-  }
-  const sendTarget = (v: number, final: boolean) => {
-    setDraft(v)
-    later(() => setTemperature(e, v), final ? 0 : 700, () => setDraft(null))
-  }
-  const sendRange = (lo: number, hi: number) => {
-    setDraftRange([lo, hi])
-    later(() => setTempRange(e, lo, hi), 700, () => setDraftRange(null))
-  }
-  const shown = draft ?? target ?? min
-  const snap = (v: number) => Math.round(Math.min(max, Math.max(min, Math.round(v / step) * step)) * 100) / 100
-  const [lo, hi] = draftRange ?? [low ?? min, high ?? max]
+  // Drafts: the value picked with the dial or + / − that has not gone to HA yet (or not come back from HA)
+  const one = useDraft<number>((v) => setTemperature(e, v))
+  const range = useDraft<[number, number]>(([lo, hi]) => setTempRange(e, lo, hi))
+  const shown = one.draft ?? target ?? min
+  const [lo, hi] = range.draft ?? [low ?? min, high ?? max]
 
   const modes = list(a.hvac_modes)
   return (
@@ -230,7 +214,7 @@ export function ClimateControl({ e }: { e: HassEntity }) {
       <div className="grid justify-items-center">
         {hasTarget ? (
           <div className="relative grid justify-items-center">
-            <Dial value={shown} min={min} max={max} step={step} color={mode.color} current={current} disabled={dead} onChange={sendTarget} />
+            <Dial value={shown} min={min} max={max} step={step} color={mode.color} current={current} disabled={dead} onChange={one.set} />
             <div className="pointer-events-none absolute inset-x-0 top-[62px] grid justify-items-center text-center">
               <p className="text-[13px] font-semibold text-ink-2">{action ?? mode.label}</p>
               <p id={`clim-target-${e.entity_id}`} className="text-[50px] font-semibold leading-[1.1] tracking-[-0.03em] tabular-nums">
@@ -240,7 +224,7 @@ export function ClimateControl({ e }: { e: HassEntity }) {
             </div>
             {/* The dial is open at the bottom: the buttons stand in the gap */}
             <div className="-mt-9 w-[172px]">
-              <Stepper value={shown} step={step} snap={snap} disabled={dead} onSet={(v) => sendTarget(v, false)} />
+              <Stepper value={shown} step={step} snap={snap} disabled={dead} onSet={(v) => one.set(v)} />
             </div>
           </div>
         ) : hasRange ? (
@@ -248,8 +232,8 @@ export function ClimateControl({ e }: { e: HassEntity }) {
             <p className="text-center text-[13px] text-ink-2">
               {[current != null ? t('Now {temperature}', { temperature: deg(current, 0.1) }) : null, action].filter(Boolean).join(' · ')}
             </p>
-            <Stepper label={t('Heat below')} value={lo} step={step} snap={snap} disabled={dead} onSet={(v) => sendRange(Math.min(v, hi - step), hi)} />
-            <Stepper label={t('Cool above')} value={hi} step={step} snap={snap} disabled={dead} onSet={(v) => sendRange(lo, Math.max(v, lo + step))} />
+            <Stepper label={t('Heat below')} value={lo} step={step} snap={snap} disabled={dead} onSet={(v) => range.set([Math.min(v, hi - step), hi])} />
+            <Stepper label={t('Cool above')} value={hi} step={step} snap={snap} disabled={dead} onSet={(v) => range.set([lo, Math.max(v, lo + step)])} />
           </div>
         ) : (
           <div className="py-1 text-center">

@@ -1,14 +1,15 @@
-import { Blinds, ChevronDown, ChevronUp, House, Lock, LockOpen, type LucideIcon, Minus, Pause, Play, Plus, Power, ShieldCheck, ShieldOff, Square } from 'lucide-react'
+import { Blinds, ChevronDown, ChevronUp, House, Lock, LockOpen, type LucideIcon, Pause, Play, Power, ShieldCheck, ShieldOff, Square } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { coverCommand, MOMENTARY, mediaPlayPause, setBrightness, setFanPercentage, setTemperature, toggle, vacuumCommand } from '@/ha/actions'
+import { coverCommand, MOMENTARY, mediaPlayPause, setBrightness, setFanPercentage, toggle, vacuumCommand } from '@/ha/actions'
 import { domainOf, isActive, num } from '@/ha/derive'
 import { needsHold } from '@/ha/guard'
 import type { HassEntity } from '@/ha/types'
-import { formatNumber, t, tc } from '@/i18n'
+import { t, tc } from '@/i18n'
 import type { Item } from '@/model/types'
 import { tick } from './haptics'
 import { HOLD_MS, useHold } from './HoldButton'
 import { useQuick } from './quickState'
+import { TargetSteps } from './TargetSteps'
 import { onTint, tintIn, tintOf } from './tints'
 
 /*
@@ -161,26 +162,7 @@ export function QuickExtras({ target, item }: { target: HassEntity; item?: Item 
     return <QuickSlider value={num(target.attributes.percentage) ?? 0} label={t('Fan speed')} onSet={(v) => void setFanPercentage(target, v)} />
   }
   if (d === 'climate' && target.state !== 'off') {
-    const temp = num(target.attributes.temperature)
-    if (temp == null) return null
-    const step = num(target.attributes.target_temp_step) ?? 0.5
-    const min = num(target.attributes.min_temp) ?? 7
-    const max = num(target.attributes.max_temp) ?? 35
-    const set = (v: number) => {
-      keep()
-      void setTemperature(target, Math.min(max, Math.max(min, Math.round(v / step) * step)))
-    }
-    return (
-      <div className="flex shrink-0 items-center gap-0.5">
-        <button type="button" className={ghost} onClick={() => set(temp - step)} aria-label={t('Lower temperature')} title={t('Lower temperature')} data-quick-minus>
-          <Minus size={15} />
-        </button>
-        <span className="min-w-12 text-center text-[13px] font-semibold tabular-nums text-ink pointer-coarse:text-[14px]">{formatNumber(temp, 1, step < 1 ? 1 : 0)}°</span>
-        <button type="button" className={ghost} onClick={() => set(temp + step)} aria-label={t('Raise temperature')} title={t('Raise temperature')} data-quick-plus>
-          <Plus size={15} />
-        </button>
-      </div>
-    )
+    return <TargetSteps key={target.entity_id} e={target} button={ghost} value="text-[13px] pointer-coarse:text-[14px]" onPress={keep} />
   }
   if (d === 'media_player' && on && target.state !== 'standby') {
     const playing = target.state === 'playing'

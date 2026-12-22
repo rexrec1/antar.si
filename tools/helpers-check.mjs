@@ -322,6 +322,45 @@ const names = (sel) => p.$$eval(`${sel} [data-entity-row]`, (els) => els.map((x)
   await p.keyboard.press('Escape')
 }
 
+// --- Minus and plus of a thermostat: quick presses add up and go out as one command, also when the card closes at once ---
+{
+  await p.evaluate(() => {
+    const H = window.__homescape
+    H.fakeEntity({ entity_id: 'climate.kitchen', state: 'heat', attributes: { friendly_name: 'Kitchen heating', temperature: 20, current_temperature: 19.4, target_temp_step: 0.5, min_temp: 7, max_temp: 21.5, hvac_modes: ['off', 'heat'], supported_features: 1 }, last_changed: new Date().toISOString() })
+    window.__thermostat = H.getState().layout.addItem('thermostat', 7, 0.1, 0, 'climate.kitchen')
+    H.select(null)
+  })
+  /** Presses a button several times in quick succession, as a thumb does */
+  const presses = (sel, n) =>
+    p.evaluate(
+      async ([sel, n]) => {
+        for (let i = 0; i < n; i++) {
+          document.querySelector(sel).click()
+          await new Promise((r) => setTimeout(r, 90))
+        }
+      },
+      [sel, n],
+    )
+  await tab('Dashboard')
+  await p.waitForSelector('#dashboard [data-target-steps="climate.kitchen"]')
+  let from = (await calls()).length
+  await presses('#dashboard [data-target-steps="climate.kitchen"] [data-target-plus]', 4)
+  const shown = await p.locator('#dashboard [data-target-steps="climate.kitchen"]').innerText()
+  await until(async () => (await calls()).length > from)
+  await p.waitForTimeout(1000)
+  const out = (await calls()).slice(from).map((c) => `${c.domain}.${c.service} ${c.data.temperature}`)
+  ok(out.join() === 'climate.set_temperature 21.5' && /21\.5°/.test(shown), `Four quick presses on plus raise the target up to its limit and send one command (${shown.trim()}: ${out.join() || 'nothing'})`)
+  await tab('View')
+  await p.evaluate(() => window.__homescape.select({ type: 'item', id: window.__thermostat }))
+  await p.waitForSelector('aside button[aria-label="Decrease"]')
+  from = (await calls()).length
+  await presses('aside button[aria-label="Decrease"]', 2)
+  await p.evaluate(() => window.__homescape.select(null))
+  await until(async () => (await calls()).length > from)
+  const kept = (await calls()).slice(from).map((c) => `${c.service} ${c.data.temperature}`)
+  ok(kept.join() === 'set_temperature 19', `What was set on the card goes out also when the card closes right away (${kept.join() || 'nothing'})`)
+}
+
 // --- The samples have scenes that do something ---
 {
   await p.evaluate(() => window.__homescape.demo())

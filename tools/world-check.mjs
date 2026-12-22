@@ -180,13 +180,17 @@ let L = await level()
   await focus(roomAt(L, ac.x, ac.z).id)
   const ap = await p.evaluate(([x, z]) => window.__homescape.project(x, 2.15, z), [ac.x, ac.z])
   await p.mouse.move(ap.x, ap.y, { steps: 4 })
-  const plus = await still('[data-quick-plus]')
+  const plus = await still('[data-quick] [data-target-plus]')
   if (plus) {
     await p.mouse.move(plus.x + plus.width / 2, plus.y + plus.height / 2)
     await p.mouse.click(plus.x + plus.width / 2, plus.y + plus.height / 2)
-    await p.waitForTimeout(400)
   }
-  const t1 = (await entity(ac.entityId))?.attributes?.temperature
+  // The command goes out a moment after the last press (ui/useDraft.ts)
+  let t1 = 22
+  for (const end = Date.now() + 5000; plus && t1 === 22 && Date.now() < end; ) {
+    await p.waitForTimeout(200)
+    t1 = (await entity(ac.entityId))?.attributes?.temperature
+  }
   ok(Boolean(plus) && t1 === 22.5, `Target temperature -/+ on the pill of a running air conditioner (22 -> ${t1})`)
   await p.evaluate((e) => window.__homescape.setEntity(e), e0)
   await p.mouse.move(5, 450)
