@@ -442,7 +442,7 @@ All HA access goes through the `HaSource` interface: `subscribe`, `callService`,
   - While Space is held, items, rooms, handles and tools receive no events; the camera pans even over an item.
   - Double click: focus a room or item; double click on empty ground: the whole home.
   - Keyboard (`App.tsx > useShortcuts`): **WASD** and the arrows pan (⇧ faster; in Edit the arrows nudge the selected item 5 cm, ⇧ 25 cm, the selected room 25 cm), **Q / E** rotate 45°, `+`/`-` zoom, `F` focus, `Esc` releases placement first, then the tool, then the selection, `R`/`⇧R` rotate the ghost while placing, else the selected item, `Delete` deletes, `⌘Z`/`⇧⌘Z`. Also `P` (right panel), `T` (roof), ⌘K / Ctrl+K or `/` (search).
-  - The full list of controls is in the UI: the `?` card in the map controls (it also has rotate left/right buttons). A hint toast shows once on first open. On short screens the tool column folds its less used buttons behind "..." (`#tools-more`, `#tools-list`).
+  - The full list of controls is in the UI: the `?` card in the map controls (it also has rotate left/right buttons). A hint toast shows once on first open. On short screens, and in Edit already below 1000 px of height (the build bar needs the room), the tool column folds its less used buttons behind "..." (`#tools-more`, `#tools-list`; the checks press them through `tools/tool-column.mjs`).
   - After a behavior change run `npm run check:controls` (intermediate screenshots go to `shots/`). In tests the drag start point must not land on furniture (the item would be dragged); the center of a room label is safe.
 - **Selection look (`scene/Selection.tsx`):** no ellipse on the floor. A single selection gets (1) an inverted hull outline on every solid mesh of the item (a shell inflated along smoothed normals with its back faces drawn; a fixed 3.5 px on screen; pushed behind the body so only the outline shows; counted in `perf.outlines`), (2) the real 3D bounding box with thick lines drawn over everything, (3) the rules' footprint rectangles (`rules.ts > localFootprints`, two parts for an L counter) with a translucent fill and line. Area selection: a dashed box and no outline; hover: only a faint footprint; an invalid move: everything in alarm red. Measuring happens on the next frame (meshes built, matrices updated). Do not use drei `Outlines`: inside a portal it could not read the screen size and drew a giant blob over the scene.
 - **Placement (build bar, `ui/BuildBar.tsx`):**
@@ -694,6 +694,20 @@ Rules:
 - **App:** publish prebuilt images for the app in `homescape/` (it builds from the repository on first install today).
 - **Lovelace card:** also distribute through HACS as a dashboard card.
 - **Rooms:** switching a room's furniture template in place.
+
+### In progress (22 December 2026, version 0.7.1)
+
+For the session that goes on with this work. Take a line out once it is done.
+
+- **Automatic plan** (`model/generate.ts`, `model/doors.ts`), found on a home of 14 areas, not written yet:
+  - No door between two outdoor rooms: there is no wall between them (today one stands free between terrace and garden).
+  - One front door: pass it to `connectRooms` before the interior doors, on an outer wall of the hall (today the terrace gets a second one next to it).
+  - Rooms in the middle of the house have no outer wall, so their window lands in an inner one. From 7 indoor rooms on, or with several floors: a back row and a front row with a hall between them (a corridor with an arm to the front door), living rooms at the front right with the terrace before them, garage on the left with a driveway. Smaller homes keep the rows of today (the checks use the coordinates of the sample home).
+  - Floors of Home Assistant (`config/floor_registry/list`, `floor_id` of an area) become floors of the plan, with stairs at the same place in every hall. Stairs above stairs need two changes first: no railing where the next flight starts (`stairwell.ts > railEdges`) and, in the walk, the flight nearest to the height one stands at (`FpsControls.tsx`).
+- **To look at:** solar panels on the roof (`kit/solar.ts`: the glare of the sun is capped, no picture taken yet).
+- **To run on the final code:** `persons`, `sound`, `home`, `data`, `building`, `street`, `world`, `dashboard`, `demo`, `devices`, `tablet`, then `check:floor-plan` and `npm run perf` (fills in PERF_NUMBERS in section 5).
+- **Pictures of the README** that do not exist yet: `night.png`, `cameras.png`, `clock.png`; new ones of `overview.png` and `dashboard.png` (`npm run media`).
+- **Counts of the checks** in section 2 for the suites that have grown.
 
 ---
 
