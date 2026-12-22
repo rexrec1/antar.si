@@ -44,7 +44,7 @@ void main() {
 
 const LOOK = {
   day: { zenith: [0.72, 0.82, 1.0], horizon: [1.0, 0.985, 0.96], ground: [0.5, 0.47, 0.43], key: [0.56, 0.76, 0.6], keyColor: [5.2, 4.7, 4.0], fill: [0.9, 1.05, 1.3], strip: [2.4, 2.5, 2.7] },
-  night: { zenith: [0.05, 0.07, 0.17], horizon: [0.13, 0.16, 0.3], ground: [0.03, 0.03, 0.055], key: [-0.45, 0.8, 0.4], keyColor: [0.9, 1.15, 1.9], fill: [0.1, 0.12, 0.24], strip: [0.34, 0.38, 0.62] },
+  night: { zenith: [0.06, 0.075, 0.12], horizon: [0.15, 0.17, 0.23], ground: [0.035, 0.035, 0.042], key: [-0.45, 0.8, 0.4], keyColor: [1.1, 1.25, 1.65], fill: [0.12, 0.135, 0.19], strip: [0.4, 0.43, 0.55] },
 } as const
 
 const vec = (a: readonly number[]) => ({ value: new THREE.Vector3(a[0], a[1], a[2]) })

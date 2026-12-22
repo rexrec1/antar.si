@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { isOutdoor, rectsOf, WALL_H, WALL_T } from '@/model/geometry'
-import type { Item, Level, Rect } from '@/model/types'
+import type { Item, Level, Rect, RoofStyle } from '@/model/types'
 
 /*
  * Roof. The roof of each floor covers the part of its indoor rooms (rooms, garage) that upper floors do not cover: in a two
@@ -10,8 +10,9 @@ import type { Item, Level, Rect } from '@/model/types'
  * edge leaning against an upper floor is not an eave, the roof rises towards it). For any right-angled plan (L, T, U)
  * planar faces, valleys at inner corners and hips at outer corners come out by themselves. It is computed on a grid
  * aligned with the room edges (chessboard distance transform, heights at grid corners); faces are flat shaded. The eaves
- * overhang the wall by 40 cm, have a soffit and a fascia board and sit on top of the walls (LIFT). A fireplace gets a
- * chimney through the roof. Displayed by Scene > Roofs (visible from afar, lifts when zooming in).
+ * overhang the wall by 40 cm, have a soffit, a fascia board and a gutter and sit on top of the walls (LIFT); ridges and
+ * hips are capped. A fireplace or stove gets a chimney through the roof. Displayed by Scene > Roofs (visible from afar,
+ * lifts when zooming in), which also draws the tiles or metal sheets (a shader, kit/surface.ts > roofMaterial).
  */
 
 export const ROOF_PITCH = 0.62
@@ -28,9 +29,16 @@ const THICK = 0.12
 const LIFT = THICK + ROOF_PITCH * (WALL_T / 2) + 0.01
 
 export interface RoofGeo {
+  /** The roof surface (or the flat roof's slab) */
   top: THREE.BufferGeometry
+  /** Soffit and fascia (or the flat roof's parapet) */
   trim: THREE.BufferGeometry
-  chimneys: { x: number; z: number; y0: number; y1: number }[]
+  /** Caps on ridges and hips (or the coping on the parapet) */
+  caps: THREE.BufferGeometry
+  /** Gutters along the eaves; empty on a flat roof */
+  gutter: THREE.BufferGeometry
+  /** id: the fireplace or stove below */
+  chimneys: { id: string; x: number; z: number; y0: number; y1: number }[]
   /** Area it covers (for display) */
   box: { minX: number; maxX: number; minZ: number; maxZ: number; maxY: number }
 }
@@ -48,13 +56,103 @@ function cellFor(rects: Rect[]) {
   return 0.15
 }
 
-/** Flat concrete roof: slab top 20 cm above the wall, parapet 50 cm above the slab, 15 cm thick */
+/** Flat roof: slab top 20 cm above the wall, parapet 50 cm above the slab, 15 cm thick */
 const SLAB = 0.2
 const PARAPET_H = 0.5
 const PARAPET_T = 0.15
+/** Its metal coping: thickness, and how far it reaches over both faces */
+const COPING_H = 0.035
+const COPING_OUT = 0.025
 
-/** Roof geometry of a floor (the indoor area upper floors do not cover); null without a roof. style: tiled hip roof or flat concrete roof */
-export function roofGeometry(level: Level, above: Level[], style: 'tile' | 'concrete' = 'tile'): RoofGeo | null {
+/** What burns wood: a chimney goes up through the roof above it */
+export const CHIMNEY_KINDS: Item['kind'][] = ['fireplace', 'woodStove']
+
+type V3 = [number, number, number]
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const unit = (a: V3): V3 => {
+  const l = Math.hypot(...a) || 1
+  return [a[0] / l, a[1] / l, a[2] / l]
+}
+const along = (p: V3, d: V3, k: number): V3 => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k]
+
+/** A straight line on the roof, from vertex a to vertex b; up: which way it looks */
+interface Line {
+  a: V3
+  b: V3
+  up: V3
+}
+/** An edge between two vertices with the direction it looks to */
+interface Seam {
+  u: number
+  w: number
+  up: V3
+}
+
+/** Joins edges that continue each other in a straight line (the grid cuts a ridge into cells) */
+function join(seams: Seam[], P: (v: number) => V3): Line[] {
+  const at = new Map<number, Seam[]>()
+  for (const s of seams) for (const v of [s.u, s.w]) at.set(v, [...(at.get(v) ?? []), s])
+  const used = new Set<Seam>()
+  const out: Line[] = []
+  for (const s of seams) {
+    if (used.has(s)) continue
+    used.add(s)
+    const d = unit(sub(P(s.w), P(s.u)))
+    // On from one end while an unused edge goes the same way
+    const run = (from: number, dir: V3) => {
+      let v = from
+      for (;;) {
+        const next = at.get(v)?.find((o) => {
+          if (used.has(o)) return false
+          const far = o.u === v ? o.w : o.u
+          return dot(unit(sub(P(far), P(v))), dir) > 0.9995 && dot(o.up, s.up) > 0.99
+        })
+        if (!next) return v
+        used.add(next)
+        v = next.u === v ? next.w : next.u
+      }
+    }
+    out.push({ a: P(run(s.u, [-d[0], -d[1], -d[2]])), b: P(run(s.w, d)), up: s.up })
+  }
+  return out
+}
+
+/** Extrudes an open profile ([across, up] points, seen looking along the line from left to right) along the lines and closes the ends */
+function extrude(lines: Line[], profile: [number, number][], extend: number): THREE.BufferGeometry {
+  const pos: number[] = []
+  const push = (...ps: V3[]) => ps.forEach((p) => pos.push(...p))
+  for (const l of lines) {
+    const d = unit(sub(l.b, l.a))
+    const side = unit(cross(d, l.up))
+    const up = cross(side, d)
+    const a = along(l.a, d, -extend)
+    const b = along(l.b, d, extend)
+    const ring = (c: V3) => profile.map(([x, y]) => along(along(c, side, x), up, y))
+    const ra = ring(a)
+    const rb = ring(b)
+    for (let i = 0; i + 1 < profile.length; i++) push(ra[i], ra[i + 1], rb[i + 1], ra[i], rb[i + 1], rb[i])
+    for (let i = 1; i + 1 < profile.length; i++) push(ra[0], ra[i + 1], ra[i], rb[0], rb[i], rb[i + 1])
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.computeVertexNormals()
+  return g
+}
+/** Half round ridge cap */
+const CAP: [number, number][] = [-1, -0.8, -0.35, 0.35, 0.8, 1].map((t) => [t * 0.1, Math.sqrt(1 - t * t) * 0.055 - 0.012])
+/** Square gutter: from the fascia out, down and back (across is outwards) */
+const GUTTER = 0.11
+const GUTTER_SHAPE: [number, number][] = [
+  [0, -0.015],
+  [GUTTER, -0.015],
+  [GUTTER, -0.105],
+  [0, -0.105],
+]
+
+/** Roof geometry of a floor (the indoor area upper floors do not cover); null without a roof. Metal has the shape of the tiled roof */
+export function roofGeometry(level: Level, above: Level[], style: RoofStyle = 'tile'): RoofGeo | null {
   const own = indoorRects(level)
   if (!own.length) return null
   const cover = above.flatMap(indoorRects)
@@ -174,42 +272,63 @@ export function roofGeometry(level: Level, above: Level[], style: 'tile' | 'conc
   const tpos: number[] = []
   const P = (v: number, dy = 0) => [pos[v * 3], pos[v * 3 + 1] - dy, pos[v * 3 + 2]]
   for (let t = 0; t < idx.length; t += 3) tpos.push(...P(idx[t], THICK), ...P(idx[t + 2], THICK), ...P(idx[t + 1], THICK))
-  const edges = new Map<string, [number, number, number]>()
-  for (let t = 0; t < idx.length; t += 3)
+  /** Edge u -> w of its first triangle (that one's normal, the other triangle's normal and far vertex) */
+  const edges = new Map<string, { u: number; w: number; n: V3; m?: V3; far?: number }>()
+  const V = (v: number): V3 => [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]]
+  for (let t = 0; t < idx.length; t += 3) {
+    const n = unit(cross(sub(V(idx[t + 1]), V(idx[t])), sub(V(idx[t + 2]), V(idx[t]))))
     for (let e = 0; e < 3; e++) {
       const u = idx[t + e]
       const w = idx[t + ((e + 1) % 3)]
       const key = u < w ? `${u},${w}` : `${w},${u}`
       const cur = edges.get(key)
-      edges.set(key, cur ? [cur[0], cur[1], cur[2] + 1] : [u, w, 1])
+      if (cur) Object.assign(cur, { m: n, far: idx[t + ((e + 2) % 3)] })
+      else edges.set(key, { u, w, n })
     }
-  for (const [u, w, n] of edges.values()) {
-    if (n !== 1) continue
+  }
+  const ridge: Seam[] = []
+  const rim: Seam[] = []
+  const low = hOf(0) + 0.01
+  for (const { u, w, n, m, far } of edges.values()) {
+    if (m && far != null) {
+      // Two faces falling away from each other: a ridge or hip
+      if (dot(n, sub(V(far), V(u))) < -1e-3) ridge.push({ u, w, up: unit([n[0] + m[0], n[1] + m[1], n[2] + m[2]]) })
+      continue
+    }
     // Vertical strip facing outwards (same winding as the triangle: u -> w faces out on the outer edge)
     tpos.push(...P(u), ...P(w, THICK), ...P(w), ...P(u), ...P(u, THICK), ...P(w, THICK))
+    // The eaves (not the edge leaning against an upper floor, which lies higher)
+    if (pos[u * 3 + 1] < low && pos[w * 3 + 1] < low) rim.push({ u, w, up: [0, 1, 0] })
   }
+  const caps = extrude(join(ridge, V), CAP, 0.03)
+  // The run of an eave looks outwards to its right (u -> w)
+  const gutter = extrude(
+    join(rim, V).map((l) => ({ ...l, up: [0, 1, 0] as V3 })),
+    GUTTER_SHAPE,
+    GUTTER,
+  )
   const trim = new THREE.BufferGeometry()
   trim.setAttribute('position', new THREE.Float32BufferAttribute(tpos, 3))
   trim.computeVertexNormals()
-  // Chimneys: above the fireplaces under the roof, 70 cm out of the roof
+  // Chimneys: above the fireplaces and stoves under the roof, 70 cm out of the roof
   const chimneys = level.items
-    .filter((it: Item) => it.kind === 'fireplace')
+    .filter((it: Item) => CHIMNEY_KINDS.includes(it.kind))
     .flatMap((it) => {
       const i = Math.floor((it.x - minX) / CELL)
       const j = Math.floor((it.z - minZ) / CELL)
       const k = j * nx + i
       if (i < 0 || j < 0 || i >= nx || j >= nz || !roofed[k]) return []
-      return [{ x: it.x, z: it.z, y0: WALL_H - 0.1, y1: hOf(dc[k] - 0.5) + 0.7 }]
+      return [{ id: it.id, x: it.x, z: it.z, y0: WALL_H - 0.1, y1: hOf(dc[k] - 0.5) + 0.7 }]
     })
   let maxY = WALL_H
   for (let k = 1; k < pos.length; k += 3) maxY = Math.max(maxY, pos[k])
-  return { top, trim, chimneys, box: { minX, maxX, minZ, maxZ, maxY } }
+  return { top, trim, caps, gutter, chimneys, box: { minX, maxX, minZ, maxZ, maxY } }
 }
 
 /**
- * Flat concrete roof (selectable instead of tiles): a flat slab above the indoor area the upper floor does not cover (no
- * eaves, flush with the wall) and a parapet on the outer edges; no parapet on the edge leaning against the upper floor.
- * The slab is merged into greedy rectangles on the grid (few triangles).
+ * Flat roof (style 'concrete'): a flat slab above the indoor area the upper floor does not cover (no eaves, flush with the
+ * wall) and a parapet with a metal coping on the outer edges; no parapet on the edge leaning against the upper floor. The
+ * slab is merged into greedy rectangles on the grid (few triangles).
  */
 function flatRoof(level: Level, own: Rect[], cover: Rect[]): RoofGeo | null {
   const CELL = cellFor([...own, ...cover])
@@ -265,12 +384,17 @@ function flatRoof(level: Level, own: Rect[], cover: Rect[]): RoofGeo | null {
   // a 5 cm gray ledge of wall top shows at the foot of the parapet); the run ends extend by the same amount, closing corners
   const OUT = WALL_T / 2 + 0.01
   const boxes: THREE.BufferGeometry[] = []
+  const copings: THREE.BufferGeometry[] = []
   const y0 = WALL_H - 0.02
   const y1 = top + PARAPET_H
+  const solid = (x0: number, z0: number, x1: number, z1: number, a: number, b: number, grow: number) => {
+    const g = new THREE.BoxGeometry(Math.abs(x1 - x0) + 2 * grow, b - a, Math.abs(z1 - z0) + 2 * grow)
+    g.translate((x0 + x1) / 2, (a + b) / 2, (z0 + z1) / 2)
+    return g.toNonIndexed()
+  }
   const box = (x0: number, z0: number, x1: number, z1: number) => {
-    const b = new THREE.BoxGeometry(Math.abs(x1 - x0), y1 - y0, Math.abs(z1 - z0))
-    b.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
-    boxes.push(b.index ? b.toNonIndexed() : b)
+    boxes.push(solid(x0, z0, x1, z1, y0, y1, 0))
+    copings.push(solid(x0, z0, x1, z1, y1, y1 + COPING_H, COPING_OUT))
   }
   // Horizontal edges (constant z): top of row j (j-1 outside) and bottom (j+1 outside)
   for (const [dj, inward] of [
@@ -306,10 +430,13 @@ function flatRoof(level: Level, own: Rect[], cover: Rect[]): RoofGeo | null {
         }
       }
     }
-  const trim = boxes.length ? (mergeGeometries(boxes, false) ?? new THREE.BufferGeometry()) : new THREE.BufferGeometry()
-  boxes.forEach((b) => b.dispose())
+  const merged = (gs: THREE.BufferGeometry[]) => {
+    const m = (gs.length && mergeGeometries(gs, false)) || new THREE.BufferGeometry()
+    gs.forEach((b) => b.dispose())
+    return m
+  }
   const chimneys = level.items
-    .filter((it: Item) => it.kind === 'fireplace' && g(Math.floor((it.x - minX) / CELL), Math.floor((it.z - minZ) / CELL)) === 1)
-    .map((it) => ({ x: it.x, z: it.z, y0: WALL_H - 0.1, y1: top + 1 }))
-  return { top: slab, trim, chimneys, box: { minX, maxX, minZ, maxZ, maxY: y1 } }
+    .filter((it: Item) => CHIMNEY_KINDS.includes(it.kind) && g(Math.floor((it.x - minX) / CELL), Math.floor((it.z - minZ) / CELL)) === 1)
+    .map((it) => ({ id: it.id, x: it.x, z: it.z, y0: WALL_H - 0.1, y1: top + 1 }))
+  return { top: slab, trim: merged(boxes), caps: merged(copings), gutter: new THREE.BufferGeometry(), chimneys, box: { minX, maxX, minZ, maxZ, maxY: y1 } }
 }

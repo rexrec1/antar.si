@@ -1,19 +1,24 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { isActive } from '@/ha/derive'
+import { useHa } from '@/ha/store'
 import { isApartment } from '@/model/apartment'
 import { isOutdoor } from '@/model/geometry'
-import { activeHomeId, activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
+import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import type { Level } from '@/model/types'
+import { useHouseLook } from '@/ui/useHouseLook'
 import { cameraApi, roofView, useView } from './camera'
 import { addWhole } from './cameraFeed'
 import { markShadows } from './frame'
-import { roofGeometry, type RoofGeo } from './roof'
+import { Mist } from './kit/effects'
+import { roofMaterial, setEaves } from './kit/surface'
+import { CHIMNEY_KINDS, roofGeometry, type RoofGeo } from './roof'
 import { weatherLight } from './weatherState'
 
 /*
- * Roof display: homes have roofs, yet the inside stays visible. The shape is in scene/roof.ts. The setting is in the floor
- * menu (`useView.roof`):
+ * Roof display: homes have roofs, yet the inside stays visible. The shape is in scene/roof.ts, style and color come with
+ * the plan (model/houseLook.ts). The setting is in the floor menu (`useView.roof`):
  * - Auto (default): in view mode the roof shows while looking at the whole home from afar; when zooming in (the camera
  *   comes closer than the size of the home), focusing a room, selecting something, in edit mode and in the plan view, the
  *   roof lifts and fades (like the lid of a dollhouse) and comes down when zooming out. Exposed roofs of the floors below
@@ -23,19 +28,14 @@ import { weatherLight } from './weatherState'
  * clickable (whatever is below it gets selected).
  */
 
-const ROOF = '#b8644f'
-const TRIM = '#eceef4'
-const BRICK = '#a4553f'
-/** Flat concrete roof: slab and parapet */
-const SLAB = '#a3a7b0'
-const PARAPET = '#d3d6dd'
+const SOFFIT = '#e8e6e1'
+/** Gravel of a flat roof */
+const GRAVEL = '#b4b2ac'
 const noRay = () => {}
-/** Snow cover (scene/Weather.tsx > weatherLight.snow): the roof turns white, the edges a little */
-const SNOW = new THREE.Color('#f4f7fb')
-function snowOn(en: Entry, snow: number) {
-  en.top.color.set(en.base).lerp(SNOW, snow * 0.85)
-  en.trim.color.set(en.trimBase).lerp(SNOW, snow * 0.4)
-}
+const SNOW = new THREE.Color('#e9eef4')
+/** Snow cover (scene/Weather.tsx > weatherLight.snow): the roof turns white, its edges a little (kit/surface.ts > roofMaterial) */
+const snowOn = { value: 0 }
+const tint = new THREE.Color()
 
 /** What shapes the roof: indoor rooms of the floors and fireplaces (not rebuilt while an item is dragged) */
 function sigOf(levels: Level[]) {
@@ -44,7 +44,7 @@ function sigOf(levels: Level[]) {
       l.id,
       l.elevation ?? 0,
       l.rooms.filter((r) => !isOutdoor(r)).map((r) => [r.x, r.z, r.w, r.d, r.parts ?? null]),
-      l.items.filter((i) => i.kind === 'fireplace').map((i) => [i.x, i.z]),
+      l.items.filter((i) => CHIMNEY_KINDS.includes(i.kind)).map((i) => [i.id, i.x, i.z]),
     ]),
   )
 }
@@ -53,23 +53,57 @@ interface Entry {
   id: string
   elevation: number
   geo: RoofGeo
+  /** Roof surface, soffit and fascia (or parapet), ridge caps (or coping), gutter, chimney */
   top: THREE.MeshStandardMaterial
   trim: THREE.MeshStandardMaterial
-  brick: THREE.MeshStandardMaterial
-  base: string
-  trimBase: string
+  caps: THREE.MeshStandardMaterial
+  gutter: THREE.MeshStandardMaterial
+  stack: THREE.MeshStandardMaterial
+  /** All of them with their colors without snow; edges turn only a little white */
+  all: { m: THREE.MeshStandardMaterial; color: string; snow: number }[]
+}
+
+function whiten(entries: Entry[], snow: number) {
+  snowOn.value = snow * 0.95
+  for (const en of entries) for (const { m, color, snow: k } of en.all) if (k) m.color.set(color).lerp(SNOW, snow * k)
 }
 
 const ease = (x: number) => x * x * (3 - 2 * x)
+const fade = (en: Entry, opacity: number) => {
+  for (const { m } of en.all) m.opacity = opacity
+}
+const shade = (hex: string, k: number) => `#${tint.set(hex).multiplyScalar(k).getHexString()}`
+
+/** A chimney: plastered stack, a dark cover on short legs, and smoke while the fire below burns */
+function Chimney({ c, en }: { c: RoofGeo['chimneys'][number]; en: Entry }) {
+  const entityId = useLayout((s) => s.layout?.levels.find((l) => l.id === en.id)?.items.find((i) => i.id === c.id)?.entityId)
+  const lit = useHa((s) => (entityId ? isActive(s.entities[entityId]) : false))
+  const h = c.y1 - 0.16 - c.y0
+  return (
+    <group position={[c.x, 0, c.z]}>
+      <mesh position-y={c.y0 + h / 2} material={en.stack} castShadow receiveShadow raycast={noRay}>
+        <boxGeometry args={[0.52, h, 0.52]} />
+      </mesh>
+      <mesh position-y={c.y1 - 0.145} material={en.gutter} castShadow raycast={noRay}>
+        <boxGeometry args={[0.62, 0.04, 0.62]} />
+      </mesh>
+      <mesh position-y={c.y1 - 0.07} material={en.gutter} raycast={noRay}>
+        <boxGeometry args={[0.3, 0.12, 0.3]} />
+      </mesh>
+      <mesh position-y={c.y1 - 0.01} material={en.gutter} castShadow raycast={noRay}>
+        <boxGeometry args={[0.66, 0.035, 0.66]} />
+      </mesh>
+      <Mist active={lit} y={c.y1 + 0.1} size={2.6} color="#c9ccd2" />
+    </group>
+  )
+}
 
 export function Roofs() {
   const sig = useLayout((s) => (s.layout ? sigOf(s.layout.levels) : ''))
-  // Roof type of the home ("Roof type" in the floor menu; per home)
-  const homeId = useLayout((s) => activeHomeId(s))
-  const style = useView((s) => s.roofStyle[homeId] ?? 'tile')
-  const entries = useMemo<Entry[]>(() => {
+  // Roof and facade of the home (House exterior in the edit card; the style is in the floor menu too)
+  const { roof: style, roofColor, facade } = useHouseLook()
+  const geos = useMemo(() => {
     const levels = (useLayout.getState().layout?.levels ?? []).filter((l) => (l.elevation ?? 0) >= 0)
-    const flat = style === 'concrete'
     return levels.flatMap((l) => {
       const e = l.elevation ?? 0
       const geo = roofGeometry(
@@ -77,23 +111,42 @@ export function Roofs() {
         levels.filter((o) => (o.elevation ?? 0) > e),
         style,
       )
-      if (!geo) return []
-      const top = new THREE.MeshStandardMaterial({ color: flat ? SLAB : ROOF, roughness: flat ? 0.95 : 0.82, flatShading: true, transparent: true })
-      const trim = new THREE.MeshStandardMaterial({ color: flat ? PARAPET : TRIM, roughness: flat ? 0.9 : 0.7, transparent: true, side: THREE.DoubleSide })
-      const brick = new THREE.MeshStandardMaterial({ color: BRICK, roughness: 0.9, transparent: true })
-      return [{ id: l.id, elevation: e, geo, top, trim, brick, base: flat ? SLAB : ROOF, trimBase: flat ? PARAPET : TRIM }]
+      return geo ? [{ id: l.id, elevation: e, geo }] : []
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig, style])
   useEffect(
     () => () => {
-      for (const e of entries) {
-        e.geo.top.dispose()
-        e.geo.trim.dispose()
-        e.top.dispose()
-        e.trim.dispose()
-        e.brick.dispose()
-      }
+      for (const { geo } of geos) for (const g of [geo.top, geo.trim, geo.caps, geo.gutter]) g.dispose()
+    },
+    [geos],
+  )
+  const entries = useMemo<Entry[]>(
+    () =>
+      geos.map((g) => {
+        const flat = style === 'concrete'
+        const plain = (color: string, roughness: number, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness, transparent: true, side: THREE.DoubleSide })
+        const base = flat ? GRAVEL : roofColor
+        const dark = shade(roofColor, 0.62)
+        const top = roofMaterial(style, base, snowOn)
+        const trim = plain(flat ? facade : SOFFIT, 0.88)
+        const caps = plain(flat ? dark : shade(roofColor, 0.86), style === 'tile' ? 0.62 : 0.45, style === 'tile' ? 0 : 0.4)
+        const gutter = plain(dark, 0.45, 0.4)
+        const stack = plain(facade, 0.9)
+        const all = [
+          { m: top, color: base, snow: 0 },
+          { m: trim, color: flat ? facade : SOFFIT, snow: 0 },
+          { m: caps, color: `#${caps.color.getHexString()}`, snow: 0.85 },
+          { m: gutter, color: dark, snow: 0.3 },
+          { m: stack, color: facade, snow: 0.15 },
+        ]
+        return { ...g, top, trim, caps, gutter, stack, all }
+      }),
+    [geos, style, roofColor, facade],
+  )
+  useEffect(
+    () => () => {
+      for (const e of entries) for (const { m } of e.all) m.dispose()
     },
     [entries],
   )
@@ -126,11 +179,11 @@ export function Roofs() {
           const was = { visible: g.visible, y: g.position.y, opacity: en.top.opacity }
           g.visible = true
           g.position.y = (en.elevation - e0) * FLOOR_H
-          en.top.opacity = en.trim.opacity = en.brick.opacity = 1
+          fade(en, 1)
           undo.push(() => {
             g.visible = was.visible
             g.position.y = was.y
-            en.top.opacity = en.trim.opacity = en.brick.opacity = was.opacity
+            fade(en, was.opacity)
           })
         }
         return () => undo.forEach((fn) => fn())
@@ -167,13 +220,15 @@ export function Roofs() {
       if (a0 !== a) changing = true
       g.visible = a > 0.01
       g.position.y = (en.elevation - e0) * FLOOR_H + (1 - ease(a)) * 2.5
-      en.top.opacity = en.trim.opacity = en.brick.opacity = ease(a)
+      fade(en, ease(a))
       if (en.elevation === e0 && a > 0.5) covered = true
+      // The eaves shade the top of the walls
+      if (en.elevation === e0) setEaves(style === 'concrete' ? 0 : ease(a))
     }
     const snow = Math.round(weatherLight.snow * 200) / 200
     if (snowShown.current?.entries !== entries || snowShown.current.snow !== snow) {
       snowShown.current = { entries, snow }
-      for (const en of entries) snowOn(en, snow)
+      whiten(entries, snow)
       changing = true
     }
     // While the roof is down the walls are full height (the home looks closed); once it lifts, walls facing the camera are cut again
@@ -199,11 +254,11 @@ export function Roofs() {
           visible={false}
         >
           <mesh geometry={en.geo.top} material={en.top} castShadow receiveShadow raycast={noRay} />
-          <mesh geometry={en.geo.trim} material={en.trim} castShadow raycast={noRay} />
-          {en.geo.chimneys.map((c, i) => (
-            <mesh key={i} position={[c.x, (c.y0 + c.y1) / 2, c.z]} material={en.brick} castShadow raycast={noRay}>
-              <boxGeometry args={[0.6, c.y1 - c.y0, 0.6]} />
-            </mesh>
+          <mesh geometry={en.geo.trim} material={en.trim} castShadow receiveShadow={style === 'concrete'} raycast={noRay} />
+          <mesh geometry={en.geo.caps} material={en.caps} castShadow raycast={noRay} />
+          {style !== 'concrete' && <mesh geometry={en.geo.gutter} material={en.gutter} castShadow raycast={noRay} />}
+          {en.geo.chimneys.map((c) => (
+            <Chimney key={c.id} c={c} en={en} />
           ))}
         </group>
       ))}

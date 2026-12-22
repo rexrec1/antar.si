@@ -1,6 +1,6 @@
 import { currentUnits, formatSize } from '@/model/units'
-import { useFrame, type ThreeEvent } from '@react-three/fiber'
-import { useRef, useState } from 'react'
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useHa } from '@/ha/store'
 import { t } from '@/i18n'
@@ -11,6 +11,7 @@ import { usePlacement } from '@/model/placement'
 import { magnetEdge, overlapsRoom } from '@/model/rules'
 import type { Rect, Room } from '@/model/types'
 import { cameraApi, cameraKey, clickSlop, pointerKind, useView } from './camera'
+import { groundMaterial, setGround } from './ground'
 import { C } from './kit/palette'
 import { mat } from './kit/primitives'
 import { weatherLight } from './weatherState'
@@ -86,14 +87,17 @@ const SNOW_GROUND = new THREE.Color('#f1f4f8')
 let groundKey = ''
 function tintGround(m: THREE.MeshStandardMaterial, base: string) {
   const { snow, wet } = weatherLight
-  const key = `${base},${snow.toFixed(3)},${wet.toFixed(3)}`
+  const key = `${m.uuid},${base},${snow.toFixed(3)},${wet.toFixed(3)}`
   if (key === groundKey) return
   groundKey = key
   m.color.set(base).lerp(SNOW_GROUND, snow * 0.9).multiplyScalar(1 - 0.14 * wet * (1 - snow))
 }
 
-/** y: height of the ground plane (on an upper floor it drops to the ground floor level so the lower floors show). */
-export function Ground({ night, y = 0 }: { night: boolean; y?: number }) {
+/**
+ * y: height of the ground plane (on an upper floor it drops to the ground floor level so the lower floors show); at: center
+ * of the home and the radius covering it (the pool of light around it, scene/ground.ts).
+ */
+export function Ground({ night, y = 0, at }: { night: boolean; y?: number; at: { x: number; z: number; r: number } }) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const drawing = useRef(false)
   const rooms = () => activeLevel(useLayout.getState())?.rooms ?? []
@@ -150,11 +154,16 @@ export function Ground({ night, y = 0 }: { night: boolean; y?: number }) {
   const fps = useView((s) => s.fps)
   const draftRect = draft ? rectOf(draft) : null
   const draftBad = draftRect && tool !== 'area' ? Boolean(draftProblem(draftRect, tool, rooms())) : false
-  const ground = useRef<THREE.MeshStandardMaterial>(null)
+  const ground = useMemo(() => groundMaterial(), [])
+  useEffect(() => () => ground.dispose(), [ground])
   const base = night ? C.groundNight : fps ? '#a9b596' : C.ground
-  useFrame(() => {
-    if (ground.current) tintGround(ground.current, base)
-  })
+  useFrame(() => tintGround(ground, base))
+  const edit = useLayout((s) => s.mode === 'edit')
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => {
+    setGround(at, !fps, edit)
+    invalidate()
+  }, [at, fps, edit, invalidate])
 
   return (
     <group>
@@ -177,8 +186,8 @@ export function Ground({ night, y = 0 }: { night: boolean; y?: number }) {
          * edge of a 300 m ground poked out of the fog at low angles; now the ground is clipped where the fog is complete.
          */}
         <planeGeometry args={[1200, 1200]} />
-        {/* In walk mode a grassy world shows through the windows (light lavender in the bird's eye view) */}
-        <meshStandardMaterial ref={ground} roughness={1} />
+        {/* In walk mode a grassy world shows through the windows */}
+        <primitive object={ground} attach="material" />
       </mesh>
       {draftRect && (
         <mesh

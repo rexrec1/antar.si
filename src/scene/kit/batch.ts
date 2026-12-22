@@ -1,7 +1,7 @@
 import { createContext } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { FINISH, FINISH_GLSL, LEAF_GLSL, SHEEN_GLSL, SURFACE_GLSL, surfaceTime, wallCap } from './surface'
+import { FACADE_PARS, facadeUniforms, FACE_GLSL, FINISH, FINISH_GLSL, LEAF_GLSL, SHEEN_GLSL, SURFACE_GLSL, surfaceTime, wallCap } from './surface'
 
 /*
  * Batches: a furnished home is thousands of small boxes, cylinders and spheres, and a draw call for each of them is what
@@ -169,8 +169,9 @@ const VERT_POSITION = /* glsl */ `
 #endif
 #ifndef BATCH_DEPTH
   vSurf = aSurf.xy;
-  // Finish, seed, and whether this is a top face (cut walls)
-  vFinish = vec3( aSurf.zw, step( 0.5, normal.y ) );
+  // Finish, seed, and whether this is a top face (cut walls) or one that looks out of the house
+  ${FACE_GLSL}
+  vFinish = vec3( aSurf.zw, sfFace );
   #ifdef BATCH_CYL
     vGrain = transformed.yxz;
   #else
@@ -194,7 +195,7 @@ flat varying vec3 vFinish;
 varying vec3 vGrain;
 uniform vec3 sfCap;
 float sfRough = 0.0;
-float sfSheen = 0.0;${SURFACE_GLSL}`
+float sfSheen = 0.0;${SURFACE_GLSL}${FACADE_PARS}`
 
 /** What the instances of a group share: everything a material decides per program instead of per instance */
 interface Look {
@@ -216,6 +217,7 @@ function batchMaterial(cyl: boolean, look: Look) {
     THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(m, shader, renderer)
     shader.uniforms.sfCap = wallCap
     shader.uniforms.sfTime = surfaceTime
+    Object.assign(shader.uniforms, facadeUniforms)
     shader.vertexShader = patchVertex(shader.vertexShader)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>${FRAG_PARS}`)
@@ -260,7 +262,7 @@ interface Entry {
 
 const noRay = () => {}
 const _m = new THREE.Matrix4()
-/** Seed of the next instance: its wood grain differs from its neighbors' */
+/** Seed of the next instance: its wood grain differs from its neighbors'. A mesh may bring its own (userData.seed; surface.ts > outerSeed) */
 let serial = 0
 
 /** One instanced mesh: all primitives of a shape with the same shadow settings */
@@ -343,7 +345,8 @@ class BatchGroup {
     this.shown[i] = 0
     const g = this.mesh.geometry
     ;(g.attributes.aDim.array as Float32Array).set(unit.dim, i * 4)
-    ;(g.attributes.aSurf.array as Float32Array).set([mat.roughness, mat.metalness, mat.userData.finish ?? 0, (serial = (serial + 0.61803) % 1)], i * 4)
+    const seed = (e.mesh.userData.seed as number | undefined) ?? (serial = (serial + 0.61803) % 1)
+    ;(g.attributes.aSurf.array as Float32Array).set([mat.roughness, mat.metalness, mat.userData.finish ?? 0, seed], i * 4)
     ;(this.mesh.instanceColor!.array as Float32Array).set([mat.color.r, mat.color.g, mat.color.b], i * 3)
     ;(this.mesh.instanceMatrix.array as Float32Array).fill(0, i * 16, i * 16 + 16)
     this.touch()

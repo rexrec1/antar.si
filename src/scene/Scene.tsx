@@ -12,6 +12,7 @@ import type { Item, Level, Room } from '@/model/types'
 import { rectsOf } from '@/model/geometry'
 import { setGridHoles } from '@/model/pets'
 import { stairwellsOf } from '@/model/stairwell'
+import { useHouseLook } from '@/ui/useHouseLook'
 import { cameraApi, FOV, useView } from './camera'
 import { CameraFeeds } from './CameraFeeds'
 import { CameraRig } from './CameraRig'
@@ -22,7 +23,11 @@ import { HomeFlight } from './HomeFlight'
 import { QuickAnchor } from './QuickAnchor'
 import { ItemNode } from './ItemNode'
 import { C } from './kit/palette'
-import { wallCap } from './kit/surface'
+import { setFacade, wallCap } from './kit/surface'
+import { contactKey, drawContact } from './contact'
+import './tone'
+import { isWeak, STEPS, useAuto } from './quality'
+import { QualityWatch } from './QualityWatch'
 import { LabelProjector } from './LabelProjector'
 import { Ghost } from './Ghost'
 import { AMBIENT_FPS, ambientActive, ambientCount, markShadows, slowAmbientActive, registerInvalidate, sceneRef, takeShadowFrame } from './frame'
@@ -36,7 +41,7 @@ import { Pets } from './Pets'
 import { setShadowTaps, softnessFor } from './shadows'
 import { StreetLife } from './StreetLife'
 import { BatchLayer, batchRef } from './BatchLayer'
-import { computeRoomLights, setRoomLights, stepRoomLights } from './roomLights'
+import { computeRoomLights, setLampGloss, setRoomLights, stepRoomLights } from './roomLights'
 import { RoomMesh } from './RoomMesh'
 import { Roofs } from './Roofs'
 import { daylight, lightDebug, sunDirection, sunOf, sunStrength, sunWarmth, type RealSun } from './sun'
@@ -78,6 +83,12 @@ function FrameRegistrar() {
   return null
 }
 
+/** The size of a shadow map only counts when it is made: throw the old one away */
+function newShadowMap(light: THREE.DirectionalLight) {
+  light.shadow.map?.dispose()
+  light.shadow.map = null
+}
+
 /** The shadow map is redrawn only on request, not every frame. */
 function ShadowManager() {
   const get = useThree((s) => s.get)
@@ -110,9 +121,20 @@ function ShadowManager() {
   return null
 }
 
-/** While an ambient animation runs (AC, diffuser, motion wave...) requests AMBIENT_FPS frames per second; not while the tab is hidden. */
+/** Whether this device draws slowly at the quality in use (scene/quality.ts) */
+function useWeak() {
+  const quality = useView((s) => s.quality)
+  return useAuto((s) => isWeak(quality, s.step))
+}
+
+/**
+ * While an ambient animation runs (AC, diffuser, motion wave...) requests AMBIENT_FPS frames per second (half as many on a
+ * weak device); not while the tab is hidden.
+ */
 function AmbientTicker() {
   const invalidate = useThree((s) => s.invalidate)
+  const weak = useWeak()
+  useEffect(() => setLampGloss(weak ? 0 : 1), [weak])
   useEffect(() => {
     let tick = 0
     const t = setInterval(() => {
@@ -120,9 +142,9 @@ function AmbientTicker() {
       if (document.hidden) return
       // Every tick when a fast animation runs, every second tick when only slow ones (fish) do.
       if (ambientActive() || (slowAmbientActive() && tick % 2 === 0)) invalidate()
-    }, 1000 / AMBIENT_FPS)
+    }, (weak ? 2000 : 1000) / AMBIENT_FPS)
     return () => clearInterval(t)
-  }, [invalidate])
+  }, [invalidate, weak])
   return null
 }
 
@@ -152,10 +174,14 @@ function ReadyFlag() {
   return null
 }
 
-/** Day and night values of ambient light, sky and fog; a transition blends smoothly between them. */
+/**
+ * Day and night values of ambient light, sky and fog; a transition blends smoothly between them. At night the lamps of the
+ * home carry the picture: moon and sky only keep the outlines readable, in a gray close to neutral, so the light of each
+ * lamp keeps its own color.
+ */
 const SKY = {
   day: { hemiSky: '#ffffff', hemiGround: '#eadfd0', hemi: 0.35, sun: '#fff0da', sunI: 2.5, sunPos: [-11, 16, 7], bg: C.sky, env: 0.3 },
-  night: { hemiSky: '#8a98ee', hemiGround: '#1c1e36', hemi: 0.42, sun: '#a9bcff', sunI: 0.75, sunPos: [-11, 18, 8], bg: C.skyNight, env: 1 },
+  night: { hemiSky: '#a9b2c6', hemiGround: '#25272d', hemi: 0.34, sun: '#c4cfe8', sunI: 0.72, sunPos: [-11, 18, 8], bg: C.skyNight, env: 0.66 },
 } as const
 /**
  * Real sun in walk mode (the ceiling blocks the sun from above, so it comes through windows and doors at the sun's
@@ -251,6 +277,15 @@ function Lights({ night, shadows, real }: { night: boolean; shadows: boolean; re
   const lastReal = useRef<RealSun | null>(null)
   // Radius the shadow camera last fit to (negative in walk mode): it refits when the plan grows or shrinks too
   const wide = useRef<number | null>(null)
+  // Finer shadows in High quality, a smaller shadow map on small graphics chips
+  const fine = useView((v) => v.quality) === 'high'
+  const weak = useWeak()
+  const mapSize = fine ? 4096 : weak ? 1024 : 2048
+  useEffect(() => {
+    if (sun.current) newShadowMap(sun.current)
+    wide.current = 0
+    markShadows(3)
+  }, [mapSize])
   const envs = useRef<{ day: THREE.WebGLRenderTarget; night: THREE.WebGLRenderTarget } | null>(null)
   useEffect(() => {
     const { gl } = get()
@@ -368,7 +403,7 @@ function Lights({ night, shadows, real }: { night: boolean; shadows: boolean; re
       <directionalLight
         ref={sun}
         castShadow={shadows}
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[mapSize, mapSize]}
         shadow-bias={-0.0004}
         shadow-normalBias={0.03}
       />
@@ -532,6 +567,26 @@ function RoomLightSync({ night, real }: { night: boolean; real: RealSun | null }
   return null
 }
 
+/** Contact shadows of the active floor: drawn again when rooms or items change (scene/contact.ts), while dragging at most every 90 ms */
+function ContactSync() {
+  const key = useLayout((s) => contactKey(s.layout, activeLevel(s)))
+  const invalidate = useThree((s) => s.invalidate)
+  const last = useRef(0)
+  useEffect(() => {
+    const draw = () => {
+      last.current = performance.now()
+      const s = useLayout.getState()
+      drawContact(s.layout, activeLevel(s))
+      invalidate()
+    }
+    const wait = last.current + 90 - performance.now()
+    if (wait <= 0) return draw()
+    const t = setTimeout(draw, wait)
+    return () => clearTimeout(t)
+  }, [key, invalidate])
+  return null
+}
+
 const NONE: HassEntity[] = []
 /** Extra linked entities; a constant empty array for items without extras (so Visual is not recomputed). */
 const relatedOf = (it: Item, entities: Record<string, HassEntity>) =>
@@ -593,6 +648,17 @@ function Levels({ night }: { night: boolean }) {
   )
 }
 
+/** Facade color and cladding of the home for the outer faces of its walls (kit/surface.ts); ground: height of the ground plane */
+function FacadeSync({ ground }: { ground: number }) {
+  const { facade, accent } = useHouseLook()
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => {
+    setFacade(facade, accent, ground)
+    invalidate()
+  }, [facade, accent, ground, invalidate])
+  return null
+}
+
 function Contents() {
   const level = useLayout((s) => activeLevel(s))
   const night = useNight()
@@ -606,6 +672,7 @@ function Contents() {
   const apartment = useLayout((s) => isApartment(s.layout))
   const groundY = apartment ? -flat * FLOOR_H : lower || fps ? -Math.max(0, level?.elevation ?? 0) * FLOOR_H : 0
   const edit = useLayout((s) => s.mode === 'edit')
+  const bounds = useMemo(() => levelBounds(level), [level])
 
   if (!level) return null
   return (
@@ -614,12 +681,14 @@ function Contents() {
       <FogRange />
       <Weather />
       <RoomLightSync night={night} real={real} />
+      <ContactSync />
       <AlarmFlash />
       <People />
       <Pets />
       <StreetLife />
       <SoundScape />
-      <Ground night={night} y={groundY} />
+      <Ground night={night} y={groundY} at={bounds} />
+      <FacadeSync ground={groundY} />
       {apartment && <ApartmentFacade />}
       <Levels night={night} />
       {edit && (
@@ -697,8 +766,11 @@ export default function Scene() {
   const lite = useView((s) => s.lite)
   // In first person walk mode the orbit camera is removed and FpsControls drives the camera
   const fps = useView((s) => s.fps)
-  // At most 1.5x instead of 2x on Retina screens: nearly halves the pixel count, the difference is hard to see.
-  const dpr: [number, number] = CAPTURE ? [2, 2] : lite ? [1, 1] : [1, 1.5]
+  const quality = useView((s) => s.quality)
+  const step = useAuto((s) => s.step)
+  // Standard: at most 1.5x instead of 2x on Retina screens nearly halves the pixel count, the difference is hard to see
+  const most = quality === 'high' ? 2 : quality === 'auto' && step != null ? (STEPS[step] ?? 1) : 1.5
+  const dpr: [number, number] = CAPTURE ? [2, 2] : lite ? [1, 1] : [Math.min(1, most), most]
 
   return (
     <Canvas
@@ -744,6 +816,7 @@ export default function Scene() {
       <ToolGuard />
       <ReadyFlag />
       <PerfProbe />
+      <QualityWatch />
     </Canvas>
   )
 }

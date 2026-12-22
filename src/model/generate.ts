@@ -3,9 +3,9 @@ import type { Entities, HaArea, HaRegistry, HassEntity } from '@/ha/types'
 import { lower, tc } from '@/i18n'
 import { TV_BACKLIGHT, withBinding } from './bindings'
 import { CATALOG, CONSOLE_LEN, STRIP_SIZES, stripWidth } from './catalog'
-import { APERTURE_INSET, isAperture, WALL_IN } from './geometry'
+import { APERTURE_INSET, isAperture, WALL_IN, wallRuns } from './geometry'
 import { connectRooms, foldName, keywords as kw, ROOM_WORDS } from './doors'
-import { blocksDoor, CEILING, checkItem, surfaceAt } from './rules'
+import { blocksDoor, CEILING, checkItem, footprints, layerOf, surfaceAt } from './rules'
 import { uid } from './ids'
 import type { FloorMaterial, Item, ItemKind, Layout, Room } from './types'
 
@@ -379,6 +379,82 @@ function template(type: RoomType, room: Room, items: Item[]) {
   }
 }
 
+/* ---------- windows ---------- */
+
+/** Width, height and bottom edge (m) */
+interface WindowSize {
+  w: number
+  h: number
+  y: number
+}
+const HIGH = 2.1
+const FLOOR_LENGTH = 0.08
+/**
+ * Windows of a room by type, the first size that finds a place: a house has windows, with or without sensors on them (a
+ * window sensor of the room binds to one later). Floor-length ones in the living room, a small high one in the bathroom.
+ */
+const WINDOWS: Partial<Record<RoomType, { sizes: WindowSize[]; max: number; shade: string }>> = {
+  living: { sizes: [{ w: 2.4, h: HIGH, y: FLOOR_LENGTH }, { w: 1.5, h: HIGH, y: FLOOR_LENGTH }, { w: 1.5, h: 1.2, y: 0.9 }], max: 2, shade: 'curtain' },
+  kitchen: { sizes: [{ w: 1.4, h: 1.2, y: 0.9 }, { w: 0.9, h: 1.2, y: 0.9 }], max: 1, shade: 'roller' },
+  bedroom: { sizes: [{ w: 1.8, h: 1.3, y: 0.9 }, { w: 1.2, h: 1.2, y: 0.9 }], max: 1, shade: 'curtain' },
+  bathroom: { sizes: [{ w: 0.9, h: 0.6, y: 1.6 }], max: 1, shade: 'none' },
+  office: { sizes: [{ w: 1.6, h: 1.2, y: 0.9 }, { w: 1, h: 1.2, y: 0.9 }], max: 1, shade: 'blinds' },
+  other: { sizes: [{ w: 1.4, h: 1.2, y: 0.9 }, { w: 0.9, h: 1.2, y: 0.9 }], max: 1, shade: 'curtain' },
+}
+/** Furniture that stays below a window at the usual height */
+const LOW: ItemKind[] = ['sofa', 'armchair', 'bed', 'nightstand', 'desk', 'chair', 'officeChair', 'diningTable', 'coffeeTable', 'roundTable', 'bathtub', 'toilet', 'sink', 'washer', 'dryer', 'dishwasher', 'shoeCabinet', 'pouf', 'plant', 'deskLamp', 'monitor']
+/** Sides in the order they are tried: the back and left walls stay up in the usual view */
+const SIDES: Side[] = ['back', 'left', 'right', 'front']
+
+/** Outer walls of a room, longest usable part per side */
+const outerRuns = (room: Room, rooms: Room[]) => wallRuns(room, rooms).filter((r) => !r.interior && !r.half)
+
+/** A free place for a window of this size in an outer wall, the middle of the wall first; null if there is none */
+function windowSpot(room: Room, rooms: Room[], items: Item[], size: WindowSize, sides: Side[]): Item | null {
+  const level = { id: 'gen', name: '', rooms, items }
+  for (const side of sides)
+    for (const run of outerRuns(room, rooms).filter((r) => r.side === side)) {
+      const room0 = run.horizontal ? room.x : room.z
+      const len = run.horizontal ? room.w : room.d
+      const reach = (run.a1 - run.a0 - size.w) / 2 - 0.25
+      for (let k = 0; k * 0.25 <= reach + 1e-6; k++)
+        for (const d of k ? [k * 0.25, -k * 0.25] : [0]) {
+          const at = onWall(room, side, ((run.a0 + run.a1) / 2 + d - room0) / len, 'window')
+          const it: Item = { id: uid('it'), kind: 'window', ...at, y: size.y - 0.9 || undefined, len: size.w, len2: size.h }
+          if (!checkItem(level, it).ok) continue
+          // Nothing tall right in front of it, and nothing at all in front of a floor-length one
+          const [fx, fz] = [Math.sin(at.rot), Math.cos(at.rot)]
+          const [hx, hz] = [Math.abs(fz) * (size.w / 2 + 0.05) + Math.abs(fx) * 0.35, Math.abs(fx) * (size.w / 2 + 0.05) + Math.abs(fz) * 0.35]
+          const [cx, cz] = [at.x + fx * 0.2, at.z + fz * 0.2]
+          const covered = items.some((o) => {
+            if (o.kind === 'door' || (LOW.includes(o.kind) && size.y > 0.5)) return false
+            const layer = layerOf(o.kind, o.y, o.variant, o.mount)
+            if (layer === 'rug' || layer === 'ceiling') return false
+            return footprints(o).some((b) => b.minX < cx + hx && b.maxX > cx - hx && b.minZ < cz + hz && b.maxZ > cz - hz)
+          })
+          if (!covered) return it
+        }
+    }
+  return null
+}
+
+function addWindows(type: RoomType, room: Room, rooms: Room[], items: Item[]) {
+  const want = WINDOWS[type]
+  if (!want) return
+  let left = want.max
+  // One per outer wall
+  for (const side of SIDES) {
+    if (!left) return
+    for (const size of want.sizes) {
+      const it = windowSpot(room, rooms, items, size, [side])
+      if (!it) continue
+      items.push(want.shade === 'curtain' ? it : { ...it, variant: want.shade })
+      left--
+      break
+    }
+  }
+}
+
 /* ---------- entity → item kind ---------- */
 
 /**
@@ -683,6 +759,7 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
   for (const room of rooms) {
     ctx = { room, rooms }
     template(roomTypeOf.get(room.id)!, room, items)
+    addWindows(roomTypeOf.get(room.id)!, room, rooms, items)
   }
   ctx = null
 
@@ -799,6 +876,10 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
       // Ceiling: the middle of the room, the next one beside it (further for fans so the blades fit)
       const n = here.filter((i) => CEILING.includes(i.kind)).length
       p = { x: room.x + room.w / 2 + n * (kind === 'ceilingFan' ? 1.2 : 0.9), z: room.z + room.d / 2, rot: 0 }
+    } else if (kind === 'window') {
+      // One more window sensor than windows: another one, in an outer wall if there is any
+      const it = windowSpot(room, rooms, items, { w: 1.2, h: 1.2, y: 0.9 }, SIDES)
+      p = it ?? wallSlot(room, here, kind, WALL_PREF.window!)
     } else if (CATALOG[kind].wall) {
       p = wallSlot(room, here, kind, WALL_PREF[kind] ?? ['left', 'right', 'back', 'front'])
     } else {

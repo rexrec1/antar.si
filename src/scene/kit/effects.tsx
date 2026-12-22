@@ -184,31 +184,72 @@ export function MusicNotes({ active, y, size = 0.07, speed = 1 }: { active: bool
   )
 }
 
-/** Airflow ribbons coming out of an AC. */
+const noRay = () => null
+
+/** Air sheet out of an outlet: leaves it forward, bends down and widens; u across, v along the flow */
+const airSheet = (() => {
+  let g: THREE.BufferGeometry | null = null
+  return () => {
+    if (g) return g
+    g = new THREE.PlaneGeometry(1, 1, 8, 18)
+    const pos = g.getAttribute('position')
+    const uv = g.getAttribute('uv')
+    for (let i = 0; i < pos.count; i++) {
+      const u = uv.getX(i) - 0.5
+      const v = 1 - uv.getY(i)
+      uv.setXY(i, u + 0.5, v)
+      pos.setXYZ(i, u * (0.72 + 0.45 * v), -1.05 * v ** 1.6, 0.1 + 1.15 * v ** 0.8)
+    }
+    g.computeVertexNormals()
+    return g
+  }
+})()
+const airTime = { value: 0 }
+const airMats = new Map<string, THREE.ShaderMaterial>()
+function airMat(color: string) {
+  let m = airMats.get(color)
+  if (!m) {
+    m = new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(color) }, uTime: airTime },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        uniform float uTime;
+        varying vec2 vUv;
+        float h( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
+        float n( vec2 p ) {
+          vec2 i = floor( p );
+          vec2 f = fract( p );
+          f = f * f * ( 3.0 - 2.0 * f );
+          return mix( mix( h( i ), h( i + vec2( 1.0, 0.0 ) ), f.x ), mix( h( i + vec2( 0.0, 1.0 ) ), h( i + 1.0 ), f.x ), f.y );
+        }
+        void main() {
+          // Fine streaks in wider gusts, both carried along by the flow
+          float a = n( vec2( vUv.x * 17.0, vUv.y * 2.2 - uTime * 1.5 ) );
+          float b = n( vec2( vUv.x * 4.0 + 7.0, vUv.y * 1.6 - uTime * 1.1 ) );
+          float k = smoothstep( 0.3, 0.95, a * 0.65 + b * 0.5 );
+          k *= smoothstep( 0.0, 0.2, vUv.x ) * smoothstep( 1.0, 0.8, vUv.x ) * smoothstep( 0.0, 0.08, vUv.y ) * pow( 1.0 - vUv.y, 1.3 );
+          gl_FragColor = vec4( uColor, k * 0.75 );
+          #include <colorspace_fragment>
+        }`,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    })
+    airMats.set(color, m)
+  }
+  return m
+}
+
+/** Air coming out of an AC: soft streaks that bend down into the room, in the color of its mode. */
 export function Airflow({ active, color, y = 2 }: { active: boolean; color: string; y?: number }) {
-  const group = useRef<THREE.Group>(null)
   useAmbient(active)
   useFrame(({ clock }) => {
-    const g = group.current
-    if (!g) return
-    g.visible = active
-    if (!active) return
-    g.children.forEach((child, i) => {
-      const t = (clock.elapsedTime * 0.45 + i / g.children.length) % 1
-      child.position.set((i - 2) * 0.18, y - t * 0.9, 0.15 + t * 1.1)
-      ;((child as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = Math.sin(t * Math.PI) * 0.45
-    })
+    if (active) airTime.value = clock.elapsedTime
   })
-  return (
-    <group ref={group} visible={false}>
-      {Array.from({ length: 5 }, (_, i) => (
-        <mesh key={i} rotation={[-0.7, 0, 0]}>
-          <planeGeometry args={[0.12, 0.42]} />
-          <meshBasicMaterial color={color} transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} toneMapped={false} />
-        </mesh>
-      ))}
-    </group>
-  )
+  if (!active) return null
+  return <mesh geometry={airSheet()} material={airMat(color)} position-y={y} renderOrder={5} raycast={noRay} userData={{ selectionAid: true }} />
 }
 
 /** Rings spreading on the floor: when motion / presence is detected. */

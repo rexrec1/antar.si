@@ -1261,13 +1261,13 @@ export function AirQuality({ v }: P) {
 /** Smart button (on a desk or wall, ~2 cm): round base, push cap, a soft light ring between them (lit when on). */
 export function SmartButton({ v }: P) {
   const body = bodyOf(v, C.white)
-  const led = useLitMaterial('#c9cdda', v.on, C.brandLight, 1, 2.4)
+  const led = useLitMaterial('#c9cdda', v.on, '#cfe6ff', 1, 1.8)
   return (
     <group>
       <Cyl r={0.028} rTop={0.026} h={0.013} position={[0, 0.0065, 0]} color={body} segments={32} />
       <Cyl r={0.021} rTop={0.02} h={0.006} position={[0, 0.016, 0]} color={C.offWhite} segments={32} shadow={false} />
       <mesh position={[0, 0.0132, 0]} rotation-x={Math.PI / 2} geometry={torus(0.0235, 0.0016, 36)} material={led} />
-      {v.on && <Glow position={[0, 0.03, 0]} color={C.brandLight} opacity={v.night ? 0.6 : 0.3} size={0.15} />}
+      {v.on && v.night && <Glow position={[0, 0.025, 0]} color="#cfe6ff" opacity={0.35} size={0.09} />}
     </group>
   )
 }

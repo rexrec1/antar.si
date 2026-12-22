@@ -10,6 +10,7 @@ import { KIT } from '@/scene/kit/registry'
 import { OFF_VISUAL, type ItemOpts, type Visual } from '@/scene/kit/visual'
 import '@/scene/roomLights'
 import '@/scene/shadows'
+import '@/scene/tone'
 
 /*
  * Model lab (developer tool; #models in the address bar): the 3D models of the items side by side, each scaled to the same

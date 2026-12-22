@@ -1,0 +1,72 @@
+import { msg } from '@/i18n'
+import { doorSides, frontDoor, isOutdoor } from './geometry'
+import type { HouseLook, Level, RoofStyle } from './types'
+
+/*
+ * How the house looks from outside (Layout.look): roof style and color, facade, cladding at the entrance. Saved with the
+ * plan, so every tablet and phone shows the same house. Everything is optional; without a choice the house gets a white
+ * facade, an anthracite roof and wood at the entrance. Drawn by scene/Roofs.tsx and the wall finish (kit/surface.ts).
+ */
+
+/** Roofs: tiled hip roof, the same shape in standing seam metal, flat roof with a parapet */
+export const ROOF_STYLES: [RoofStyle, string][] = [
+  ['tile', msg('Tiled')],
+  ['metal', msg('Metal')],
+  ['concrete', msg('Flat roof')],
+]
+export const ROOF_COLORS: [string, string][] = [
+  [msg('Anthracite'), '#41454b'],
+  [msg('Terracotta'), '#a4583e'],
+  [msg('Brown'), '#6d4c3a'],
+  [msg('Gray'), '#868a8e'],
+  [msg('Green'), '#4d6052'],
+  [msg('Sand'), '#b9a789'],
+]
+export const FACADE_COLORS: [string, string][] = [
+  [msg('White'), '#f1efea'],
+  [msg('Cream'), '#eadfca'],
+  [msg('Sand'), '#d6c3a4'],
+  [msg('Yellow'), '#e9d293'],
+  [msg('Light gray'), '#c9cbcc'],
+  [msg('Gray'), '#94989c'],
+  [msg('Anthracite'), '#4a4e54'],
+  [msg('Sage'), '#a9b5a0'],
+  [msg('Blue gray'), '#93a5b3'],
+  [msg('Terracotta'), '#cd8d6e'],
+]
+export type Accent = NonNullable<HouseLook['accent']>
+/** Cladding of the walls around the front door and of a garage */
+export const ACCENTS: [Accent, string][] = [
+  ['none', msg('None')],
+  ['wood', msg('Wood')],
+  ['stone', msg('Stone')],
+  ['panel', msg('Panels')],
+]
+
+export const DEFAULT_LOOK = { roof: 'tile', roofColor: ROOF_COLORS[0][1], facade: FACADE_COLORS[0][1], accent: 'wood' } satisfies HouseLook
+
+/** The look with everything filled in; roof: the style this browser remembered before plans had a look (camera.ts > roofStyle) */
+export const lookOf = (look: HouseLook | undefined, roof?: RoofStyle): Required<HouseLook> => ({ ...DEFAULT_LOOK, ...(roof ? { roof } : {}), ...look })
+
+const accents = new WeakMap<Level, string[]>()
+/** Rooms whose outer walls get the cladding: the one behind the front door and garages (worked out once per plan change) */
+export function accentRooms(level: Level): string[] {
+  let ids = accents.get(level)
+  if (!ids) {
+    ids = findAccents(level)
+    accents.set(level, ids)
+  }
+  return ids
+}
+function findAccents(level: Level): string[] {
+  const inside = level.rooms.filter((r) => !isOutdoor(r))
+  const out = new Set(inside.filter((r) => r.type === 'garage').map((r) => r.id))
+  if ((level.elevation ?? 0) === 0) {
+    const f = frontDoor(level.items, level.rooms)
+    // Its indoor side (a door may have been placed from the porch)
+    const { front, back } = f ? doorSides(f.door, level.rooms) : { front: undefined, back: undefined }
+    const room = f && f.side > 0 ? front : back
+    if (room) out.add(room.id)
+  }
+  return [...out]
+}

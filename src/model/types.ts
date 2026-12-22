@@ -466,6 +466,21 @@ export interface Layout {
    * size chosen in the People panel (useView.residents) with the default looks and any free bed.
    */
   household?: Household
+  /** How the house looks from outside; missing fields: model/houseLook.ts > DEFAULT_LOOK */
+  look?: HouseLook
+}
+
+/** Roof: tiled hip roof, the same shape in standing seam metal, flat roof with a parapet ('concrete') */
+export type RoofStyle = 'tile' | 'metal' | 'concrete'
+
+/** Outside of the house (Layout.look, model/houseLook.ts) */
+export interface HouseLook {
+  roof?: RoofStyle
+  /** Colors as hex */
+  roofColor?: string
+  facade?: string
+  /** Cladding of the walls around the front door and of a garage */
+  accent?: 'none' | 'wood' | 'stone' | 'panel'
 }
 
 /** Gender of a household member: picks their look (hair, clothes) in scene/humanModel.ts > residentLooks */

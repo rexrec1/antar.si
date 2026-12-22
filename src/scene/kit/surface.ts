@@ -43,6 +43,88 @@ vec3 sfWood( vec3 base, float g ) { return mix( base * vec3( 0.7, 0.62, 0.55 ), 
 export const FINISH = { plain: 0, wood: 1, fabric: 2, wall: 3, stone: 4, leaf: 5 } as const
 export type Finish = keyof typeof FINISH
 
+/*
+ * The outside of the house: a wall piece's seed (aSurf.w) says which of its faces looks outwards and whether the cladding
+ * of the entrance covers it. That face is drawn as the facade (Layout.look, model/houseLook.ts), the others as the room's wall.
+ */
+export const OUTER_SIDE = { back: 0, front: 1, left: 2, right: 3 } as const
+export const outerSeed = (side: keyof typeof OUTER_SIDE, accent: boolean) => 2 + OUTER_SIDE[side] + (accent ? 4 : 0)
+const ACCENT = { none: 0, wood: 1, stone: 2, panel: 3 } as const
+const facade = {
+  sfFacade: { value: new THREE.Color('#f1efea') },
+  sfAccent: { value: 0 },
+  /** Height of the ground the house stands on; how far the eaves shade the wall below them */
+  sfGround: { value: 0 },
+  sfEave: { value: 0 },
+}
+export function setFacade(color: string, accent: keyof typeof ACCENT, ground: number) {
+  facade.sfFacade.value.set(color)
+  facade.sfAccent.value = ACCENT[accent]
+  facade.sfGround.value = ground
+}
+export const setEaves = (k: number) => {
+  facade.sfEave.value = k
+}
+/** Uniforms of the wall finish (kit/batch.ts) */
+export const facadeUniforms = facade
+
+/** Vertex code: 1 on a top face, 2 on the face of an outer wall that looks outwards (finish, seed in aSurf.zw) */
+export const FACE_GLSL = /* glsl */ `
+  float sfFace = step( 0.5, normal.y );
+  if ( aSurf.w > 1.5 && abs( normal.y ) < 0.5 ) {
+    float k = mod( aSurf.w - 2.0, 4.0 );
+    if ( ( k < 0.5 ? - normal.z : k < 1.5 ? normal.z : k < 2.5 ? - normal.x : normal.x ) > 0.5 ) sfFace = 2.0;
+  }
+`
+
+/** Declarations and function of the facade; q: along the wall and up from the ground, in meters */
+export const FACADE_PARS = /* glsl */ `
+uniform vec3 sfFacade;
+uniform float sfAccent;
+uniform float sfGround;
+uniform float sfEave;
+vec3 sfOutside( vec2 q, float accent, float px, inout float rough ) {
+  vec3 c = sfFacade * ( 1.0 + 0.035 * ( sfNoise( q * 1.1 ) - 0.5 ) + 0.09 * ( sfNoise( q * 95.0 ) - 0.5 ) * sfFade( 90.0, px ) );
+  rough = 0.0;
+  if ( accent > 0.5 ) {
+    if ( accent < 1.5 ) {
+      // Vertical timber slats, 9 cm wide with an open joint
+      float n = floor( q.x / 0.1 );
+      float x = q.x - n * 0.1;
+      float s = sfHash( vec2( n, 7.0 ) );
+      float g = sfGrain( vec2( q.y, x + s * 3.0 ), s, px );
+      c = sfWood( mix( vec3( 0.36, 0.21, 0.115 ), vec3( 0.47, 0.29, 0.165 ), s ), g );
+      c *= mix( 0.22, 1.0, sfJoint( min( x, 0.1 - x ), 0.006, px ) );
+      rough = - 0.25;
+    } else if ( accent < 2.5 ) {
+      // Ledge stone: thin rows of stones of random length
+      float r = floor( q.y / 0.085 );
+      float x = q.x + sfHash( vec2( r, 2.0 ) ) * 5.0;
+      float l = 0.24 + 0.2 * sfHash( vec2( r, 5.0 ) );
+      float n = floor( x / l );
+      vec2 f = vec2( x - n * l, q.y - r * 0.085 );
+      float s = sfHash( vec2( n, r ) + 0.5 );
+      c = mix( vec3( 0.2, 0.19, 0.175 ), vec3( 0.47, 0.44, 0.4 ), s ) * ( 0.86 + 0.28 * sfNoise( q * 34.0 ) );
+      c *= mix( 0.42, 1.0, sfJoint( min( min( f.x, l - f.x ), min( f.y, 0.085 - f.y ) ), 0.004, px ) );
+    } else {
+      // Large dark fiber cement panels
+      vec2 k = vec2( 1.2, 0.86 );
+      vec2 n = floor( q / k );
+      vec2 f = q - n * k;
+      float s = sfHash( n + 0.5 );
+      c = vec3( 0.075, 0.083, 0.095 ) * ( 0.88 + 0.24 * s ) * ( 0.94 + 0.12 * sfNoise( q * 7.0 ) );
+      vec2 e = min( f, k - f );
+      c *= mix( 0.3, 1.0, sfJoint( min( e.x, e.y ), 0.005, px ) );
+      rough = - 0.35;
+    }
+  }
+  // The plinth over the ground, in gray plaster
+  float base = 1.0 - smoothstep( 0.3 - max( px, 0.004 ), 0.3 + max( px, 0.004 ), q.y );
+  c = mix( c, vec3( 0.2, 0.205, 0.212 ) * ( 0.93 + 0.14 * sfNoise( q * 60.0 ) ), base * step( - 0.2, q.y ) );
+  return c;
+}
+`
+
 /** Fragment code of the finishes; reads vGrain (position in meters, x along the grain), vFinish (finish, seed, top face) and vHsWorld */
 export const FINISH_GLSL = /* glsl */ `
 if ( vFinish.x > 0.5 ) {
@@ -59,11 +141,18 @@ if ( vFinish.x > 0.5 ) {
     diffuseColor.rgb *= 1.0 + 0.07 * m * sfFade( 24.0, px ) + 0.2 * w;
     sfSheen = 1.0;
   } else if ( vFinish.x < 3.5 ) {
-    // Painted wall: darker where it meets the floor, the cut top in its own color
-    float up = vFinish.z;
+    // Painted wall: darker where it meets the floor, the cut top in its own color; outside the facade
     float y = mod( vHsWorld.y + 0.02, 2.8 );
-    diffuseColor.rgb *= 1.0 - 0.3 * exp( - y * 7.0 ) * ( 1.0 - up );
-    diffuseColor.rgb = mix( diffuseColor.rgb, sfCap, up );
+    if ( vFinish.z > 1.5 ) {
+      float k = vFinish.y - 2.0;
+      vec2 q = vec2( mod( k, 4.0 ) < 1.5 ? vHsWorld.x : vHsWorld.z, vHsWorld.y - sfGround );
+      diffuseColor.rgb = sfOutside( q, k > 3.5 ? sfAccent : 0.0, px, sfRough );
+      diffuseColor.rgb *= ( 1.0 - 0.25 * exp( - max( q.y, 0.0 ) * 8.0 ) ) * ( 1.0 - 0.3 * sfEave * smoothstep( 2.0, 2.6, y ) );
+    } else {
+      float up = vFinish.z;
+      diffuseColor.rgb *= 1.0 - 0.3 * exp( - y * 7.0 ) * ( 1.0 - up );
+      diffuseColor.rgb = mix( diffuseColor.rgb, sfCap, up );
+    }
   } else if ( vFinish.x < 4.5 ) {
     // Stone and composite worktops: fine grain, faint clouds
     vec2 q = vGrain.xz + vGrain.yy;
@@ -191,6 +280,78 @@ export function waterMaterial(o: WaterLook) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize( normal + ( viewMatrix * vec4( wtN.x, 0.0, wtN.y, 0.0 ) ).xyz );')
   }
   m.customProgramCacheKey = () => 'basin'
+  return m
+}
+
+/* ---------- roof ---------- */
+
+const ROOF_GLSL: Record<'tile' | 'metal' | 'concrete', string> = {
+  // Interlocking tiles 0.3 x 0.36 m, every second row shifted; each one curved a little and in the shadow of the row above
+  tile: /* glsl */ `
+    float row = floor( v / 0.36 );
+    float fv = v - row * 0.36;
+    float uu = u + mod( row, 2.0 ) * 0.15;
+    float col = floor( uu / 0.3 );
+    float fu = uu - col * 0.3;
+    float s = sfHash( vec2( row, col ) + 0.5 );
+    float near = sfFade( 3.2, px );
+    float shade = ( 0.9 + 0.2 * s ) * ( 1.0 - 0.6 * ( 1.0 - smoothstep( 0.0, 0.055, fv ) ) ) * mix( 0.55, 1.0, sfJoint( min( fu, 0.3 - fu ), 0.005, px ) );
+    c *= mix( 0.93, shade, near );
+    c *= 0.96 + 0.08 * sfNoise( vec2( u, v ) * 0.7 );
+    r += 0.12 * ( s - 0.5 ) * near;
+    n = ( acr * cos( fu / 0.3 * 6.2832 ) * 0.2 - dn * 0.1 ) * near;`,
+  // Standing seam sheets 0.5 m wide
+  metal: /* glsl */ `
+    float col = floor( u / 0.5 );
+    float fu = u - col * 0.5;
+    float s = sfHash( vec2( col, 3.0 ) );
+    float near = sfFade( 2.4, px );
+    float d = fu < 0.25 ? fu : fu - 0.5;
+    float seam = 1.0 - smoothstep( 0.012, 0.012 + max( px, 0.006 ), abs( d ) );
+    c *= ( 0.97 + 0.06 * s ) * ( 1.0 + near * ( 0.35 * seam - 0.4 * ( 1.0 - smoothstep( 0.0, 0.045, fu - 0.012 ) ) * ( 1.0 - seam ) ) );
+    n = acr * sign( d ) * seam * 0.7 * near + ( vec2( s, fract( s * 37.0 ) ) - 0.5 ) * 0.03;`,
+  // Flat roof: washed gravel
+  concrete: /* glsl */ `
+    vec2 g = p * 30.0;
+    float a = sfNoise( g ) - 0.5;
+    c *= 1.0 + 0.34 * a * sfFade( 22.0, px ) + 0.07 * ( sfNoise( p * 0.6 ) - 0.5 );
+    n = ( vec2( sfNoise( g + 3.0 ), sfNoise( g + 19.0 ) ) - 0.5 ) * 0.5 * sfFade( 22.0, px );`,
+}
+
+/**
+ * Roof surface: the pattern runs down the slope the face looks to (hip roofs lie along the axes) and stays where it is
+ * while the roof lifts. snow: how much of it lies under snow (0-1), shared by all roofs.
+ */
+export function roofMaterial(style: 'tile' | 'metal' | 'concrete', color: string, snow: { value: number }) {
+  const look = { tile: { roughness: 0.62, metalness: 0 }, metal: { roughness: 0.42, metalness: 0.45 }, concrete: { roughness: 0.95, metalness: 0 } }[style]
+  const m = new THREE.MeshStandardMaterial({ color, ...look, flatShading: true, transparent: true })
+  m.onBeforeCompile = (shader, renderer) => {
+    THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(m, shader, renderer)
+    shader.uniforms.rfSnow = snow
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform float rfSnow;${SURFACE_GLSL}`).replace(
+      '#include <normal_fragment_maps>',
+      `#include <normal_fragment_maps>
+  {
+    vec3 wn = inverseTransformDirection( normal, viewMatrix );
+    vec2 p = vHsWorld.xz;
+    float px = max( length( dFdx( vHsWorld ) ), length( dFdy( vHsWorld ) ) );
+    // Down the slope and across it, meters on the surface
+    vec2 dn = abs( wn.x ) > abs( wn.z ) ? vec2( sign( wn.x ), 0.0 ) : vec2( 0.0, sign( wn.z ) );
+    vec2 acr = vec2( - dn.y, dn.x );
+    float v = dot( p, dn ) / max( wn.y, 0.3 );
+    float u = dot( p, acr );
+    vec3 c = diffuseColor.rgb;
+    float r = roughnessFactor;
+    vec2 n = vec2( 0.0 );
+    ${ROOF_GLSL[style]}
+    float lay = rfSnow * ( 0.86 + 0.14 * sfNoise( p * 3.0 ) );
+    diffuseColor.rgb = mix( c, vec3( 0.9, 0.93, 0.97 ), lay );
+    roughnessFactor = mix( clamp( r, 0.05, 1.0 ), 0.95, lay );
+    normal = normalize( normal + ( viewMatrix * vec4( n.x, 0.0, n.y, 0.0 ) ).xyz * ( 1.0 - 0.7 * lay ) );
+  }`,
+    )
+  }
+  m.customProgramCacheKey = () => `roof-${style}`
   return m
 }
 

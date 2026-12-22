@@ -2,10 +2,10 @@ import type { Finish } from './surface'
 
 /** 3D colors. UI tokens live in index.css; the mapping between them is in DESIGN.md. */
 export const C = {
-  sky: '#ebe8e3',
-  skyNight: '#0c101a',
-  ground: '#d9d5cd',
-  groundNight: '#141925',
+  sky: '#e6e8ea',
+  skyNight: '#11141a',
+  ground: '#d6d9dd',
+  groundNight: '#47474a',
   wall: '#f2efe9',
   wallTop: '#5b5e66',
   wallTopNight: '#2b303c',

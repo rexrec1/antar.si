@@ -19,7 +19,9 @@ import { counterSink, islandParts } from '@/model/counter'
 import { mountCenter, mountY, setMountY, setWallMount } from './mount'
 import type { FloorMaterial, Item, ItemKind, Room, RoomType } from '@/model/types'
 import { currentLang, floorNumber, lower, msg, t, tc, tn } from '@/i18n'
-import { clampFloor, DEFAULT_BUILDING_FLOOR, MAX_BUILDING_FLOOR } from '@/model/apartment'
+import { clampFloor, DEFAULT_BUILDING_FLOOR, isApartment, MAX_BUILDING_FLOOR } from '@/model/apartment'
+import { ACCENTS, FACADE_COLORS, ROOF_COLORS, ROOF_STYLES } from '@/model/houseLook'
+import { useHouseLook } from './useHouseLook'
 import { useView } from '@/scene/camera'
 import { BindingEditor, BindingSummary, itemName, itemStateLabel } from './Bindings'
 import { EntityControls } from './Controls'
@@ -1997,6 +1999,53 @@ function HomeType() {
   )
 }
 
+/** How the house looks from outside (Layout.look, model/houseLook.ts): roof, facade, cladding around the front door. Every change is one undo step. */
+function HouseExterior() {
+  const look = useHouseLook()
+  const flat = useLayout((s) => isApartment(s.layout))
+  const { setLook } = useLayout.getState()
+  const names = (list: [string, string][]) => list.map(([name, hex]) => [t(name), hex] as [string, string])
+  const label = 'text-[12px] text-ink-2'
+  return (
+    <div id="house-exterior" className="grid gap-2.5 rounded-xl border border-line px-3 py-2.5">
+      <span className="text-[12px] font-semibold text-ink-2">{t('Exterior')}</span>
+      {!flat && (
+        <>
+          <div className="flex gap-1.5" role="radiogroup" aria-label={t('Roof style')}>
+            {ROOF_STYLES.map(([id, name]) => (
+              <button key={id} type="button" role="radio" aria-checked={look.roof === id} data-roof={id} title={t(name)} className={seg(look.roof === id)} onClick={() => setLook({ roof: id })}>
+                {t(name)}
+              </button>
+            ))}
+          </div>
+          {look.roof !== 'concrete' && (
+            <div className="grid gap-1.5">
+              <span className={label}>{t('Roof color')}</span>
+              <Swatches list={names(ROOF_COLORS)} value={look.roofColor} onPick={(roofColor) => setLook({ roofColor })} />
+            </div>
+          )}
+        </>
+      )}
+      <div className="grid gap-1.5">
+        <span className={label}>{t('Facade color')}</span>
+        <Swatches list={names(FACADE_COLORS)} value={look.facade} onPick={(facade) => setLook({ facade })} />
+      </div>
+      {!flat && (
+        <div className="grid gap-1.5">
+          <span className={label}>{t('Cladding at the entrance and garage')}</span>
+          <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label={t('Cladding at the entrance and garage')}>
+            {ACCENTS.map(([id, name]) => (
+              <button key={id} type="button" role="radio" aria-checked={look.accent === id} data-accent={id} className={seg(look.accent === id)} onClick={() => setLook({ accent: id })}>
+                {t(name)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function EditHelp() {
   const empty = useLayout((s) => (activeLevel(s)?.rooms.length ?? 0) === 0)
   const backup = useLayout((s) => s.backup)
@@ -2021,6 +2070,7 @@ function EditHelp() {
           ))}
         </ol>}
         {!guide && !empty && <HomeType />}
+        {!guide && !empty && <HouseExterior />}
         <Suspense fallback={null}>
           <ReferencePlanControls />
         </Suspense>

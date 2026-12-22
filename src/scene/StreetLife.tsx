@@ -107,6 +107,8 @@ const angDiff = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b
 const toward = (v: number, to: number, step: number) => (Math.abs(to - v) <= step ? to : v + Math.sign(to - v) * step)
 const turnTo = (h: number, to: number, step: number) => h + Math.max(-step, Math.min(step, angDiff(h, to)))
 const smooth = (x: number) => x * x * (3 - 2 * x)
+/** Meters driven by each car, read by its wheels (kit/car.tsx) */
+const turnWheels = (roll: { current: number }, s: number) => void (roll.current = s)
 
 /* ---------- actors ---------- */
 
@@ -282,6 +284,7 @@ function Street({ level, net, night, rain, kinds }: { level: Level; net: StreetN
     Array.from({ length: KID_SLOTS + 1 }, (_, i) => ({ on: false, id: 0, b: newBody({ x: 0, z: 0 }), queue: [], spot: null, leaving: false, seed: i * 2.3 + 0.7, kid: i < KID_SLOTS, land: 0 })),
   )
   const carGroups = useRef<(THREE.Group | null)[]>([])
+  const [rolls] = useState(() => Array.from({ length: CAR_SLOTS }, () => ({ current: 0 })))
   const walkRefs = useRef<(HumanRefs | null)[]>([])
   const playRefs = useRef<(HumanRefs | null)[]>([])
   const dogRef = useRef<PetRefs | null>(null)
@@ -571,6 +574,7 @@ function Street({ level, net, night, rain, kinds }: { level: Level; net: StreetN
       g.visible = c.on
       if (!c.on) return
       alive = true
+      turnWheels(rolls[i], c.s)
       let target = Math.min(CAR_SPEED, limitAhead(c.t, c.s, 14))
       // Stops before the crosswalk when a pedestrian is on it (or at its edge)
       for (const x of c.t.cross) {
@@ -918,7 +922,7 @@ function Street({ level, net, night, rain, kinds }: { level: Level; net: StreetN
     <>
       {carLooks.map((_, i) => (
         <group key={i} ref={(g) => void (carGroups.current[i] = g)} visible={false}>
-          <Car v={visual(i)} />
+          <Car v={visual(i)} roll={rolls[i]} />
           {night && <Beams />}
         </group>
       ))}

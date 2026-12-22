@@ -12,7 +12,7 @@ import { edgePatch, shiftItemsWithEdge, type Edge } from './resize'
 import { uid } from './ids'
 import { buildingBase, clampFloor } from './apartment'
 import { isSide, withWalls, type WallState } from './walls'
-import type { DashboardLayout, Item, ItemKind, Layout, Level, Rect, Resident, Room, Selection } from './types'
+import type { DashboardLayout, HouseLook, Item, ItemKind, Layout, Level, Rect, Resident, Room, Selection } from './types'
 
 /*
  * House plan state: plan, selection, mode, tool and undo / redo history.
@@ -210,6 +210,8 @@ interface LayoutState {
   setBearing: (deg: number) => void
   /** Makes the home a flat on this building floor, or a house again with null (Layout.apartment; one undo step). */
   setApartment: (apartment: { floor: number } | null) => void
+  /** Changes how the house looks from outside (Layout.look: roof, facade; one undo step) */
+  setLook: (patch: Partial<HouseLook>) => void
   /**
    * Who lives in this home (Layout.household: names, genders, beds; one undo step). null removes it: the household is then
    * the size chosen in the People panel with the default looks (or Home Assistant's people, model/persons.ts). ignored:
@@ -610,6 +612,13 @@ export const useLayout = create<LayoutState>()(
           if ((layout.apartment?.floor ?? null) === (next?.floor ?? null)) return
           const { apartment: _, ...rest } = layout
           set({ layout: next ? { ...rest, apartment: next } : rest, past: [...past, layout].slice(-HISTORY), future: [] })
+        },
+        setLook: (patch) => {
+          const { layout, past } = get()
+          if (!layout) return
+          const look = { ...layout.look, ...patch }
+          if (JSON.stringify(look) === JSON.stringify(layout.look ?? {})) return
+          set({ layout: { ...layout, look }, past: [...past, layout].slice(-HISTORY), future: [] })
         },
         setHousehold: (people, ignored = get().layout?.household?.ignored) => {
           const { layout, past } = get()

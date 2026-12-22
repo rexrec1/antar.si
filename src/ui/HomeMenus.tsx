@@ -7,7 +7,9 @@ import { blockText, useSync } from '@/ha/planSync'
 import { usePlanHistory } from './planHistoryState'
 import { useHa } from '@/ha/store'
 import { activeHomeId, activeLevel, homesOf, levelName, useLayout } from '@/model/layoutStore'
-import { type RoofMode, type RoofStyle, useView } from '@/scene/camera'
+import { ROOF_STYLES } from '@/model/houseLook'
+import { type RoofMode, useView } from '@/scene/camera'
+import { useHouseLook } from './useHouseLook'
 import { floorNumber, t, tn } from '@/i18n'
 import { buildingBase, isApartment } from '@/model/apartment'
 
@@ -16,11 +18,6 @@ const ROOF_MODES: [RoofMode, string][] = [
   ['auto', t('Auto')],
   ['on', t('Always')],
   ['off', t('Hidden')],
-]
-/** Roof styles: tiled hip roof, flat concrete roof (with parapet) */
-const ROOF_STYLES: [RoofStyle, string][] = [
-  ['tile', t('Tiled')],
-  ['concrete', t('Concrete')],
 ]
 
 /*
@@ -267,8 +264,7 @@ export function FloorSwitcher() {
   const mode = useLayout((s) => s.mode)
   const lower = useView((s) => s.lowerFloors)
   const roof = useView((s) => s.roof)
-  const homeId = useLayout((s) => activeHomeId(s))
-  const roofStyle = useView((s) => s.roofStyle[homeId] ?? 'tile')
+  const { roof: roofStyle } = useHouseLook()
   // A flat (apartment mode) has no roof: no roof settings; its floors count from the building's ground floor
   const flat = useLayout((s) => isApartment(s.layout))
   const base = useLayout((s) => buildingBase(s.layout))
@@ -396,10 +392,10 @@ export function FloorSwitcher() {
                     id={`roof-style-${m}`}
                     role="radio"
                     aria-checked={roofStyle === m}
-                    onClick={() => useView.getState().setRoofStyle(activeHomeId(useLayout.getState()), m)}
+                    onClick={() => useLayout.getState().setLook({ roof: m })}
                     className={`min-h-8 flex-1 rounded-lg text-[12px] font-semibold ${roofStyle === m ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
                   >
-                    {label}
+                    {t(label)}
                   </button>
                 ))}
               </div>

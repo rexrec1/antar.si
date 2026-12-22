@@ -3,7 +3,7 @@ import { deviceClass, isActive, lightColor, lightLevel } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
 import { bindingsOf, ledOf, ledSource } from '@/model/bindings'
 import { BEAM, gardenLightDimensions, gardenLightScale, isSlidingDoor, isWallOpening, SOLAR_LIGHT, treeScale } from '@/model/catalog'
-import { apertureOf, doorSides, isOutdoor, rectsOf, roomAt, WALL_H, WALL_T } from '@/model/geometry'
+import { apertureOf, besideDoor, doorSides, exteriorSide, isOutdoor, rectsOf, roomAt, WALL_H, WALL_T } from '@/model/geometry'
 import type { Item, ItemKind, Level, Rect, Room } from '@/model/types'
 import { openNeighbors } from '@/model/walls'
 import { isStreetRoom, onStreet } from '@/model/apartment'
@@ -26,6 +26,7 @@ import { localEntity } from '@/model/localDevices'
  *   OPENING (the ray must cross the door plane inside the opening; edges 6 cm soft). A door-shaped patch of light falls
  *   in the next room. Not when the door sensor reports closed or the door is locked; an interior door without a sensor
  *   counts as open (same rule as Door).
+ * - At night a lit room shines out of its windows onto the ground around the house (windowGlow, kind 4 turned outwards).
  * - At most HS_MAX lights; no shadows, no extra draws, just a short loop in the fragment shader.
  * - Kind 4, daylight (first person walk mode only; the ceiling blocks the sun from above, so it comes through windows and
  *   doors): every window facing outside and every open exterior door gives the room skylight. The source is the point of
@@ -68,7 +69,14 @@ const put = (row: number, col: number, x: number, y: number, z: number, w: numbe
   hsData[o + 3] = w
 }
 
+/** Contact shadows of the active floor (scene/contact.ts): picture (red walls, green furniture), where it lies (x0, z0, 1/width, 1/depth), on */
+export const hsContact = {
+  hsAo: { value: null as THREE.Texture | null },
+  hsAoBox: { value: new THREE.Vector4() },
+  hsAoOn: { value: 0 },
+}
 const hsUniforms = {
+  ...hsContact,
   hsCount: { value: 0 },
   hsTex: { value: hsTex },
   /** Highlights of the lamps on glossy surfaces (floors, metal, glass): 0 off (lite mode), 1 full */
@@ -98,12 +106,36 @@ const FRAG_DECL = /* glsl */ `
 uniform int hsCount;
 uniform highp sampler2D hsTex;
 uniform float hsGloss;
+uniform sampler2D hsAo;
+uniform vec4 hsAoBox;
+uniform float hsAoOn;
 varying vec3 vHsWorld;
-#define hsAt( c, i ) texelFetch( hsTex, ivec2( c, i ), 0 )`
+#define hsAt( c, i ) texelFetch( hsTex, ivec2( c, i ), 0 )
+// How much light still arrives here: 1 open, less where furniture and walls close it in (scene/contact.ts)
+float hsOpen( vec3 n ) {
+  float y = vHsWorld.y;
+  if ( hsAoOn < 0.5 || y < - 0.3 || y > 2.65 ) return 1.0;
+  if ( n.y > 0.5 ) {
+    if ( y > 0.09 ) return 1.0;
+    vec2 m = texture2D( hsAo, ( vHsWorld.xz - hsAoBox.xy ) * hsAoBox.zw ).rg;
+    return 1.0 - min( 0.78, 0.62 * m.r + 0.8 * m.g );
+  }
+  if ( n.y < - 0.5 ) return 1.0;
+  // A side: what stands in front of it. Its own wall or furniture reaches there a little too, so weak values do not count
+  vec2 m = texture2D( hsAo, ( vHsWorld.xz + n.xz * 0.2 - hsAoBox.xy ) * hsAoBox.zw ).rg;
+  float corner = clamp( ( m.r - 0.5 ) * 1.6, 0.0, 1.0 );
+  float behind = clamp( ( m.g - 0.35 ) * 1.5, 0.0, 1.0 ) * ( 1.0 - smoothstep( 0.3, 1.1, y ) );
+  return ( 1.0 - 0.32 * corner ) * ( 1.0 - 0.5 * behind ) * ( 1.0 - 0.24 * exp( - max( y, 0.0 ) * 10.0 ) );
+}`
 
 const FRAG_MAIN = /* glsl */ `
+vec3 hsN = inverseTransformDirection( normal, viewMatrix );
+float hsLit = hsOpen( hsN );
+reflectedLight.indirectDiffuse *= hsLit;
+reflectedLight.indirectSpecular *= hsLit;
+// Sunlight comes from one side: it reaches most of what the sky light does not
+reflectedLight.directDiffuse *= mix( 1.0, hsLit, 0.45 );
 if ( hsCount > 0 ) {
-  vec3 hsN = inverseTransformDirection( normal, viewMatrix );
   vec3 hsV = inverseTransformDirection( normalize( vViewPosition ), viewMatrix );
   vec3 hsIrr = vec3( 0.0 );
   vec3 hsSpec = vec3( 0.0 );
@@ -224,10 +256,8 @@ if ( hsCount > 0 ) {
       hsSpec += Cl.rgb * ( vis * direct * nl * min( hsA2 / ( q * q * max( 0.1, lh * lh ) * ( material.roughness * 4.0 + 2.0 ) ), 12.0 ) );
     }
   }
-  #ifdef USE_AOMAP
-    // Contact shadows under furniture and along walls (scene/contact.ts) hold back the lamps too
-    hsIrr *= mix( 1.0, texture2D( aoMap, vAoMapUv ).r, 0.8 );
-  #endif
+  // Contact shadows hold back the lamps too
+  hsIrr *= mix( 1.0, hsLit, 0.85 );
   // Metal mirrors the lit room around it: half of the light stays as a diffuse share, or steel would be black at night
   reflectedLight.directDiffuse += hsIrr * BRDF_Lambert( material.diffuseColor ) * ( 1.0 - 0.5 * material.metalness );
   reflectedLight.directSpecular += hsSpec * material.specularColorBlended * hsGloss * RECIPROCAL_PI;
@@ -243,14 +273,17 @@ THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (shader) {
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>${FRAG_DECL}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${FRAG_MAIN}`)
 }
 
-/** Room lights are turned off while drawing thumbnails (objects at the origin could fall inside a room). */
+/** Room lights and contact shadows are turned off while drawing thumbnails (objects at the origin could fall inside a room). */
 export function withoutRoomLights(fn: () => void) {
   const n = hsUniforms.hsCount.value
+  const ao = hsContact.hsAoOn.value
   hsUniforms.hsCount.value = 0
+  hsContact.hsAoOn.value = 0
   try {
     fn()
   } finally {
     hsUniforms.hsCount.value = n
+    hsContact.hsAoOn.value = ao
   }
 }
 
@@ -419,6 +452,42 @@ function daylightLights(level: Level, entities: Record<string, HassEntity>, sky:
     const base = WINDOW_POWER * sky.level * area * pass
     const color = SKY_TINT.clone().multiplyScalar(base).add(SUN_TINT.clone().multiplyScalar(base * 1.8 * sunIn))
     out.push({ key: `day:${it.id}`, pos, range: roomReach(rects), type: 4, rects, axis: a.horizontal ? [1, 0, 0, a.half] : [0, 0, 1, a.half], normal: [inX, 0, inZ], halfH: hh, color, power: color.r + color.g + color.b })
+  }
+  return out
+}
+
+/** Light out of a window at night: how far it reaches (m) and its strength against the lamps of the room */
+const GLOW_REACH = 5.5
+const GLOW_POWER = 1.9
+const MAX_GLOW = 10
+/**
+ * At night a lit room shines out of its windows (and glass doors, open outer doors) onto the ground in front of the house:
+ * one light per opening in the summed color of the room's lamps, spreading outwards like daylight does inwards (kind 4).
+ */
+function windowGlow(level: Level, entities: Record<string, HassEntity>, lamps: (RoomLight & { power: number })[]): (RoomLight & { power: number })[] {
+  const out: (RoomLight & { power: number })[] = []
+  for (const it of level.items) {
+    if (it.kind !== 'window' && it.kind !== 'door' && it.kind !== 'garageDoor') continue
+    const side = exteriorSide(it, level.rooms)
+    const a = side && apertureOf(it)
+    if (!a) continue
+    const pass = it.kind === 'window' ? shadePass(it, entities) : isWallOpening(it) || outerOpen(it, entities) ? 1 : isSlidingDoor(it) ? 0.85 : 0
+    if (pass < 0.05) continue
+    const inside = besideDoor(it, side, 0.4)
+    const from = lamps.filter((l) => l.rects.some((r) => inside.x > r.x && inside.x < r.x + r.w && inside.z > r.z && inside.z < r.z + r.d))
+    if (!from.length) continue
+    // Away from the house
+    const o = besideDoor(it, -side, 0.4)
+    const nx = a.horizontal ? 0 : Math.sign(o.x - a.line)
+    const nz = a.horizontal ? Math.sign(o.z - a.line) : 0
+    const face = WALL_T / 2 + 0.02
+    const hh = (a.y1 - a.y0) / 2
+    const pos: [number, number, number] = a.horizontal ? [a.along, a.y0 + hh, a.line + nz * face] : [a.line + nx * face, a.y0 + hh, a.along]
+    const rects = outdoorRegion(level, pos[0] + nx * GLOW_REACH * 0.5, pos[2] + nz * GLOW_REACH * 0.5, GLOW_REACH, true)
+    if (!rects.length) continue
+    const area = Math.max(0.35, Math.min(1.6, (2 * a.half * (a.y1 - a.y0)) / 1.44))
+    const color = from.reduce((c, l) => c.add(l.color), new THREE.Color(0, 0, 0)).multiplyScalar(pass * area * GLOW_POWER)
+    out.push({ key: `glow:${it.id}`, pos, range: GLOW_REACH, type: 4, rects, color, axis: a.horizontal ? [1, 0, 0, a.half] : [0, 0, 1, a.half], normal: [nx, 0, nz], halfH: hh, power: color.r + color.g + color.b })
   }
   return out
 }
@@ -681,10 +750,17 @@ export function computeRoomLights(level: Level, entities: Record<string, HassEnt
   // Daylight after the lamps, before door spill
   const day = (sky && !night && sky.level > 0.01 ? daylightLights(level, entities, sky) : []).sort((a, b) => b.power - a.power).slice(0, HS_MAX - alarm.length - own.length)
   const through = [...spills.values()].sort((a, b) => b.power - a.power).slice(0, HS_MAX - alarm.length - own.length - day.length)
+  // Out of the windows last, into the free slots
+  const glow = night && !street ? windowGlow(level, entities, own).sort((a, b) => b.power - a.power).slice(0, Math.min(MAX_GLOW, HS_MAX - alarm.length - own.length - through.length)) : []
   // Indoor light stays within its floor; outdoor light (street lamp, garden) is unlimited upwards (it falls on the roof). On
   // a flat's street the range is that far lower.
-  const all: (RoomLight & { drop?: number })[] = [...alarm, ...own, ...day, ...through]
+  const all: (RoomLight & { drop?: number })[] = [...alarm, ...own, ...day, ...through, ...glow]
   for (const l of all) {
+    if (l.key?.startsWith('glow:')) {
+      // On the ground outside (a floor or more below an upper floor), not on the roof
+      l.y = [-0.6 - Math.max(0, level.elevation ?? 0) * 3, WALL_H - 0.2]
+      continue
+    }
     const r = roomOf(l.pos[0], l.pos[2])
     const indoor = l.type === 4 || l.alarm || (r ? !isOutdoor(r) : false)
     const d = l.drop ?? 0

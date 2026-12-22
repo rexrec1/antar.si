@@ -3,8 +3,9 @@ import type { Camera } from 'three'
 import { create } from 'zustand'
 import { bounds } from '@/model/geometry'
 import { useLayout } from '@/model/layoutStore'
-import type { Room } from '@/model/types'
+import type { RoofStyle, Room } from '@/model/types'
 import { panelSpace, sheetSpace } from '@/ui/panelState'
+import { isLite, type Quality, useAuto } from './quality'
 
 /*
  * Camera API: access from outside the Canvas (UI buttons, dragging) and framing math.
@@ -32,6 +33,8 @@ export type LeftDrag = 'pan' | 'rotate'
 
 // v2: the default became "rotate"; the key was renewed so an old "pan" choice is not carried over.
 const LEFT_KEY = 'homescape-left-drag-v2'
+/** Picture quality; before it, only lite mode on or off was remembered (LITE_KEY) */
+const QUALITY_KEY = 'homescape-quality'
 const LITE_KEY = 'homescape-lite'
 const INNER_KEY = 'homescape-inner-walls'
 const PEOPLE_KEY = 'homescape-people'
@@ -44,7 +47,7 @@ export interface StreetKinds {
   walkers: boolean
   kids: boolean
 }
-/** Saved roof types (by home id) */
+/** Roof styles picked before they became part of the plan (Layout.look, model/houseLook.ts), by home id: used until the plan has one */
 function readRoofStyle(): Record<string, RoofStyle> {
   try {
     const v = JSON.parse(readPref(ROOF_STYLE_KEY) ?? '{}') as Record<string, RoofStyle>
@@ -74,8 +77,6 @@ const ROOF_KEY = 'homescape-roof-v2'
  * always, off.
  */
 export type RoofMode = 'auto' | 'on' | 'off'
-/** Roof type: tiled hip roof or flat concrete roof */
-export type RoofStyle = 'tile' | 'concrete'
 const ROOF_STYLE_KEY = 'homescape-roof-style'
 /** Interior walls: full height (default, hides what is behind) or low (like a floor plan). */
 export type InnerWalls = 'full' | 'low'
@@ -93,6 +94,9 @@ function writePref(key: string, value: string) {
     /* storage unavailable: valid for this session only */
   }
 }
+const readQuality = (): Quality | 'auto' =>
+  (['auto', 'high', 'standard', 'lite'] as const).find((q) => q === readPref(QUALITY_KEY)) ?? (readPref(LITE_KEY) === '1' ? 'lite' : 'auto')
+const liteOf = (q: Quality | 'auto') => q === 'lite' || (q === 'auto' && isLite(useAuto.getState().step))
 const readLeftDrag = (): LeftDrag => (readPref(LEFT_KEY) === 'pan' ? 'pan' : 'rotate')
 
 interface ViewState {
@@ -103,7 +107,9 @@ interface ViewState {
   /** ⌥ or ⇧ held: a left drag rotates the camera, item/room interaction pauses */
   rotateKey: boolean
   leftDrag: LeftDrag
-  /** Lite mode (weak computers): no shadows, no ambient animations, 1x resolution. Remembered. */
+  /** Picture quality, auto: what this device manages (scene/quality.ts). Remembered. */
+  quality: Quality | 'auto'
+  /** Lite mode (weak devices): no shadows, no ambient animations, 1x resolution; from the quality setting */
   lite: boolean
   /** Height of interior walls (full height is not cut while the camera turns) */
   innerWalls: InnerWalls
@@ -129,7 +135,7 @@ interface ViewState {
   names: boolean
   /** Roof display (scene/Roofs.tsx). Remembered. */
   roof: RoofMode
-  /** Roof type of the homes (by home id; tile when missing). Remembered. */
+  /** Roof styles of earlier versions (by home id); read only, ui/useHouseLook.ts */
   roofStyle: Record<string, RoofStyle>
   /** Whether first person (FPS) walk mode is on (scene/FpsControls.tsx) */
   fps: boolean
@@ -142,6 +148,8 @@ interface ViewState {
   setPanKey: (on: boolean) => void
   setRotateKey: (on: boolean) => void
   setLeftDrag: (mode: LeftDrag) => void
+  setQuality: (quality: Quality | 'auto') => void
+  /** Lite mode on, or back to Auto */
   setLite: (on: boolean) => void
   setInnerWalls: (v: InnerWalls) => void
   setPeople: (on: boolean) => void
@@ -152,7 +160,6 @@ interface ViewState {
   setLabels: (on: boolean) => void
   setNames: (on: boolean) => void
   setRoof: (mode: RoofMode) => void
-  setRoofStyle: (homeId: string, style: RoofStyle) => void
   setFps: (on: boolean) => void
   setDashboard: (on: boolean) => void
   request: (focus: FocusTarget) => void
@@ -163,7 +170,8 @@ export const useView = create<ViewState>()((set, get) => ({
   panKey: false,
   rotateKey: false,
   leftDrag: readLeftDrag(),
-  lite: readPref(LITE_KEY) === '1',
+  quality: readQuality(),
+  lite: liteOf(readQuality()),
   innerWalls: readPref(INNER_KEY) === 'low' ? 'low' : 'full',
   people: readPref(PEOPLE_KEY) !== '0',
   street: readStreet(),
@@ -185,10 +193,11 @@ export const useView = create<ViewState>()((set, get) => ({
     writePref(LEFT_KEY, leftDrag)
     set({ leftDrag })
   },
-  setLite: (lite) => {
-    writePref(LITE_KEY, lite ? '1' : '0')
-    set({ lite })
+  setQuality: (quality) => {
+    writePref(QUALITY_KEY, quality)
+    set({ quality, lite: liteOf(quality) })
   },
+  setLite: (lite) => get().setQuality(lite ? 'lite' : 'auto'),
   setInnerWalls: (innerWalls) => {
     writePref(INNER_KEY, innerWalls)
     set({ innerWalls })
@@ -225,11 +234,6 @@ export const useView = create<ViewState>()((set, get) => ({
   setRoof: (roof) => {
     writePref(ROOF_KEY, roof)
     set({ roof })
-  },
-  setRoofStyle: (homeId, style) => {
-    const roofStyle = { ...get().roofStyle, [homeId]: style }
-    writePref(ROOF_STYLE_KEY, JSON.stringify(roofStyle))
-    set({ roofStyle })
   },
   setFps: (fps) => set({ fps, ...(fps ? { plan: false, dashboard: false } : { nonce: get().nonce + 1 }) }),
   setDashboard: (dashboard) => set({ dashboard }),
@@ -350,6 +354,8 @@ export const cameraApi = {
       buttons: { left: controls.mouseButtons.left, right: controls.mouseButtons.right },
     }
   },
+  /** Test hook: puts the camera somewhere at once (position, then the point it looks at) */
+  look: (px: number, py: number, pz: number, tx: number, ty: number, tz: number) => void controls?.setLookAt(px, py, pz, tx, ty, tz, false),
   /** Walk mode camera (FpsControls registers it on enter and clears it on exit). */
   setFpsCamera: (cam: Camera | null) => {
     fpsCamera = cam
@@ -477,3 +483,10 @@ export function toggleRoof() {
   v.setRoof(v.roof === 'off' ? 'auto' : 'off')
   return v.roof !== 'off'
 }
+
+// Auto quality ended in lite mode, or left it (scene/quality.ts)
+useAuto.subscribe(() => {
+  const s = useView.getState()
+  const lite = liteOf(s.quality)
+  if (lite !== s.lite) useView.setState({ lite })
+})

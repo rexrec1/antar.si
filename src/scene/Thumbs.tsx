@@ -13,6 +13,7 @@ import { markedFloor } from './kit/textures'
 import { OFF_VISUAL, type Visual } from './kit/visual'
 import { GroundEdging } from './RoomMesh'
 import { withoutRoomLights } from './roomLights'
+import './tone'
 
 /*
  * Images of the cards in the bottom bar: the REAL 3D model of each item is drawn in turn on a small offscreen canvas and

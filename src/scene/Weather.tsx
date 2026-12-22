@@ -5,9 +5,10 @@ import { play } from '@/audio/engine'
 import { currentWeather, useWeatherPref } from '@/ha/weather'
 import { useHa } from '@/ha/store'
 import { bounds, isOutdoor, rectsOf, WALL_H } from '@/model/geometry'
-import { activeHomeId, activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
+import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { streetFloors } from '@/model/apartment'
-import type { Level } from '@/model/types'
+import type { Level, RoofStyle } from '@/model/types'
+import { useHouseLook } from '@/ui/useHouseLook'
 import { roofView, useView } from './camera'
 import { useAmbient } from './kit/effects'
 import { ROOF_MAX, ROOF_PITCH } from './roof'
@@ -160,7 +161,7 @@ function regionOf(level: Level) {
 type Region = ReturnType<typeof regionOf>
 
 /** Ground height texture (per cell): R wall top (roof lifted), G roof surface; both the ground (bottom) outdoors */
-function floorTexture(region: Region, style: 'tile' | 'concrete', bottom: number) {
+function floorTexture(region: Region, style: RoofStyle, bottom: number) {
   const data = new Float32Array(region.nx * region.nz * 2)
   for (let k = 0; k < region.nx * region.nz; k++) {
     const dc = region.dist[k]
@@ -177,7 +178,7 @@ function floorTexture(region: Region, style: 'tile' | 'concrete', bottom: number
   return t
 }
 
-function Precip({ kind, density, region, style, levelId, wind, night, bottom }: { kind: Kind; density: number; region: Region; style: 'tile' | 'concrete'; levelId: string; wind: [number, number]; night: boolean; bottom: number }) {
+function Precip({ kind, density, region, style, levelId, wind, night, bottom }: { kind: Kind; density: number; region: Region; style: RoofStyle; levelId: string; wind: [number, number]; night: boolean; bottom: number }) {
   const k = KIND[kind]
   // Under a flat the fall is longer: as many more drops, so the rain around the flat stays as dense (within the cap)
   const n = Math.min(k.cap, Math.round(region.w * region.d * k.perM2 * ((TOP - bottom) / TOP)))
@@ -262,8 +263,7 @@ export function Weather() {
   const entities = useHa((s) => s.entities)
   const weather = useMemo(() => currentWeather(entities, pref), [entities, pref])
   const level = useLayout((s) => activeLevel(s))
-  const homeId = useLayout((s) => activeHomeId(s))
-  const style = useView((s) => s.roofStyle[homeId] ?? 'tile')
+  const { roof: style } = useHouseLook()
   const lite = useView((s) => s.lite)
   const night = useNight()
   // Under a flat high in a building the drops fall on down to the street (apartment mode, model/apartment.ts)

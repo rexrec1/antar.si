@@ -1,6 +1,6 @@
 import { CATALOG } from './catalog'
 import { STORE_VERSION } from './layoutStore'
-import type { FloorMaterial, Gender, Layout, RoomType } from './types'
+import type { FloorMaterial, Gender, HouseLook, Layout, RoofStyle, RoomType } from './types'
 
 /*
  * Reading a plan file (ha/planSync.ts > importPlanFile) before anything reaches the store. A file is either all homes
@@ -119,10 +119,16 @@ function household(h: unknown) {
   return h.people.every((p) => isObj(p) && typeof p.id === 'string' && typeof p.name === 'string' && has(GENDERS, p.gender) && optText(p.bed) && optText(p.entity))
 }
 
+const ROOFS: Record<RoofStyle, true> = { tile: true, metal: true, concrete: true }
+const ACCENTS: Record<NonNullable<HouseLook['accent']>, true> = { none: true, wood: true, stone: true, panel: true }
+const optColor = (v: unknown) => v === undefined || (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v))
+/** Layout.look: known roof style and cladding, colors as #rrggbb */
+const look = (l: unknown) => l == null || (isObj(l) && (l.roof === undefined || has(ROOFS, l.roof)) && (l.accent === undefined || has(ACCENTS, l.accent)) && optColor(l.roofColor) && optColor(l.facade))
+
 /** A plan the scene can draw (Layout version 1) */
 export function isPlan(v: unknown): v is Layout {
   if (!isObj(v) || v.version !== 1 || !Array.isArray(v.levels) || !v.levels.length || !v.levels.every(level)) return false
-  return dashboard(v.dashboard) && optNum(v.up) && (v.apartment == null || (isObj(v.apartment) && num(v.apartment.floor))) && household(v.household)
+  return dashboard(v.dashboard) && optNum(v.up) && (v.apartment == null || (isObj(v.apartment) && num(v.apartment.floor))) && household(v.household) && look(v.look)
 }
 
 /** A plan from a newer Homescape: a higher Layout version */
