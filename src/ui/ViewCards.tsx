@@ -1,4 +1,4 @@
-import { Bot, ChartSpline, Check, ChevronDown, ChevronUp, Droplets, Fish, Group, Link, Pencil, PersonStanding, Sparkles, Thermometer, TriangleAlert, Wind } from 'lucide-react'
+import { Bot, ChartSpline, Check, ChevronDown, ChevronUp, Droplets, Fish, Group, Link, Pencil, PersonStanding, SlidersHorizontal, Sparkles, Star, Thermometer, TriangleAlert, Wind, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { switchLights, toggle, vacuumCommand } from '@/ha/actions'
 import { cleanerOf, cleanRooms, useCleanJobs } from '@/ha/cleaning'
@@ -8,7 +8,7 @@ import type { HassEntity } from '@/ha/types'
 import { t, tn } from '@/i18n'
 import { bindingsOf, isBound } from '@/model/bindings'
 import { CATALOG } from '@/model/catalog'
-import { isRowHidden } from '@/model/dashboardLayout'
+import { isPinned, isRowHidden, roomKey, togglePin } from '@/model/dashboardLayout'
 import { isOutdoor, isStreetSurface } from '@/model/geometry'
 import { activeHomeId, activeLevel, homesOf, levelName, useLayout } from '@/model/layoutStore'
 import { localDomain } from '@/model/localDevices'
@@ -22,20 +22,25 @@ import { ClockText } from './ClockText'
 import { EntityControls } from './Controls'
 import { DeviceTile } from './DeviceTile'
 import { enterEdit } from './editMode'
+import { EntityRow } from './EntityRow'
+import { goToItem } from './goToItem'
 import { tick } from './haptics'
 import { hasHistory, HistoryChart } from './HistoryChart'
 import { KIND_ICON } from './kindIcons'
 import { emptied, useMachines } from './machines'
+import { guarded } from './pin'
 import { regenerateFromHa } from './regenerate'
 import { RoomIcon } from './RoomIcon'
 import { roomIcon } from './roomIcons'
 import { RoomLights } from './RoomLights'
 import { RoutineButtons } from './RoutineDialog'
 import { rich } from './rich'
+import { nameIn } from './shortName'
 import { tintIn } from './tints'
 import { dayText, useClock } from './useClock'
 import { useGroupSize, useHeatingSummary } from './useGroups'
-import { fmt, itemsOf, type RoomStats } from './useHome'
+import { useHelpers } from './useHelpers'
+import { fmt, itemsOf, useItemOf, type RoomStats } from './useHome'
 import { useWheelScrollX } from './useWheelScrollX'
 
 /*
@@ -71,6 +76,25 @@ const tellsItself = (e: HassEntity) => {
   return ['climate', 'media_player', 'lock', 'alarm_control_panel'].includes(d) || (d === 'light' && supportsBrightness(e)) || (d === 'cover' && num(e.attributes.current_position) != null)
 }
 
+/** Pins a device to the favorites: they stand on the card of the home and on top of the Dashboard */
+function PinButton({ e }: { e: HassEntity }) {
+  const pinned = useLayout((s) => isPinned(s.layout?.dashboard, e.entity_id))
+  const label = pinned ? t('Remove from favorites') : t('Pin to favorites')
+  return (
+    <button
+      type="button"
+      data-pin-favorite
+      aria-pressed={pinned}
+      aria-label={label}
+      title={label}
+      onClick={() => guarded(() => (tick(), useLayout.getState().updateDashboard((d) => togglePin(d, e.entity_id))))}
+      className="grid size-11 shrink-0 touch-manipulation place-items-center rounded-full bg-surface-2 text-ink-2 transition-[color,scale] hover:text-ink active:scale-90"
+    >
+      <Star size={18} className={pinned ? 'fill-sun text-sun' : ''} />
+    </button>
+  )
+}
+
 export function ItemView({ item, room }: { item: Item; room?: Room }) {
   const entity = useHa((s) => (item.entityId ? s.entities[item.entityId] : undefined))
   const select = useLayout((s) => s.select)
@@ -82,7 +106,7 @@ export function ItemView({ item, room }: { item: Item; room?: Room }) {
 
   return (
     <div className={panel}>
-      <CardHeader eyebrow={[room?.name, kind !== title ? kind : null].filter(Boolean).join(' · ') || kind} title={title} Icon={KIND_ICON[item.kind]} tint={on ? tintIn(item, entity) : null} onClose={() => select(null)} />
+      <CardHeader eyebrow={[room?.name, kind !== title ? kind : null].filter(Boolean).join(' · ') || kind} title={title} Icon={KIND_ICON[item.kind]} tint={on ? tintIn(item, entity) : null} extra={entity && <PinButton e={entity} />} onClose={() => select(null)} />
       <div className={`${body} gap-4`}>
         {entity && (
           <>
@@ -239,6 +263,29 @@ function CleanRoom({ room }: { room: Room }) {
   )
 }
 
+/** Heading of a group of rows in a card */
+const Heading = ({ Icon, children }: { Icon: LucideIcon; children: React.ReactNode }) => (
+  <p className="flex items-center gap-2 px-1 text-[13.5px] font-semibold text-ink-2">
+    <Icon size={16} className="shrink-0" />
+    {children}
+  </p>
+)
+
+/** Helpers of Home Assistant that belong to this room (ha/helpers.ts); the ones hidden on the Dashboard stay hidden here */
+function RoomHelpers({ room }: { room: Room }) {
+  const dash = useLayout((s) => s.layout?.dashboard)
+  const list = (useHelpers().rooms.get(room.id) ?? []).filter((e) => !isRowHidden(dash, roomKey(room.id), `helper|${e.entity_id}`))
+  if (!list.length) return null
+  return (
+    <div className="grid grid-cols-1 gap-1" data-room-helpers>
+      <Heading Icon={SlidersHorizontal}>{t('Helpers')}</Heading>
+      {list.map((e) => (
+        <EntityRow key={e.entity_id} e={e} name={nameIn(friendlyName(e), room)} />
+      ))}
+    </div>
+  )
+}
+
 export function RoomView({ room, stats }: { room: Room; stats?: RoomStats }) {
   const level = useLayout((s) => activeLevel(s))
   const floors = useLayout((s) => s.layout?.levels.length ?? 1)
@@ -279,6 +326,7 @@ export function RoomView({ room, stats }: { room: Room; stats?: RoomStats }) {
         ) : (
           bound.length === 0 && <p className="px-1 text-[13px] text-ink-3">{t('No bound devices in this room.')}</p>
         )}
+        <RoomHelpers room={room} />
         <CleanRoom room={room} />
         {/* The first-person walk starts in this room (FpsControls starts from the selected room) */}
         <button type="button" id="room-walk" onClick={() => useView.getState().setFps(true)} className={wideButton}>
@@ -325,6 +373,25 @@ function Scenes() {
           <span className="truncate">{friendlyName(e)}</span>
         </button>
       ))}
+    </div>
+  )
+}
+
+/** What was pinned with the star, with its controls: on this floor or another, in the plan or not */
+function Favorites() {
+  const entities = useHa((s) => s.entities)
+  const ids = useLayout((s) => s.layout?.dashboard?.favorites)
+  const places = useItemOf()
+  const list = (ids ?? []).flatMap((id) => entities[id] ?? [])
+  if (!list.length) return null
+  return (
+    <div className="grid grid-cols-1 gap-0.5" data-favorites>
+      <Heading Icon={Star}>{t('Favorites')}</Heading>
+      {list.map((e) => {
+        const at = places.get(e.entity_id)
+        const main = at?.item.entityId === e.entity_id
+        return <EntityRow key={e.entity_id} e={e} item={at?.item} name={at && main ? itemName(at.item, e) : undefined} Icon={at && main ? KIND_ICON[at.item.kind] : undefined} onOpen={at && (() => goToItem(at.item, at.level))} />
+      })}
     </div>
   )
 }
@@ -437,6 +504,7 @@ export function Overview({ stats }: { stats: Record<string, RoomStats> }) {
           <AttentionTop />
           {missing < boundIds.length && <RoutineButtons className="grid grid-cols-2 gap-2" />}
           <Scenes />
+          <Favorites />
           {rooms.length > 0 && (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-2">
               {rooms.map((r) => (

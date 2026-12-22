@@ -1,4 +1,5 @@
 import { demoAnswer, demoEvent, type DemoTodo, demoTodos } from './demoAnswers'
+import { DEMO_STEPS, demoValue, runsSteps } from './demoHelpers'
 import { demoNeighbor, demoTitle } from './demoMedia'
 import { spanClock, spanOf, timerNow } from './timerTime'
 import type { Entities, HaMessage, HaSnapshot, HaSource, HassEntity } from './types'
@@ -134,11 +135,23 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
   }
 
   const apply = (domain: string, service: string, data: Data) => {
+    carryOut(domain, service, data)
+    emit()
+  }
+  const carryOut = (domain: string, service: string, data: Data) => {
     for (const id of domain === 'todo' ? ids(data) : []) if (entities[id]) applyTodo(id, service, data)
     for (const id of domain === 'todo' ? [] : ids(data)) {
       const e = entities[id]
       if (!e) continue
       const d = id.split('.')[0]
+      if (runsSteps(d, service)) {
+        for (const [target, command, more] of DEMO_STEPS[id] ?? []) carryOut(target.split('.')[0], command, { entity_id: target, ...more })
+        const now = new Date().toISOString()
+        if (d === 'automation' || d === 'script') patch(id, undefined, { last_triggered: now })
+        else patch(id, now)
+        continue
+      }
+      const value = demoValue(e, service, data)
       if (service === 'toggle') {
         if (d === 'media_player') patch(id, e.state === 'off' ? 'on' : 'off')
         else if (d === 'cover' || d === 'valve') patch(id, e.state === 'open' ? 'closed' : 'open', { current_position: e.state === 'open' ? 0 : 100 })
@@ -157,6 +170,8 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
         patch(id, 'off')
       } else if (domain === 'media_player' && service === 'media_play_pause') {
         patch(id, e.state === 'playing' ? 'paused' : 'playing', e.attributes.volume_level == null ? { volume_level: 0.4 } : undefined)
+      } else if (domain === 'media_player' && service === 'media_play') {
+        patch(id, 'playing')
       } else if (domain === 'media_player' && service === 'volume_set') {
         patch(id, undefined, { volume_level: Number(data.volume_level) })
       } else if (domain === 'media_player' && (service === 'volume_up' || service === 'volume_down')) {
@@ -237,8 +252,8 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
         patch(id, undefined, { is_volume_muted: Boolean(data.is_volume_muted) })
       } else if (domain === 'media_player' && service === 'select_source') {
         patch(id, undefined, { source: data.source })
-      } else if (service === 'set_value') {
-        patch(id, String(data.value))
+      } else if (value != null) {
+        patch(id, value)
       } else if (service === 'select_option') {
         patch(id, String(data.option))
       } else if (ON_OFF_DOMAINS.includes(d)) {
@@ -246,7 +261,6 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
       }
       follow(id)
     }
-    emit()
   }
 
   // Now and then (about every two minutes) one of the people goes out or comes home; somebody always stays. Not in automated

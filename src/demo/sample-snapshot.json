@@ -46,6 +46,16 @@
     { "entity_id": "person.emma", "area_id": null, "state": "home", "attributes": { "friendly_name": "Emma" } },
     { "entity_id": "person.james", "area_id": null, "state": "home", "attributes": { "friendly_name": "James" } },
 
+    { "entity_id": "scene.movie_night", "area_id": null, "state": "unknown", "attributes": { "friendly_name": "Movie night" } },
+    { "entity_id": "scene.good_morning", "area_id": null, "state": "unknown", "attributes": { "friendly_name": "Good morning" } },
+    { "entity_id": "script.cleaning_time", "area_id": null, "state": "off", "attributes": { "friendly_name": "Cleaning time", "last_triggered": null } },
+    { "entity_id": "automation.entrance_light", "area_id": null, "state": "on", "attributes": { "friendly_name": "Entrance light when someone comes home", "last_triggered": null } },
+    { "entity_id": "automation.curtain", "area_id": null, "state": "off", "attributes": { "friendly_name": "Open the curtain in the morning", "last_triggered": null } },
+    { "entity_id": "input_boolean.guest_mode", "area_id": null, "state": "off", "attributes": { "friendly_name": "Guest mode" } },
+    { "entity_id": "input_select.house_mode", "area_id": null, "state": "At home", "attributes": { "friendly_name": "House mode", "options": ["At home", "Away", "Guests", "Vacation"] } },
+    { "entity_id": "input_datetime.wake_up", "area_id": "bedroom", "state": "07:00:00", "attributes": { "friendly_name": "Wake-up time", "has_date": false, "has_time": true } },
+    { "entity_id": "counter.coffees", "area_id": "kitchen", "state": "2", "attributes": { "friendly_name": "Coffees today", "initial": 0, "step": 1, "minimum": 0 } },
+
     { "entity_id": "sun.sun", "area_id": null, "state": "above_horizon", "attributes": { "friendly_name": "Sun", "elevation": 38 } }
   ]
 }

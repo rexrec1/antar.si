@@ -1,0 +1,56 @@
+import { AlarmClock, Bell, Blinds, Bot, CalendarClock, CalendarDays, Camera, CirclePlay, CloudSun, Droplet, Droplets, Fan, Gauge, Group, Hash, Image, Leaf, Lightbulb, List, ListChecks, Lock, MapPin, Mic, Play, Plug, RefreshCw, Shield, Siren, Sparkles, Thermometer, Timer, ToggleRight, Type, Users, Waves, Workflow, Zap, type LucideIcon } from 'lucide-react'
+import { domainOf } from '@/ha/derive'
+import type { HassEntity } from '@/ha/types'
+
+/* Icons of entities that are no item of the plan, by what kind of thing they are (items have their own: ui/kindIcons.ts) */
+
+const BY_DOMAIN: Record<string, LucideIcon> = {
+  alarm_control_panel: Shield,
+  assist_satellite: Mic,
+  automation: Workflow,
+  binary_sensor: Bell,
+  button: CirclePlay,
+  calendar: CalendarDays,
+  camera: Camera,
+  climate: Thermometer,
+  counter: Hash,
+  cover: Blinds,
+  date: CalendarDays,
+  datetime: CalendarClock,
+  device_tracker: MapPin,
+  event: Bell,
+  fan: Fan,
+  group: Group,
+  humidifier: Droplets,
+  image: Image,
+  input_boolean: ToggleRight,
+  input_button: CirclePlay,
+  input_datetime: AlarmClock,
+  input_number: Gauge,
+  input_select: List,
+  input_text: Type,
+  lawn_mower: Bot,
+  light: Lightbulb,
+  lock: Lock,
+  media_player: Play,
+  number: Gauge,
+  person: Users,
+  plant: Leaf,
+  scene: Sparkles,
+  schedule: CalendarClock,
+  script: Sparkles,
+  select: List,
+  sensor: Zap,
+  siren: Siren,
+  text: Type,
+  time: AlarmClock,
+  timer: Timer,
+  todo: ListChecks,
+  update: RefreshCw,
+  vacuum: Bot,
+  valve: Droplet,
+  water_heater: Waves,
+  weather: CloudSun,
+}
+
+export const domainIcon = (e: HassEntity): LucideIcon => BY_DOMAIN[domainOf(e.entity_id)] ?? Plug

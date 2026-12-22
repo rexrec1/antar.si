@@ -6,8 +6,9 @@ import { rectBounds } from '@/model/geometry'
 import { presetRects, ROOM_PRESETS, usePlacement } from '@/model/placement'
 import { DESK_ONLY, STACKABLE } from '@/model/rules'
 import type { ItemKind } from '@/model/types'
-import { english, lower, t } from '@/i18n'
+import { english, t } from '@/i18n'
 import { formatCardSize, useUnits, type Units } from '@/model/units'
+import { fold } from './fold'
 import { KIND_ICON } from './kindIcons'
 import { useThumbs } from './thumbStore'
 import { beginCardDrag } from './usePlacementInput'
@@ -35,13 +36,6 @@ const GROUP_ICON: Record<KindGroup, typeof Sofa> = {
 }
 const ORDER: KindGroup[] = ['furniture', 'light', 'climate', 'media', 'security', 'sensor', 'device', 'appliance', 'bath', 'decor', 'pet', 'outdoor', 'garage', 'structure']
 const TABS: { id: Tab; label: string; Icon: typeof Sofa }[] = [{ id: 'room', label: t('Rooms'), Icon: SquarePlus }, ...ORDER.map((g) => ({ id: g, label: GROUP_LABEL[g], Icon: GROUP_ICON[g] }))]
-
-/** Search ignores case and accents: "sofa", "SOFA" and "Sofá" all match; the dotless i matches i */
-const fold = (text: string) =>
-  lower(text)
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .replace(/\u0131/g, 'i')
 
 const DOMAIN_LABEL: Record<string, string> = {
   light: t('light'),

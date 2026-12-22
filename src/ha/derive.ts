@@ -1,4 +1,5 @@
 import { currentLang, formatNumber, t, tn } from '@/i18n'
+import { momentOf, rangeOf } from './helpers'
 import type { HassEntity } from './types'
 import { haWord, wordOf } from './words'
 
@@ -17,7 +18,9 @@ export function friendlyName(e?: HassEntity) {
 }
 
 export function isUnavailable(e?: HassEntity) {
-  return !e || e.state === 'unavailable' || e.state === 'unknown'
+  if (!e || e.state === 'unavailable') return true
+  // A scene or button that has not run yet has no state
+  return e.state === 'unknown' && !['scene', 'button', 'input_button'].includes(domainOf(e.entity_id))
 }
 
 /** Is the device "running / on / triggered"? */
@@ -237,13 +240,35 @@ function momentLabel(iso: string) {
   return at.toLocaleString(currentLang(), near ? { hour: 'numeric', minute: '2-digit' } : ahead < 6 * 86_400_000 ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { day: 'numeric', month: 'short' })
 }
 
+/** A day, a time of day or both, set by hand (ha/helpers.ts) */
+function setMomentLabel(e: HassEntity) {
+  const { date, time } = momentOf(e)
+  if (!date && !time) return wordOf(e)
+  const at = new Date(`${date || '2000-01-01'}T${time || '00:00'}`)
+  return at.toLocaleString(currentLang(), {
+    ...(date ? ({ weekday: 'short', day: 'numeric', month: 'short' } as const) : {}),
+    ...(date && at.getFullYear() !== new Date().getFullYear() ? ({ year: 'numeric' } as const) : {}),
+    ...(time ? ({ hour: 'numeric', minute: '2-digit' } as const) : {}),
+  })
+}
+
 /** State shown to the user, in the current language */
 export function stateLabel(e?: HassEntity) {
   if (!e) return t('Not connected')
   if (e.state === 'unavailable') return t('Unavailable')
-  if (e.state === 'unknown') return t('Unknown')
+  if (e.state === 'unknown') return isUnavailable(e) ? t('Unknown') : t('Has not run yet')
   const d = domainOf(e.entity_id)
+  if (['input_datetime', 'datetime', 'date', 'time'].includes(d)) return setMomentLabel(e)
   if (/^\d{4}-\d\d-\d\dT\d/.test(e.state)) return momentLabel(e.state)
+  if (['number', 'input_number', 'counter'].includes(d) && num(e.state) != null) {
+    const { digits, unit } = rangeOf(e)
+    return `${formatNumber(num(e.state), digits)}${unit === '%' ? '%' : unit ? ` ${unit}` : ''}`
+  }
+  // A schedule says until when it stays as it is
+  if (d === 'schedule' && typeof e.attributes.next_event === 'string') {
+    const time = momentLabel(e.attributes.next_event)
+    return e.state === 'on' ? t('On until {time}', { time }) : t('Off until {time}', { time })
+  }
   if (d === 'sensor') {
     const unit = typeof e.attributes.unit_of_measurement === 'string' ? e.attributes.unit_of_measurement : ''
     const n = num(e.state)
@@ -327,6 +352,16 @@ const DOMAIN_LABEL: Record<string, string> = {
   sensor: t('Sensor'),
   binary_sensor: t('Sensor'),
   input_boolean: t('Helper'),
+  input_select: t('Selection'),
+  input_number: t('Number'),
+  input_text: t('Text'),
+  text: t('Text'),
+  counter: t('Counter'),
+  schedule: t('Schedule'),
+  date: t('Date'),
+  time: t('Time'),
+  datetime: t('Date and time'),
+  group: t('Group'),
   button: t('Button'),
   input_button: t('Button'),
   scene: t('Scene'),
@@ -358,13 +393,15 @@ export function roleLabel(e?: HassEntity) {
   const dc = String(e.attributes.device_class ?? '')
   // A binary sensor of this class reports water where none should be, a sensor how wet the soil is
   if (dc === 'moisture' && domainOf(e.entity_id) === 'sensor') return t('Soil moisture')
-  return DC_LABEL[dc] ?? DOMAIN_LABEL[domainOf(e.entity_id)] ?? domainOf(e.entity_id)
+  const d = domainOf(e.entity_id)
+  if (d === 'input_datetime') return e.attributes.has_date === false ? t('Time') : e.attributes.has_time === false ? t('Date') : t('Date and time')
+  return DC_LABEL[dc] ?? DOMAIN_LABEL[d] ?? d
 }
 
 /** Is it a read-only value (sensor, binary sensor, weather, person...)? */
 export function isReading(e?: HassEntity) {
   if (!e) return false
-  return ['sensor', 'binary_sensor', 'weather', 'person', 'device_tracker', 'sun', 'number', 'select', 'input_number', 'input_select', 'input_text', 'update', 'event', 'assist_satellite', 'todo', 'calendar', 'image', 'plant'].includes(domainOf(e.entity_id))
+  return ['sensor', 'binary_sensor', 'weather', 'person', 'device_tracker', 'sun', 'number', 'select', 'input_number', 'input_select', 'input_text', 'text', 'date', 'time', 'datetime', 'input_datetime', 'counter', 'schedule', 'update', 'event', 'assist_satellite', 'todo', 'calendar', 'image', 'plant'].includes(domainOf(e.entity_id))
 }
 
 export const deviceClass = (e?: HassEntity) => String(e?.attributes.device_class ?? '')

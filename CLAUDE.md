@@ -69,7 +69,7 @@ npm run check:sound     # offline level of every sound, sound menu and categorie
 npm run check:demo      # sample home: every kind, rules, reachability, front door and walk start, people, pets, lamps, fog, isolation, live simulation, household items (clock, voice ring, phone, blender, home battery), old name, recognized by its plan: 45 checks
 npm run check:street    # street life: cars (lanes, curves, yielding, obstacles), pedestrians, dog walker, playground, sounds, settings: 44 checks
 npm run check:building  # stairwell, floors in the walk, U-shaped stairs and walls along stairs, roofs (automatic, button, tile and concrete, garage), walls and windows under the roof, sensor doors: 38 checks
-npm run check:house     # a whole house from Home Assistant (floors, hall, stairs above stairs, doors, windows, garage, driveway) and the closed house: all floors under one roof, a press opens the room behind a wall or window, the camera does not jump, a camera on it, lit windows, the exterior preview; on a fake live home: 23 checks
+npm run check:house     # a whole house from Home Assistant (floors, hall, stairs above stairs, doors, windows, garage, driveway) and the closed house: all floors under one roof, a press opens the room behind a wall or window, the camera does not jump, a camera on it, lit windows, the exterior preview; on a fake live home: 26 checks
 npm run check:sync      # plan sync between devices with a fake live source: fresh plans, edits, conflicts, backup: 14 checks
 npm run check:data      # data safety: lost browser plan, unreadable or newer data, failed reads, migration on arrival, plan history, wipes, other accounts, full storage, plan files (not JSON, malformed, older and newer exports, export round trip), the recovery screen, no WebGL, the app failing to load, running inside HA (fake frontend): 34 checks
 npm run check:weather   # HA weather: rain, snow, storm, fog, wind, clouds, preview, entity choice, lite mode: 30 checks
@@ -707,6 +707,7 @@ Rules:
 
 For the session that goes on with this work. Take a line out once it is done.
 
+- **Helpers and automations** (new, `ha/helpers.ts`, `ui/Values.tsx`, `ui/EntityRow.tsx`, `ui/useHelpers.ts`, `ha/demoHelpers.ts`, `tools/helpers-check.mjs`): the code is written; to do: run `check:helpers`, look at pictures (Dashboard, room card, search, favorites, phone), describe it in sections 1, 2, 4 and 7, `CHANGELOG.md`, `README.md` and `docs/`.
 - **To run on the final code:** every suite once (the closed house with all floors, `scene/floors.ts`, touches most of them), then `check:floor-plan` and `npm run perf` (fills in PERF_NUMBERS in section 5).
 - **Pictures of the README** that do not exist yet: `night.png`, `cameras.png`, `clock.png`; new ones of `overview.png` and `dashboard.png` (`npm run media`).
 - **Counts of the checks** in section 2 for the suites that have grown.

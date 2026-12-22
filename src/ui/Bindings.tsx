@@ -2,6 +2,7 @@ import { Check, ChevronDown, Plus, Search, Star, TriangleAlert, X } from 'lucide
 import { useMemo, useState } from 'react'
 import { deviceClass, domainOf, friendlyName, isActive, isReading, isUnavailable, roleLabel, stateLabel } from '@/ha/derive'
 import { needsHold } from '@/ha/guard'
+import { isSettable } from '@/ha/helpers'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { troubleOf } from '@/model/attention'
@@ -262,7 +263,7 @@ function ExtraRow({ e, item, tag }: { e: HassEntity; item: Item; tag?: string | 
   const [open, setOpen] = useState(false)
   const on = isActive(e)
   return (
-    <div className="rounded-[20px] bg-surface-2">
+    <div className="rounded-[20px] bg-surface-2" data-extra={e.entity_id}>
       <div className="flex min-h-14 items-center gap-2 py-1.5 pl-3.5 pr-3">
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-w-0 flex-1 touch-manipulation items-center gap-2 text-left">
           <span className="min-w-0 flex-1 leading-tight">
@@ -300,8 +301,10 @@ export function BindingSummary({ item }: { item: Item }) {
     .map((id) => entities[id])
     .filter((e): e is HassEntity => Boolean(e))
   if (!extras.length) return null
-  const readings = extras.filter(isReading)
-  const actions = extras.filter((e) => !isReading(e))
+  // The program or the spin speed of a machine reads like a sensor, but it can be set
+  const usable = (e: HassEntity) => !isReading(e) || isSettable(e)
+  const readings = extras.filter((e) => !usable(e))
+  const actions = extras.filter(usable)
   const past = readings.find((e) => e.entity_id === shown)
   return (
     <div className="grid gap-2">

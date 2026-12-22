@@ -36,6 +36,12 @@ export function useRoles() {
   return rolesOf(registry, entities)
 }
 
+/** Item and floor of every entity bound in the plan */
+export function useItemOf(): Map<string, { item: Item; level: Level }> {
+  const levels = useLayout((s) => s.layout?.levels)
+  return useMemo(() => new Map((levels ?? []).flatMap((level) => level.items.flatMap((item) => bindingsOf(item).map((id) => [id, { item, level }] as const)))), [levels])
+}
+
 /** Entities of each Home Assistant area, without what a device says about its own electronics */
 export function areaEntities(registry: HaRegistry | null, entities: Record<string, HassEntity>) {
   const byArea = new Map<string, HassEntity[]>()

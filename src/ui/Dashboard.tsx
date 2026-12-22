@@ -13,52 +13,48 @@ import {
   House,
   Lightbulb,
   Lock,
-  LockOpen,
-  Minus,
-  Pause,
   Play,
   Plug,
-  Plus,
   Power,
   RotateCcw,
+  Search,
   Shield,
   SlidersHorizontal,
   Sparkles,
-  Square,
   Star,
-  Sun,
   Thermometer,
   Timer,
   Users,
+  Workflow,
+  X,
   Zap,
   type LucideIcon,
 } from 'lucide-react'
 import { createContext, Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTodoLists } from '@/ha/agenda'
-import { canToggle, coverCommand, MOMENTARY, mediaPlayPause, setBrightness, setTemperature, switchLights, toggle } from '@/ha/actions'
-import { deviceClass, domainOf, friendlyName, isActive, isReading, isUnavailable, num, roleLabel, stateLabel, supportsBrightness } from '@/ha/derive'
-import { needsHold } from '@/ha/guard'
+import { canToggle, switchLights, toggle } from '@/ha/actions'
+import { deviceClass, domainOf, friendlyName, isActive, isReading, isUnavailable, stateLabel, supportsBrightness } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
-import { t, tc, tn } from '@/i18n'
+import { t, tn } from '@/i18n'
 import { averageTemp } from '@/model/air'
 import { bindingsOf, itemLightIds } from '@/model/bindings'
 import { arrange, isHidden, isPinned, isRowHidden, place, roomKey, rowOrder, step, stepPin, stepRow, toggleHidden, togglePin, toggleRow } from '@/model/dashboardLayout'
 import { energyNow } from '@/model/energy'
-import { inRoom, isOutdoor, isStreetSurface } from '@/model/geometry'
+import { isOutdoor, isStreetSurface } from '@/model/geometry'
 import { activeHomeId, homesOf, levelName, useLayout } from '@/model/layoutStore'
 import { isAway } from '@/model/persons'
-import type { DashboardLayout, Item, ItemKind, Level, Room } from '@/model/types'
-import { useView } from '@/scene/camera'
+import type { DashboardLayout, Item, Level, Room } from '@/model/types'
 import { Agenda, listIcon, TodoList } from './Agenda'
 import { AlarmControl, alarmTone } from './AlarmControl'
-import { BigSlider } from './BigSlider'
 import { itemName } from './Bindings'
 import { CameraPreview } from './CameraPreview'
 import { useCameras } from './cameraState'
 import { EnergyList, mainPower, powerText } from './Energy'
+import { EntityRow } from './EntityRow'
+import { fold } from './fold'
+import { goToItem } from './goToItem'
 import { tick } from './haptics'
-import { HoldButton } from './HoldButton'
 import { KIND_ICON } from './kindIcons'
 import PeopleRows from './PeopleRows'
 import { RoomIcon } from './RoomIcon'
@@ -67,17 +63,19 @@ import { nameIn } from './shortName'
 import { guarded } from './pin'
 import { Switch } from './Switch'
 import { TimerList } from './Timers'
-import { inkOn, lightFill, tintIn, tintOf } from './tints'
+import { tintOf } from './tints'
 import { clockText, dayText, useClock } from './useClock'
 import { useCameraList } from './useCameraList'
-import { areaEntities, fmt, itemsOf, roomAir, useHomeLists, useRoles } from './useHome'
+import { useHelpers } from './useHelpers'
+import { areaEntities, fmt, itemsOf, roomAir, useHomeLists, useItemOf, useRoles } from './useHome'
+import { wantsSlider } from './Values'
 
 /*
  * Dashboard: the "Dashboard" tab of the top bar. The rooms of every floor as cards, with a direct control on each device
- * row (on/off, brightness, target temperature, cover open/stop/close, play/pause, lock); a summary and quick actions on
- * top (all lights, favorites, scenes), and on the side security, cameras, energy, media, people and devices not in the
- * plan. Columns drop as the screen narrows; everything stays reachable by scrolling. Clicking a device name selects it in
- * the 3D view.
+ * row (EntityRow.tsx: on/off, brightness, target temperature, cover open/stop/close, play/pause, lock) and the helpers of the
+ * room; a summary and quick actions on top (all lights, favorites, scenes), and on the side security, the helpers of the
+ * home, cameras, energy, media, people, automations and devices not in the plan. Columns drop as the screen narrows;
+ * everything stays reachable by scrolling. Clicking a device name selects it in the 3D view.
  *
  * Customize: cards move by dragging their handle (or with the arrows), cards, summary tiles, device rows and scenes can be
  * hidden, and devices pinned with the star gather in the Favorites card. The arrangement is saved with the home
@@ -181,129 +179,23 @@ interface RowTools {
 const cardCls = 'glass rounded-3xl p-4'
 const h2 = 'mb-2.5 flex items-center gap-2 px-1 text-[15px] font-semibold text-ink'
 
-const round = 'grid size-10 shrink-0 touch-manipulation place-items-center rounded-full bg-surface-2 text-ink-2 transition-colors hover:text-ink pointer-coarse:size-11'
-const word = 'flex h-10 shrink-0 touch-manipulation items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold pointer-coarse:h-11'
-
-/** What a stray touch must not do (ha/guard.ts): a small held button at the end of the row */
-const Hold = ({ label, Icon, tint, onHold }: { label: string; Icon: LucideIcon; tint: string; onHold: () => void }) => (
-  <span className="w-fit max-w-44 shrink-0">
-    <HoldButton label={label} Icon={Icon} tint={tint} onHold={onHold} className="h-10 rounded-full !px-3.5 !text-[13px] pointer-coarse:h-11" />
-  </span>
-)
-
-/** Control at the end of a row, by entity domain. */
-function RowControl({ e, tint, kind }: { e: HassEntity; tint: string; kind?: ItemKind }) {
-  const d = domainOf(e.entity_id)
-  const on = isActive(e)
-  const run = () => {
-    tick()
-    void toggle(e)
-  }
-  if (isUnavailable(e)) return <span className="text-[12.5px] text-ink-3">{t('Unavailable')}</span>
-  if (d === 'climate') {
-    const target = num(e.attributes.temperature)
-    const step = num(e.attributes.target_temp_step) ?? 0.5
-    return (
-      <div className="flex items-center gap-1">
-        {target != null && (
-          <>
-            <button type="button" className={round} aria-label={t('Lower target')} onClick={() => (tick(), setTemperature(e, target - step))}>
-              <Minus size={17} />
-            </button>
-            <span className="w-12 text-center text-[15px] font-semibold tabular-nums">{fmt(target)}°</span>
-            <button type="button" className={round} aria-label={t('Raise target')} onClick={() => (tick(), setTemperature(e, target + step))}>
-              <Plus size={17} />
-            </button>
-          </>
-        )}
-        <span className="ml-1.5">
-          <Switch on={on} tint={tint} onChange={run} label={t('Turn climate on or off')} />
-        </span>
-      </div>
-    )
-  }
-  if (d === 'cover') {
-    if (needsHold(e, kind)) return <Hold label={t('Hold to open')} Icon={ArrowUp} tint="var(--cover)" onHold={() => coverCommand(e, 'open_cover')} />
-    return (
-      <div className="flex items-center gap-1">
-        <button type="button" className={round} aria-label={tc('action', 'Open')} onClick={() => (tick(), coverCommand(e, 'open_cover'))}>
-          <ArrowUp size={17} />
-        </button>
-        <button type="button" className={round} aria-label={t('Stop')} onClick={() => (tick(), coverCommand(e, 'stop_cover'))}>
-          <Square size={13} />
-        </button>
-        <button type="button" className={round} aria-label={t('Close')} onClick={() => (tick(), coverCommand(e, 'close_cover'))}>
-          <ArrowDown size={17} />
-        </button>
-      </div>
-    )
-  }
-  if (d === 'lock') {
-    if (needsHold(e)) return <Hold label={t('Hold to unlock')} Icon={LockOpen} tint="var(--miss)" onHold={() => void toggle(e)} />
-    return (
-      <button type="button" onClick={run} className={`${word} bg-ok-50 text-ok`}>
-        <Lock size={15} />
-        {tc('action', 'Lock')}
-      </button>
-    )
-  }
-  if (d === 'media_player') {
-    return (
-      <div className="flex items-center gap-2.5">
-        {on && (
-          <button type="button" className={round} aria-label={e.state === 'playing' ? t('Pause') : t('Play')} onClick={() => (tick(), mediaPlayPause(e))}>
-            {e.state === 'playing' ? <Pause size={17} /> : <Play size={17} />}
-          </button>
-        )}
-        <Switch on={on} tint={tint} onChange={run} label={t('Turn on or off')} />
-      </div>
-    )
-  }
-  if (MOMENTARY.includes(d)) {
-    return (
-      <button type="button" onClick={run} className={`${word} bg-surface-2 text-ink hover:bg-brand hover:text-on-brand`}>
-        {t('Run')}
-      </button>
-    )
-  }
-  if (d === 'vacuum' || d === 'lawn_mower') {
-    return (
-      <button type="button" onClick={run} className={`${word} bg-surface-2 text-ink hover:bg-brand hover:text-on-brand`}>
-        {on ? t('To dock') : t('Start')}
-      </button>
-    )
-  }
-  if (canToggle(e)) {
-    if (needsHold(e, kind)) return <Hold label={d === 'siren' ? t('Hold to turn on') : t('Hold to open')} Icon={Power} tint={tint} onHold={() => void toggle(e)} />
-    return <Switch on={on} tint={tint} onChange={run} label={t('Turn on or off')} />
-  }
-  return <span className="max-w-32 truncate text-right text-[15px] font-semibold tabular-nums">{stateLabel(e)}</span>
-}
-
-/** A device row: icon, name, state, control; a brightness slider below a light that is on. */
-function DeviceRow({ e, item, room, Icon, onOpen, tools }: { e: HassEntity; item?: Item; room?: Room; Icon: LucideIcon; onOpen?: () => void; tools?: RowTools }) {
+/** A device's row (EntityRow.tsx); while customizing its tools stand where the control was, so no device is switched by accident */
+function DeviceRow({ e, item, room, Icon, onOpen, tools }: { e: HassEntity; item?: Item; room?: Room; Icon?: LucideIcon; onOpen?: () => void; tools?: RowTools }) {
   const { editing, dash } = useContext(DashEdit)
   const pinned = isPinned(dash, e.entity_id)
-  const on = isActive(e)
-  const reading = isReading(e)
-  const light = domainOf(e.entity_id) === 'light' && on && supportsBrightness(e)
-  // The item's main entity shows the item's name, extras (like the light behind a TV) their own name
-  const name = nameIn(item && item.entityId === e.entity_id ? itemName(item, e) : friendlyName(e), room)
-  const tint = tintIn(item, e)
   return (
-    <div className={`grid grid-cols-1 gap-1 rounded-2xl p-1 ${tools?.hidden ? 'opacity-50' : ''}`} data-dash-row={e.entity_id} data-dash-row-hidden={tools?.hidden ? '1' : undefined}>
-      <div className="flex min-h-12 items-center gap-2.5">
-        <button type="button" onClick={onOpen} disabled={!onOpen || editing} className="flex min-w-0 flex-1 touch-manipulation items-center gap-3 text-left disabled:cursor-default">
-          <span className={`grid size-10 shrink-0 place-items-center rounded-full ${on && !reading ? 'tinted' : 'bg-surface-2 text-ink-3'}`} style={{ '--tint': tint } as CSSProperties}>
-            <Icon size={18} strokeWidth={2.1} />
-          </span>
-          <span className="min-w-0 flex-1 leading-tight">
-            <span className="block truncate text-[13.5px] font-semibold text-ink">{name}</span>
-            <span className="block truncate text-[12.5px] text-ink-3">{reading ? roleLabel(e) : stateLabel(e)}</span>
-          </span>
-        </button>
-        {editing ? (
-          // While customizing the controls step aside: no device is switched by accident
+    <EntityRow
+      e={e}
+      item={item}
+      Icon={Icon}
+      // The item's main entity shows the item's name, extras (like the light behind a TV) their own name
+      name={nameIn(item && item.entityId === e.entity_id ? itemName(item, e) : friendlyName(e), room)}
+      onOpen={onOpen}
+      faded={tools?.hidden}
+      data-dash-row={e.entity_id}
+      data-dash-row-hidden={tools?.hidden ? '1' : undefined}
+      tools={
+        editing && (
           <div className="flex items-center gap-1" data-dash-row-tools>
             <Tool label={pinned ? t('Remove from favorites') : t('Pin to favorites')} onClick={() => update((d) => togglePin(d, e.entity_id))} data="data-dash-pin">
               <Star size={15} className={pinned ? 'fill-sun text-sun' : ''} />
@@ -324,23 +216,66 @@ function DeviceRow({ e, item, room, Icon, onOpen, tools }: { e: HassEntity; item
               </Tool>
             )}
           </div>
-        ) : (
-          <RowControl e={e} tint={tint} kind={item?.kind} />
-        )}
-      </div>
-      {light && !editing && (
-        <BigSlider
-          size="sm"
-          label={t('Brightness')}
-          Icon={Sun}
-          value={((num(e.attributes.brightness) ?? 255) / 255) * 100}
-          min={1}
-          color={lightFill(e)}
-          ink={inkOn(lightFill(e))}
-          onSet={(v) => void setBrightness(e, v)}
-        />
+        )
+      }
+    />
+  )
+}
+
+/** Rows of a side card in the saved order; hidden ones only while customizing. `card` is the card's key. */
+function ListRows({ list, card }: { list: HassEntity[]; card: string }) {
+  const { editing, dash } = useContext(DashEdit)
+  const keys = list.map((e) => e.entity_id)
+  const at = new Map(list.map((e) => [e.entity_id, e]))
+  return arrange(keys, rowOrder(dash, card))
+    .filter((k) => editing || !isRowHidden(dash, card, k))
+    .map((k) => {
+      const tools: RowTools = {
+        up: () => update((d) => stepRow(d, card, keys, k, -1)),
+        down: () => update((d) => stepRow(d, card, keys, k, 1)),
+        hide: () => update((d) => toggleRow(d, card, k)),
+        hidden: isRowHidden(dash, card, k),
+      }
+      return <DeviceRow key={k} e={at.get(k)!} tools={tools} />
+    })
+}
+
+/** From this many rows on a list starts folded; from the second number on it can be searched */
+const LONG = 8
+const SEARCH = 12
+
+/** A side card with a list that can be long (helpers, automations, devices that are not in the plan): it folds and searches */
+function ListCard({ card, title, Icon, list, folded = list.length > LONG }: { card: string; title: string; Icon: LucideIcon; list: HassEntity[]; folded?: boolean }) {
+  const [open, setOpen] = useState(!folded)
+  const [query, setQuery] = useState('')
+  const q = fold(query.trim())
+  const found = q ? list.filter((e) => fold(friendlyName(e)).includes(q)) : list
+  return (
+    <section className={cardCls} data-list-card={card}>
+      <button type="button" onClick={() => (tick(), setOpen(!open))} className="-my-2 flex min-h-11 w-full touch-manipulation items-center gap-2 px-1 text-left text-[15px] font-semibold text-ink" aria-expanded={open}>
+        <Icon size={17} className="shrink-0 text-ink-3" />
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+        <span className="text-[13px] font-medium tabular-nums text-ink-3">{list.length}</span>
+        <ChevronDown size={17} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="mt-3 grid grid-cols-1 gap-1">
+          {list.length > SEARCH && (
+            <label className="mb-1 flex h-11 items-center gap-2.5 rounded-full bg-surface-2 px-4 text-ink-3">
+              <Search size={16} className="shrink-0" />
+              <input value={query} onChange={(ev) => setQuery(ev.target.value)} placeholder={t('Search in this list')} aria-label={t('Search in this list')} className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-3" />
+              {query && (
+                <button type="button" aria-label={t('Clear search')} onClick={() => setQuery('')} className="-mr-3 grid size-11 place-items-center rounded-full hover:text-ink">
+                  <X size={16} />
+                </button>
+              )}
+            </label>
+          )}
+          <ListRows list={found} card={card} />
+          {found.length === 0 && <p className="px-1 py-2 text-[13px] text-ink-3">{t('No results.')}</p>}
+        </div>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -364,11 +299,14 @@ function roomDevices(room: Room, level: Level, entities: Record<string, HassEnti
   return { rows, lights }
 }
 
-function RoomCard({ room, level, entities, areaEnts, onOpen }: { room: Room; level: Level; entities: Record<string, HassEntity>; areaEnts: HassEntity[]; onOpen: (item: Item) => void }) {
+function RoomCard({ room, level, entities, areaEnts, helpers, onOpen }: { room: Room; level: Level; entities: Record<string, HassEntity>; areaEnts: HassEntity[]; helpers: HassEntity[]; onOpen: (item: Item) => void }) {
   const { editing, dash } = useContext(DashEdit)
-  const { rows: all, lights } = useMemo(() => roomDevices(room, level, entities), [room, level, entities])
+  const { rows: devices, lights } = useMemo(() => roomDevices(room, level, entities), [room, level, entities])
   const card = roomKey(room.id)
-  const keyOf = (r: { e: HassEntity; item: Item }) => `${r.item.id}|${r.e.entity_id}`
+  type Row = { e: HassEntity; item?: Item }
+  // Helpers of the room stand below its devices
+  const all: Row[] = [...devices, ...helpers.map((e) => ({ e }))]
+  const keyOf = (r: Row) => `${r.item?.id ?? 'helper'}|${r.e.entity_id}`
   const keys = all.map(keyOf)
   const at = new Map(all.map((r) => [keyOf(r), r]))
   const rows = arrange(keys, rowOrder(dash, card))
@@ -426,7 +364,8 @@ function RoomCard({ room, level, entities, areaEnts, onOpen }: { room: Room; lev
               hide: () => update((d) => toggleRow(d, card, k)),
               hidden: isRowHidden(dash, card, k),
             }
-            return <DeviceRow key={`${r.item.id}-${r.e.entity_id}`} e={r.e} item={r.item} room={room} Icon={KIND_ICON[r.item.kind]} onOpen={() => onOpen(r.item)} tools={tools} />
+            const { item } = r
+            return <DeviceRow key={k} e={r.e} item={item} room={room} Icon={item && KIND_ICON[item.kind]} onOpen={item && (() => onOpen(item))} tools={tools} />
           })}
         </div>
       )}
@@ -475,10 +414,10 @@ function Masonry({ items }: { items: { key: string; weight: number; node: ReactN
 }
 
 /** Estimated height of a room card (px): header, light strip, rows (a bit more for lights that may get a brightness slider) */
-function roomWeight(room: Room, level: Level, entities: Record<string, HassEntity>) {
+function roomWeight(room: Room, level: Level, entities: Record<string, HassEntity>, helpers: HassEntity[]) {
   const { rows, lights } = roomDevices(room, level, entities)
   const dim = rows.filter((r) => domainOf(r.e.entity_id) === 'light' && supportsBrightness(r.e)).length
-  return 82 + (lights.length ? 52 : 0) + Math.max(1, rows.length) * 58 + dim * 24
+  return 82 + (lights.length ? 52 : 0) + Math.max(1, rows.length + helpers.length) * 58 + dim * 24 + helpers.filter(wantsSlider).length * 48
 }
 
 /** Side card: title and rows */
@@ -495,10 +434,10 @@ function SideCard({ title, Icon, children }: { title: string; Icon: LucideIcon; 
 }
 
 /** The room cards of one floor, in the saved order; they move among themselves */
-function LevelRooms({ level, entities, byArea, onOpen }: { level: Level; entities: Record<string, HassEntity>; byArea: Map<string, HassEntity[]>; onOpen: (item: Item) => void }) {
+function LevelRooms({ level, entities, byArea, helpers, onOpen }: { level: Level; entities: Record<string, HassEntity>; byArea: Map<string, HassEntity[]>; helpers: Map<string, HassEntity[]>; onOpen: (item: Item) => void }) {
   const { editing, dash } = useContext(DashEdit)
   // Street surfaces and outdoor areas without devices (garden, neighbor's lot) are not on the Dashboard
-  const rooms = level.rooms.filter((r) => !isStreetSurface(r) && (!isOutdoor(r) || roomDevices(r, level, entities).rows.length > 0))
+  const rooms = level.rooms.filter((r) => !isStreetSurface(r) && (!isOutdoor(r) || helpers.has(r.id) || roomDevices(r, level, entities).rows.length > 0))
   const keys = rooms.map((r) => roomKey(r.id))
   const at = new Map(rooms.map((r) => [roomKey(r.id), r]))
   const shown = arrange(keys, dash?.order).filter((k) => editing || !isHidden(dash, k))
@@ -508,11 +447,11 @@ function LevelRooms({ level, entities, byArea, onOpen }: { level: Level; entitie
         const r = at.get(k)!
         return {
           key: r.id,
-          weight: roomWeight(r, level, entities) + (editing ? 42 : 0),
+          weight: roomWeight(r, level, entities, helpers.get(r.id) ?? []) + (editing ? 42 : 0),
           node: (
             <div className="dash-rise" style={rise(3 + i)} data-dash-pos={i}>
               <CardFrame k={k} section={`level:${level.id}`} keys={keys}>
-                <RoomCard room={r} level={level} entities={entities} areaEnts={r.areaId ? (byArea.get(r.areaId) ?? []) : []} onOpen={onOpen} />
+                <RoomCard room={r} level={level} entities={entities} areaEnts={r.areaId ? (byArea.get(r.areaId) ?? []) : []} helpers={helpers.get(r.id) ?? []} onOpen={onOpen} />
               </CardFrame>
             </div>
           ),
@@ -522,26 +461,12 @@ function LevelRooms({ level, entities, byArea, onOpen }: { level: Level; entitie
   )
 }
 
-const DOMAIN_ICON: Record<string, LucideIcon> = {
-  light: Lightbulb,
-  switch: Plug,
-  lock: Lock,
-  camera: Camera,
-  climate: Thermometer,
-  media_player: Play,
-  scene: Sparkles,
-  script: Sparkles,
-  person: Users,
-  sensor: Zap,
-}
-
 export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
   const layout = useLayout((s) => s.layout)
   const rawHomes = useLayout((s) => s.homes)
   const rawId = useLayout((s) => s.homeId)
   const entities = useHa((s) => s.entities)
   const registry = useHa((s) => s.registry)
-  const [others, setOthers] = useState(false)
   const clock = useClock()
   const dash = useLayout((s) => s.layout?.dashboard)
   const [editing, setEditing] = useState(false)
@@ -581,14 +506,8 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
   const CONTROL = ['light', 'switch', 'fan', 'cover', 'climate', 'media_player', 'lock', 'humidifier', 'vacuum', 'lawn_mower', 'valve', 'water_heater', 'siren']
   const unplaced = all.filter((e) => CONTROL.includes(domainOf(e.entity_id)) && !bound.has(e.entity_id) && !registry?.skip.includes(e.entity_id) && (roles.get(e.entity_id)?.as ?? 'thing') === 'thing')
 
-  const open = (item: Item, level: Level) => {
-    const L = useLayout.getState()
-    useView.getState().setDashboard(false)
-    if (L.levelId !== level.id) L.setLevel(level.id)
-    L.select({ type: 'item', id: item.id })
-    const room = level.rooms.find((r) => inRoom(r, item.x, item.z))
-    if (room) useView.getState().request({ kind: 'room', id: room.id })
-  }
+  const helpers = useHelpers()
+  const places = useItemOf()
 
   const chip = (k: string, Icon: LucideIcon, label: string, value: string, tint?: string | false | null) => {
     const hidden = isHidden(dash, k)
@@ -631,14 +550,19 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
             <p className="text-[12.5px] text-ink-3">{t('Pin devices with the star to see them here.')}</p>
           ) : (
             <div className="grid grid-cols-1 gap-0.5 md:grid-cols-2 xl:grid-cols-3">
-              {favorites.map((e) => (
-                <DeviceRow
-                  key={e.entity_id}
-                  e={e}
-                  Icon={DOMAIN_ICON[domainOf(e.entity_id)] ?? Plug}
-                  tools={{ up: () => update((d) => stepPin(d, e.entity_id, -1)), down: () => update((d) => stepPin(d, e.entity_id, 1)) }}
-                />
-              ))}
+              {favorites.map((e) => {
+                const at = places.get(e.entity_id)
+                return (
+                  <DeviceRow
+                    key={e.entity_id}
+                    e={e}
+                    item={at?.item}
+                    Icon={at?.item.entityId === e.entity_id ? KIND_ICON[at.item.kind] : undefined}
+                    onOpen={at && (() => goToItem(at.item, at.level))}
+                    tools={{ up: () => update((d) => stepPin(d, e.entity_id, -1)), down: () => update((d) => stepPin(d, e.entity_id, 1)) }}
+                  />
+                )
+              })}
             </div>
           )}
         </section>
@@ -725,6 +649,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
         </SideCard>
       ),
     })
+  if (helpers.home.length) side.push({ key: 'side:helpers', node: <ListCard card="side:helpers" title={t('Helpers')} Icon={SlidersHorizontal} list={helpers.home} /> })
   if (locks.length)
     side.push({
       key: 'side:locks',
@@ -795,29 +720,8 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
         </SideCard>
       ),
     })
-  if (unplaced.length)
-    side.push({
-      key: 'side:unplaced',
-      node: (
-        <section className={cardCls}>
-          <button type="button" onClick={() => setOthers((o) => !o)} className={`${h2} mb-0 w-full`} aria-expanded={others}>
-            <Plug size={17} className="text-ink-3" />
-            {t('Devices not in the plan')}
-            <span className="ml-auto flex items-center gap-1 text-[12px] font-normal text-ink-3">
-              {unplaced.length}
-              <ChevronDown size={14} className={others ? 'rotate-180' : ''} />
-            </span>
-          </button>
-          {others && (
-            <div className="mt-3 grid grid-cols-1 gap-1">
-              {unplaced.slice(0, 60).map((e) => (
-                <DeviceRow key={e.entity_id} e={e} Icon={DOMAIN_ICON[domainOf(e.entity_id)] ?? Plug} />
-              ))}
-            </div>
-          )}
-        </section>
-      ),
-    })
+  if (helpers.automations.length) side.push({ key: 'side:automations', node: <ListCard card="side:automations" title={t('Automations')} Icon={Workflow} list={helpers.automations} folded /> })
+  if (unplaced.length) side.push({ key: 'side:unplaced', node: <ListCard card="side:unplaced" title={t('Devices not in the plan')} Icon={Plug} list={unplaced} folded /> })
   const sideKeys = side.map((c) => c.key)
   const sideAt = new Map(side.map((c) => [c.key, c]))
 
@@ -902,7 +806,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
                   {l.rooms.length === 0 ? (
                     <p className={`${cardCls} text-[13px] text-ink-3`}>{t('No rooms on this floor. Draw rooms in edit mode.')}</p>
                   ) : (
-                    <LevelRooms level={l} entities={entities} byArea={byArea} onOpen={(it) => open(it, l)} />
+                    <LevelRooms level={l} entities={entities} byArea={byArea} helpers={helpers.rooms} onOpen={(it) => goToItem(it, l)} />
                   )}
                 </div>
               ))}

@@ -2,10 +2,8 @@ import { Droplets, Gauge, Play, Power, Siren, Thermometer } from 'lucide-react'
 import {
   canToggle,
   MOMENTARY,
-  selectOption,
   setHumidifierMode,
   setHumidity,
-  setNumber,
   setValvePosition,
   setWaterMode,
   setWaterTemp,
@@ -13,6 +11,7 @@ import {
 } from '@/ha/actions'
 import { domainOf, isActive, isReading, isUnavailable, num, stateLabel } from '@/ha/derive'
 import { needsHold } from '@/ha/guard'
+import { isSettable } from '@/ha/helpers'
 import type { HassEntity } from '@/ha/types'
 import { wordOf } from '@/ha/words'
 import { formatNumber, t } from '@/i18n'
@@ -29,16 +28,16 @@ import { hasHistory, HistoryChart } from './HistoryChart'
 import { HoldButton } from './HoldButton'
 import { LightControl } from './LightControl'
 import { MediaControl } from './MediaControl'
-import { Segments } from './Segments'
 import { TimerControl } from './Timers'
 import { onTint, tintIn } from './tints'
+import { AutomationControl, ValueControl } from './Values'
 
 /*
  * Controls by entity domain, in finger size (the home hangs on a wall as a tablet). Lights, covers, players, locks, fans
  * and robots have a component of their own; the rest is here. All of them go to the active source: demo or a real HA.
  */
 
-/** Wide on / off button (plugs, sirens, automations) and "Run" (scenes, scripts, buttons) */
+/** Wide on / off button (plugs, sirens, groups) and "Run" (scenes, scripts, buttons) */
 export function PowerButton({ e, item }: { e: HassEntity; item?: Item }) {
   if (!canToggle(e)) return null
   const on = isActive(e)
@@ -50,7 +49,7 @@ export function PowerButton({ e, item }: { e: HassEntity; item?: Item }) {
     <button
       type="button"
       aria-pressed={runs ? undefined : on}
-      disabled={isUnavailable(e) && !runs}
+      disabled={isUnavailable(e)}
       onClick={() => {
         tick()
         void toggle(e)
@@ -70,8 +69,10 @@ export function EntityControls({ e, item }: { e: HassEntity; item?: Item }) {
   const on = isActive(e)
   const dead = isUnavailable(e)
 
-  if (['number', 'input_number', 'select', 'input_select'].includes(d)) return <ValueControl e={e} />
+  if (isSettable(e)) return <ValueControl e={e} />
   switch (d) {
+    case 'automation':
+      return <AutomationControl e={e} />
     case 'camera':
       return <CameraPreview e={e} live />
     case 'light':
@@ -177,26 +178,5 @@ export function EntityControls({ e, item }: { e: HassEntity; item?: Item }) {
   return <PowerButton e={e} item={item} />
 }
 
-/** List of strings in an HA attribute (preset_modes, source_list, operation_list...). */
+/** List of strings in an HA attribute (preset_modes, operation_list...). */
 const listOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
-
-/** Number and select entities (number, input_number, select, input_select): a slider, or the choices */
-export function ValueControl({ e }: { e: HassEntity }) {
-  const d = domainOf(e.entity_id)
-  const dead = isUnavailable(e)
-  if (d === 'number' || d === 'input_number') {
-    const min = num(e.attributes.min) ?? 0
-    const max = num(e.attributes.max) ?? 100
-    const step = num(e.attributes.step) ?? 1
-    const unit = typeof e.attributes.unit_of_measurement === 'string' ? e.attributes.unit_of_measurement : ''
-    const digits = step >= 1 ? 0 : step >= 0.1 ? 1 : 2
-    return <BigSlider label={t('Value')} live={false} disabled={dead} value={num(e.state) ?? min} min={min} max={max} step={step} format={(v) => [formatNumber(v, digits), unit].filter(Boolean).join(' ')} onSet={(v) => void setNumber(e, v)} />
-  }
-  if (d === 'select' || d === 'input_select') {
-    const options = listOf(e.attributes.options)
-    const named = options.map((o): [string, string] => [o, wordOf(e, o)])
-    if (options.length && options.length <= 3 && named.every(([, name]) => name.length <= 14)) return <Segments label={t('Value')} value={e.state} options={named} onPick={(o) => void selectOption(e, o)} />
-    return <Choices items={named} value={e.state} onPick={(o) => void selectOption(e, o)} disabled={dead} />
-  }
-  return null
-}

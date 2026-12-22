@@ -38,14 +38,14 @@ const HOUR = 3_600_000
 const LENGTH: Record<Range, number> = { day: 24 * HOUR, week: 7 * 24 * HOUR, month: 30 * 24 * HOUR }
 
 /** Texts and moments: their history says nothing */
-const NO_HISTORY = ['camera', 'scene', 'script', 'button', 'input_button', 'event', 'image', 'update', 'todo', 'calendar', 'conversation', 'tts', 'stt', 'sun', 'zone', 'automation', 'input_text', 'text', 'weather', 'timer']
+const NO_HISTORY = ['camera', 'scene', 'script', 'button', 'input_button', 'event', 'image', 'update', 'todo', 'calendar', 'conversation', 'tts', 'stt', 'sun', 'zone', 'automation', 'input_text', 'text', 'date', 'time', 'datetime', 'input_datetime', 'weather', 'timer']
 
 /** How an entity's past is drawn; null: not at all */
 export function historyForm(e: HassEntity | undefined): HistoryForm | null {
   if (!e) return null
   const d = domainOf(e.entity_id)
   if (NO_HISTORY.includes(d)) return null
-  if (['sensor', 'number', 'input_number'].includes(d)) {
+  if (['sensor', 'number', 'input_number', 'counter'].includes(d)) {
     if (deviceClass(e) === 'timestamp' || deviceClass(e) === 'date') return null
     const numeric = num(e.state) != null || typeof e.attributes.unit_of_measurement === 'string' || typeof e.attributes.state_class === 'string'
     if (!numeric) return 'states'

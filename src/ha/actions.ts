@@ -29,6 +29,7 @@ const ACTIONABLE = [
   'input_button',
   'scene',
   'script',
+  'group',
 ]
 
 /** Domains that run once per press and have no on/off state. */
@@ -67,6 +68,8 @@ export function toggle(e: HassEntity) {
     case 'scene':
     case 'script':
       return call(d, 'turn_on', { entity_id })
+    case 'group':
+      return call('homeassistant', 'toggle', { entity_id })
     default:
       // light, switch, fan, humidifier, media_player, cover, input_boolean
       return call(d, 'toggle', { entity_id })
@@ -151,4 +154,25 @@ export const setVacuumSpeed = (e: HassEntity, fan_speed: string) => call('vacuum
 export const lockCommand = (e: HassEntity, cmd: 'lock' | 'unlock' | 'open', code?: string) => call('lock', cmd, { entity_id: e.entity_id, ...(code ? { code } : {}) })
 export const mowerCommand = (e: HassEntity, cmd: 'start_mowing' | 'pause' | 'dock') => call('lawn_mower', cmd, { entity_id: e.entity_id })
 export const setNumber = (e: HassEntity, value: number) => call(e.entity_id.split('.')[0], 'set_value', { entity_id: e.entity_id, value })
+export const setText = (e: HassEntity, value: string) => call(domainOf(e.entity_id), 'set_value', { entity_id: e.entity_id, value })
+export const countBy = (e: HassEntity, up: boolean) => call('counter', up ? 'increment' : 'decrement', { entity_id: e.entity_id })
+export const resetCounter = (e: HassEntity) => call('counter', 'reset', { entity_id: e.entity_id })
+/** Runs the actions of an automation now, whatever its conditions say (as "Run" in Home Assistant does) */
+export const runAutomation = (e: HassEntity) => call('automation', 'trigger', { entity_id: e.entity_id })
+/** Day ("2026-12-24") and time ("07:30") of a helper or a setting of a device; what is not given stays as it is */
+export function setMoment(e: HassEntity, { date, time }: { date?: string; time?: string }) {
+  const entity_id = e.entity_id
+  const clock = time && (time.length === 5 ? `${time}:00` : time)
+  switch (domainOf(entity_id)) {
+    case 'date':
+      return call('date', 'set_value', { entity_id, date })
+    case 'time':
+      return call('time', 'set_value', { entity_id, time: clock })
+    case 'datetime':
+      // With the time zone of this device: Home Assistant may live in another one
+      return call('datetime', 'set_value', { entity_id, datetime: new Date(`${date}T${clock}`).toISOString() })
+    default:
+      return call('input_datetime', 'set_datetime', { entity_id, ...(date ? { date } : {}), ...(clock ? { time: clock } : {}) })
+  }
+}
 export const selectOption = (e: HassEntity, option: string) => call(e.entity_id.split('.')[0], 'select_option', { entity_id: e.entity_id, option })
