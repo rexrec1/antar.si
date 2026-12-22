@@ -354,8 +354,8 @@ async function clickPet(id, room, spots, y) {
 {
   await p.evaluate(() => window.__homescape.pets().then((d) => d.setHour(2)))
   let d = null
-  // the cat zooms around now and then at night (zoomies); waits at most 75 s
-  for (let k = 0; k < 150; k++) {
+  // The cat zooms around now and then at night (zoomies), and the way to bed is long where frames are slow (a frame counts for 0.1 s at most)
+  for (const end = Date.now() + 200_000; Date.now() < end; ) {
     await p.waitForTimeout(500)
     d = await pets()
     if (d.pets.every((q) => q.action === 'sleep' && (q.pose === 'curl' || q.pose === 'lie'))) break
