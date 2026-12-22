@@ -1,4 +1,3 @@
-import { Expand } from 'lucide-react'
 import { canToggle, toggle } from '@/ha/actions'
 import { domainOf, isActive, isUnavailable, num, supportsBrightness } from '@/ha/derive'
 import { needsHold } from '@/ha/guard'
@@ -57,7 +56,7 @@ export function DeviceTile({ item, room, entities, onOpen }: { item: Item; room:
         className={`grid size-11 shrink-0 touch-manipulation place-items-center rounded-full transition-[background-color,color,scale] active:scale-90 ${on || live ? 'bg-(--tint) text-(--tint-ink)' : 'bg-surface text-ink-2 hover:text-ink'}`}
         style={{ '--tint-ink': onTint(tint) } as React.CSSProperties}
       >
-        {live ? <Expand size={19} /> : <Icon size={20} strokeWidth={2.1} />}
+        <Icon size={20} strokeWidth={2.1} />
       </button>
       <button type="button" onClick={live ? press : onOpen} className="grid min-w-0 flex-1 touch-manipulation gap-px self-stretch content-center text-left leading-tight">
         <span className="line-clamp-2 text-[13px] font-semibold">{name}</span>

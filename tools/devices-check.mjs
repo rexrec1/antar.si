@@ -111,7 +111,7 @@ const hold = async (sel, ms) => {
     })
     return { rooms: l.rooms.map((r) => r.name).sort(), wrong, items: l.items.filter((i) => i.entityId).map((i) => ({ id: i.id, kind: i.kind, name: i.name, bound: [i.entityId, ...(i.extras ?? [])] })) }
   })
-  ok(same(plan.rooms, ['Dnevna soba', 'Garage', 'Garden', 'Hodnik', 'Kopalnica', 'Kotlovnica', 'Kuhinja', 'Spalnica']), `One press on an empty plan builds the home from Home Assistant's areas (${plan.rooms.join(', ')})`)
+  ok(same(plan.rooms, ['Dnevna soba', 'Driveway', 'Garage', 'Garden', 'Hodnik', 'Kopalnica', 'Kotlovnica', 'Kuhinja', 'Spalnica']), `One press on an empty plan builds the home from Home Assistant's areas, with a driveway for the garage (${plan.rooms.join(', ')})`)
   const odd = Object.entries(devices).flatMap(([device, [, , kind, list]]) => {
     const ids = list.map((e) => e[0])
     const own = plan.items.filter((i) => i.bound.some((id) => ids.includes(id))).map((i) => i.kind).sort()
@@ -287,8 +287,22 @@ await p.waitForTimeout(800)
   ok(speed[0]?.service === 'set_percentage' && Math.round(speed[0].data.percentage) === 67, `A fan with three speeds has three buttons, the second one asks for two thirds (${speed[0]?.data.percentage}%)`)
 }
 
-// --- Alarm with a code of digits ---
+// --- Alarm: not by accident, and with a code of digits ---
 {
+  // Set by accident it would sound the siren on whoever is still at home
+  await select('hall', 'room')
+  await p.waitForSelector('aside [data-device-tile="alarm"]')
+  const touched = await made(() => p.locator('aside [data-device-tile="alarm"] button').first().click(), 700)
+  const card = await until(async () => (await selection())?.id === 'alarm')
+  await p.click('button[aria-label="Dashboard"]')
+  const row = p.locator('#dashboard [data-entity-row="alarm_control_panel.home"]')
+  await row.waitFor()
+  const told = (await row.innerText()).replace(/\s+/g, ' ').trim()
+  const switches = await row.locator('[role="switch"], [data-hold]').count()
+  await p.click('button[aria-label="View"]')
+  await p.waitForSelector('#dashboard', { state: 'detached' })
+  ok(!touched.length && card && /Disarmed/.test(told) && switches === 0, `A touch on the alarm's tile opens its card and sets nothing, its row on the Dashboard only tells the state ("${told}", ${touched.length} commands)`)
+
   await select('alarm')
   await p.waitForSelector('aside [data-keypad]')
   for (const k of ['4', '7', '1', '1', 'Delete the last digit', '9']) await p.click(`aside [data-keypad] button[aria-label="${k}"]`)

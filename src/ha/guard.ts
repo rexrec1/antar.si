@@ -3,8 +3,8 @@ import { deviceClass, domainOf } from './derive'
 import type { HassEntity } from './types'
 
 /*
- * What a stray touch must not do on a tablet on the wall: unlock or open the way into the house, disarm the alarm, open a
- * main valve. These wait for a held button (ui/HoldButton.tsx), and a tap on the item in the 3D home opens its card
+ * What a stray touch must not do on a tablet on the wall: unlock or open the way into the house, set or disarm the alarm (set
+ * by accident it sounds the siren on whoever is still at home), open a main valve. These wait for a held button (ui/HoldButton.tsx), and a tap on the item in the 3D home opens its card
  * instead of switching it.
  */
 
@@ -28,7 +28,7 @@ export function needsHold(e?: HassEntity, kind?: ItemKind): boolean {
     case 'script':
       return way
     case 'alarm_control_panel':
-      return e.state !== 'disarmed'
+      return true
     case 'valve':
       return ['water', 'gas'].includes(deviceClass(e)) && e.state !== 'open' && e.state !== 'opening'
     case 'siren':
@@ -37,3 +37,7 @@ export function needsHold(e?: HassEntity, kind?: ItemKind): boolean {
       return false
   }
 }
+
+/** Whether that press needs a code too: it is typed in the card of the alarm (ui/AlarmControl.tsx), so nothing smaller offers it */
+export const needsCode = (e: HassEntity) =>
+  domainOf(e.entity_id) === 'alarm_control_panel' && Boolean(e.attributes.code_format) && (e.state !== 'disarmed' || e.attributes.code_arm_required !== false)

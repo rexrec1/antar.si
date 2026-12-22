@@ -20,7 +20,8 @@
 - **Settings of a machine**, like the program or the spin speed, can be changed on its card.
 - **Safer against stray touches**: disarming the alarm, locks and sirens in the camera view, main water and gas valves, and
   garage doors and gates that open with a relay or a motor without a type now need a held button too (and the PIN, if you
-  set one for doors). A touch on the picture of a closed garage door or gate no longer opens it.
+  set one for doors). A touch on the picture of a closed garage door or gate no longer opens it, and one on the alarm panel in
+  the 3D home no longer sets the alarm: it opens its modes.
 - **A triggered alarm stays in sight**: its banner lies over every open card and dialog.
 - **Cleaner from outside**: the corners, joints and roof edges of the house no longer show light lines, and tiles and
   wooden cladding stay calm from afar.

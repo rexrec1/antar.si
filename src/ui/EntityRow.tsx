@@ -7,6 +7,7 @@ import { isSettable } from '@/ha/helpers'
 import type { HassEntity } from '@/ha/types'
 import { t, tc } from '@/i18n'
 import type { Item, ItemKind } from '@/model/types'
+import { alarmTone } from './AlarmControl'
 import { BigSlider } from './BigSlider'
 import { domainIcon } from './domainIcons'
 import { tick } from './haptics'
@@ -121,6 +122,8 @@ export function RowControl({ e, tint, kind }: { e: HassEntity; tint: string; kin
       </button>
     )
   }
+  // Its modes and the code are in its card and in the Security card
+  if (d === 'alarm_control_panel') return <span className={`max-w-40 truncate rounded-full px-3 py-1.5 text-[13px] font-semibold ${alarmTone(e.state)}`}>{stateLabel(e)}</span>
   if (canToggle(e)) {
     if (needsHold(e, kind)) return <Hold label={d === 'siren' ? t('Hold to turn on') : t('Hold to open')} Icon={Power} tint={tint} onHold={() => void toggle(e)} />
     return <Switch on={on} tint={tint} onChange={run} label={t('Turn on or off')} />
@@ -133,7 +136,7 @@ export function RowControl({ e, tint, kind }: { e: HassEntity; tint: string; kin
 function subtitle(e: HassEntity) {
   const d = domainOf(e.entity_id)
   if ((d === 'automation' || MOMENTARY.includes(d)) && !isUnavailable(e) && !(d === 'script' && isActive(e))) return lastRun(e)
-  return d !== 'schedule' && (isReading(e) || isSettable(e)) ? roleLabel(e) : stateLabel(e)
+  return d !== 'schedule' && (isReading(e) || isSettable(e) || d === 'alarm_control_panel') ? roleLabel(e) : stateLabel(e)
 }
 
 interface EntityRowProps {

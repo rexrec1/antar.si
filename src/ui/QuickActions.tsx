@@ -47,12 +47,7 @@ export function QuickMain({ target, item }: { target: HassEntity; item?: Item })
   } else if (d === 'vacuum' || d === 'lawn_mower') {
     Icon = on ? House : Play
     label = on ? t('Send to dock') : t('Start')
-  } else if (d === 'alarm_control_panel') {
-    const off = target.state === 'disarmed'
-    Icon = off ? ShieldOff : ShieldCheck
-    label = off ? t('Arm alarm (away)') : t('Disarm alarm')
-    active = !off
-  }
+  } else if (d === 'alarm_control_panel') Icon = target.state === 'disarmed' ? ShieldOff : ShieldCheck
   if (needsHold(target, item?.kind)) return <QuickHold target={target} Icon={Icon} />
   return (
     <button
@@ -79,7 +74,7 @@ function QuickHold({ target, Icon }: { target: HassEntity; Icon: LucideIcon }) {
   const { held, hint, handlers } = useHold(() => void toggle(target))
   const keep = () => useQuick.getState().keep()
   const d = domainOf(target.entity_id)
-  const label = d === 'lock' ? t('Hold to unlock') : d === 'alarm_control_panel' ? t('Hold to disarm') : d === 'siren' ? t('Hold to turn on') : t('Hold to open')
+  const label = d === 'lock' ? t('Hold to unlock') : d === 'alarm_control_panel' ? (target.state === 'disarmed' ? t('Hold to arm (away)') : t('Hold to disarm')) : d === 'siren' ? t('Hold to turn on') : t('Hold to open')
   const tint = tintOf(target)
   return (
     <button

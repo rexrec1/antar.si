@@ -1,6 +1,7 @@
 import { Cctv, ChevronRight, DoorClosed, DoorOpen } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { isActive } from '@/ha/derive'
+import { needsCode } from '@/ha/guard'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { cameraIdOf } from '@/model/cameras'
@@ -71,6 +72,8 @@ export default function QuickPill() {
     useLayout.getState().select({ type: 'item', id: item.id })
   }
   const on = target ? isActive(target) : isActive(shown)
+  // An alarm that asks for a code is set and disarmed in its card, where the code is typed
+  const main = target && !needsCode(target) ? target : null
   return (
     <div
       ref={ref}
@@ -88,8 +91,8 @@ export default function QuickPill() {
         data-quick={item.id}
         className="quick-in glass flex items-center gap-2 whitespace-nowrap rounded-full p-1 pr-1.5 shadow-lg pointer-coarse:p-1.5"
       >
-        {target && <QuickMain target={target} item={item} />}
-        <div className={`flex min-w-0 flex-col leading-tight ${target ? 'pl-0.5' : 'pl-2'}`}>
+        {main && <QuickMain target={main} item={item} />}
+        <div className={`flex min-w-0 flex-col leading-tight ${main ? 'pl-0.5' : 'pl-2'}`}>
           <span className="max-w-44 truncate text-[13px] font-semibold text-ink pointer-coarse:text-[14.5px]">{itemName(item, entity)}</span>
           <span className={`flex max-w-52 items-center gap-1.5 truncate text-[12px] pointer-coarse:text-[13px] ${on ? 'font-medium text-ink' : 'text-ink-2'}`}>
             {on && <span className="size-1.5 shrink-0 rounded-full" style={{ background: tintIn(item, target && isActive(target) ? target : shown) }} />}
