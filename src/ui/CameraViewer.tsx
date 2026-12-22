@@ -22,7 +22,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { canToggle, toggle } from '@/ha/actions'
 import { cameraDown, deviceMates, isVirtual, ptzButtons, type PtzMove } from '@/ha/camera'
@@ -403,7 +403,8 @@ function Player({ mini }: { mini: boolean }) {
     [cameras, key],
   )
 
-  useEffect(() => {
+  // Layout effects: the keys work from the moment the picture is there, also while a slow device still draws the home
+  useLayoutEffect(() => {
     if (mini) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close()
@@ -584,7 +585,7 @@ function Grid() {
   const cameras = useCameraList()
   const [live, setLive] = useState(readGridLive)
   const { close, show } = useCameras.getState()
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.stopPropagation()
