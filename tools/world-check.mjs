@@ -29,13 +29,13 @@ const level = () =>
   })
 const entity = (id) => p.evaluate((x) => window.__homescape.entity(x), id)
 const roomAt = (L, x, z) => L.rooms.find((r) => x >= r.x && x <= r.x + r.w && z >= r.z && z <= r.z + r.d)
-const focus = async (roomId) => {
-  await p.evaluate((id) => window.__homescape.focusRoom(id), roomId)
-  await p.waitForTimeout(1700)
+const focus = async (roomId, page = p) => {
+  await page.evaluate((id) => window.__homescape.focusRoom(id), roomId)
+  await page.waitForTimeout(1700)
   // The flight ends when the camera stands still: without a GPU it takes longer
   let was = null
   await until(async () => {
-    const c = await p.evaluate(() => window.__homescape.camera())
+    const c = await page.evaluate(() => window.__homescape.camera())
     const here = [c.azimuth, c.distance, ...c.target].map((n) => n.toFixed(3)).join()
     const rests = here === was
     was = here
@@ -590,8 +590,7 @@ let L = await level()
   await t.waitForTimeout(1200)
   const TL = await t.evaluate(() => window.__homescape.getState().layout.layout.levels[0])
   const lamp = TL.items.find((i) => i.kind === 'pendant' && i.entityId)
-  await t.evaluate((id) => window.__homescape.focusRoom(id), roomAt(TL, lamp.x, lamp.z).id)
-  await t.waitForTimeout(1700)
+  await focus(roomAt(TL, lamp.x, lamp.z).id, t)
   const lp = await t.evaluate(([x, z]) => window.__homescape.project(x, 2.0, z), [lamp.x, lamp.z])
   const states0 = await t.evaluate(() => Object.fromEntries(window.__homescape.entityIds().map((id) => [id, window.__homescape.entity(id).state])))
   await t.touchscreen.tap(lp.x, lp.y)
@@ -649,26 +648,24 @@ let L = await level()
     await w.goto(BASE)
     await w.waitForSelector('body[data-ready="1"]')
     await w.waitForTimeout(1200)
-    await w.evaluate((id) => window.__homescape.focusRoom(id), roomAt(TL, lamp.x, lamp.z).id)
-    await w.waitForTimeout(1700)
+    await focus(roomAt(TL, lamp.x, lamp.z).id, w)
     const wp = await w.evaluate(([x, z]) => window.__homescape.project(x, 2.0, z), [lamp.x, lamp.z])
     const w0 = (await w.evaluate((id) => window.__homescape.entity(id), lamp.entityId))?.state
     await w.touchscreen.tap(wp.x, wp.y)
-    await w.waitForTimeout(500)
+    const wpill = await until(() => w.isVisible('[data-quick]'), 4000)
     const w1 = (await w.evaluate((id) => window.__homescape.entity(id), lamp.entityId))?.state
     const wsel = await w.evaluate(() => window.__homescape.getState().layout.selection)
-    ok(w1 !== w0 && wsel === null && (await w.isVisible('[data-quick]')), `Even if the click is reported as "mouse" like on iPad, the tap toggles, the pill shows, nothing is selected (${w0} -> ${w1})`)
+    ok(w1 !== w0 && wsel === null && wpill, `Even if the click is reported as "mouse" like on iPad, the tap toggles, the pill shows, nothing is selected (${w0} -> ${w1})`)
     // On a cabinet bound to a light (under-counter LED) a tap does not open the doors, it opens the pill: the LED and the doors are controlled from there
     // (user feedback, 9 Oct 2026: "when I press the counter cabinet its doors open directly, how will I turn on the under-counter LED")
     const WL = await w.evaluate(() => window.__homescape.getState().layout.layout.levels[0])
     const counter = WL.items.find((i) => i.kind === 'kitchenCounter')
     const led = WL.items.find((i) => i.kind === 'wallLight' && i.entityId?.startsWith('light.'))?.entityId
     await w.evaluate(([id, e]) => window.__homescape.getState().layout.updateItem(id, { entityId: e, led: 'cabinet' }), [counter.id, led])
-    await w.evaluate((id) => window.__homescape.focusRoom(id), roomAt(WL, counter.x, counter.z).id)
-    await w.waitForTimeout(1700)
+    await focus(roomAt(WL, counter.x, counter.z).id, w)
     const cp = await w.evaluate(([x, z]) => window.__homescape.project(x, 0.5, z), [counter.x, counter.z])
     await w.touchscreen.tap(cp.x, cp.y)
-    await w.waitForTimeout(500)
+    await until(() => w.isVisible('[data-quick-doors]'), 4000)
     const doors0 = (await w.evaluate(() => window.__homescape.bins()))[counter.id] ?? false
     const hasDoors = await w.isVisible('[data-quick-doors]')
     const l0 = (await w.evaluate((id) => window.__homescape.entity(id), led))?.state
