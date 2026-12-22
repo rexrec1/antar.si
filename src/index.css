@@ -38,6 +38,10 @@
   --cover: #0f9f8f;
   --media: #8451f0;
   --air: #1098b8;
+  /* Lines and bars of the history charts (ui/HistoryChart.tsx): the same hues, in steps that read well as thin marks */
+  --chart: #3d5afe;
+  --chart-heat: #f4642e;
+  --chart-cool: #2f80ff;
   --glass-border: rgb(255 255 255 / 0.7);
   --glass-blur: 22px;
   --shadow: 0 1px 1px rgb(17 20 28 / 0.05), 0 10px 34px rgb(17 20 28 / 0.12);
@@ -73,6 +77,9 @@ body[data-night='1'] {
   --cover: #3ccfbe;
   --media: #ae8bff;
   --air: #4ac7e4;
+  --chart: #6b82ff;
+  --chart-heat: #e8703c;
+  --chart-cool: #3f8ef5;
   --glass-border: rgb(255 255 255 / 0.09);
   --shadow: 0 1px 1px rgb(0 0 0 / 0.35), 0 12px 36px rgb(0 0 0 / 0.42);
   --knob: #f4f5f7;

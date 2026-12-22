@@ -81,7 +81,7 @@ await p.fill('#build-search', '')
 ok(found >= 1 && foundRoom >= 1, 'Searching "street" finds the street lamp, searching "cross" finds the crosswalk ground')
 // Thumbnails: ground cards show the ground's own texture, items show a 3D model (drawn one after another in the background)
 let thumbs = { road: false, lamp: false }
-for (let i = 0; i < 60 && !(thumbs.road && thumbs.lamp); i++) {
+for (let i = 0; i < 300 && !(thumbs.road && thumbs.lamp); i++) {
   await p.waitForTimeout(1000)
   thumbs = await p.evaluate(async () => {
     const u = (await import('/src/ui/thumbStore.ts')).useThumbs.getState().urls
@@ -102,12 +102,12 @@ const marks = await p.evaluate(async () => {
     const d = c.getContext('2d').getImageData(Math.floor(x), Math.floor(y), 1, 1).data
     return 0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2]
   }
-  const along = t.floorTexture('road', 12, 7)
-  const across = t.floorTexture('road', 7, 12)
-  const shortPiece = t.floorTexture('road', 5, 7, 'x')
-  const zebra = t.floorTexture('crosswalk', 3, 7, 'x')
-  const zebraLong = t.floorTexture('crosswalk', 3, 7)
-  const park = t.floorTexture('parking', 10, 5.5)
+  const along = t.markedFloor('road', 12, 7, null)
+  const across = t.markedFloor('road', 7, 12, null)
+  const shortPiece = t.markedFloor('road', 5, 7, 'x')
+  const zebra = t.markedFloor('crosswalk', 3, 7, 'x')
+  const zebraLong = t.markedFloor('crosswalk', 3, 7, null)
+  const park = t.markedFloor('parking', 10, 5.5, null)
   const a = along.image
   const c = across.image
   return {

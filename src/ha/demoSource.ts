@@ -1,4 +1,5 @@
-import type { Entities, HaSnapshot, HaSource, HassEntity } from './types'
+import { demoAnswer, demoEvent, type DemoTodo, demoTodos } from './demoAnswers'
+import type { Entities, HaMessage, HaSnapshot, HaSource, HassEntity } from './types'
 
 /*
  * Demo source: starts with the states of the snapshot, applies service calls locally the way HA would and now and then
@@ -75,8 +76,31 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
     entities = { ...entities, [id]: next }
   }
 
+  /** Items of the to-do lists (ui/Agenda.tsx) */
+  const lists = new Map<string, DemoTodo[]>()
+  const todos = (id: string) => {
+    let list = lists.get(id)
+    if (!list) lists.set(id, (list = demoTodos()))
+    return list
+  }
+  const applyTodo = (id: string, service: string, data: Data) => {
+    const list = todos(id)
+    const is = (x: DemoTodo) => (Array.isArray(data.item) ? data.item : [data.item]).some((i) => i === x.uid || i === x.summary)
+    const next =
+      service === 'add_item'
+        ? [...list, { uid: `${Date.now()}`, summary: String(data.item), status: 'needs_action' as const }]
+        : service === 'remove_item'
+          ? list.filter((x) => !is(x))
+          : service === 'remove_completed_items'
+            ? list.filter((x) => x.status !== 'completed')
+            : list.map((x) => (is(x) ? { ...x, summary: String(data.rename ?? x.summary), status: (data.status ?? x.status) as DemoTodo['status'] } : x))
+    lists.set(id, next)
+    patch(id, String(next.filter((x) => x.status === 'needs_action').length))
+  }
+
   const apply = (domain: string, service: string, data: Data) => {
-    for (const id of ids(data)) {
+    for (const id of domain === 'todo' ? ids(data) : []) if (entities[id]) applyTodo(id, service, data)
+    for (const id of domain === 'todo' ? [] : ids(data)) {
       const e = entities[id]
       if (!e) continue
       const d = id.split('.')[0]
@@ -222,6 +246,17 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
     inject(e) {
       entities = { ...entities, [e.entity_id]: e }
       emit()
+    },
+    async message<T>(msg: HaMessage) {
+      const answer = demoAnswer(msg, entities, todos)
+      if (answer === undefined) throw new Error(`Unknown command: ${msg.type}`)
+      return answer as T
+    },
+    async listen<T>(msg: HaMessage, cb: (event: T) => void) {
+      const event = demoEvent(msg, entities, hasDemoExtras())
+      if (event === undefined) throw new Error(`Unknown command: ${msg.type}`)
+      const timer = setTimeout(() => cb(event as T), 0)
+      return () => clearTimeout(timer)
     },
     async registry() {
       return {

@@ -49,6 +49,11 @@ interface HaState {
   entities: Entities
   registry: HaRegistry | null
   settings: ConnSettings
+  /**
+   * No connection to Home Assistant although one is set up: since when, and when the next attempt starts (null: one is
+   * running, or the open connection reconnects by itself). The states on the screen may be old (ui/ConnectionBanner.tsx).
+   */
+  offline: { since: number; next: number | null } | null
   /** Short-lived notice (service error etc.) */
   notice: string | null
   /** Shown inside the Home Assistant frontend, on its connection (ha/embed.ts): no sign-in, no connection settings */
@@ -57,6 +62,8 @@ interface HaState {
   boot: () => Promise<void>
   connectDemo: () => Promise<void>
   connectLive: (hassUrl: string, token?: string | null, remember?: boolean) => Promise<void>
+  /** Tries to connect again right away */
+  retry: () => void
   disconnect: () => Promise<void>
   call: (domain: string, service: string, data: Record<string, unknown>) => Promise<void>
   clearNotice: () => void
@@ -65,6 +72,24 @@ interface HaState {
 }
 
 let unsubscribe: (() => void) | null = null
+let offStatus: (() => void) | null = null
+
+/*
+ * A tablet on the wall starts faster than Home Assistant after a power cut, and Home Assistant restarts now and then: when
+ * it cannot be reached at the start, the app tries again by itself, first soon and then every half a minute. A connection
+ * that was open and dropped is brought back by the library.
+ */
+const RETRY_S = [3, 5, 10, 20, 30]
+let again: { run: () => void; timer: ReturnType<typeof setTimeout> } | null = null
+/** Counts the connections that were asked for: an older one that answers late is dropped */
+let asked = 0
+const stopRetry = () => {
+  asked += 1
+  if (again) clearTimeout(again.timer)
+  again = null
+}
+/** Errors that waiting does not solve: a refused sign-in, a missing address, https and http mixed, a failed login page */
+const FINAL = [2, 4, 5, 6]
 
 /*
  * Local simulation of the sample home: its objects can be toggled by clicking without linking anything to Home Assistant.
@@ -80,6 +105,9 @@ let mainEntities: Entities = {}
 export function isSimulated(entityId: string) {
   return isDemoExtra(entityId) && (useHa.getState().source?.kind === 'demo' || Boolean(overlay?.entities[entityId]))
 }
+
+/** The source that knows this entity: the simulation for the sample home's entities, else the connection (history, forecast, lists) */
+export const sourceOf = (entityId: string): HaSource | null => (overlay?.entities[entityId] ? overlay.source : useHa.getState().source)
 
 function errorText(err: unknown) {
   if (err === 1) return t('Could not connect (the Home Assistant address is unreachable).')
@@ -113,9 +141,17 @@ export const useHa = create<HaState>()((set, get) => {
   onDemoExtras(syncOverlay)
   const attach = async (source: HaSource) => {
     unsubscribe?.()
+    offStatus?.()
     get().source?.close()
     mainEntities = {}
-    set({ source, status: 'connected', error: null, entities: {} })
+    set({ source, status: 'connected', error: null, entities: {}, offline: null })
+    offStatus =
+      source.onStatus?.((status) => {
+        if (get().source !== source) return
+        if (status === 'ready') set({ offline: null, status: 'connected', error: null })
+        else if (status === 'lost') set({ offline: get().offline ?? { since: Date.now(), next: null } })
+        else set({ status: 'error', error: errorText(2) })
+      }) ?? null
     unsubscribe = source.subscribe((entities) => {
       mainEntities = entities
       merge()
@@ -144,6 +180,7 @@ export const useHa = create<HaState>()((set, get) => {
     entities: {},
     registry: null,
     settings: readSettings(),
+    offline: null,
     notice: null,
     embedded: false,
 
@@ -168,6 +205,7 @@ export const useHa = create<HaState>()((set, get) => {
     },
 
     connectDemo: async () => {
+      stopRetry()
       await attach(createDemoSource(DEMO_SNAPSHOT))
       const settings = { ...get().settings, mode: 'demo' as const }
       writeSettings(settings)
@@ -175,16 +213,38 @@ export const useHa = create<HaState>()((set, get) => {
     },
 
     connectLive: async (hassUrl, token, remember = false) => {
-      set({ status: 'connecting', error: null })
+      stopRetry()
+      const mine = asked
       const settings: ConnSettings = { mode: 'live', hassUrl, token: token && remember ? token : null }
       writeSettings(settings)
-      set({ settings })
-      try {
-        await attach(await connectLive({ hassUrl, token: token ?? undefined }))
-      } catch (err) {
-        set({ status: 'error', error: errorText(err) })
+      set({ settings, offline: null })
+      const go = async (tries: number) => {
+        const { offline } = get()
+        set({ status: 'connecting', error: null, offline: offline && { ...offline, next: null } })
+        try {
+          const source = await connectLive({ hassUrl, token: token ?? undefined })
+          if (asked !== mine) return source.close()
+          again = null
+          await attach(source)
+        } catch (err) {
+          if (asked !== mine) return
+          again = null
+          set({ status: 'error', error: errorText(err) })
+          if (FINAL.includes(err as number)) return set({ offline: null })
+          const wait = RETRY_S[Math.min(tries, RETRY_S.length - 1)] * 1000
+          const run = () => {
+            if (again) clearTimeout(again.timer)
+            again = null
+            void go(tries + 1)
+          }
+          again = { run, timer: setTimeout(run, wait) }
+          set({ offline: { since: get().offline?.since ?? Date.now(), next: Date.now() + wait } })
+        }
       }
+      await go(0)
     },
+
+    retry: () => again?.run(),
 
     disconnect: async () => {
       clearSavedTokens()

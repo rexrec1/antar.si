@@ -34,6 +34,9 @@ const SKY_OF: Record<string, Sky> = {
   'windy-variant': 'wind',
 }
 
+/** Weather of a Home Assistant condition (also those of a forecast) */
+export const skyOf = (condition: string): Sky => SKY_OF[condition] ?? 'cloudy'
+
 /** Home Assistant condition for a previewed weather (for code that reads the Home Assistant state, like the sound) */
 const STATE_OF: Record<Sky, string> = {
   clear: 'sunny',

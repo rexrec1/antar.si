@@ -1,0 +1,109 @@
+import { useHa } from '@/ha/store'
+import { floorPlanWorkspaceActive } from '@/model/floorPlanActive'
+import { useLayout } from '@/model/layoutStore'
+import { usePlacement } from '@/model/placement'
+import { useView } from '@/scene/camera'
+import { useCameras } from './cameraState'
+import { listenKiosk, MOTION, screenOn } from './kiosk'
+import { usePin } from './pin'
+import { useSaver } from './saverState'
+import { useTablet } from './tablet'
+
+/*
+ * What happens while nobody touches the screen (the times are in ui/tablet.ts): open cards close and the whole home comes
+ * back, later the clock covers the screen, and the PIN is asked again. The clock goes away on a touch, on motion in front
+ * of the tablet, when someone rings and when the alarm sounds.
+ */
+
+const MIN = 60_000
+/** Whoever draws the plan or watches a camera does not touch the screen for a while: at least this long until something changes */
+const BUSY_MIN = 15
+/** The PIN is asked again after this long without a touch, or as soon as the clock shows */
+const LOCK_MIN = 5
+
+let last = Date.now()
+/** Tests: as if the last touch was so many minutes ago */
+export const idleFor = (minutes: number) => {
+  last = Date.now() - minutes * MIN
+  look()
+}
+
+const watching = () => ['single', 'grid'].includes(useCameras.getState().view ?? '')
+
+/** Closes what is open and shows the whole home (or the Dashboard), as when the app starts */
+export function goHome() {
+  const { start, level } = useTablet.getState()
+  const L = useLayout.getState()
+  usePlacement.getState().cancel()
+  if (L.multi) L.setMulti(null)
+  if (L.tool !== 'select') L.setTool('select')
+  // Menus and windows close on Esc
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  if (L.mode === 'edit') L.setMode('view')
+  L.select(null)
+  if (level && level !== L.levelId && L.layout?.levels.some((l) => l.id === level)) L.setLevel(level)
+  const view = useView.getState()
+  if (view.fps) view.setFps(false)
+  if (view.plan) view.setPlan(false)
+  view.setDashboard(start === 'dashboard')
+  view.request({ kind: 'house' })
+}
+
+let wentHome = false
+function look() {
+  const s = useTablet.getState()
+  const away = (Date.now() - last) / MIN
+  const busy = watching() || useLayout.getState().mode === 'edit'
+  if (floorPlanWorkspaceActive()) return
+  const after = (min: number) => min > 0 && away >= (busy ? Math.max(min, BUSY_MIN) : min)
+  if (after(s.goHome) && !wentHome) {
+    wentHome = true
+    if (!watching()) goHome()
+  }
+  if (after(s.saver) && !useSaver.getState().on && !document.hidden) {
+    if (watching()) useCameras.getState().close()
+    useSaver.getState().start()
+    usePin.getState().lock()
+  }
+  if (usePin.getState().open && after(LOCK_MIN)) usePin.getState().lock()
+}
+
+/** Someone is there: the clock goes away */
+function wake() {
+  last = Date.now()
+  wentHome = false
+  screenOn()
+  useSaver.getState().stop()
+}
+
+/** Starts watching; returns the function that ends it (App) */
+export function startIdle() {
+  const seen = () => {
+    last = Date.now()
+    wentHome = false
+  }
+  const events = ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart'] as const
+  events.forEach((e) => window.addEventListener(e, seen, { capture: true, passive: true }))
+  const timer = setInterval(look, 5000)
+  listenKiosk()
+  const motion = () => wake()
+  window.addEventListener(MOTION, motion)
+  // Motion in front of the tablet, the alarm: from the states of Home Assistant
+  const offHa = useHa.subscribe((s, p) => {
+    if (s.entities === p.entities || !useSaver.getState().on) return
+    const { wakeOn } = useTablet.getState()
+    if (wakeOn && s.entities[wakeOn]?.state === 'on' && p.entities[wakeOn]?.state !== 'on') return wake()
+    for (const id in s.entities) if (id.startsWith('alarm_control_panel.') && s.entities[id].state === 'triggered' && p.entities[id]?.state !== 'triggered') return wake()
+  })
+  // Someone rings: the picture of the door opens by itself (ui/doorbell.ts)
+  const offCamera = useCameras.subscribe((s, p) => {
+    if (s.ring && s.ring !== p.ring) wake()
+  })
+  return () => {
+    events.forEach((e) => window.removeEventListener(e, seen, { capture: true }))
+    clearInterval(timer)
+    window.removeEventListener(MOTION, motion)
+    offHa()
+    offCamera()
+  }
+}

@@ -153,6 +153,19 @@ function sourceFromConnection(conn: Connection, label: string, owned: boolean, h
       const off = await conn.subscribeMessage(cb, msg, { resubscribe: !once })
       return () => void off().catch(() => {})
     },
+    onStatus(cb) {
+      const lost = () => cb('lost')
+      const ready = () => cb('ready')
+      const denied = () => cb('denied')
+      conn.addEventListener('disconnected', lost)
+      conn.addEventListener('ready', ready)
+      conn.addEventListener('reconnect-error', denied)
+      return () => {
+        conn.removeEventListener('disconnected', lost)
+        conn.removeEventListener('ready', ready)
+        conn.removeEventListener('reconnect-error', denied)
+      }
+    },
     userData: {
       async get(key) {
         const r = await conn.sendMessagePromise<{ value?: unknown } | null>({ type: 'frontend/get_user_data', key })

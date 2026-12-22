@@ -1,12 +1,14 @@
-import { Check, Cloud, CloudFog, CloudHail, CloudLightning, CloudMoon, CloudRain, CloudRainWind, CloudSnow, CloudSun, type LucideIcon, type LucideProps, Moon, Snowflake, Sun, Wind, Zap } from 'lucide-react'
-import { createElement, useRef, useState } from 'react'
+import { Check } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { useHa } from '@/ha/store'
-import { currentWeather, SKIES, skyLabel, type Sky, useWeather, useWeatherPref, weatherEntities, weatherEntity } from '@/ha/weather'
+import { currentWeather, SKIES, skyLabel, useWeather, useWeatherPref, weatherEntities, weatherEntity } from '@/ha/weather'
 import { t } from '@/i18n'
 import { useNight } from '@/scene/useNight'
 import { chipClass } from './chip'
 import { tick } from './haptics'
+import { Forecast } from './Forecast'
 import { Popover } from './Popover'
+import { SkyIcon } from './SkyIcon'
 
 /*
  * The "Weather" tile in the top row (ha/weather.ts, scene/Weather.tsx): the state and temperature of the Home Assistant
@@ -15,23 +17,6 @@ import { Popover } from './Popover'
  * in the "More" menu of the top bar.
  */
 
-const ICON: Record<Sky, LucideIcon> = {
-  clear: Sun,
-  partly: CloudSun,
-  cloudy: Cloud,
-  rain: CloudRain,
-  pour: CloudRainWind,
-  thunder: Zap,
-  storm: CloudLightning,
-  snow: Snowflake,
-  sleet: CloudSnow,
-  hail: CloudHail,
-  fog: CloudFog,
-  wind: Wind,
-}
-const skyIcon = (sky: Sky, night: boolean) => (night && sky === 'clear' ? Moon : night && sky === 'partly' ? CloudMoon : ICON[sky])
-/** Icon of a weather (the moon instead of the sun at night) */
-const SkyIcon = ({ sky, night, ...props }: { sky: Sky; night: boolean } & LucideProps) => createElement(skyIcon(sky, night), props)
 
 /** Entity choice and preview list (the tile's popover, and the menu on narrow screens) */
 export function WeatherPicker({ onPick }: { onPick?: () => void }) {
@@ -144,7 +129,8 @@ export function WeatherTile() {
         {sub && <span className="hidden max-w-28 truncate text-[13px] text-ink-2 sm:inline">{sub}</span>}
       </button>
       {open && (
-        <Popover anchor={ref} onClose={() => setOpen(false)} label={t('Weather')} width={360}>
+        <Popover anchor={ref} onClose={() => setOpen(false)} label={t('Weather')} width={380}>
+          <Forecast />
           <WeatherPicker />
         </Popover>
       )}

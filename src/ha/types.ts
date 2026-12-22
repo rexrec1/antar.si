@@ -47,10 +47,15 @@ export interface HaSource {
   lengthUnit?(): Promise<string | null>
   /** Live only: full address of a Home Assistant path ("/api/..."), for pictures and video (ha/camera.ts) */
   url?(path: string): string
-  /** Live only: sends one WebSocket command and returns its answer (camera streams, history) */
+  /** Sends one WebSocket command and returns its answer (camera streams, history, lists); the demo source makes answers up (ha/demoAnswers.ts) */
   message?<T>(msg: HaMessage): Promise<T>
-  /** Live only: a WebSocket subscription; the returned function ends it. once: not repeated after a reconnect */
+  /** A WebSocket subscription (forecast, messages); the returned function ends it. once: not repeated after a reconnect */
   listen?<T>(msg: HaMessage, cb: (event: T) => void, once?: boolean): Promise<() => void>
+  /**
+   * Live only: tells when the open connection drops (the states on the screen are old from then on), when it is back, and
+   * when it cannot come back because the sign-in is no longer valid
+   */
+  onStatus?(cb: (status: 'lost' | 'ready' | 'denied') => void): () => void
   close(): void
   /** Demo only: adds or updates an entity in the local state (tests; never touches a real home) */
   inject?(e: HassEntity): void
