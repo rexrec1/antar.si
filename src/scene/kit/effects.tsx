@@ -349,13 +349,12 @@ export function useWhole(h: React.RefObject<number>, full: number, apply: (h: nu
   useEffect(() => {
     last.current = apply
   })
-  useEffect(
-    () =>
-      addWhole(() => {
-        if (h.current === full) return () => {}
-        last.current(full)
-        return () => last.current(h.current)
-      }),
-    [h, full],
-  )
+  useEffect(() => {
+    const back = () => last.current(h.current)
+    return addWhole(() => {
+      if (h.current === full) return () => {}
+      last.current(full)
+      return back
+    })
+  }, [h, full])
 }

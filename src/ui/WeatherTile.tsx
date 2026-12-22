@@ -104,8 +104,8 @@ export function WeatherTile() {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLButtonElement>(null)
   const label = skyLabel(w.sky)
-  // Without a weather entity in Home Assistant (and no preview) the scene stays clear
-  const value = w.preview ? label : !w.entity ? '-' : w.temperature != null ? `${Math.round(w.temperature)}${w.unit}` : label
+  // Without a weather entity in Home Assistant (and no preview) the scene stays clear and the chip is just its icon
+  const value = w.preview ? label : !w.entity ? null : w.temperature != null ? `${Math.round(w.temperature)}${w.unit}` : label
   const sub = w.preview ? t('preview') : w.entity && w.temperature != null ? label : null
   return (
     <>
@@ -119,13 +119,13 @@ export function WeatherTile() {
         }}
         aria-expanded={open}
         title={t('Weather: the scene follows the weather in Home Assistant')}
-        className={chipClass}
+        className={`${chipClass} ${value ? '' : '!pr-2'}`}
       >
         <span className={`grid size-9 shrink-0 place-items-center rounded-full ${w.preview ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2'}`}>
           <SkyIcon sky={w.sky} night={night} size={18} strokeWidth={2.2} />
         </span>
         <span className="sr-only">{t('Weather')} </span>
-        <span className="text-[15px] font-semibold tabular-nums">{value}</span>
+        {value && <span className="text-[15px] font-semibold tabular-nums">{value}</span>}
         {sub && <span className="hidden max-w-28 truncate text-[13px] text-ink-2 sm:inline">{sub}</span>}
       </button>
       {open && (

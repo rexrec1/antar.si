@@ -3,6 +3,7 @@
 // `npm run dev` must be running first. Run: npm run check:weather  (all at once: npm run check)
 // Intermediate screenshots: shots/weather-*.png
 import { chromium } from 'playwright'
+import { pickQuality } from './settings.mjs'
 import { roofOff } from './roof-off.mjs'
 import { mkdirSync } from 'node:fs'
 
@@ -36,13 +37,16 @@ const setWeather = (id, state, attributes = {}) =>
     [id, state, attributes],
   )
 
-// --- With no weather entity in HA: clear sky, no precipitation; the tile invites a preview ---
+// --- With no weather entity in HA: clear sky, no precipitation; the tile shows only its icon and opens the preview ---
 {
   const ids = await p.evaluate(() => window.__homescape.entityIds().filter((i) => i.startsWith('weather.')))
   const w = await weather()
   ok(ids.length === 0 && w.sky === 'clear' && !w.preview && !w.drawn && w.rain === 0, `The sample home has no weather entity: the scene is clear, no precipitation is drawn (${w.sky})`)
   const t = await tile()
-  ok(/Weather/.test(t) && /-/.test(t) && /no entity/.test(t), `The "Weather" tile shows "-" instead of a value and "no entity in HA, preview" (${t.replace(/\n/g, ' | ')})`)
+  await p.click('#kpi-weather')
+  const list = await p.locator('[data-weather-picker]').innerText()
+  await p.click('#kpi-weather')
+  ok(/Weather/.test(t) && !/\d/.test(t) && /no entity/.test(list), `The "Weather" tile has no value then, and its list says that there is no entity (${t.replace(/\n/g, ' | ')})`)
 }
 const clear = await lighting()
 
@@ -178,12 +182,12 @@ await p.waitForTimeout(400)
   await setWeather('weather.home', 'pouring', { temperature: 11 })
   await p.waitForTimeout(1500)
   ok((await weather()).drawn, 'Precipitation is drawn in a downpour')
-  await p.click('button[title^="Lite mode"]')
+  await pickQuality(p, 'lite')
   await p.waitForSelector('body[data-ready="1"]')
   await p.waitForTimeout(1500)
   const w = await weather()
   ok(!w.drawn && w.rain === 0 && w.sky === 'pour', 'Precipitation is not drawn in lite mode (clouds and fog stay)')
-  await p.click('button[title^="Lite mode"]')
+  await pickQuality(p, 'auto')
   await p.waitForTimeout(1000)
 }
 

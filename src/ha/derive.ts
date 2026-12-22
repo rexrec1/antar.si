@@ -1,4 +1,4 @@
-import { formatNumber, t, tn } from '@/i18n'
+import { currentLang, formatNumber, t, tn } from '@/i18n'
 import type { HassEntity } from './types'
 
 /* Pure helpers that derive visuals and text from an entity state. Used by both the scene and the UI. */
@@ -159,6 +159,7 @@ const LABELS: Record<string, Record<string, string>> = {
     triggered: t('Alarm triggered'),
   },
   vacuum: { cleaning: t('Cleaning'), docked: t('Docked'), returning: t('Returning to dock'), idle: t('Idle'), paused: t('Paused'), error: t('Error') },
+  timer: { active: t('Running'), idle: t('Ready'), paused: t('Paused') },
   lawn_mower: { mowing: t('Mowing'), docked: t('Docked'), returning: t('Returning to dock'), paused: t('Paused'), error: t('Error') },
   valve: { open: t('Open'), closed: t('Closed'), opening: t('Opening'), closing: t('Closing') },
   water_heater: { off: t('Off'), eco: t('Eco'), electric: t('Electric'), gas: t('Gas'), heat_pump: t('Heat pump'), high_demand: t('High demand'), performance: t('Performance') },
@@ -198,12 +199,22 @@ const BINARY: Record<string, [string, string]> = {
   running: [t('Running'), t('Stopped')],
 }
 
+/** Buttons, scenes, events and some sensors have a moment as their state: how long ago it was, or when it will be */
+function momentLabel(iso: string) {
+  const at = new Date(iso)
+  const ahead = at.getTime() - Date.now()
+  if (ahead <= 0) return relativeTime(iso)
+  const near = at.toDateString() === new Date().toDateString()
+  return at.toLocaleString(currentLang(), near ? { hour: 'numeric', minute: '2-digit' } : ahead < 6 * 86_400_000 ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { day: 'numeric', month: 'short' })
+}
+
 /** State shown to the user, in the current language */
 export function stateLabel(e?: HassEntity) {
   if (!e) return t('Not connected')
   if (e.state === 'unavailable') return t('Unavailable')
   if (e.state === 'unknown') return t('Unknown')
   const d = domainOf(e.entity_id)
+  if (/^\d{4}-\d\d-\d\dT\d/.test(e.state)) return momentLabel(e.state)
   if (d === 'sensor') {
     const unit = typeof e.attributes.unit_of_measurement === 'string' ? e.attributes.unit_of_measurement : ''
     const n = num(e.state)
@@ -268,6 +279,8 @@ const DC_LABEL: Record<string, string> = {
   plug: t('Plug'),
   connectivity: t('Connectivity'),
   conductivity: t('Soil nutrients'),
+  doorbell: t('Doorbell'),
+  timestamp: t('Time'),
 }
 
 const DOMAIN_LABEL: Record<string, string> = {
@@ -306,6 +319,8 @@ const DOMAIN_LABEL: Record<string, string> = {
   water_heater: t('Water heater'),
   plant: t('Plant'),
   lawn_mower: t('Lawn mower'),
+  event: t('Last event'),
+  timer: t('Timer'),
 }
 
 /** Name of the entity's kind: the device_class first (Temperature, Humidity, Power...), else the domain */

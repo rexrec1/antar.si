@@ -2,7 +2,8 @@ import { create } from 'zustand'
 
 /*
  * PIN of this device: a tablet on the wall is touched by guests and children. With a PIN, editing the plan, the settings,
- * the connection and the homes ask for it; devices stay usable by everyone. It is a child lock of this browser, not the
+ * the connection and the homes ask for it; devices stay usable by everyone, except, if the user wants it, what has to be
+ * held (ha/guard.ts: locks, the garage, the alarm). It is a child lock of this browser, not the
  * security of the home: Home Assistant's own users and codes are (the settings say so). Once entered, it is not asked
  * again until the tablet has been left alone for a while (ui/idle.ts > lock).
  */
@@ -12,6 +13,8 @@ interface Saved {
   salt: string
   hash: string
   digits: number
+  /** Asked for held buttons too: locks, garage, alarm */
+  doors?: boolean
 }
 
 /** A slow hash without the browser's crypto (missing on plain http): the PIN itself is never stored */
@@ -48,7 +51,16 @@ interface PinState {
   ask: { run: () => void } | null
   check: (pin: string) => boolean
   setPin: (pin: string | null) => void
+  setDoors: (doors: boolean) => void
   lock: () => void
+}
+const write = (saved: Saved | null) => {
+  try {
+    if (saved) localStorage.setItem(KEY, JSON.stringify(saved))
+    else localStorage.removeItem(KEY)
+  } catch {
+    /* storage unavailable: valid for this session only */
+  }
 }
 export const usePin = create<PinState>()((set, get) => ({
   saved: read(),
@@ -62,14 +74,16 @@ export const usePin = create<PinState>()((set, get) => ({
   },
   setPin: (pin) => {
     const salt = Array.from({ length: 12 }, () => Math.floor(Math.random() * 36).toString(36)).join('')
-    const saved = pin ? { salt, hash: hashPin(pin, salt), digits: pin.length } : null
-    try {
-      if (saved) localStorage.setItem(KEY, JSON.stringify(saved))
-      else localStorage.removeItem(KEY)
-    } catch {
-      /* storage unavailable: valid for this session only */
-    }
+    const saved = pin ? { salt, hash: hashPin(pin, salt), digits: pin.length, doors: get().saved?.doors } : null
+    write(saved)
     set({ saved, open: true })
+  },
+  setDoors: (doors) => {
+    const { saved } = get()
+    if (!saved) return
+    const next = { ...saved, doors }
+    write(next)
+    set({ saved: next })
   },
   lock: () => set({ open: false, ask: null }),
 }))
@@ -78,5 +92,11 @@ export const usePin = create<PinState>()((set, get) => ({
 export function guarded(run: () => void) {
   const { saved, open } = usePin.getState()
   if (saved && !open) usePin.setState({ ask: { run } })
+  else run()
+}
+
+/** Runs what a held button does: at once, or after the PIN when the user wants it for those too */
+export function guardedHold(run: () => void) {
+  if (usePin.getState().saved?.doors) guarded(run)
   else run()
 }

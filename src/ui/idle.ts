@@ -1,13 +1,15 @@
 import { useHa } from '@/ha/store'
+import { useRinging } from '@/ha/timers'
 import { floorPlanWorkspaceActive } from '@/model/floorPlanActive'
 import { useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
 import { useView } from '@/scene/camera'
 import { useCameras } from './cameraState'
+import { freshWaits, loadFresh } from './freshApp'
 import { listenKiosk, MOTION, screenOn } from './kiosk'
 import { usePin } from './pin'
 import { useSaver } from './saverState'
-import { useTablet } from './tablet'
+import { isWall, useTablet } from './tablet'
 
 /*
  * What happens while nobody touches the screen (the times are in ui/tablet.ts): open cards close and the whole home comes
@@ -20,6 +22,8 @@ const MIN = 60_000
 const BUSY_MIN = 15
 /** The PIN is asked again after this long without a touch, or as soon as the clock shows */
 const LOCK_MIN = 5
+/** A newer app is loaded after this long without a touch (ui/freshApp.ts) */
+const FRESH_MIN = 10
 
 let last = Date.now()
 /** Tests: as if the last touch was so many minutes ago */
@@ -66,6 +70,7 @@ function look() {
     usePin.getState().lock()
   }
   if (usePin.getState().open && after(LOCK_MIN)) usePin.getState().lock()
+  if (freshWaits() && isWall(s) && !busy && after(FRESH_MIN)) loadFresh()
 }
 
 /** Someone is there: the clock goes away */
@@ -101,7 +106,12 @@ export function startIdle() {
   const offCamera = useCameras.subscribe((s, p) => {
     if (s.ring && s.ring !== p.ring) wake()
   })
+  // A timer ran out
+  const offBell = useRinging.subscribe((s, p) => {
+    if (s.ids.length > p.ids.length) wake()
+  })
   return () => {
+    offBell()
     events.forEach((e) => window.removeEventListener(e, seen, { capture: true }))
     clearInterval(timer)
     window.removeEventListener(MOTION, motion)

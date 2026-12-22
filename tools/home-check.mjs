@@ -3,6 +3,7 @@
 // Intermediate screenshots: shots/home-*.png
 import { chromium } from 'playwright'
 import { roofOff } from './roof-off.mjs'
+import { openSettings } from './settings.mjs'
 import { mkdirSync } from 'node:fs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
@@ -2521,8 +2522,8 @@ ok(components(L) === 1, `Inner doors are added when an old plan (without inner d
   const texts = () => q.evaluate(() => [...document.querySelectorAll('[data-room-tag], nav[aria-label="Build bar"]')].map((n) => n.textContent).join(' '))
   const plan = () => q.evaluate(() => JSON.stringify(window.__homescape.getState().layout.layout))
   const choose = async (value) => {
-    if (!(await q.locator('#language-menu').isVisible().catch(() => false))) await q.click('#language-toggle')
-    await q.locator(`#language-menu [data-unit-choice="${value}"]`).click()
+    await openSettings(q, 'look')
+    await q.locator(`#settings [data-unit-choice="${value}"]`).click()
     await q.waitForTimeout(150)
   }
   const metres = /\d × [\d.]+ m/, feet = /\d' \d/
@@ -2534,7 +2535,7 @@ ok(components(L) === 1, `Inner doors are added when an old plan (without inner d
   await choose('imperial')
   const inFeet = await texts()
   ok(feet.test(automatic) && metres.test(inMetres) && !metres.test(inFeet) && feet.test(inFeet) && before === (await plan()), 'Room labels and the build bar follow the units (feet by default in the US), and the plan does not change')
-  // Escape closes the menu and the selection with it
+  // Escape closes the settings
   await q.keyboard.press('Escape')
   await q.evaluate((id) => window.__homescape.select({ type: 'room', id }), room.id)
   await q.waitForTimeout(200)

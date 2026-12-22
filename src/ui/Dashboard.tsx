@@ -1,6 +1,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  CalendarDays,
   Camera,
   Check,
   ChevronDown,
@@ -27,11 +28,13 @@ import {
   Star,
   Sun,
   Thermometer,
+  Timer,
   Users,
   Zap,
   type LucideIcon,
 } from 'lucide-react'
 import { createContext, Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useTodoLists } from '@/ha/agenda'
 import { canToggle, coverCommand, MOMENTARY, mediaPlayPause, setBrightness, setTemperature, switchLights, toggle } from '@/ha/actions'
 import { deviceClass, domainOf, friendlyName, isActive, isReading, isUnavailable, num, roleLabel, stateLabel, supportsBrightness } from '@/ha/derive'
 import { needsHold } from '@/ha/guard'
@@ -47,6 +50,7 @@ import { activeHomeId, homesOf, levelName, useLayout } from '@/model/layoutStore
 import { isAway } from '@/model/persons'
 import type { DashboardLayout, Item, Level, Room } from '@/model/types'
 import { useView } from '@/scene/camera'
+import { Agenda, listIcon, TodoList } from './Agenda'
 import { AlarmControl, alarmTone } from './AlarmControl'
 import { BigSlider } from './BigSlider'
 import { itemName } from './Bindings'
@@ -61,6 +65,7 @@ import { RoomIcon } from './RoomIcon'
 import { nameIn } from './shortName'
 import { guarded } from './pin'
 import { Switch } from './Switch'
+import { TimerList } from './Timers'
 import { inkOn, lightFill, tintIn, tintOf } from './tints'
 import { clockText, dayText, useClock } from './useClock'
 import { useCameraList } from './useCameraList'
@@ -571,6 +576,9 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
   // Without a meter for the whole home: the devices that are measured
   const watts = mainPower(power) ?? (power.devices.length ? power.devices.reduce((a, d) => a + d.watts, 0) : null)
   const media = all.filter((e) => e.entity_id.startsWith('media_player.') && isActive(e))
+  const todos = useTodoLists().filter((e) => !isUnavailable(e))
+  const timers = all.some((e) => e.entity_id.startsWith('timer.') && !isUnavailable(e))
+  const calendars = all.some((e) => e.entity_id.startsWith('calendar.') && !isUnavailable(e))
   const people = all.filter((e) => e.entity_id.startsWith('person.'))
   // Average temperature of the indoor rooms (a terrace or garden sensor reads the weather, not the home)
   const avgTemp = useMemo(() => averageTemp(levels.flatMap((l) => l.rooms.filter((r) => !isOutdoor(r)).map((r) => roomAir(r, l, entities, (r.areaId && byArea.get(r.areaId)) || []).temp))), [levels, entities, byArea])
@@ -691,6 +699,33 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
           </p>
           <AlarmControl e={alarm} />
         </section>
+      ),
+    })
+  if (timers)
+    side.push({
+      key: 'side:timers',
+      node: (
+        <SideCard title={t('Timers')} Icon={Timer}>
+          <TimerList />
+        </SideCard>
+      ),
+    })
+  if (calendars)
+    side.push({
+      key: 'side:agenda',
+      node: (
+        <SideCard title={t('Calendar')} Icon={CalendarDays}>
+          <Agenda max={8} />
+        </SideCard>
+      ),
+    })
+  for (const e of todos)
+    side.push({
+      key: `side:${e.entity_id}`,
+      node: (
+        <SideCard title={friendlyName(e)} Icon={listIcon(e)}>
+          <TodoList e={e} />
+        </SideCard>
       ),
     })
   if (locks.length)

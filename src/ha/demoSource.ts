@@ -1,4 +1,5 @@
 import { demoAnswer, demoEvent, type DemoTodo, demoTodos } from './demoAnswers'
+import { spanClock, spanOf, timerNow } from './timerTime'
 import type { Entities, HaMessage, HaSnapshot, HaSource, HassEntity } from './types'
 
 /*
@@ -98,6 +99,25 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
     patch(id, String(next.filter((x) => x.status === 'needs_action').length))
   }
 
+  /** Timers count here as they would in Home Assistant */
+  const bells = new Map<string, ReturnType<typeof setTimeout>>()
+  const applyTimer = (id: string, service: string, data: Data) => {
+    const x = timerNow(entities[id])
+    clearTimeout(bells.get(id))
+    if (service === 'start') {
+      const ms = spanOf(data.duration) ?? (x.state === 'idle' ? x.whole : x.left)
+      patch(id, 'active', { finishes_at: new Date(Date.now() + ms).toISOString(), remaining: spanClock(ms), ...(data.duration ? { duration: data.duration } : {}) })
+      bells.set(
+        id,
+        setTimeout(() => {
+          patch(id, 'idle')
+          emit()
+        }, ms),
+      )
+    } else if (service === 'pause' && x.state === 'active') patch(id, 'paused', { finishes_at: null, remaining: spanClock(x.left) })
+    else if (service === 'cancel' || service === 'finish') patch(id, 'idle', { finishes_at: null, remaining: null })
+  }
+
   const apply = (domain: string, service: string, data: Data) => {
     for (const id of domain === 'todo' ? ids(data) : []) if (entities[id]) applyTodo(id, service, data)
     for (const id of domain === 'todo' ? [] : ids(data)) {
@@ -176,6 +196,8 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
       } else if (domain === 'lawn_mower') {
         const map: Record<string, string> = { start_mowing: 'mowing', pause: 'paused', dock: 'docked' }
         if (map[service]) patch(id, map[service])
+      } else if (domain === 'timer') {
+        applyTimer(id, service, data)
       } else if (domain === 'valve') {
         if (service === 'open_valve') patch(id, 'open', { current_position: 100 })
         if (service === 'close_valve') patch(id, 'closed', { current_position: 0 })

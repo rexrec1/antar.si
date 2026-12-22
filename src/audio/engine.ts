@@ -123,7 +123,7 @@ export function voiceBus(voice: VoiceName): Bus {
 /** Default type of a short sound */
 export function shotBus(name: ShotName): Bus {
   if (['click', 'relay', 'doorOpen', 'doorClose', 'windowOpen', 'windowClose', 'lock', 'unlock', 'button', 'valve', 'cabinetOpen', 'cabinetClose', 'drawerOpen', 'drawerClose'].includes(name)) return 'home'
-  if (['dingDong', 'armed', 'disarmed', 'beep', 'done', 'microDone', 'botStart', 'botDock', 'acOn', 'acOff'].includes(name)) return 'alert'
+  if (['dingDong', 'armed', 'disarmed', 'beep', 'done', 'microDone', 'timerDone', 'botStart', 'botDock', 'acOn', 'acOff'].includes(name)) return 'alert'
   if (['tvOn', 'tvOff'].includes(name)) return 'media'
   if (['step', 'flush', 'trampoline'].includes(name)) return 'people'
   if (['meow', 'bark', 'purr', 'hiss', 'squeak', 'land', 'kibble'].includes(name)) return 'pets'

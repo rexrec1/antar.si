@@ -38,7 +38,7 @@ const HOUR = 3_600_000
 const LENGTH: Record<Range, number> = { day: 24 * HOUR, week: 7 * 24 * HOUR, month: 30 * 24 * HOUR }
 
 /** Texts and moments: their history says nothing */
-const NO_HISTORY = ['camera', 'scene', 'script', 'button', 'input_button', 'event', 'image', 'update', 'todo', 'calendar', 'conversation', 'tts', 'stt', 'sun', 'zone', 'automation', 'input_text', 'text', 'weather']
+const NO_HISTORY = ['camera', 'scene', 'script', 'button', 'input_button', 'event', 'image', 'update', 'todo', 'calendar', 'conversation', 'tts', 'stt', 'sun', 'zone', 'automation', 'input_text', 'text', 'weather', 'timer']
 
 /** How an entity's past is drawn; null: not at all */
 export function historyForm(e: HassEntity | undefined): HistoryForm | null {

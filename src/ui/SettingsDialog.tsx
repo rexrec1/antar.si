@@ -1,4 +1,4 @@
-import { AppWindow, Bell, BellRing, Check, ChevronDown, Clock, Eye, House, Languages, LayoutDashboard, Lock, Moon, MoonStar, Palette, Radar, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Users, Vibrate, Wifi, X, type LucideIcon } from 'lucide-react'
+import { AppWindow, Bell, BellRing, Check, ChevronDown, Clock, Eye, House, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Palette, Radar, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Users, Vibrate, Wifi, X, type LucideIcon } from 'lucide-react'
 import { createElement, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { version } from '../../package.json'
@@ -122,6 +122,11 @@ function Pin() {
             }}
           />
         </div>
+      )}
+      {saved && !step && (
+        <Row Icon={LockOpen} title={t('PIN for doors and the alarm')} hint={t('Also asked before a lock is opened, the garage or a gate is raised and the alarm is turned off.')}>
+          <Switch id="pin-doors" label={t('PIN for doors and the alarm')} on={Boolean(saved.doors)} onChange={() => (tick(), usePin.getState().setDoors(!saved.doors))} />
+        </Row>
       )}
     </>
   )

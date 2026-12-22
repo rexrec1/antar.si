@@ -2,6 +2,7 @@ import { ArrowDown, Group, Trash2 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { openDemoHome } from '@/demo/demoHomes'
 import { type Notice, useNoticeFeed } from '@/ha/notices'
+import { useTimerBell } from '@/ha/timers'
 import { startPlanSync, withoutEdit } from '@/ha/planSync'
 import { useHa } from '@/ha/store'
 import { t, tn } from '@/i18n'
@@ -30,6 +31,7 @@ import { SITE } from '@/site'
 import { isAmericanLayout } from '@/demo/american'
 import Dashboard from '@/ui/Dashboard'
 import FpsHud from '@/ui/FpsHud'
+import { startFresh } from '@/ui/freshApp'
 import { idleFor, startIdle } from '@/ui/idle'
 import { applyPanelVars, usePanel } from '@/ui/panelState'
 import HomeScreenGuide from '@/ui/HomeScreenGuide'
@@ -51,6 +53,7 @@ import KpiTiles from '@/ui/KpiTiles'
 import MapControls from '@/ui/MapControls'
 import PinLayer from '@/ui/PinLayer'
 import RoomBar from '@/ui/RoomBar'
+import { TimerDone } from '@/ui/Timers'
 import Toast from '@/ui/Toast'
 import TopBar from '@/ui/TopBar'
 import { useRoomStats } from '@/ui/useHome'
@@ -495,6 +498,7 @@ export default function App() {
   usePlacementInput()
   useDoorbell()
   useNoticeFeed(true, tellNotice)
+  useTimerBell()
   const camera = useCameras((c) => c.view !== null)
   // The camera window is loaded ahead of time: a ring at the door must not wait for it, nor fail while the network is weak
   useEffect(() => {
@@ -504,6 +508,7 @@ export default function App() {
   // A tablet on the wall (ui/tablet.ts): the screen stays on, the clock and the way home come by themselves
   useEffect(() => startAwake(), [])
   useEffect(() => startIdle(), [])
+  useEffect(() => startFresh(), [])
 
   // The frosted glass costs a small graphics chip more than the scene saves: only the best picture has it, lite mode none (index.css)
   const lite = useView((s) => s.lite)
@@ -694,6 +699,7 @@ export default function App() {
       <SettingsDialog onConnect={() => setConnectOpen(true)} />
       <PinPad />
       <Saver />
+      <TimerDone />
       <Toast />
       {SITE && <SiteIntro />}
       {connectOpen && (

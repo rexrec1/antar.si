@@ -16,6 +16,7 @@ import { needsHold } from '@/ha/guard'
 import type { HassEntity } from '@/ha/types'
 import { formatNumber, t } from '@/i18n'
 import type { Item } from '@/model/types'
+import { Agenda, TodoList } from './Agenda'
 import { AlarmControl } from './AlarmControl'
 import { BigSlider } from './BigSlider'
 import { CameraPreview } from './CameraPreview'
@@ -28,6 +29,7 @@ import { HoldButton } from './HoldButton'
 import { LightControl } from './LightControl'
 import { MediaControl } from './MediaControl'
 import { Segments } from './Segments'
+import { TimerControl } from './Timers'
 import { onTint, tintIn } from './tints'
 
 /*
@@ -88,6 +90,12 @@ export function EntityControls({ e, item }: { e: HassEntity; item?: Item }) {
       return <RobotControl e={e} />
     case 'alarm_control_panel':
       return <AlarmControl e={e} />
+    case 'timer':
+      return <TimerControl e={e} />
+    case 'todo':
+      return <TodoList e={e} />
+    case 'calendar':
+      return <Agenda calendar={e.entity_id} />
   }
   // A sensor: its value, and how it got there
   if (isReading(e)) {

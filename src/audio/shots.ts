@@ -258,6 +258,21 @@ export const SHOTS = {
   },
   /** Washer or dishwasher done */
   done: (ctx, _n, out, t) => melody(ctx, out, t, [784, 988, 1175, 1568, 1175, 1568], 0.18, 0.06, 'square'),
+  /** A timer ran out: a soft bell that climbs, twice */
+  timerDone: (ctx, _n, out, t) => {
+    for (const [f, at] of [
+      [880, 0],
+      [1108.7, 0.16],
+      [1318.5, 0.32],
+      [1108.7, 0.7],
+      [1318.5, 0.86],
+      [1760, 1.02],
+    ]) {
+      tone(ctx, out, t + at, { f0: f, dur: 0.7, gain: 0.16 })
+      tone(ctx, out, t + at, { f0: f * 2, dur: 0.35, gain: 0.04 })
+    }
+    return 1.8
+  },
   /** Microwave done: three long beeps */
   microDone: (ctx, _n, out, t) => {
     for (let i = 0; i < 3; i++) tone(ctx, out, t + i * 0.45, { f0: 1000, dur: 0.25, gain: 0.1, hold: true })

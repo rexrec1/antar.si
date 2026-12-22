@@ -1063,6 +1063,7 @@ export function americanEntities(): HassEntity[] {
     sw('us_pet_fountain', t('Pet Fountain'), true),
     ent('lock.us_pet_door', 'locked', t('Cat Flap'), {}),
     cover('us_chicken_coop', t('Chicken Coop Door'), 100, 'door'),
+    ent('timer.us_kitchen', 'idle', t('Kitchen timer'), { duration: '0:10:00' }),
     ent('todo.us_shopping', '3', t('Shopping List'), {}),
     ent('calendar.us_family', 'off', t('Family Calendar'), {}),
     light('us_christmas_tree', t('Christmas Tree'), true, rgb(200, [255, 214, 106])),

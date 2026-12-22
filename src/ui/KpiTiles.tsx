@@ -10,6 +10,7 @@ import { itemLightIds } from '@/model/bindings'
 import { isLightKind } from '@/model/catalog'
 import { levelName, useLayout } from '@/model/layoutStore'
 import { useView } from '@/scene/camera'
+import { AgendaChip, TodoChip } from './Agenda'
 import { AlarmControl } from './AlarmControl'
 import { AttentionChip } from './Attention'
 import { itemName } from './Bindings'
@@ -23,6 +24,7 @@ import { PersonAvatar } from './PersonAvatar'
 import { Popover } from './Popover'
 import { RoomIcon } from './RoomIcon'
 import { Switch } from './Switch'
+import { TimerChip } from './Timers'
 import { nameIn } from './shortName'
 import { tintIn } from './tints'
 import { useCameraList } from './useCameraList'
@@ -283,6 +285,7 @@ export default function KpiTiles() {
       className="pointer-events-none absolute left-0 top-0 z-30 flex max-w-full gap-2 overflow-x-auto px-2 pb-12 pt-1 [mask-image:linear-gradient(90deg,#000_calc(100%-20px),transparent)] [scrollbar-width:none] *:pointer-events-auto sm:px-4 lg:max-w-[calc(100%-var(--panel)-60px)]"
     >
       <AttentionChip />
+      <TimerChip />
       <Chip id="kpi-lights" icon={Lightbulb} label={t('Lights on')} value={String(lists.lit.length)} tint={lists.lit.length ? 'var(--sun)' : null}>
         {(close) => <Lights lists={lists} close={close} />}
       </Chip>
@@ -300,6 +303,8 @@ export default function KpiTiles() {
       {alarm && <SecurityChip alarm={alarm} />}
       <PeopleChip />
       <CamerasChip />
+      <TodoChip />
+      <AgendaChip />
     </div>
   )
 }

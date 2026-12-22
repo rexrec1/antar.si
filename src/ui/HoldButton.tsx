@@ -2,13 +2,15 @@ import type { LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { t } from '@/i18n'
 import { thud, tick } from './haptics'
+import { guardedHold } from './pin'
 
 /** How long the button is held until it acts (ms) */
 export const HOLD_MS = 700
 
 /**
  * Press and hold: for what a stray touch must not do (unlock a door, open the garage, disarm the alarm; ha/guard.ts). It
- * fills while held and acts when full; a short press only says to hold it. The keyboard works the same way (Enter, Space).
+ * fills while held and acts when full, after the PIN if the user wants it there too (ui/pin.ts); a short press only says
+ * to hold it. The keyboard works the same way (Enter, Space).
  */
 export function useHold(run: () => void) {
   const [held, setHeld] = useState(false)
@@ -31,7 +33,7 @@ export function useHold(run: () => void) {
       timer.current = undefined
       setHeld(false)
       thud()
-      run()
+      guardedHold(run)
     }, HOLD_MS)
   }
   const stop = () => {

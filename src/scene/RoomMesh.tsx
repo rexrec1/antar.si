@@ -172,14 +172,13 @@ function Wall({ run, interior, plan, innerFull, still, fps, roomId, picked, acce
     invalidate()
   }, [parts, interior, half, plan, innerFull, invalidate])
   // A camera in the home sees the wall whole, also while it is cut here (scene/CameraFeeds.tsx)
-  useEffect(
-    () =>
-      addWhole(() => {
-        raise(parts, refs.current, half ? HALF_WALL_H : WALL_H)
-        return () => raise(parts, refs.current, h.current)
-      }),
-    [parts, half],
-  )
+  useEffect(() => {
+    const back = () => raise(parts, refs.current, h.current)
+    return addWhole(() => {
+      raise(parts, refs.current, half ? HALF_WALL_H : WALL_H)
+      return back
+    })
+  }, [parts, half])
 
   useFrame((state, dt) => {
     const { camera } = state
