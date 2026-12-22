@@ -68,7 +68,7 @@ import { TimerList } from './Timers'
 import { tintOf } from './tints'
 import { clockText, dayText, useClock } from './useClock'
 import { useCameraList } from './useCameraList'
-import { useHelpers } from './useHelpers'
+import { useHelpers, useScenes } from './useHelpers'
 import { areaEntities, fmt, itemsOf, roomAir, useHomeAlarm, useHomeLists, useItemOf, useRoles } from './useHome'
 import { wantsSlider } from './Values'
 
@@ -241,6 +241,9 @@ function ListRows({ list, card, some }: { list: HassEntity[]; card: string; some
       return <DeviceRow key={k} e={at.get(k)!} tools={tools} />
     })
 }
+
+/** So many scenes and scripts are offered at once, the others a press away */
+const SCENES = 16
 
 /** From this many rows on a list starts folded; from the second number on it can be searched */
 const LONG = 8
@@ -490,19 +493,21 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
   const byArea = useMemo(() => areaEntities(registry, entities), [registry, entities])
   // The lock of a charging cable or the door of a dishwasher is none of the home's (model/deviceParts.ts)
   const roles = useRoles()
-  const isSetting = (e: HassEntity) => roles.get(e.entity_id)?.as === 'setting'
-
   const bound = useMemo(() => new Set(levels.flatMap((l) => l.items.flatMap(bindingsOf))), [levels])
+  // Nor is what somebody hid in Home Assistant or what only sets a device up (the child lock of a thermostat), unless it is in the plan
+  const skip = useMemo(() => new Set(registry?.skip), [registry])
+  const isSetting = (e: HassEntity) => roles.get(e.entity_id)?.as === 'setting' || (skip.has(e.entity_id) && !bound.has(e.entity_id))
   const planLights = useMemo(() => [...new Set(levels.flatMap((l) => l.items.flatMap(itemLightIds)))].map((id) => entities[id]).filter((e): e is HassEntity => Boolean(e)), [levels, entities])
   const lightsOn = planLights.filter(isActive)
   const alarm = useHomeAlarm()
-  const scenes = all.filter((e) => /^(scene|script)\./.test(e.entity_id)).slice(0, 16)
+  const scenes = useScenes()
+  const [allScenes, setAllScenes] = useState(false)
   const locks = all.filter((e) => e.entity_id.startsWith('lock.') && !isSetting(e))
   const cameras = useCameraList()
   const safety = all.filter((e) => e.entity_id.startsWith('binary_sensor.') && ['smoke', 'gas', 'carbon_monoxide', 'moisture', 'safety', 'problem'].includes(deviceClass(e)) && !isSetting(e))
   // Doors and windows of the plan (their sensors, garage doors and gates), and open ones that are not in it
   const lists = useHomeLists()
-  const openings = [...lists.open.map((p) => p.e), ...all.filter((e) => e.entity_id.startsWith('binary_sensor.') && ['door', 'window', 'opening', 'garage_door'].includes(deviceClass(e)) && e.state === 'on' && !bound.has(e.entity_id) && (roles.get(e.entity_id)?.as ?? 'thing') === 'thing')]
+  const openings = [...lists.open.map((p) => p.e), ...all.filter((e) => e.entity_id.startsWith('binary_sensor.') && ['door', 'window', 'opening', 'garage_door'].includes(deviceClass(e)) && e.state === 'on' && !bound.has(e.entity_id) && !skip.has(e.entity_id) && (roles.get(e.entity_id)?.as ?? 'thing') === 'thing')]
   const power = useMemo(() => energyNow(all.filter((e) => !roles.get(e.entity_id)?.carried)), [all, roles])
   // Without a meter for the whole home: the devices that are measured
   const watts = mainPower(power) ?? (power.devices.length ? power.devices.reduce((a, d) => a + d.watts, 0) : null)
@@ -514,7 +519,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
   // Average temperature of the indoor rooms (a terrace or garden sensor reads the weather, not the home)
   const avgTemp = useMemo(() => averageTemp(levels.flatMap((l) => l.rooms.filter((r) => !isOutdoor(r)).map((r) => roomAir(r, l, entities, (r.areaId && byArea.get(r.areaId)) || []).temp))), [levels, entities, byArea])
   const CONTROL = ['light', 'switch', 'fan', 'cover', 'climate', 'media_player', 'lock', 'humidifier', 'vacuum', 'lawn_mower', 'valve', 'water_heater', 'siren']
-  const unplaced = all.filter((e) => CONTROL.includes(domainOf(e.entity_id)) && !bound.has(e.entity_id) && !registry?.skip.includes(e.entity_id) && (roles.get(e.entity_id)?.as ?? 'thing') === 'thing')
+  const unplaced = all.filter((e) => CONTROL.includes(domainOf(e.entity_id)) && !bound.has(e.entity_id) && !skip.has(e.entity_id) && (roles.get(e.entity_id)?.as ?? 'thing') === 'thing')
 
   const helpers = useHelpers()
   const places = useItemOf()
@@ -544,7 +549,8 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
   }
 
   const favorites = (dash?.favorites ?? []).map((id) => entities[id]).filter((e): e is HassEntity => Boolean(e))
-  const shownScenes = scenes.filter((e) => editing || !isRowHidden(dash, 'scenes', e.entity_id))
+  const offered = scenes.filter((e) => editing || !isRowHidden(dash, 'scenes', e.entity_id))
+  const shownScenes = editing || allScenes ? offered : offered.slice(0, SCENES)
   /** Cards on top: favorites and scenes (they move among themselves) */
   const top: { key: string; node: ReactNode }[] = []
   if (favorites.length || editing)
@@ -609,6 +615,11 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
                 </button>
               )
             })}
+            {offered.length > shownScenes.length && (
+              <button type="button" data-more-scenes aria-label={t('More')} title={t('More')} onClick={() => (tick(), setAllScenes(true))} className="h-12 touch-manipulation rounded-full bg-surface-2 px-4 text-[13.5px] font-semibold tabular-nums text-ink-2 hover:text-ink">
+                +{offered.length - shownScenes.length}
+              </button>
+            )}
           </div>
         </section>
       ),

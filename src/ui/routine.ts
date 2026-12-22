@@ -17,6 +17,7 @@ import { alarmModes } from './AlarmControl'
 import { usePin } from './pin'
 import { useSaver } from './saverState'
 import { isWall, useTablet } from './tablet'
+import { useScenes } from './useHelpers'
 import { itemsOf } from './useHome'
 
 /*
@@ -132,7 +133,9 @@ function planOf(id: RoutineId, levels: Level[], entities: Entities, registry: Ha
     const kind = (role?.of ? roles.get(role.of)?.kind : role?.kind) ?? kindFor(e)
     return Boolean(kind && VEHICLES.includes(kind))
   }
-  const others = here.filter((e) => ['lock', 'cover'].includes(domainOf(e.entity_id)) && !bound.has(e.entity_id) && roles.get(e.entity_id)?.as !== 'setting' && !(drives(e) && (id === 'leave' || domainOf(e.entity_id) !== 'lock')))
+  // Not what somebody hid in Home Assistant, nor a setting that calls itself a lock (the child lock of a thermostat)
+  const skip = new Set(registry?.skip)
+  const others = here.filter((e) => ['lock', 'cover'].includes(domainOf(e.entity_id)) && !bound.has(e.entity_id) && !skip.has(e.entity_id) && roles.get(e.entity_id)?.as !== 'setting' && !(drives(e) && (id === 'leave' || domainOf(e.entity_id) !== 'lock')))
   const devices = devicesOf(id, levels, entities, itemsOf, others)
   const found = homeAlarm(entities, levels)
   const panel = found && isOfThisHome(found.entity_id) ? found : undefined
@@ -145,8 +148,8 @@ function planOf(id: RoutineId, levels: Level[], entities: Entities, registry: Ha
     const list = devices[task]
     if (!list) return []
     const left = list.filter((d) => !isSettled(task, d.e, d.item?.kind, mode?.state))
-    const skip = (d: Device) => choice.skip.includes(d.e.entity_id)
-    return [{ task, on: choice.on[task] ?? BY_DEFAULT[id].includes(task), todo: left.filter((d) => !skip(d)), skipped: left.filter(skip) }]
+    const leftOut = (d: Device) => choice.skip.includes(d.e.entity_id)
+    return [{ task, on: choice.on[task] ?? BY_DEFAULT[id].includes(task), todo: left.filter((d) => !leftOut(d)), skipped: left.filter(leftOut) }]
   })
   return { jobs, alarm: panel && mode ? { e: panel, state: mode.state, service: mode.service, label: mode.label, needsCode: Boolean(panel.attributes.code_format) && panel.attributes.code_arm_required !== false } : undefined }
 }
@@ -162,14 +165,8 @@ export function useRoutinePlan(id: RoutineId): Plan {
 
 /** Scenes and scripts a routine can run too */
 export const useExtras = () => {
-  const entities = useHa((s) => s.entities)
-  return useMemo(
-    () =>
-      Object.values(entities)
-        .filter((e) => /^(scene|script)\./.test(e.entity_id) && isOfThisHome(e.entity_id) && !isUnavailable(e))
-        .sort((a, b) => friendlyName(a).localeCompare(friendlyName(b))),
-    [entities],
-  )
+  const scenes = useScenes()
+  return useMemo(() => [...scenes].sort((a, b) => friendlyName(a).localeCompare(friendlyName(b))), [scenes])
 }
 
 /* ---------- the commands ---------- */

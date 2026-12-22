@@ -2,7 +2,6 @@ import { Bot, ChartSpline, Check, ChevronDown, ChevronUp, Droplets, Fish, Group,
 import { useEffect, useState, type CSSProperties } from 'react'
 import { switchLights, toggle, vacuumCommand } from '@/ha/actions'
 import { cleanerOf, cleanRooms, useCleanJobs } from '@/ha/cleaning'
-import { isOfThisHome } from '@/ha/demoSource'
 import { domainOf, friendlyName, isActive, isReading, isUnavailable, num, relativeTime, supportsBrightness } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
@@ -42,7 +41,7 @@ import { nameIn } from './shortName'
 import { tintIn } from './tints'
 import { dayText, useClock } from './useClock'
 import { useGroupSize, useHeatingSummary } from './useGroups'
-import { useHelpers } from './useHelpers'
+import { useHelpers, useScenes } from './useHelpers'
 import { fmt, itemsOf, useItemOf, type RoomStats } from './useHome'
 import { useWheelScrollX } from './useWheelScrollX'
 
@@ -345,7 +344,6 @@ export function RoomView({ room, stats }: { room: Room; stats?: RoomStats }) {
 
 /** Scenes and scripts of Home Assistant, run with one press. The ones hidden on the Dashboard stay hidden here. */
 function Scenes() {
-  const entities = useHa((s) => s.entities)
   const dash = useLayout((s) => s.layout?.dashboard)
   const row = useWheelScrollX<HTMLDivElement>()
   const [ran, setRan] = useState<string | null>(null)
@@ -354,8 +352,8 @@ function Scenes() {
     const id = setTimeout(() => setRan(null), 1600)
     return () => clearTimeout(id)
   }, [ran])
-  const scenes = Object.values(entities)
-    .filter((e) => /^(scene|script)\./.test(e.entity_id) && isOfThisHome(e.entity_id) && !isUnavailable(e) && !isRowHidden(dash, 'scenes', e.entity_id))
+  const scenes = useScenes()
+    .filter((e) => !isRowHidden(dash, 'scenes', e.entity_id))
     .slice(0, 16)
   const speaks = useSpeakers().all.length > 0
   if (!scenes.length && !speaks) return null

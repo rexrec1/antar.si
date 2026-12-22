@@ -37,6 +37,9 @@ const start = () =>
       e('light.kitchen', 'off', { friendly_name: 'Kitchen light' }),
       e('light.hall', 'off', { friendly_name: 'Hall light' }),
       e('lock.front', 'locked', { friendly_name: 'Front lock' }),
+      // A setting of a thermostat, and a gate somebody hid in Home Assistant: "Leaving" does not touch them
+      e('lock.child', 'unlocked', { friendly_name: 'Child lock' }),
+      e('cover.old_gate', 'open', { friendly_name: 'Old gate', device_class: 'gate' }),
       e('binary_sensor.front_door', 'on', { friendly_name: 'Front door', device_class: 'door' }, ago(2)),
       e('sensor.motion_battery', '8', { friendly_name: 'Motion sensor battery', device_class: 'battery', unit_of_measurement: '%' }),
       e('binary_sensor.sink_leak', 'off', { friendly_name: 'Sink', device_class: 'moisture' }),
@@ -77,6 +80,7 @@ const start = () =>
     ]
     await H.fakeHome({
       entities: Object.fromEntries(list.map((x) => [x.entity_id, x])),
+      skip: ['lock.child', 'cover.old_gate'],
       answers: {
         'todo/item/list': () => ({ items: items.map((x) => ({ ...x })) }),
         call_service: (m) =>
@@ -635,8 +639,8 @@ const stored = (key) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 
   await p.waitForTimeout(400)
   await p.screenshot({ path: 'shots/tablet-leaving.png' })
   ok(
-    s.lights === 'todo' && s.players === 'todo' && s.locks === 'todo' && s.garage === 'settled' && s.alarm === 'todo' && /2 lights on/.test(text) && /Unlocked: Front lock/.test(text) && /Kitchen speaker/.test(text) && /Still open Hall/.test(text),
-    `"Leaving" shows what is still on, unlocked and open (${JSON.stringify(s)})`,
+    s.lights === 'todo' && s.players === 'todo' && s.locks === 'todo' && s.garage === 'settled' && s.alarm === 'todo' && /2 lights on/.test(text) && /Unlocked: Front lock/.test(text) && !/Child lock|Old gate/.test(text) && /Kitchen speaker/.test(text) && /Still open Hall/.test(text),
+    `"Leaving" shows what is still on, unlocked and open, without what is hidden in Home Assistant (${JSON.stringify(s)})`,
   )
   // The music may go on, the kitchen lamp stays as it is: both are remembered
   await p.click('#routine-players')

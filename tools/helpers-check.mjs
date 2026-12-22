@@ -51,6 +51,9 @@ await p.evaluate(async () => {
     e('input_boolean.hidden', 'off', { friendly_name: 'Hidden in Home Assistant' }),
     e('scene.movie', 'unknown', { friendly_name: 'Movie night' }),
     e('script.goodbye', 'off', { friendly_name: 'Goodbye', last_triggered: ago(30) }),
+    // hidden in Home Assistant, or only a setting of a device
+    e('script.secret', 'off', { friendly_name: 'Secret script' }),
+    e('lock.child', 'unlocked', { friendly_name: 'Child lock' }),
     e('automation.sunset', 'on', { friendly_name: 'Lights at sunset', last_triggered: ago(3) }),
     e('automation.never', 'off', { friendly_name: 'Never ran', last_triggered: null }),
     ...many,
@@ -64,6 +67,7 @@ await p.evaluate(async () => {
   await H.fakeHome({
     entities: Object.fromEntries(list.map((x) => [x.entity_id, x])),
     areas: { 'input_datetime.wake_up': 'bedroom', 'input_number.volume': 'bedroom', 'fan.attic': 'attic' },
+    skip: ['script.secret', 'lock.child'],
   })
   await H.fakeLive([
     { area_id: 'bedroom', name: 'Bedroom' },
@@ -212,6 +216,26 @@ const names = (sel) => p.$$eval(`${sel} [data-entity-row]`, (els) => els.map((x)
   ok(c === 'automation.toggle {"entity_id":"automation.sunset"}', `An automation is switched off and on: ${c}`)
   c = await sent(() => row('automation.sunset').locator('[data-run]').click())
   ok(c === 'automation.trigger {"entity_id":"automation.sunset"}', `It can be run right away: ${c}`)
+}
+
+// --- Scenes and scripts: what is hidden in Home Assistant is not there, of many the rest is a press away ---
+{
+  const offered = () => p.$$eval('#dashboard [data-dash-card="scenes"] button, #dashboard section:has([data-more-scenes]) button', (els) => els.map((x) => x.textContent.trim()))
+  const text = () => p.locator('#dashboard').innerText()
+  const few = await text()
+  ok(/Movie night/.test(few) && /Goodbye/.test(few) && !/Secret script|Child lock/.test(few), 'What is hidden in Home Assistant, or only sets a device up, is not on the Dashboard')
+  await p.evaluate(async () => {
+    for (let i = 1; i <= 20; i++) await window.__homescape.fakeEntity({ entity_id: `script.job_${i}`, state: 'off', attributes: { friendly_name: `Job ${i}` }, last_changed: new Date().toISOString() })
+  })
+  await p.waitForSelector('[data-more-scenes]')
+  const first = await offered()
+  await p.click('[data-more-scenes]')
+  await gone('[data-more-scenes]')
+  const all = await text()
+  ok(first.length === 17 && first.at(-1) === '+6' && /Job 20/.test(all), `Of 22 scenes and scripts 16 are shown and the others with a press (${first.length - 1}, ${first.at(-1)})`)
+  await p.evaluate(async () => {
+    for (let i = 1; i <= 20; i++) await window.__homescape.fakeEntity({ entity_id: `script.job_${i}`, state: 'unavailable', attributes: { friendly_name: `Job ${i}` }, last_changed: new Date().toISOString() })
+  })
 }
 
 // --- Customizing: a helper is hidden and an automation pinned like a device ---

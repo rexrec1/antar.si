@@ -39,6 +39,8 @@ export const fakeHome = {
   models: {} as Record<string, string>,
   /** Where the texts of an entity's states are: "integration.translation_key" */
   words: {} as Record<string, string>,
+  /** Entities somebody hid in Home Assistant, and settings of devices */
+  skip: [] as string[],
   /** Areas a robot vacuum knows, by its entity */
   cleanAreas: {} as Record<string, string[]>,
   /** Stream kinds its cameras offer, as Home Assistant reports them; webrtc: whether the offered WebRTC stream works */
@@ -151,7 +153,7 @@ export async function fakeLive(areas: HaArea[] = []) {
       if (reason) throw { code: 'home_assistant_error', message: reason }
     },
     async registry() {
-      return { areas, floors: fakeHome.floors, entityArea: { ...fakeHome.areas }, skip: [], entityDevice: { ...fakeHome.devices }, entityModel: { ...fakeHome.models }, entityWords: { ...fakeHome.words }, cleanAreas: { ...fakeHome.cleanAreas } }
+      return { areas, floors: fakeHome.floors, entityArea: { ...fakeHome.areas }, skip: [...fakeHome.skip], entityDevice: { ...fakeHome.devices }, entityModel: { ...fakeHome.models }, entityWords: { ...fakeHome.words }, cleanAreas: { ...fakeHome.cleanAreas } }
     },
     async lengthUnit() {
       return 'km'
