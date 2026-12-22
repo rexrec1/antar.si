@@ -292,7 +292,7 @@ function groundFloor(): Level {
   wall(laundry, 'left', 1.45, 'shoeCabinet', { top: '#dcb98c', body: '#ffffff' })
   wall(laundry, 'left', 2.2, 'stickVacuum', { ...bind('vacuum.us_stick_vacuum'), body: '#7a4fc4' })
   put('laundryBasket', 8.55, 2.1, 0)
-  put('litterBox', 6.78, 2.05, PI / 2, { variant: 'covered', body: '#bfe3d4' })
+  put('litterBox', 6.6, 0.9, PI / 2, { variant: 'covered', body: '#bfe3d4' })
   put('dehumidifier', 8.4, 0.3, 0, bind('humidifier.us_laundry_dehumidifier'))
   wall(laundry, 'back', 8.6, 'waterValve', bind('valve.us_main_water'))
   put('leakSensor', 8.75, 1.5, 0, bind('binary_sensor.us_laundry_leak'))

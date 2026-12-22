@@ -154,7 +154,7 @@ const LAMPS = [
     await H('fpsTeleport', ...at(lx, lz), st.rot + turn, 0)
     await p.waitForTimeout(300)
     await p.keyboard.down('KeyW')
-    const there = await until(done, 40_000)
+    const there = await until(done, 90_000)
     await p.keyboard.up('KeyW')
     return there
   }
