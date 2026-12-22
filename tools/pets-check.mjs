@@ -293,8 +293,8 @@ async function clickPet(id, room, spots, y) {
   if (bound) {
     const pb = await p.evaluate(([x, z]) => window.__homescape.project(x, 2.0, z), [bound.x, bound.z])
     await p.mouse.move(pb.x, pb.y, { steps: 4 })
-    await p.waitForTimeout(500)
-    pill = await p.locator('[data-quick]').getAttribute('data-quick', { timeout: 1500 }).catch(() => null)
+    await p.waitForSelector('[data-quick]', { timeout: 3000 }).catch(() => {})
+    pill = await p.evaluate(() => document.querySelector('[data-quick]')?.getAttribute('data-quick') ?? null)
   }
   ok(!bound || Boolean(pill), `The quick toggle pill still works (${bound?.kind ?? 'no bound item'}: ${pill ? 'the pill appeared' : 'it did not appear'})`)
   await p.mouse.move(5, 450)

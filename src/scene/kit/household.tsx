@@ -209,27 +209,33 @@ export function NightLight({ v }: P) {
 }
 
 /**
- * Twin floodlight (outdoors on the house wall, 2.45 m): a wall box with two angled heads; when on the lenses light and a
- * wide halo falls below. With a camera bound as an extra a small dome camera sits between the heads, its lens dot lit
- * while the camera records or streams.
+ * Twin floodlight (outdoors on the house wall, 2.45 m): a wall plate with two slim LED heads on short arms, angled down and
+ * apart, their diodes behind frosted glass (the light on the ground comes from roomLights.ts). With a camera bound as an
+ * extra a small dome camera sits between the heads, its lens dot lit while the camera records or streams.
  */
 export function Floodlight({ v }: P) {
   const lens = useLitMaterial('#dfe3ea', v.on, v.color, v.level || 1, 2.6)
   const cam = relatedOf(v, 'camera')
   const live = Boolean(cam && ['recording', 'streaming'].includes(cam.state))
+  const metal = mat('#26282d', { roughness: 0.55, metalness: 0.35 })
   const Y = 2.45
   return (
     <group>
-      <Box size={[0.12, 0.08, 0.05]} position={[0, Y + 0.02, -0.075]} color="#2a2c33" radius={0.01} />
-      {[-0.08, 0.08].map((x) => (
-        <group key={x} position={[x, Y - 0.02, -0.02]} rotation={[0.55, x > 0 ? -0.3 : 0.3, 0]}>
-          <Box size={[0.13, 0.09, 0.06]} color="#2a2c33" radius={0.01} />
-          <Box size={[0.11, 0.07, 0.006]} position={[0, 0, 0.031]} material={lens} shadow={false} />
+      <Box size={[0.1, 0.12, 0.022]} position={[0, Y + 0.02, -0.088]} material={metal} radius={0.01} />
+      <Box size={[0.2, 0.018, 0.018]} position={[0, Y + 0.035, -0.06]} material={metal} radius={0.006} />
+      {[-0.095, 0.095].map((x) => (
+        <group key={x} position={[x, Y + 0.02, -0.03]} rotation={[0.6, x > 0 ? 0.28 : -0.28, 0]}>
+          <Box size={[0.15, 0.1, 0.024]} material={metal} radius={0.008} />
+          {/* Cooling ribs on the back */}
+          {[-0.045, -0.015, 0.015, 0.045].map((rx) => (
+            <Box key={rx} size={[0.004, 0.08, 0.014]} position={[rx, 0, -0.018]} material={metal} shadow={false} />
+          ))}
+          <Box size={[0.134, 0.084, 0.004]} position={[0, 0, 0.0125]} material={lens} radius={0.002} shadow={false} />
         </group>
       ))}
-      {cam && <Ball r={0.022} position={[0, Y - 0.07, -0.02]} color="#15171d" />}
-      {cam && <Ball r={0.006} position={[0, Y - 0.08, 0.0]} material={glowing(C.alarm, live)} shadow={false} />}
-      {v.on && <Glow position={[0, Y - 0.12, 0.2]} color={v.color} opacity={v.night ? 0.9 : 0.35} size={1.2} />}
+      {/* Motion sensor below the plate, or the camera */}
+      {cam ? <Ball r={0.024} position={[0, Y - 0.055, -0.05]} color="#15171d" /> : <Ball r={0.016} position={[0, Y - 0.045, -0.062]} color="#e9ebef" />}
+      {cam && <Ball r={0.0055} position={[0, Y - 0.066, -0.028]} material={glowing(C.alarm, live)} shadow={false} />}
     </group>
   )
 }

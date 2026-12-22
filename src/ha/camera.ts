@@ -268,6 +268,17 @@ export function deviceMates(registry: HaRegistry | null, entities: Record<string
     .filter((e): e is HassEntity => Boolean(e))
 }
 
+/**
+ * The map a robot vacuum draws: a picture (image or camera entity) of its device with a map in its name. Without a device
+ * registry (the demo, users without rights) one whose id holds the robot's own.
+ */
+export function robotMap(registry: HaRegistry | null, entities: Record<string, HassEntity>, id: string): HassEntity | undefined {
+  const own = id.slice(id.indexOf('.') + 1)
+  const mates = registry?.entityDevice?.[id] ? deviceMates(registry, entities, id) : Object.values(entities).filter((e) => e.entity_id.includes(own))
+  const pictures = mates.filter((e) => /^(image|camera)\./.test(e.entity_id) && text(e.attributes.entity_picture))
+  return pictures.find((e) => /map|karta|karte|zemljevid|tloris|mapa|carte|harita|kaart/.test(e.entity_id)) ?? pictures.find((e) => e.entity_id.startsWith('image.'))
+}
+
 export type PtzMove = 'left' | 'right' | 'up' | 'down' | 'zoom_in' | 'zoom_out' | 'stop'
 const PTZ_MOVES: PtzMove[] = ['zoom_in', 'zoom_out', 'left', 'right', 'up', 'down', 'stop']
 

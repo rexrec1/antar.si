@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { pictureOf } from '@/ha/camera'
 import { hasDemoExtras, isDemoExtra } from '@/ha/demoSource'
 import { useHa } from '@/ha/store'
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
@@ -57,13 +58,6 @@ export interface Whereabouts {
   photo: string | null
 }
 
-/** Address of a person's photo (entity_picture is a path on the Home Assistant server) */
-function photoOf(entity: HassEntity | undefined, url?: (path: string) => string) {
-  const picture = entity?.attributes.entity_picture
-  if (typeof picture !== 'string' || !picture) return null
-  return /^(https?:|data:)/.test(picture) ? picture : (url?.(picture) ?? null)
-}
-
 /**
  * Who is home: every person of the household with their state in words and their photo. everyone: also the people of Home
  * Assistant who are not in the household (removed from it, or too many), for the Dashboard.
@@ -93,7 +87,7 @@ export function useWhereabouts(everyone = false): Whereabouts[] {
         entity,
         away,
         label: !known ? '' : (zoneOf(entity) ?? (away ? t('Away') : (at?.room.name ?? t('At home')))),
-        photo: photoOf(entity, source?.url),
+        photo: pictureOf(source, entity),
       }
     })
   }, [people, persons, sensors, rooms, layout, registry, source])

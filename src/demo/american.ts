@@ -330,7 +330,7 @@ function groundFloor(): Level {
   wall(porch, 'back', 1.25, 'doorbell', bind('camera.us_doorbell'))
   wall(porch, 'back', -0.2, 'wallLight', { ...bind('light.us_porch'), group: 'us-grp-porch', variant: 'traditional' })
   wall(porch, 'back', 1.5, 'wallLight', { ...bind('light.us_porch'), group: 'us-grp-porch', variant: 'traditional' })
-  wall(porch, 'back', -3.1, 'camera', bind('camera.us_porch'))
+  wall(porch, 'back', -2.1, 'camera', bind('camera.us_porch'))
   put('bench', -2.7, 10.5, 0, { variant: 'park', len: 1.6, top: '#f4f2ee' })
   put('roundTable', 2.3, 10.75, 0)
   put('chair', 1.7, 10.75, PI / 2)
@@ -382,7 +382,7 @@ function groundFloor(): Level {
   put('grill', 0.35, -2.4, -PI / 2, { ...bind('switch.us_grill'), variant: 'gas' })
   wall(deck, 'front', -0.25, 'awning', { ...bind('cover.us_deck_awning'), len: 2.4, body: '#3f56e0' })
   wall(deck, 'front', -4.4, 'wallLight', { ...bind('light.us_deck_light'), variant: 'modern' })
-  wall(deck, 'front', -6.4, 'camera', bind('camera.us_backyard'))
+  wall(deck, 'front', -5.5, 'camera', bind('camera.us_backyard'))
   put('planter', -6.3, -3.55, 0, { variant: 'wood', len: 1 })
   put('gardenLight', 0.65, -3.65, 0, { ...bind('light.us_deck_light'), variant: 'spike' })
 

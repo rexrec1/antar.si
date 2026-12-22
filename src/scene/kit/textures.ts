@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import type { FloorMaterial } from '@/model/types'
-import { C } from './palette'
 
 /* All textures are drawn on a 2D canvas at runtime; no files are loaded. */
 
@@ -316,28 +315,41 @@ export function pegboardTexture() {
   })
 }
 
-/** Painting: pastel abstract composition (in the project's colors). */
+/** Painting: a calm abstract landscape in earth tones (sun, two hills, a dark arch, a thin line). */
 export function artTexture() {
   return base('art', (g, s) => {
-    g.fillStyle = '#f4efe6'
+    const shape = (color: string, draw: () => void) => {
+      g.fillStyle = color
+      g.beginPath()
+      draw()
+      g.fill()
+    }
+    g.fillStyle = '#efe8dc'
     g.fillRect(0, 0, s, s)
-    g.fillStyle = C.brandPale
-    g.fillRect(0, s * 0.62, s, s * 0.38)
-    g.fillStyle = C.coral
+    shape('#d9975a', () => g.arc(s * 0.62, s * 0.32, s * 0.15, 0, Math.PI * 2))
+    shape('#c9b79c', () => {
+      g.moveTo(0, s * 0.62)
+      g.bezierCurveTo(s * 0.28, s * 0.36, s * 0.5, s * 0.74, s, s * 0.48)
+      g.lineTo(s, s)
+      g.lineTo(0, s)
+    })
+    shape('#8d9b8a', () => {
+      g.moveTo(0, s * 0.82)
+      g.bezierCurveTo(s * 0.35, s * 0.62, s * 0.62, s * 0.98, s, s * 0.72)
+      g.lineTo(s, s)
+      g.lineTo(0, s)
+    })
+    shape('#2f3a3f', () => {
+      g.moveTo(s * 0.17, s)
+      g.lineTo(s * 0.17, s * 0.52)
+      g.arc(s * 0.27, s * 0.52, s * 0.1, Math.PI, 0)
+      g.lineTo(s * 0.37, s)
+    })
+    g.strokeStyle = '#2f3a3f'
+    g.lineWidth = 2.5
     g.beginPath()
-    g.arc(s * 0.32, s * 0.4, s * 0.17, 0, Math.PI * 2)
-    g.fill()
-    g.fillStyle = C.brand
-    g.beginPath()
-    g.arc(s * 0.7, s * 0.62, s * 0.24, Math.PI, 0)
-    g.fill()
-    g.fillStyle = C.sun
-    g.fillRect(s * 0.56, s * 0.18, s * 0.08, s * 0.32)
-    g.strokeStyle = C.ink
-    g.lineWidth = 3
-    g.beginPath()
-    g.moveTo(s * 0.12, s * 0.8)
-    g.bezierCurveTo(s * 0.35, s * 0.7, s * 0.5, s * 0.92, s * 0.88, s * 0.78)
+    g.moveTo(s * 0.46, s * 0.9)
+    g.bezierCurveTo(s * 0.6, s * 0.8, s * 0.72, s * 0.96, s * 0.9, s * 0.84)
     g.stroke()
   })
 }

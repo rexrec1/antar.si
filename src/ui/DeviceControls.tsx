@@ -1,7 +1,9 @@
 import { BatteryCharging, BatteryFull, BatteryLow, BatteryMedium, Crosshair, DoorOpen, Fan, House, Lock, LockOpen, Pause, Play, RotateCcw, RotateCw, Scissors, TriangleAlert, Waves, type LucideIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { lockCommand, mowerCommand, setFanDirection, setFanOscillate, setFanPercentage, setFanPreset, setVacuumSpeed, toggle, vacuumCommand } from '@/ha/actions'
+import { robotMap, stillUrl } from '@/ha/camera'
 import { isActive, isUnavailable, num, stateLabel } from '@/ha/derive'
+import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { t, tc } from '@/i18n'
 import { BigSlider } from './BigSlider'
@@ -213,6 +215,23 @@ export function Battery({ level, charging }: { level: number; charging?: boolean
   )
 }
 
+/** The map the robot draws of the home, refreshed while it drives */
+function RobotMap({ e, busy }: { e: HassEntity; busy: boolean }) {
+  const source = useHa((s) => s.source)
+  const registry = useHa((s) => s.registry)
+  const map = useHa((s) => robotMap(registry, s.entities, e.entity_id))
+  const [turn, setTurn] = useState(0)
+  const [broken, setBroken] = useState(false)
+  useEffect(() => {
+    if (!busy) return
+    const id = window.setInterval(() => setTurn((n) => n + 1), 5000)
+    return () => window.clearInterval(id)
+  }, [busy])
+  const url = map ? stillUrl(source, map, `${map.state}-${turn}`) : null
+  if (!url || broken) return null
+  return <img src={url} alt={t('Map')} data-robot-map className="max-h-[300px] w-full rounded-[20px] bg-surface-2 object-contain" draggable={false} onError={() => setBroken(true)} />
+}
+
 export function RobotControl({ e }: { e: HassEntity }) {
   const mower = e.entity_id.startsWith('lawn_mower.')
   const dead = isUnavailable(e)
@@ -230,6 +249,7 @@ export function RobotControl({ e }: { e: HassEntity }) {
         </span>
         {battery != null && <Battery level={battery} charging={e.state === 'docked' && battery < 100} />}
       </div>
+      {!mower && <RobotMap e={e} busy={busy} />}
       <div className={`grid gap-2 ${mower ? 'grid-cols-3' : 'grid-cols-4'}`}>
         <Action
           label={mower ? t('Mow') : e.state === 'paused' ? t('Resume') : t('Start')}

@@ -4,6 +4,7 @@ import { deviceClass, domainOf, friendlyName, isActive, isReading, isUnavailable
 import { needsHold } from '@/ha/guard'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
+import { troubleOf } from '@/model/attention'
 import { bindingsOf, ledTag, socketLabel } from '@/model/bindings'
 import { CATALOG, isSlidingDoor, isWallOpening } from '@/model/catalog'
 import { activeLevel, useLayout } from '@/model/layoutStore'
@@ -318,7 +319,7 @@ export function BindingSummary({ item }: { item: Item }) {
               title={`${friendlyName(e)} (${e.entity_id})`}
             >
               <span className={`block truncate text-[12.5px] ${shown === e.entity_id ? 'opacity-70' : 'text-ink-2'}`}>{roleLabel(e)}</span>
-              <span className="block truncate text-[17px] font-semibold tabular-nums">{stateLabel(e)}</span>
+              <span className={`block truncate text-[17px] font-semibold tabular-nums ${troubleOf(e) && shown !== e.entity_id ? 'text-miss' : ''}`}>{stateLabel(e)}</span>
             </button>
           ))}
         </div>

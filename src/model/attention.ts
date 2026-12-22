@@ -43,6 +43,24 @@ const ORDER: AlertLevel[] = ['danger', 'warn', 'info']
 /** Since when an entity has its state */
 export const sinceOf = (e: HassEntity) => Date.parse(e.last_changed ?? '') || Date.now()
 
+/** What an entity's own state says is wrong: water, smoke, a jammed lock, an empty battery... null when nothing is */
+export function troubleOf(e: HassEntity): { kind: AlertKind; level: AlertLevel } | null {
+  const d = domainOf(e.entity_id)
+  const dc = deviceClass(e)
+  if (d === 'binary_sensor') {
+    if (e.state !== 'on') return null
+    if (DANGER[dc]) return { kind: DANGER[dc], level: dc === 'tamper' ? 'warn' : 'danger' }
+    return dc === 'battery' || dc === 'problem' ? { kind: dc, level: 'warn' } : null
+  }
+  if (d === 'sensor') {
+    const n = dc === 'battery' && String(e.attributes.unit_of_measurement ?? '%') === '%' ? num(e.state) : null
+    return n != null && n <= LOW_BATTERY ? { kind: 'battery', level: 'warn' } : null
+  }
+  if (d === 'lock') return e.state === 'jammed' ? { kind: 'jammed', level: 'danger' } : null
+  if (d === 'vacuum' || d === 'lawn_mower') return e.state === 'error' ? { kind: 'stuck', level: 'warn' } : null
+  return null
+}
+
 export function attentionOf(levels: Level[], entities: Entities, now = Date.now()): HomeAlert[] {
   const out: HomeAlert[] = []
   const places = new Map<string, { item: Item; level3d: Level; room?: Room }>()
@@ -64,25 +82,10 @@ export function attentionOf(levels: Level[], entities: Entities, now = Date.now(
   for (const id in entities) {
     const e = entities[id]
     const d = domainOf(id)
-    if (d === 'binary_sensor') {
-      if (e.state !== 'on') continue
-      const dc = deviceClass(e)
-      if (DANGER[dc]) add(DANGER[dc], dc === 'tamper' ? 'warn' : 'danger', e)
-      else if (dc === 'battery') add('battery', 'warn', e)
-      else if (dc === 'problem') add('problem', 'warn', e)
-      else if (OPEN_CLASS.includes(dc)) open.push(e)
-    } else if (d === 'sensor') {
-      const n = deviceClass(e) === 'battery' ? num(e.state) : null
-      if (n != null && n <= LOW_BATTERY && String(e.attributes.unit_of_measurement ?? '%') === '%') add('battery', 'warn', e)
-    } else if (d === 'cover') {
-      if (OPEN_CLASS.includes(deviceClass(e)) && isActive(e)) open.push(e)
-    } else if (d === 'lock') {
-      if (e.state === 'jammed') add('jammed', 'danger', e)
-    } else if (d === 'vacuum' || d === 'lawn_mower') {
-      if (e.state === 'error') add('stuck', 'warn', e)
-    } else if (d === 'update') {
-      if (e.state === 'on' && !e.attributes.skipped_version) add('update', 'info', e)
-    }
+    const trouble = troubleOf(e)
+    if (trouble) add(trouble.kind, trouble.level, e)
+    else if ((d === 'cover' || d === 'binary_sensor') && OPEN_CLASS.includes(deviceClass(e)) && isActive(e)) open.push(e)
+    else if (d === 'update' && e.state === 'on' && !e.attributes.skipped_version) add('update', 'info', e)
   }
 
   for (const e of open) {

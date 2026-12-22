@@ -46,7 +46,10 @@ const until = async (fn, ms = 6000) => {
 const still = async (selector, page = p, ms = 6000) => {
   let last = null
   for (const end = Date.now() + ms; Date.now() < end; ) {
-    const box = (await page.isVisible(selector)) ? await page.locator(selector).first().boundingBox({ timeout: 500 }).catch(() => null) : null
+    const box = await page.evaluate((s) => {
+      const r = document.querySelector(s)?.getBoundingClientRect()
+      return r?.width ? { x: r.x, y: r.y, width: r.width, height: r.height } : null
+    }, selector)
     if (box && last && Math.hypot(box.x - last.x, box.y - last.y) < 0.5) return box
     last = box
     await page.waitForTimeout(250)
@@ -70,7 +73,7 @@ let L = await level()
   const lp = await p.evaluate(([x, z]) => window.__homescape.project(x, 2.0, z), [lamp.x, lamp.z])
   await p.mouse.move(lp.x, lp.y, { steps: 4 })
   await still('[data-quick]')
-  const pillId = await p.locator('[data-quick]').getAttribute('data-quick', { timeout: 1500 }).catch(() => null)
+  const pillId = await p.evaluate(() => document.querySelector('[data-quick]')?.getAttribute('data-quick') ?? null)
   // One pill instance (ui/QuickPill.tsx), right above the cursor, horizontally aligned with the cursor, not overlapping the right panel
   // (user feedback, 9 Oct 2026: "it does not appear in a good place")
   const pr = await p.evaluate(() => {
@@ -580,7 +583,8 @@ let L = await level()
   const states0 = await t.evaluate(() => Object.fromEntries(window.__homescape.entityIds().map((id) => [id, window.__homescape.entity(id).state])))
   await t.touchscreen.tap(lp.x, lp.y)
   await t.waitForTimeout(400)
-  const pill = await t.locator('[data-quick]').getAttribute('data-quick', { timeout: 1500 }).catch(() => null)
+  await still('[data-quick]', t, 2500)
+  const pill = await t.evaluate(() => document.querySelector('[data-quick]')?.getAttribute('data-quick') ?? null)
   const changed = await t.evaluate((s0) => window.__homescape.entityIds().filter((id) => window.__homescape.entity(id).state !== s0[id]), states0)
   if (!pill) console.log('   touch: changed entities', changed.join(', ') || 'none', '| selection', JSON.stringify(await t.evaluate(() => window.__homescape.getState().layout.selection)))
   const item = TL.items.find((i) => i.id === pill)
@@ -607,7 +611,7 @@ let L = await level()
   // Finger-sized button; tapping the button in the pill toggles again, the pill stays; tapping an empty spot closes it
   const btn = await still('[data-quick-toggle]', t)
   if (btn) await t.touchscreen.tap(btn.x + btn.width / 2, btn.y + btn.height / 2)
-  await t.waitForTimeout(400)
+  await until(() => t.evaluate(([id, s]) => window.__homescape.entity(id)?.state === s, [item?.entityId, states0[item?.entityId]]), 3000)
   const again = item?.entityId ? (await t.evaluate((id) => window.__homescape.entity(id), item.entityId))?.state : null
   const stays = await t.isVisible('[data-quick]')
   await t.touchscreen.tap(40, 520)
