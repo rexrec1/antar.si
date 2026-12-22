@@ -170,7 +170,7 @@ export function HomeFlight() {
       // Also the framing of the target home when known (so the camera does not climb again while landing at a large home)
       const next = req.peek?.()
       const lv = next ? (next.levels.find((l) => (l.elevation ?? 0) === 0) ?? next.levels[0]) : null
-      const nextD = lv ? poseOf(cameraApi.framePose(lv.rooms, 0.4, 0, true)).d : 0
+      const nextD = lv ? poseOf(cameraApi.framePose(lv.rooms, 0.4, 0, true, next)).d : 0
       const plan = useView.getState().plan
       // Top: the distance that shows both homes completely or one and a half times the current distance (capped so the fog stays within the far plane)
       const peak = { d: Math.min(200, Math.max(30, Math.max(from.d, fit.d, nextD) * 1.5)), polar: plan ? from.polar : PEAK_POLAR, az: fit.az }

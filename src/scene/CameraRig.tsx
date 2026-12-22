@@ -1,7 +1,7 @@
 import { useThree } from '@react-three/fiber'
 import type CameraControlsImpl from 'camera-controls'
-import { useEffect } from 'react'
-import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { activeHomeId, activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { dropFloors } from '@/model/apartment'
 import { usePanel } from '@/ui/panelState'
 import { cameraApi, homeFlight, registerControls, useView } from './camera'
@@ -36,6 +36,16 @@ export function CameraRig() {
     registerControls(controls)
     return () => registerControls(null)
   }, [controls])
+
+  // Another floor of the same home was opened (the scene moved to put it at height 0): the camera goes along, then flies on
+  const homeId = useLayout((s) => activeHomeId(s))
+  const elevation = useLayout((s) => activeLevel(s)?.elevation ?? 0)
+  const at = useRef({ homeId, elevation })
+  useLayoutEffect(() => {
+    const was = at.current
+    at.current = { homeId, elevation }
+    if (was.homeId === homeId) cameraApi.follow((was.elevation - elevation) * FLOOR_H)
+  }, [homeId, elevation])
 
   useEffect(() => {
     if (controls) apply()

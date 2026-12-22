@@ -2,6 +2,14 @@
 
 ## 0.7.1
 
+- **A house, not a list of rooms**: "Set up automatically" now lays out a whole house from your Home Assistant areas. The
+  floors you have set in Home Assistant become floors of the plan, with stairs in the hall from one to the next, a front door,
+  windows in the outer walls, a kitchen island, the garage with its driveway and gate, and a terrace in front of the living
+  room. (It only runs when you ask for it; your own plan stays as it is.)
+- **The closed house has all its floors**: from afar the home stands complete, with its roof on top, whichever floor is open.
+  Press a wall, a window or the roof and the room behind it opens; the floors above lift off together with the roof.
+- **Lit windows**: at night the windows show from outside in which rooms the light is on, in the color of the lamps.
+- **See what you choose**: in Edit the house closes while you pick its facade, roof or solar panels ("Closed house").
 - **Safer against stray touches**: disarming the alarm, locks and sirens in the camera view, main water and gas valves, and
   garage doors and gates that open with a relay or a motor without a type now need a held button too (and the PIN, if you
   set one for doors). A touch on the picture of a closed garage door or gate no longer opens it.

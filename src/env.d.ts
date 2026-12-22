@@ -10,7 +10,7 @@ interface Window {
     focusRoom: (roomId: string) => void
     planView: (on: boolean) => void
     getState: () => unknown
-    camera: () => { target: number[]; azimuth: number; polar: number; distance: number } | null
+    camera: () => { target: number[]; at: number[]; azimuth: number; polar: number; distance: number } | null
     floorPlan: () => unknown
     project: (x: number, y: number, z: number) => { x: number; y: number } | null
     /** Pans the camera (x right, z forward; on the ground plane) */
@@ -33,7 +33,9 @@ interface Window {
     /** Street life (scene/streetPlan.ts > streetDebug): cars, walkers, dog, kids; force('car' | 'walker' | 'dog' | 'kids' | 'leave') */
     street: () => Promise<unknown>
     /** Roof state (scene/roof.ts > roofView): whether the active floor's roof is down, roof visibility per floor */
-    roof: () => Promise<{ covered: boolean; alpha: Record<string, number> }>
+    roof: () => Promise<{ covered: boolean; lid: number; alpha: Record<string, number> }>
+    /** Windows and glass doors with the light behind them (scene/LitWindows.tsx): item id, floor id, 0 dark to 1 */
+    windows: () => Promise<{ id: string; level: string; light: number }[]>
     /** Weather in the scene (scene/weatherState.ts): sky, preview or not, visible precipitation, wind, lightning count; values applied to the light */
     weather: () => Promise<{ sky: string; preview: boolean; rain: number; snow: number; hail: number; wind: number; windVec: [number, number]; flashes: number; drawn: boolean; light: { cloud: number; fog: number; flash: number; snow: number; wet: number } }>
     /** Weather preview (ha/weather.ts): 'rain', 'snow', 'storm'... or null (from Home Assistant) */

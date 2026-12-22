@@ -22,8 +22,9 @@ import { stairsWallRuns } from '@/model/stairs'
 import { counterSink } from '@/model/counter'
 import { carryPatches, containerOf, contentsOf, DRAWER_SLIDE, interiorOf, OPENS, shelfAt, toLocal } from '@/model/containers'
 import type { Item } from '@/model/types'
-import { cameraApi, cameraKey, clickSlop, DRAG_PX, isTouchPointer, pointerKind } from './camera'
+import { cameraApi, cameraKey, clickSlop, DRAG_PX, isTouchPointer, pointerKind, useView } from './camera'
 import { DEFAULT_Y, KIT } from './kit/registry'
+import { enterRoom, houseClosed, pointAtHouse } from './enterRoom'
 import { useFps } from './fps'
 import { useMachines } from '@/ui/machines'
 import { useCameras } from '@/ui/cameraState'
@@ -99,6 +100,10 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   const opensKind = OPENS(item.kind)
   const live = opensCamera(item)
   const interactive = !still && (edit || isBound(item) || opensKind || live || localDomain(item) !== null)
+  // On the closed house the cameras of the other floors can be pressed too (elsewhere a press there opens the room)
+  const outside = useView((s) => Boolean(still && live && s.closed && !s.fps))
+  // An unbound window or door of the closed house is part of its wall
+  const shell = !still && !interactive && isAperture(item.kind)
   // In first person walk mode the item under the crosshair is highlighted
   const aimed = useFps((s) => s.aim?.itemId === item.id)
   const hingeRight = item.hinge === 'right'
@@ -284,6 +289,20 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
     usePlacement.getState().setMoving(null)
   }
 
+  const showLive = (e: ThreeEvent<MouseEvent>) => {
+    useQuick.getState().hide()
+    useCameras.getState().show(cameraIdOf(item) ?? item.id, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })
+  }
+  const watch = (e: ThreeEvent<MouseEvent>) => {
+    if (!houseClosed() || e.delta > clickSlop(pointerKind.last) || cameraKey()) return
+    e.stopPropagation()
+    showLive(e)
+  }
+  const point = (e: ThreeEvent<PointerEvent>) => {
+    e.stopPropagation()
+    pointAtHouse(true)
+  }
+
   return (
     <group ref={outer} position={[item.x, -drop, item.z]} rotation-y={item.rot}>
       <group
@@ -293,10 +312,14 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
         onPointerDown={interactive ? onDown : undefined}
         onPointerMove={interactive ? onMove : undefined}
         onPointerUp={interactive ? onUp : undefined}
-        onClick={still ? undefined : (e) => {
+        onClick={still ? (outside ? watch : undefined) : (e) => {
           const s = useLayout.getState()
           // An unlinked item is not clickable but does not pass the click through either (a sofa in front must not toggle the lamp behind it)
-          if (!interactive) return e.stopPropagation()
+          if (!interactive) {
+            e.stopPropagation()
+            if (shell) enterRoom(e)
+            return
+          }
           // In first person walk mode with a locked pointer FpsControls handles the click (crosshair)
           if (document.pointerLockElement) return
           if (s.tool !== 'select' || e.delta > clickSlop(pointerKind.last) || busy()) return
@@ -311,10 +334,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
           }
           if (s.mode === 'view' && opens) return useBins.getState().toggle(item.id)
           // A camera: its live picture opens, growing out of the camera
-          if (s.mode === 'view' && live) {
-            useQuick.getState().hide()
-            return useCameras.getState().show(cameraIdOf(item) ?? item.id, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })
-          }
+          if (s.mode === 'view' && live) return showLive(e)
           if (s.mode === 'view' && localDomain(item)) return toggleLocal(item)
           // On touch in view mode a tap toggles the item directly; the pill stays for a few seconds with "Details".
           // A mouse click does the same on the demo home's locally simulated devices; in other homes a click opens the detail
@@ -352,9 +372,10 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
           e.stopPropagation()
           cameraApi.focusPoint(item.x, Math.min(1.2, y + 0.5) - drop, item.z)
         }}
-        onPointerOver={still ? undefined : (e) => {
+        onPointerOver={still ? (outside ? point : undefined) : (e) => {
           e.stopPropagation()
           if (document.pointerLockElement) return
+          if (shell) pointAtHouse(true)
           if (!interactive) return
           setHover(true)
           if (!edit && !busy()) {
@@ -362,7 +383,8 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
             useQuick.getState().show(item.id)
           }
         }}
-        onPointerOut={still ? undefined : () => {
+        onPointerOut={still ? (outside ? () => pointAtHouse(false) : undefined) : () => {
+          pointAtHouse(false)
           setHover(false)
           if (!edit) useQuick.getState().leave()
         }}

@@ -588,6 +588,8 @@ export default function App() {
           })
         }),
       roomLights: () => import('@/scene/roomLights').then((m) => m.lastRoomLights()),
+      // What shines through the windows at night, seen from outside (item id, floor, 0 dark to 1)
+      windows: () => import('@/scene/LitWindows').then((m) => m.windowsDebug()),
       // Unbound items switched on here (model/localDevices.ts)
       localDevices: () => useLocalDevices.getState().on,
       lighting: () => import('@/scene/sun').then((m) => ({ ...m.lightDebug })),

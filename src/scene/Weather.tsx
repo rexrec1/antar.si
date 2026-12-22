@@ -5,11 +5,12 @@ import { play } from '@/audio/engine'
 import { currentWeather, useWeatherPref } from '@/ha/weather'
 import { useHa } from '@/ha/store'
 import { bounds, isOutdoor, rectsOf, WALL_H } from '@/model/geometry'
-import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
-import { streetFloors } from '@/model/apartment'
-import type { Level, RoofStyle } from '@/model/types'
+import { activeLevel, useLayout } from '@/model/layoutStore'
+import { isApartment } from '@/model/apartment'
+import type { Layout, Level, RoofStyle } from '@/model/types'
 import { useHouseLook } from '@/ui/useHouseLook'
 import { roofView, useView } from './camera'
+import { floorY } from './floors'
 import { useAmbient } from './kit/effects'
 import { ROOF_MAX, ROOF_PITCH } from './roof'
 import { useNight } from './useNight'
@@ -20,9 +21,9 @@ import { weatherDebug, weatherLight } from './weatherState'
  * - Precipitation: rain streaks (dense in a downpour), snowflakes (swaying down), hail (short, white, fast). Each kind is a
  *   single draw call: drop positions come from a seed, the fall and the wind drift are computed on the GPU (the CPU moves
  *   nothing per frame). The area is the plot plus 8 m around it (in walk mode the same size around the camera), 14 m high.
- *   No rain indoors: a drop over the interior stops at the roof surface (on a hip roof the height rises from the eaves
- *   inwards, on a concrete roof it is the slab); when the roof lifts (looking inside) the drops over the house fade out and
- *   it only rains outside. Drops right in front of the camera fade too (so they do not cover the screen). Drops are at
+ *   No rain indoors: a drop over the interior stops at the roof surface of the top floor there (on a hip roof the height
+ *   rises from the eaves inwards, on a concrete roof it is the slab); when the roof lifts (looking inside) the drops over
+ *   the house fade out and it only rains outside. Drops right in front of the camera fade too (so they do not cover the screen). Drops are at
  *   least 1.5-2 px wide so the rain shows from afar. Wind tilts the precipitation. Lite mode draws no precipitation.
  * - Clouds and fog live in Lights and FogRange (weatherLight), snow cover and wetness on the ground and the roofs.
  * - Lightning (thunder, thunderstorm): every 6-28 s two or three short flashes (ambient light and sky); the thunder follows
@@ -30,6 +31,7 @@ import { weatherDebug, weatherLight } from './weatherState'
  * Changing weather blends in over 2-3 s.
  */
 
+/** Where drops start (m); higher over a house with many floors */
 const TOP = 14
 const MARGIN = 8
 const CELL = 0.5
@@ -89,7 +91,7 @@ void main() {
   }
   vAlpha = smoothstep( 0.0, 0.3, y - floorY ) * smoothstep( 0.0, 1.5, uTop - y );
   // With the roof lifted the drops over the house fade (the interior stays visible, it does not look like rain indoors); so do the ones at the camera
-  vAlpha *= mix( 1.0, uRoof, step( 0.01, fl.y ) ) * smoothstep( 2.0, 6.0, dist );
+  vAlpha *= mix( 1.0, uRoof, step( uBottom + 0.01, fl.y ) ) * smoothstep( 2.0, 6.0, dist );
   gl_Position = projectionMatrix * mv;
 }`
 
@@ -125,52 +127,72 @@ const KIND: Record<Kind, { perM2: number; cap: number; speed: number; len: numbe
   hail: { perM2: 0.8, cap: 4_000, speed: 13, len: 0.07, width: 0.022, flake: false },
 }
 
+/** A floor and its height over the open one */
+interface Storey {
+  level: Level
+  y: number
+}
+/** The floors of the house that rain falls on (a basement is under the ground; in a flat the open floor) */
+function storeysOf(layout: Layout | null, open: Level | null): Storey[] {
+  if (!layout || !open) return []
+  const all = isApartment(layout) || (open.elevation ?? 0) < 0 ? [open] : layout.levels.filter((l) => (l.elevation ?? 0) >= 0)
+  return all.map((level) => ({ level, y: floorY(level, open) })).sort((a, b) => a.y - b.y)
+}
+
 /**
- * Precipitation area and the height where drops over the interior stop: interior cells on a 0.5 m grid of the plot with
- * their chessboard distance to the outer edge (the hip roof rises with it, as in roof.ts).
+ * Precipitation area and, for every 0.5 m of it, the height where drops over the interior stop: open, with the roof (and the
+ * floors above the open one) lifted, the top of the walls; closed, the roof of the highest floor there. A hip roof rises
+ * with the chessboard distance to its edge (as in roof.ts). NaN: no interior there, drops fall on to the ground.
  */
-function regionOf(level: Level) {
-  const all = level.rooms.length ? bounds(level.rooms) : { minX: -6, maxX: 6, minZ: -6, maxZ: 6 }
+function regionOf(floors: Storey[], style: RoofStyle) {
+  const rooms = floors.flatMap((f) => f.level.rooms)
+  const all = rooms.length ? bounds(rooms) : { minX: -6, maxX: 6, minZ: -6, maxZ: 6 }
   const minX = all.minX - MARGIN
   const minZ = all.minZ - MARGIN
   const nx = Math.ceil((all.maxX - all.minX + MARGIN * 2) / CELL)
   const nz = Math.ceil((all.maxZ - all.minZ + MARGIN * 2) / CELL)
-  const w = nx * CELL
-  const d = nz * CELL
-  const indoor = level.rooms.filter((r) => !isOutdoor(r)).flatMap(rectsOf)
-  const dist = new Float32Array(nx * nz)
-  for (let j = 0; j < nz; j++)
-    for (let i = 0; i < nx; i++) {
-      const x = minX + (i + 0.5) * CELL
-      const z = minZ + (j + 0.5) * CELL
-      dist[j * nx + i] = indoor.some((q) => x > q.x && x < q.x + q.w && z > q.z && z < q.z + q.d) ? 1e6 : 0
-    }
-  const at = (i: number, j: number) => (i < 0 || j < 0 || i >= nx || j >= nz ? 0 : dist[j * nx + i])
-  for (let j = 0; j < nz; j++)
-    for (let i = 0; i < nx; i++) {
-      const k = j * nx + i
-      if (dist[k]) dist[k] = Math.min(dist[k], at(i - 1, j) + 1, at(i - 1, j - 1) + 1, at(i, j - 1) + 1, at(i + 1, j - 1) + 1)
-    }
-  for (let j = nz - 1; j >= 0; j--)
-    for (let i = nx - 1; i >= 0; i--) {
-      const k = j * nx + i
-      if (dist[k]) dist[k] = Math.min(dist[k], at(i + 1, j) + 1, at(i + 1, j + 1) + 1, at(i, j + 1) + 1, at(i - 1, j + 1) + 1)
-    }
-  return { minX, minZ, w, d, nx, nz, dist }
+  const open = new Float32Array(nx * nz).fill(NaN)
+  const closed = new Float32Array(nx * nz).fill(NaN)
+  // From the top floor down: a floor has a roof where none is above it
+  for (const { level, y } of [...floors].reverse()) {
+    const indoor = level.rooms.filter((r) => !isOutdoor(r)).flatMap(rectsOf)
+    const dist = new Float32Array(nx * nz)
+    for (let j = 0; j < nz; j++)
+      for (let i = 0; i < nx; i++) {
+        const k = j * nx + i
+        const x = minX + (i + 0.5) * CELL
+        const z = minZ + (j + 0.5) * CELL
+        if (!indoor.some((q) => x > q.x && x < q.x + q.w && z > q.z && z < q.z + q.d)) continue
+        if (y <= 0 && Number.isNaN(open[k])) open[k] = y + WALL_H + 0.05
+        if (Number.isNaN(closed[k])) dist[k] = 1e6
+      }
+    const at = (i: number, j: number) => (i < 0 || j < 0 || i >= nx || j >= nz ? 0 : dist[j * nx + i])
+    for (let j = 0; j < nz; j++)
+      for (let i = 0; i < nx; i++) {
+        const k = j * nx + i
+        if (dist[k]) dist[k] = Math.min(dist[k], at(i - 1, j) + 1, at(i - 1, j - 1) + 1, at(i, j - 1) + 1, at(i + 1, j - 1) + 1)
+      }
+    for (let j = nz - 1; j >= 0; j--)
+      for (let i = nx - 1; i >= 0; i--) {
+        const k = j * nx + i
+        if (dist[k]) dist[k] = Math.min(dist[k], at(i + 1, j) + 1, at(i + 1, j + 1) + 1, at(i, j + 1) + 1, at(i - 1, j + 1) + 1)
+      }
+    dist.forEach((dc, k) => {
+      if (dc) closed[k] = y + WALL_H + (style === 'concrete' ? 0.25 : ROOF_LIFT + ROOF_PITCH * Math.min((dc - 0.5) * CELL, ROOF_MAX / ROOF_PITCH) + 0.05)
+    })
+  }
+  const top = Math.max(TOP, (floors.at(-1)?.y ?? 0) + WALL_H + ROOF_MAX + 5)
+  return { minX, minZ, w: nx * CELL, d: nz * CELL, nx, nz, open, closed, top }
 }
 type Region = ReturnType<typeof regionOf>
 
-/** Ground height texture (per cell): R wall top (roof lifted), G roof surface; both the ground (bottom) outdoors */
-function floorTexture(region: Region, style: RoofStyle, bottom: number) {
+/** Ground height texture (per cell): R roof lifted, G roof down; both the ground (bottom) outdoors */
+function floorTexture(region: Region, bottom: number) {
   const data = new Float32Array(region.nx * region.nz * 2)
   for (let k = 0; k < region.nx * region.nz; k++) {
-    const dc = region.dist[k]
-    if (!dc) {
-      data[k * 2] = data[k * 2 + 1] = bottom
-      continue
-    }
-    data[k * 2] = WALL_H + 0.05
-    data[k * 2 + 1] = style === 'concrete' ? WALL_H + 0.25 : WALL_H + ROOF_LIFT + ROOF_PITCH * Math.min((dc - 0.5) * CELL, ROOF_MAX / ROOF_PITCH) + 0.05
+    const closed = region.closed[k]
+    data[k * 2 + 1] = Number.isNaN(closed) ? bottom : closed
+    data[k * 2] = Number.isNaN(region.open[k]) ? bottom : region.open[k]
   }
   const t = new THREE.DataTexture(data, region.nx, region.nz, THREE.RGFormat, THREE.FloatType)
   t.minFilter = t.magFilter = THREE.NearestFilter
@@ -178,10 +200,10 @@ function floorTexture(region: Region, style: RoofStyle, bottom: number) {
   return t
 }
 
-function Precip({ kind, density, region, style, levelId, wind, night, bottom }: { kind: Kind; density: number; region: Region; style: RoofStyle; levelId: string; wind: [number, number]; night: boolean; bottom: number }) {
+function Precip({ kind, density, region, wind, night, bottom }: { kind: Kind; density: number; region: Region; wind: [number, number]; night: boolean; bottom: number }) {
   const k = KIND[kind]
-  // Under a flat the fall is longer: as many more drops, so the rain around the flat stays as dense (within the cap)
-  const n = Math.min(k.cap, Math.round(region.w * region.d * k.perM2 * ((TOP - bottom) / TOP)))
+  // Under a flat (and below an upper floor) the fall is longer: as many more drops, so the rain stays as dense (within the cap)
+  const n = Math.min(k.cap, Math.round(region.w * region.d * k.perM2 * ((region.top - bottom) / TOP)))
   const geo = useMemo(() => {
     const base = new THREE.PlaneGeometry(1, 1)
     if (!k.flake) base.translate(0, 0.5, 0)
@@ -196,7 +218,7 @@ function Precip({ kind, density, region, style, levelId, wind, night, bottom }: 
     return g
   }, [n, k.flake])
   useEffect(() => () => geo.dispose(), [geo])
-  const floorTex = useMemo(() => floorTexture(region, style, bottom), [region, style, bottom])
+  const floorTex = useMemo(() => floorTexture(region, bottom), [region, bottom])
   useEffect(() => () => floorTex.dispose(), [floorTex])
   const mat = useMemo(
     () =>
@@ -207,7 +229,7 @@ function Precip({ kind, density, region, style, levelId, wind, night, bottom }: 
         depthWrite: false,
         uniforms: {
           uTime: { value: 0 },
-          uTop: { value: TOP },
+          uTop: { value: region.top },
           uBottom: { value: 0 },
           uSpeed: { value: k.speed },
           uLen: { value: k.len },
@@ -223,13 +245,14 @@ function Precip({ kind, density, region, style, levelId, wind, night, bottom }: 
           uOpacity: { value: 1 },
         },
       }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [k],
   )
   useEffect(() => () => mat.dispose(), [mat])
   useFrame(({ clock, camera }) => {
     // In walk mode the area surrounds the camera (rain in every direction), from above it surrounds the house
     const at = useView.getState().fps ? [camera.position.x - region.w / 2, camera.position.z - region.d / 2] : [region.minX, region.minZ]
-    drive(mat, { time: clock.elapsedTime, density, roof: roofView.alpha[levelId] ?? 0, wind, region, at, kind, night, floor: floorTex, bottom })
+    drive(mat, { time: clock.elapsedTime, density, roof: roofView.lid, wind, region, at, kind, night, floor: floorTex, bottom })
   })
   useEffect(() => {
     weatherDebug[kind] = Math.round(n * density)
@@ -244,6 +267,7 @@ function Precip({ kind, density, region, style, levelId, wind, night, bottom }: 
 function drive(mat: THREE.ShaderMaterial, o: { time: number; density: number; roof: number; wind: [number, number]; region: Region; at: number[]; kind: Kind; night: boolean; floor: THREE.DataTexture; bottom: number }) {
   const u = mat.uniforms
   u.uBottom.value = o.bottom
+  u.uTop.value = o.region.top
   u.uFloor.value = o.floor
   u.uTime.value = o.time
   u.uDensity.value = o.density
@@ -257,7 +281,8 @@ function drive(mat: THREE.ShaderMaterial, o: { time: number; density: number; ro
 
 const step = (cur: number, to: number, rate: number) => (Math.abs(to - cur) < 0.002 ? to : cur + (to - cur) * Math.min(1, rate))
 
-export function Weather() {
+/** ground: height of the ground plane (below 0 under an open upper floor and under a flat) */
+export function Weather({ ground: bottom }: { ground: number }) {
   const invalidate = useThree((s) => s.invalidate)
   const pref = useWeatherPref()
   const entities = useHa((s) => s.entities)
@@ -266,14 +291,12 @@ export function Weather() {
   const { roof: style } = useHouseLook()
   const lite = useView((s) => s.lite)
   const night = useNight()
-  // Under a flat high in a building the drops fall on down to the street (apartment mode, model/apartment.ts)
-  const bottom = useLayout((s) => -streetFloors(s.layout, activeLevel(s)) * FLOOR_H)
   // The area is rebuilt only when rooms change (not on every frame while an item is dragged)
-  const roomsSig = useLayout((s) => JSON.stringify(activeLevel(s)?.rooms.map((r) => [r.x, r.z, r.w, r.d, r.parts ?? null, isOutdoor(r)]) ?? []))
+  const roomsSig = useLayout((s) => JSON.stringify(storeysOf(s.layout, activeLevel(s)).map((f) => [f.y, f.level.rooms.map((r) => [r.x, r.z, r.w, r.d, r.parts ?? null, isOutdoor(r)])])))
   const region = useMemo(
-    () => (level ? regionOf(level) : null),
+    () => (level ? regionOf(storeysOf(useLayout.getState().layout, level), style) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [roomsSig, level?.id],
+    [roomsSig, level?.id, style],
   )
   const f = weather.fx
   const wet = f.rain > 0 || f.snow > 0 || f.hail > 0
@@ -331,9 +354,9 @@ export function Weather() {
   return (
     <>
       <ambientLight ref={amb} color="#e3e9ff" intensity={0} />
-      {region && level && !lite && f.rain > 0 && <Precip kind="rain" density={f.rain} region={region} style={style} levelId={level.id} wind={wind} night={night} bottom={bottom} />}
-      {region && level && !lite && f.snow > 0 && <Precip kind="snow" density={f.snow} region={region} style={style} levelId={level.id} wind={[wind[0] * 0.35, wind[1] * 0.35]} night={night} bottom={bottom} />}
-      {region && level && !lite && f.hail > 0 && <Precip kind="hail" density={f.hail} region={region} style={style} levelId={level.id} wind={wind} night={night} bottom={bottom} />}
+      {region && level && !lite && f.rain > 0 && <Precip kind="rain" density={f.rain} region={region} wind={wind} night={night} bottom={bottom} />}
+      {region && level && !lite && f.snow > 0 && <Precip kind="snow" density={f.snow} region={region} wind={[wind[0] * 0.35, wind[1] * 0.35]} night={night} bottom={bottom} />}
+      {region && level && !lite && f.hail > 0 && <Precip kind="hail" density={f.hail} region={region} wind={wind} night={night} bottom={bottom} />}
     </>
   )
 }

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Building, Check, ChevronDown, PanelBottomOpen, Compass, Copy, Group, History, House, Lightbulb, Minus, Pencil, Plus, RotateCcw, RotateCw, Search, SquarePlus, Trash2, WandSparkles } from 'lucide-react'
+import { ArrowLeftRight, Building, Check, ChevronDown, PanelBottomOpen, Compass, Copy, Eye, Group, History, House, Lightbulb, Minus, Pencil, Plus, RotateCcw, RotateCw, Search, SquarePlus, Trash2, WandSparkles } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { friendlyName, isActive } from '@/ha/derive'
 import { useHa } from '@/ha/store'
@@ -17,7 +17,7 @@ import { stairsWallRuns } from '@/model/stairs'
 import { containerOf, interiorOf, moveWithContents, placeInside, toLocal } from '@/model/containers'
 import { counterSink, islandParts } from '@/model/counter'
 import { mountCenter, mountY, setMountY, setWallMount } from './mount'
-import type { FloorMaterial, Item, ItemKind, Room, RoomType } from '@/model/types'
+import type { FloorMaterial, HouseLook, Item, ItemKind, Room, RoomType } from '@/model/types'
 import { currentLang, floorNumber, lower, msg, t, tc, tn } from '@/i18n'
 import { clampFloor, DEFAULT_BUILDING_FLOOR, isApartment, MAX_BUILDING_FLOOR } from '@/model/apartment'
 import { ACCENTS, FACADE_COLORS, ROOF_COLORS, ROOF_STYLES, SOLAR, solarOf, WALL_COLORS } from '@/model/houseLook'
@@ -1722,12 +1722,39 @@ function HouseExterior() {
   const look = useHouseLook()
   const solar = useLayout((s) => solarOf(s.layout))
   const flat = useLayout((s) => isApartment(s.layout))
-  const { setLook } = useLayout.getState()
+  // The house is shown closed while it is being chosen; it opens again for everything else (scene/Roofs.tsx)
+  const shown = useView((s) => s.exterior)
+  const busy = usePlacement((s) => Boolean(s.target))
+  const tool = useLayout((s) => s.tool)
+  const { setExterior } = useView.getState()
+  useEffect(() => {
+    if (busy || tool !== 'select') setExterior(false)
+  }, [busy, tool, setExterior])
+  useEffect(() => () => setExterior(false), [setExterior])
+  const setLook = (patch: Partial<HouseLook>) => {
+    useLayout.getState().setLook(patch)
+    if (!flat) setExterior(true)
+  }
   const names = (list: [string, string][]) => list.map(([name, hex]) => [t(name), hex] as [string, string])
   const label = 'text-[12px] text-ink-2'
   return (
     <div id="house-exterior" className="grid gap-2.5 rounded-xl border border-line px-3 py-2.5">
-      <span className="text-[12px] font-semibold text-ink-2">{t('Exterior')}</span>
+      <div className="flex min-h-9 items-center justify-between gap-2">
+        <span className="min-w-0 truncate text-[12px] font-semibold text-ink-2">{t('Exterior')}</span>
+        {!flat && (
+          <button
+            type="button"
+            id="exterior-preview"
+            aria-pressed={shown}
+            title={t('Show the house from outside')}
+            onClick={() => setExterior(!shown)}
+            className={`flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-[12px] font-semibold transition-colors ${shown ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:bg-line hover:text-ink'}`}
+          >
+            <Eye size={15} />
+            {t('Closed house')}
+          </button>
+        )}
+      </div>
       {!flat && (
         <>
           <div className="flex gap-1.5" role="radiogroup" aria-label={t('Roof style')}>

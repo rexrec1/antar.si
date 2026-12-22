@@ -59,6 +59,8 @@ const facade = {
   /** Height of the ground the house stands on; how far the eaves shade the wall below them */
   sfGround: { value: 0 },
   sfEave: { value: 0 },
+  /** Height above which there are eaves: below the top floor another floor stands on the wall */
+  sfEaveFrom: { value: 0 },
   /** 1 while no outer wall is cut */
   sfWhole: { value: 0 },
 }
@@ -67,8 +69,9 @@ export function setFacade(color: string, accent: keyof typeof ACCENT, ground: nu
   facade.sfAccent.value = ACCENT[accent]
   facade.sfGround.value = ground
 }
-export const setEaves = (k: number) => {
+export const setEaves = (k: number, from = 0) => {
   facade.sfEave.value = k
+  facade.sfEaveFrom.value = from
 }
 export const setWhole = (on: boolean) => {
   facade.sfWhole.value = on ? 1 : 0
@@ -139,6 +142,7 @@ uniform vec3 sfFacade;
 uniform float sfAccent;
 uniform float sfGround;
 uniform float sfEave;
+uniform float sfEaveFrom;
 vec3 sfOutside( vec2 q, float accent, float px, inout float rough ) {
   vec3 c = sfFacade * ( 1.0 + 0.035 * ( sfNoise( q * 1.1 ) - 0.5 ) + 0.09 * ( sfNoise( q * 95.0 ) - 0.5 ) * sfFade( 90.0, px ) );
   rough = 0.0;
@@ -205,7 +209,7 @@ if ( vFinish.x > 0.5 ) {
       float k = vFinish.y - 2.0;
       vec2 q = vec2( mod( k, 4.0 ) < 1.5 ? vHsWorld.x : vHsWorld.z, vHsWorld.y - sfGround );
       diffuseColor.rgb = sfOutside( q, k > 3.5 ? sfAccent : 0.0, px, sfRough );
-      diffuseColor.rgb *= ( 1.0 - 0.25 * exp( - max( q.y, 0.0 ) * 8.0 ) ) * ( 1.0 - 0.3 * sfEave * smoothstep( 2.0, 2.6, y ) );
+      diffuseColor.rgb *= ( 1.0 - 0.25 * exp( - max( q.y, 0.0 ) * 8.0 ) ) * ( 1.0 - 0.3 * sfEave * step( sfEaveFrom, vHsWorld.y ) * smoothstep( 2.0, 2.6, y ) );
     } else {
       float up = vFinish.z;
       diffuseColor.rgb *= 1.0 - 0.3 * exp( - y * 7.0 ) * ( 1.0 - up );

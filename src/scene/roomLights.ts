@@ -176,7 +176,8 @@ if ( hsCount > 0 ) {
       vis = smoothstep( Pt.y, Pt.y + 0.06, al ) * ( 1.0 - smoothstep( Pt.z - 0.06, Pt.z, al ) ) * ( 1.0 - smoothstep( 2.1, 2.2, X.y ) );
       if ( vis <= 0.0 ) continue;
     }
-    // Kind: 0 point, 1 spot, 2 ceiling strip; +10 for light through a door (no in-room bounce term)
+    // Kind: 0 point, 1 spot, 2 ceiling strip, 3 line, 4 daylight, 5 out of a window; +10 for light through a door (no
+    // in-room bounce term)
     float sp = step( 9.5, Cl.w );
     float ty = Cl.w - 10.0 * sp;
     // For a line light the source is the strip's point nearest to the surface; for daylight within the opening's rectangle (in height too)
@@ -230,7 +231,7 @@ if ( hsCount > 0 ) {
       // daylight: spreads from the opening into the room (normal Pt.xyz); bright in front, fading deeper, a little even bounce
       float emit = clamp( dot( Pt.xyz, - l ), 0.0, 1.0 );
       direct = win * emit * ( 0.9 / ( 1.0 + 0.3 * d * d ) + 0.8 / ( 1.0 + 4.0 * d * d ) );
-      k = win * 0.1 + direct * ( 0.2 + 0.8 * nl );
+      k = win * 0.1 * step( ty, 4.5 ) + direct * ( 0.2 + 0.8 * nl );
     } else if ( ty < 0.5 || ty > 2.5 ) {
       // point and line: a bright pool around the source (near field, ~1 m) + a soft falloff spreading into the room + a
       // little even bounce. The light looks like it comes from the source, and the room still fills.
@@ -305,6 +306,8 @@ export interface RoomLight {
   /** Daylight (kind 4): the opening's normal facing the room and half its height */
   normal?: [number, number, number]
   halfH?: number
+  /** Light out of a window at night (kind 4 turned outwards): no even bounce, or the wall around the window would light up */
+  out?: boolean
   /** Alarm light (red in every room while the alarm is triggered; AlarmFlash pulses it) */
   alarm?: boolean
   /**
@@ -478,40 +481,90 @@ function daylightLights(level: Level, entities: Record<string, HassEntity>, sky:
   return out
 }
 
+/** Many lamps in one room make more light, but not as many times as much: levels off towards the average brightness cap */
+const soften = (c: THREE.Color, cap: number) => {
+  const s = (c.r + c.g + c.b) / 3
+  return s > 0 ? c.multiplyScalar((cap * (1 - Math.exp(-s / cap))) / s) : c
+}
+
+/** An opening of the house (window, glass door, open outer door) seen from outside at night */
+interface Opening {
+  it: Item
+  a: NonNullable<ReturnType<typeof apertureOf>>
+  /** How much light comes through: the shade, the glass */
+  pass: number
+  /** Summed color of the lamps in the room behind it */
+  color: THREE.Color
+  /** Away from the house */
+  nx: number
+  nz: number
+}
+function openingsOf(level: Level, entities: Record<string, HassEntity>, lamps: RoomLight[]): Opening[] {
+  const inner = lamps.filter((l) => l.type !== 4 && !l.portal)
+  return level.items.flatMap((it) => {
+    if (it.kind !== 'window' && it.kind !== 'door' && it.kind !== 'garageDoor') return []
+    const side = exteriorSide(it, level.rooms)
+    const a = side && apertureOf(it)
+    if (!a) return []
+    const pass = it.kind === 'window' ? shadePass(it, entities) : isWallOpening(it) || outerOpen(it, entities) ? 1 : isSlidingDoor(it) ? 0.85 : 0
+    const at = besideDoor(it, side, 0.4)
+    const from = inner.filter((l) => l.rects.some((r) => at.x > r.x && at.x < r.x + r.w && at.z > r.z && at.z < r.z + r.d))
+    const o = besideDoor(it, -side, 0.4)
+    return [{ it, a, pass, color: from.reduce((c, l) => c.add(l.color), new THREE.Color(0, 0, 0)), nx: a.horizontal ? 0 : Math.sign(o.x - a.line), nz: a.horizontal ? Math.sign(o.z - a.line) : 0 }]
+  })
+}
+
 /** Light out of a window at night: how far it reaches (m) and its strength against the lamps of the room */
 const GLOW_REACH = 5.5
-const GLOW_POWER = 1.9
+const GLOW_POWER = 1.35
 const MAX_GLOW = 10
 /**
  * At night a lit room shines out of its windows (and glass doors, open outer doors) onto the ground in front of the house:
  * one light per opening in the summed color of the room's lamps, spreading outwards like daylight does inwards (kind 4).
  */
-function windowGlow(level: Level, entities: Record<string, HassEntity>, lamps: (RoomLight & { power: number })[]): (RoomLight & { power: number })[] {
+function windowGlow(level: Level, entities: Record<string, HassEntity>, lamps: RoomLight[]): (RoomLight & { power: number })[] {
   const out: (RoomLight & { power: number })[] = []
-  for (const it of level.items) {
-    if (it.kind !== 'window' && it.kind !== 'door' && it.kind !== 'garageDoor') continue
-    const side = exteriorSide(it, level.rooms)
-    const a = side && apertureOf(it)
-    if (!a) continue
-    const pass = it.kind === 'window' ? shadePass(it, entities) : isWallOpening(it) || outerOpen(it, entities) ? 1 : isSlidingDoor(it) ? 0.85 : 0
-    if (pass < 0.05) continue
-    const inside = besideDoor(it, side, 0.4)
-    const from = lamps.filter((l) => l.rects.some((r) => inside.x > r.x && inside.x < r.x + r.w && inside.z > r.z && inside.z < r.z + r.d))
-    if (!from.length) continue
-    // Away from the house
-    const o = besideDoor(it, -side, 0.4)
-    const nx = a.horizontal ? 0 : Math.sign(o.x - a.line)
-    const nz = a.horizontal ? Math.sign(o.z - a.line) : 0
+  for (const { it, a, pass, color, nx, nz } of openingsOf(level, entities, lamps)) {
+    if (pass < 0.05 || color.r + color.g + color.b <= 0) continue
     const face = WALL_T / 2 + 0.02
     const hh = (a.y1 - a.y0) / 2
     const pos: [number, number, number] = a.horizontal ? [a.along, a.y0 + hh, a.line + nz * face] : [a.line + nx * face, a.y0 + hh, a.along]
     const rects = outdoorRegion(level, pos[0] + nx * GLOW_REACH * 0.5, pos[2] + nz * GLOW_REACH * 0.5, GLOW_REACH, true)
     if (!rects.length) continue
     const area = Math.max(0.35, Math.min(1.6, (2 * a.half * (a.y1 - a.y0)) / 1.44))
-    const color = from.reduce((c, l) => c.add(l.color), new THREE.Color(0, 0, 0)).multiplyScalar(pass * area * GLOW_POWER)
-    out.push({ key: `glow:${it.id}`, pos, range: GLOW_REACH, type: 4, rects, color, axis: a.horizontal ? [1, 0, 0, a.half] : [0, 0, 1, a.half], normal: [nx, 0, nz], halfH: hh, power: color.r + color.g + color.b })
+    soften(color, 2.6).multiplyScalar(pass * area * GLOW_POWER)
+    out.push({ key: `glow:${it.id}`, pos, range: GLOW_REACH, type: 4, out: true, rects, color, axis: a.horizontal ? [1, 0, 0, a.half] : [0, 0, 1, a.half], normal: [nx, 0, nz], halfH: hh, power: color.r + color.g + color.b })
   }
   return out
+}
+
+/** A pane of glass in the outer wall, seen from outside (scene/LitWindows.tsx) */
+export interface Pane {
+  id: string
+  /** Middle (local to its floor), width and height, heading of its outer side (radians) */
+  at: [number, number, number]
+  w: number
+  h: number
+  turn: number
+  /** What shines through it: black while the room behind it is dark */
+  color: THREE.Color
+}
+/** The windows and glass doors of a floor with the light of the rooms behind them; lamps: the floor's lights */
+export function litWindows(level: Level, entities: Record<string, HassEntity>, lamps: RoomLight[]): Pane[] {
+  return openingsOf(level, entities, lamps)
+    .filter(({ it }) => it.kind === 'window' || isSlidingDoor(it))
+    .map(({ it, a, pass, color, nx, nz }) => {
+      // Behind the sashes, in front of the shade: their frames stay dark against it
+      const line = a.line - (nx + nz) * 0.055
+      return {
+        id: it.id,
+        at: a.horizontal ? [a.along, (a.y0 + a.y1) / 2, line] : [line, (a.y0 + a.y1) / 2, a.along],
+        w: 2 * a.half - 0.06,
+        h: a.y1 - a.y0 - 0.06,
+        turn: Math.atan2(nx, nz),
+        color: soften(color, 1).multiplyScalar(Math.min(1, pass * 1.15)),
+      }
+    })
 }
 
 /**
@@ -802,6 +855,49 @@ export function computeRoomLights(level: Level, entities: Record<string, HassEnt
   return all
 }
 
+/**
+ * Lights of a floor that is not the open one: seen at night through the windows of the closed house, and below an open upper
+ * floor. One light per lit room (all its lamps together: nobody looks at them from close by), what stands outdoors, and the
+ * glow of the windows on the ground. dy: how far the floor is above the open one (m); street: as in computeRoomLights.
+ */
+export function floorLights(level: Level, entities: Record<string, HassEntity>, dy: number, street: number, local?: Record<string, true>): RoomLight[] {
+  const rooms = new Map<string, { light: RoomLight; sum: number }>()
+  const out: RoomLight[] = []
+  for (const l of computeRoomLights(level, entities, true, undefined, street, local)) {
+    // Light through an inner door cannot be told apart from out there
+    if (l.portal) continue
+    const light: RoomLight = { ...l, key: `${level.id}/${l.key}`, pos: [l.pos[0], l.pos[1] + dy, l.pos[2]], y: l.y && [l.y[0] + dy, l.y[1] + dy] }
+    const q = l.rects[0]
+    const room = q && !l.alarm && l.type !== 4 ? roomAt(level.rooms, q.x + q.w / 2, q.z + q.d / 2) : undefined
+    if (!room || isOutdoor(room)) {
+      out.push(light)
+      continue
+    }
+    const sum = l.color.r + l.color.g + l.color.b
+    const one = rooms.get(room.id)
+    if (!one) {
+      rooms.set(room.id, { light, sum })
+      out.push(light)
+      continue
+    }
+    const k = sum / (one.sum + sum || 1)
+    one.light.pos = [0, 1, 2].map((i) => one.light.pos[i] * (1 - k) + light.pos[i] * k) as [number, number, number]
+    one.light.color = one.light.color.clone().add(l.color)
+    one.light.range = Math.max(one.light.range, l.range, roomReach(l.rects))
+    one.light.type = 0
+    one.light.axis = undefined
+    one.sum += sum
+  }
+  return out
+}
+
+/** The open floor's lights with those of the other floors in one list: lamps before light through doors and glow, as many as the shader takes */
+export function addFloorLights(open: RoomLight[], others: RoomLight[]): RoomLight[] {
+  const minor = (l: RoomLight) => Boolean(l.portal) || l.type === 4
+  const all = [...open.filter((l) => !minor(l)), ...others.filter((l) => !minor(l)), ...open.filter(minor), ...others.filter(minor)]
+  return all.slice(0, HS_MAX)
+}
+
 const ALARM_RED = '#ff2a2a'
 /** Whether an alarm in the home is triggered (alarm_control_panel 'triggered'). */
 export const alarmTriggered = (entities: Record<string, HassEntity>) => Object.values(entities).some((e) => e.entity_id.startsWith('alarm_control_panel.') && e.state === 'triggered')
@@ -848,7 +944,7 @@ function joined(rects: Rect[], q: Rect, side: 'l' | 'r' | 't' | 'b') {
   })
 }
 
-const kindOf = (l: RoomLight) => l.type + (l.portal ? 10 : 0)
+const kindOf = (l: RoomLight) => (l.out ? 5 : l.type + (l.portal ? 10 : 0))
 
 /** Writes a light into its row (everything except its color, which fades: writeColor) */
 function writeRow(i: number, l: RoomLight) {

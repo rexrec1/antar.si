@@ -12,10 +12,10 @@ import type { FloorMaterial, Layout, Level, Rect, Room } from '@/model/types'
 import { isApartment, isStreetRoom } from '@/model/apartment'
 import { accentRooms } from '@/model/houseLook'
 import { cameraApi, cameraKey, DRAG_PX, roofView, useView } from './camera'
-import { enterRoom, houseClosed } from './enterRoom'
+import { closedHouse, enterRoom, houseClosed, pointAtHouse } from './enterRoom'
 import { addWhole } from './cameraFeed'
 import { markShadows } from './frame'
-import { useAmbient } from './kit/effects'
+import { useAmbient, WholeCtx } from './kit/effects'
 import { asUnit, BatchCtx, type Unit } from './kit/batch'
 import { C } from './kit/palette'
 import { mat, rng } from './kit/primitives'
@@ -129,7 +129,17 @@ function endOf(run: WallRun, end: 0 | 1, me: Room, indoor: Room[], runs: WallRun
 const stopAtWall = (e: ThreeEvent<PointerEvent | MouseEvent>) => {
   if (useLayout.getState().tool === 'select') e.stopPropagation()
 }
-const WALL_EVENTS = { onPointerDown: stopAtWall, onPointerMove: stopAtWall, onPointerOver: stopAtWall, onClick: stopAtWall, onDoubleClick: stopAtWall }
+const WALL_EVENTS = {
+  onPointerDown: stopAtWall,
+  onPointerMove: stopAtWall,
+  onPointerOver: (e: ThreeEvent<PointerEvent>) => {
+    stopAtWall(e)
+    pointAtHouse(true)
+  },
+  onPointerOut: () => pointAtHouse(false),
+  onClick: stopAtWall,
+  onDoubleClick: stopAtWall,
+}
 
 /**
  * Edit mode with the select tool: a click on a wall, a railing or the guide of a wall left out selects that wall
@@ -163,9 +173,10 @@ function raise(parts: Piece[], meshes: (THREE.Mesh | null)[], h: number) {
  * Wall height: all low in the plan view; an interior wall, depending on the setting, full height (not cut while the camera
  * turns, hides what is behind; default) or low (floor plan); an exterior wall is cut when facing the camera, else full.
  */
-function Wall({ run, interior, plan, innerFull, still, fps, roomId, picked, accent, paint }: { run: RunData; interior: boolean; plan: boolean; innerFull: boolean; still?: boolean; fps?: boolean; roomId: string; picked: boolean; accent: boolean; paint?: string }) {
+function Wall({ run, interior, plan, innerFull, shut, fps, roomId, picked, accent, paint }: { run: RunData; interior: boolean; plan: boolean; innerFull: boolean; shut?: ReturnType<typeof closedHouse>; fps?: boolean; roomId: string; picked: boolean; accent: boolean; paint?: string }) {
   const refs = useRef<(THREE.Mesh | null)[]>([])
   const batch = useContext(BatchCtx)
+  const whole = useContext(WholeCtx)
   const h = useRef(WALL_H)
   const { horizontal, side, line, a0, a1, cx, cz, openings } = run
   // The wall is centered on the room boundary: an exterior wall has full thickness (half of it outside), a shared interior
@@ -209,7 +220,7 @@ function Wall({ run, interior, plan, innerFull, still, fps, roomId, picked, acce
     const { camera } = state
     let target = WALL_H
     // In first person walk mode all walls are full height (no cut or low walls)
-    if (useView.getState().fps || roofView.covered) target = WALL_H
+    if (whole || useView.getState().fps || roofView.covered) target = WALL_H
     else if (plan) target = WALL_INNER_H
     else if (interior) target = innerFull ? WALL_H : WALL_INNER_H
     else {
@@ -255,7 +266,7 @@ function Wall({ run, interior, plan, innerFull, still, fps, roomId, picked, acce
             scale={interior || horizontal ? [len, p.y1 - p.y0, thick] : [thick, p.y1 - p.y0, len]}
             castShadow
             receiveShadow
-            {...(still ? {} : { ...WALL_EVENTS, onClick: (e: ThreeEvent<MouseEvent>) => pickWall(e, roomId, wallKey(run)) })}
+            {...(shut ?? { ...WALL_EVENTS, onClick: (e: ThreeEvent<MouseEvent>) => pickWall(e, roomId, wallKey(run)) })}
           />
         )
       })}
@@ -520,8 +531,8 @@ const wallNeighbors = (l: Level, me: Room, layout: Layout | null) =>
   (me.type === 'balcony' || me.type === 'terrace') && isApartment(layout) ? l.rooms.filter((r) => !isStreetRoom(r)) : l.rooms
 
 /**
- * With level the room is drawn statically (floors below the active floor, Scene > LowerLevels): that floor's walls, no
- * selection and no clicks. drop: how far below its floor it is drawn (a flat's street, Scene > Levels), for the drag plane.
+ * With level the room is drawn statically (floors above and below the active floor, Scene > Levels): that floor's walls, no
+ * selection, and clicks only as part of the closed house. drop: how far below its floor it is drawn (a flat's street, Scene > Levels), for the drag plane.
  */
 export function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { room: Room; rooms: Room[]; level?: Level; still?: boolean; drop?: number }) {
   // Inactive floor (Scene > Levels): not clickable or selectable; the component stays the same so a floor change does not rebuild it
@@ -679,7 +690,10 @@ export function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { r
     ;(e.target as unknown as Element).releasePointerCapture(e.pointerId)
     cameraApi.setEnabled(true)
   }
-  const handlers: ThreeElements['mesh'] = still ? {} : {
+  // Another floor takes the pointer only as part of the closed house (scene/enterRoom.ts)
+  const levelId = fixed?.id
+  const shut = useMemo(() => (still && levelId ? closedHouse(levelId) : undefined), [still, levelId])
+  const handlers: ThreeElements['mesh'] = shut ?? {
     onPointerDown: onDown,
     onPointerMove: onMove,
     onPointerUp: onUp,
@@ -713,7 +727,7 @@ export function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { r
       {!outdoor &&
         runs.map((r) => (
           // Its own key as an interior or exterior wall and with or without cladding: the batch reads the look once
-          <Wall key={`${r.side}${r.line.toFixed(3)}${r.a0.toFixed(3)}${r.interior ? 'i' : accent ? 'a' : ''}`} run={r} interior={r.interior} plan={plan} innerFull={innerFull} still={still} fps={fps && !still} roomId={room.id} picked={Boolean(picked) && wallKey(r) === picked} accent={accent} paint={room.paint} />
+          <Wall key={`${r.side}${r.line.toFixed(3)}${r.a0.toFixed(3)}${r.interior ? 'i' : accent ? 'a' : ''}`} run={r} interior={r.interior} plan={plan} innerFull={innerFull} shut={shut} fps={fps && !still} roomId={room.id} picked={Boolean(picked) && wallKey(r) === picked} accent={accent} paint={room.paint} />
         ))}
       {openRuns.map((r) => (
         <OpenGuide key={`o${r.side}${r.line.toFixed(3)}${r.a0.toFixed(3)}`} run={r} roomId={room.id} picked={Boolean(picked) && wallKey(r) === picked} />
@@ -740,7 +754,7 @@ export function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { r
                 scale={r.horizontal ? [a1 - a0, band, WALL_T] : [WALL_T, band, a1 - a0]}
                 castShadow
                 receiveShadow
-                {...(still ? {} : WALL_EVENTS)}
+                {...(shut ?? WALL_EVENTS)}
               />
             )
           })}

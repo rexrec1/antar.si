@@ -71,6 +71,24 @@ app's code, but not your data. Your entities, areas and plan are only loaded ove
   The development server (`npm run dev` with `HA_URL` in `.env.local`) proxies Home Assistant, so no CORS setting is
   needed there.
 
+## The first plan
+
+On the first visit Homescape lays out your home from Home Assistant's areas: rooms with furniture, doors and windows, and your
+devices in them. The better Home Assistant knows your home, the closer the plan is to it:
+
+1. **Areas** (**Settings > Areas, labels & zones**): one for every room, also for the garage, the terrace, the garden and the
+   driveway. Homescape tells from the name what kind of room it is, in 15 languages.
+2. **Floors** (on the same page): put every area on its floor and give the floor its level, 0 for the ground floor, 1 above it,
+   -1 for the basement. They become the floors of the plan, with stairs from one to the next.
+3. **Devices**: put each device into the area it stands in.
+
+A home with floors, or with seven rooms or more, becomes a house: a hall with the front door and the stairs, the living room next
+to the terrace, windows in the outer walls, the garage with its driveway. A smaller home is laid out in rows. Move, resize and
+turn everything in **Edit** until it looks like yours.
+
+To lay it out again after you have changed the areas, empty the plan in **Edit** (the eraser in the toolbar; a copy is kept) and
+press **Or set it up automatically from the Home Assistant areas**.
+
 ## Where your data lives
 
 Homescape has no server and no account, and your home stays in your network. To start from a picture of your home, see

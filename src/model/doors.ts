@@ -158,47 +158,56 @@ export function connectRooms(level: Level, halls: string[] = []): Item[] {
   }
   const union = (a: string, b: string) => parent.set(find(a), find(b))
 
-  // Existing doors already connect.
-  for (const it of level.items) {
-    if (it.kind !== 'door') continue
-    const { front, back } = doorSides(it, rooms)
-    if (front && back && front.id !== back.id) union(front.id, back.id)
-  }
-
   const hub = [...rooms].sort((a, b) => rank(a) - rank(b) || b.w * b.d - a.w * a.d)[0]
-  const edges: { a: Room; b: Room; len: number }[] = []
+  type Link = { a: Room; b: Room; len: number }
+  const inside: Link[] = []
+  const outward: Link[] = []
+  const grounds: Link[] = []
   for (let i = 0; i < rooms.length; i++)
     for (let j = i + 1; j < rooms.length; j++) {
       const [sh] = sharedWalls(rooms[i], rooms[j])
       if (!sh) continue
-      if (isOutdoor(rooms[i]) && isOutdoor(rooms[j])) union(rooms[i].id, rooms[j].id)
-      else edges.push({ a: rooms[i], b: rooms[j], len: sh.hi - sh.lo })
+      const out = Number(isOutdoor(rooms[i])) + Number(isOutdoor(rooms[j]))
+      ;(out === 2 ? grounds : out ? outward : inside).push({ a: rooms[i], b: rooms[j], len: sh.hi - sh.lo })
     }
 
   const added: Item[] = []
-  const failed = new Set<(typeof edges)[number]>()
+  const failed = new Set<Link>()
   let work: Level = { ...level, items: [...level.items] }
-  for (;;) {
-    const hubRoot = find(hub.id)
-    let best: { e: (typeof edges)[number]; par: Room; child: Room; score: number } | null = null
-    for (const e of edges) {
-      if (failed.has(e) || find(e.a.id) === find(e.b.id)) continue
-      const aHub = find(e.a.id) === hubRoot
-      const bHub = find(e.b.id) === hubRoot
-      // Grow from the hub: the side connected to the hub becomes the "main room".
-      const [par, child] = aHub ? [e.a, e.b] : bHub ? [e.b, e.a] : rank(e.a) <= rank(e.b) ? [e.a, e.b] : [e.b, e.a]
-      const score = (aHub || bHub ? 0 : 100) + rank(par) * 10 + rank(child) * 0.5 - e.len * 0.1
-      if (!best || score < best.score) best = { e, par, child, score }
+  const grow = (edges: Link[], outdoors: boolean) => {
+    // Existing doors already connect
+    for (const it of level.items) {
+      if (it.kind !== 'door') continue
+      const { front, back } = doorSides(it, rooms)
+      if (front && back && front.id !== back.id && (outdoors || (!isOutdoor(front) && !isOutdoor(back)))) union(front.id, back.id)
     }
-    if (!best) break
-    const door = placeDoor(work, best.child, best.par)
-    if (!door) {
-      failed.add(best.e)
-      continue
+    for (;;) {
+      const hubRoot = find(hub.id)
+      let best: { e: Link; par: Room; child: Room; score: number } | null = null
+      for (const e of edges) {
+        if (failed.has(e) || find(e.a.id) === find(e.b.id)) continue
+        const aHub = find(e.a.id) === hubRoot
+        const bHub = find(e.b.id) === hubRoot
+        // Grow from the hub: the side connected to the hub becomes the "main room".
+        const [par, child] = aHub ? [e.a, e.b] : bHub ? [e.b, e.a] : rank(e.a) <= rank(e.b) ? [e.a, e.b] : [e.b, e.a]
+        const score = (aHub || bHub ? 0 : 100) + rank(par) * 10 + rank(child) * 0.5 - e.len * 0.1
+        if (!best || score < best.score) best = { e, par, child, score }
+      }
+      if (!best) return
+      const door = placeDoor(work, best.child, best.par)
+      if (!door) {
+        failed.add(best.e)
+        continue
+      }
+      added.push(door)
+      work = { ...work, items: [...work.items, door] }
+      union(best.e.a.id, best.e.b.id)
     }
-    added.push(door)
-    work = { ...work, items: [...work.items, door] }
-    union(best.e.a.id, best.e.b.id)
   }
+  // Inside the house first: a front door and a door to the terrace do not make a way from the hall to the living room.
+  // The grounds are one: between a terrace and a garden there is no wall.
+  grow(inside, false)
+  for (const g of grounds) union(g.a.id, g.b.id)
+  grow(outward, true)
   return added
 }

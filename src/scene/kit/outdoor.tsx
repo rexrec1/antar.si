@@ -1,5 +1,5 @@
 import { useFrame, useThree, type ThreeElements } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useContext, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -11,7 +11,7 @@ import { U_FLIGHT, U_GAP, U_LANDING, U_SIZE, wallSides } from '@/model/stairs'
 import { roofView, useView } from '../camera'
 import { markShadows } from '../frame'
 import { charges, entitiesOf, useMotor } from './common'
-import { Glow, Mist, Spin, useAmbient, useEased, useLitMaterial, useWaterClock, useWhole } from './effects'
+import { Glow, Mist, Spin, useAmbient, useEased, useLitMaterial, useWaterClock, useWhole, WholeCtx } from './effects'
 import { C, shadeOf } from './palette'
 import { FenceHedge } from './plants'
 import { Ball, Box, Cyl, mat, rng } from './primitives'
@@ -2054,6 +2054,7 @@ const _wd = new THREE.Vector3()
 /** Wall height (same rule as devices.tsx > useWallHeight): low for interior walls and in plan view, cut down on an exterior wall facing the camera. */
 function useWallHeight(ref: React.RefObject<THREE.Group | null>, interior: boolean, full: number, apply: (h: number) => void) {
   const h = useRef(full)
+  const whole = useContext(WholeCtx)
   const invalidate = useThree((s) => s.invalidate)
   const innerFull = useView((s) => s.innerWalls === 'full')
   useEffect(() => invalidate(), [interior, innerFull, invalidate])
@@ -2063,7 +2064,7 @@ function useWallHeight(ref: React.RefObject<THREE.Group | null>, interior: boole
     if (!g) return
     let target = full
     // Full height in walk mode and while the roof is down (same as RoomMesh > Wall)
-    if (useView.getState().fps || roofView.covered) target = full
+    if (whole || useView.getState().fps || roofView.covered) target = full
     else if (useView.getState().plan) target = WALL_INNER_H
     else if (interior) target = innerFull ? full : WALL_INNER_H
     else {

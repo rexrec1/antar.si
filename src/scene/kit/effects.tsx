@@ -1,5 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useView } from '../camera'
 import { addWhole } from '../cameraFeed'
@@ -75,17 +75,27 @@ export function Wash({ length, depth, color, opacity, ...g }: GroupProps & { len
 }
 
 
+/*
+ * How the floor something stands on is drawn (Scene.tsx > Storey). Two contexts, so that lifting the lid wakes only what
+ * moves and not every wall.
+ */
+/** It is in the picture: the floors above the open one wait hidden while the house is open */
+export const ShownCtx = createContext(true)
+/** Its walls are never cut: it only shows as part of the closed house */
+export const WholeCtx = createContext(false)
+
 /**
  * Requests frames at a low rate while an ambient animation (steam, airflow, ripple, fan blades, vacuum) is active.
  * Not in lite mode: there the animation only advances while the camera moves.
  */
 export function useAmbient(active: boolean, slow = false) {
   const lite = useView((s) => s.lite)
+  const shown = useContext(ShownCtx)
   useEffect(() => {
-    if (!active || lite) return
+    if (!active || lite || !shown) return
     ambientEnter(slow)
     return () => ambientLeave(slow)
-  }, [active, lite, slow])
+  }, [active, lite, slow, shown])
 }
 
 /** Mist, steam and smoke: soft puffs that rise, spread and fade. */

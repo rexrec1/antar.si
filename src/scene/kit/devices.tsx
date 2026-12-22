@@ -1,6 +1,6 @@
 import { Billboard } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useContext, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { deviceClass, domainOf, isActive, lightColor, lightLevel, num } from '@/ha/derive'
 import { isSocketEntity, SOCKET_DOMAINS, socketCount } from '@/model/bindings'
@@ -14,7 +14,7 @@ import { useView } from '../camera'
 import { doorKey, useDoorTraffic } from '../doorTraffic'
 import { markShadows } from '../frame'
 import { entitiesOf, useRecent } from './common'
-import { Airflow, Glow, Mist, MusicNotes, Spin, StripGlow, useAmbient, useEased, useLitMaterial, useWhole, Wash } from './effects'
+import { Airflow, Glow, Mist, MusicNotes, Spin, StripGlow, useAmbient, useEased, useLitMaterial, useWhole, Wash, WholeCtx } from './effects'
 import { C } from './palette'
 import { bandGlowTexture, glowTexture, siriTexture, softRectTexture, woodGrainTexture } from './textures'
 import { Sconce } from './lamps'
@@ -1200,6 +1200,7 @@ const _d = new THREE.Vector3()
 /** How tall the wall around a door/window is: low for interior walls and in plan view, cut on outer walls facing the camera. */
 function useWallHeight(ref: React.RefObject<THREE.Group | null>, interior: boolean, apply: (h: number) => void) {
   const h = useRef(FULL_H)
+  const whole = useContext(WholeCtx)
   const invalidate = useThree((s) => s.invalidate)
   const innerFull = useView((s) => s.innerWalls === 'full')
   useEffect(() => invalidate(), [interior, innerFull, invalidate])
@@ -1211,7 +1212,7 @@ function useWallHeight(ref: React.RefObject<THREE.Group | null>, interior: boole
     let target = FULL_H
     // Full height in walk mode and while the roof is down (same as RoomMesh > Wall; otherwise the wall is full height but
     // the window stays at the cut height and disappears)
-    if (useView.getState().fps || roofView.covered) target = FULL_H
+    if (whole || useView.getState().fps || roofView.covered) target = FULL_H
     else if (useView.getState().plan) target = WALL_INNER_H
     else if (interior) target = innerFull ? FULL_H : WALL_INNER_H
     else {

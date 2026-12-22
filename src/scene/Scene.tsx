@@ -1,6 +1,6 @@
 import { AdaptiveDpr, CameraControls, CameraControlsImpl } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { SoundScape } from '@/audio/SoundScape'
 import { useHa } from '@/ha/store'
@@ -8,13 +8,14 @@ import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { localEntity, useLocalDevices } from '@/model/localDevices'
 import { usePlacement } from '@/model/placement'
 import type { HassEntity } from '@/ha/types'
-import type { Item, Level, Room } from '@/model/types'
+import type { Item, Layout, Level, Room } from '@/model/types'
 import { rectsOf } from '@/model/geometry'
 import { setGridHoles } from '@/model/pets'
 import { stairwellsOf } from '@/model/stairwell'
 import { useResting } from '@/ui/saverState'
 import { useHouseLook } from '@/ui/useHouseLook'
 import { cameraApi, FOV, useView } from './camera'
+import { addWhole } from './cameraFeed'
 import { CameraFeeds } from './CameraFeeds'
 import { CameraRig } from './CameraRig'
 import { Ground, RoomHandles } from './EditLayer'
@@ -23,6 +24,8 @@ import { dropFloors, isApartment, isStreetRoom, streetFloors } from '@/model/apa
 import { HomeFlight } from './HomeFlight'
 import { QuickAnchor } from './QuickAnchor'
 import { ItemNode } from './ItemNode'
+import { addStorey, floorsBelow, floorY, lidOf } from './floors'
+import { ShownCtx, WholeCtx } from './kit/effects'
 import { C } from './kit/palette'
 import { advanceSurface, setFacade, wallCap } from './kit/surface'
 import { contactKey, drawContact } from './contact'
@@ -42,7 +45,8 @@ import { Pets } from './Pets'
 import { setShadowTaps, softnessFor } from './shadows'
 import { StreetLife } from './StreetLife'
 import { BatchLayer, batchRef } from './BatchLayer'
-import { computeRoomLights, setLampGloss, setRoomLights, stepRoomLights } from './roomLights'
+import { LitWindows, usePanes } from './LitWindows'
+import { addFloorLights, computeRoomLights, floorLights, litWindows, setLampGloss, setRoomLights, stepRoomLights } from './roomLights'
 import { RoomMesh } from './RoomMesh'
 import { Roofs } from './Roofs'
 import { daylight, lightDebug, sunDirection, sunOf, sunStrength, sunWarmth, type RealSun } from './sun'
@@ -243,15 +247,25 @@ function useRealSun(): RealSun | null {
   }, [fps, theme, up, sunE, now])
 }
 
-/** Center of the floor and the radius covering it (at any sun angle): the shadow camera fits to it in walk mode. */
-function levelBounds(level: Level | null) {
-  const rs = (level?.rooms ?? []).flatMap(rectsOf)
+/**
+ * Center of the home (all its floors above the ground) and the radius covering it at any sun angle: the shadow camera fits
+ * to it. The same whichever floor is open, so opening another one changes neither the light nor its shadows.
+ */
+function homeCircle(layout: Layout | null, open: Level | null) {
+  const levels = (layout?.levels ?? []).filter((l) => l.id === open?.id || (l.elevation ?? 0) >= 0)
+  const rs = levels.flatMap((l) => l.rooms.flatMap(rectsOf))
   if (!rs.length) return { x: 0, z: 0, r: 16 }
   const minX = Math.min(...rs.map((q) => q.x))
   const maxX = Math.max(...rs.map((q) => q.x + q.w))
   const minZ = Math.min(...rs.map((q) => q.z))
   const maxZ = Math.max(...rs.map((q) => q.z + q.d))
-  return { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, r: Math.hypot(maxX - minX, maxZ - minZ) / 2 + 3 }
+  const floors = Math.max(0, ...levels.filter((l) => l.rooms.length).map((l) => l.elevation ?? 0))
+  return { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, r: Math.hypot(maxX - minX, maxZ - minZ) / 2 + 3 + floors * 1.5 }
+}
+const useHomeCircle = () => {
+  const layout = useLayout((s) => s.layout)
+  const level = useLayout((s) => activeLevel(s))
+  return useMemo(() => homeCircle(layout, level), [layout, level])
 }
 
 /**
@@ -266,8 +280,7 @@ function Lights({ night, shadows, real }: { night: boolean; shadows: boolean; re
   const sun = useRef<THREE.DirectionalLight>(null)
   const get = useThree((s) => s.get)
   const invalidate = useThree((s) => s.invalidate)
-  const level = useLayout((s) => activeLevel(s))
-  const bounds = useMemo(() => levelBounds(level), [level])
+  const bounds = useHomeCircle()
   const indoor = useFps((s) => s.indoor)
   const k = useRef(night ? 1 : 0)
   // Walk mode blend (0 bird's eye, 1 walk) and being indoors (eye adaptation)
@@ -552,6 +565,12 @@ function SunDisc({ dir, at, warmth }: { dir: [number, number, number]; at: { x: 
 /** Computes the room lights from the lamps that are on (when the plan, HA state or day/night changes); daylight too in walk mode. */
 function RoomLightSync({ night, real }: { night: boolean; real: RealSun | null }) {
   const level = useLayout((s) => activeLevel(s))
+  const layout = useLayout((s) => s.layout)
+  // The other floors that are in the picture: at night their lamps shine too
+  const closed = useView((s) => s.closed)
+  const lower = useView((s) => s.lowerFloors)
+  const roof = useView((s) => (s.exterior ? 'on' : s.roof))
+  const fps = useView((s) => s.fps)
   // A flat's street lamps and garden lights are down on the street (model/apartment.ts)
   const street = useLayout((s) => streetFloors(s.layout, activeLevel(s)) * FLOOR_H)
   const entities = useHa((s) => s.entities)
@@ -560,9 +579,14 @@ function RoomLightSync({ night, real }: { night: boolean; real: RealSun | null }
   const invalidate = useThree((s) => s.invalidate)
   useEffect(() => {
     const sky = real && !night ? { level: real.level, sun: real.dir, strength: real.strength } : undefined
-    setRoomLights(level ? computeRoomLights(level, entities, night, sky, street, local) : [])
+    const main = level ? computeRoomLights(level, entities, night, sky, street, local) : []
+    const others = !night || !layout || !level ? [] : [...(closed || fps ? lidOf(layout, level, fps ? 'on' : roof) : []), ...(lower || fps ? floorsBelow(layout, level) : [])]
+    const lights = others.map((l) => floorLights(l, entities, floorY(l, level!), streetFloors(layout, l) * FLOOR_H, local))
+    setRoomLights(others.length ? addFloorLights(main, lights.flat()) : main)
+    // Seen from outside the windows show where a light is on. A floor that is just lifted off keeps its own until it is gone
+    if (night && level) usePanes.setState((s) => ({ of: Object.assign({ ...s.of }, ...others.map((l, i) => ({ [l.id]: litWindows(l, entities, lights[i]) })), { [level.id]: litWindows(level, entities, main) }) }))
     invalidate()
-  }, [level, entities, night, real, street, local, invalidate])
+  }, [level, layout, closed, lower, roof, fps, entities, night, real, street, local, invalidate])
   // Lamps fade on and off instead of jumping
   useFrame((state, dt) => {
     if (stepRoomLights(dt)) state.invalidate()
@@ -596,13 +620,46 @@ const relatedOf = (it: Item, entities: Record<string, HassEntity>) =>
   it.extras?.length ? it.extras.map((id) => entities[id]).filter((e): e is HassEntity => Boolean(e)) : NONE
 
 /**
- * Floors: the active floor at y = 0, the others a floor height below or above it. In view mode the active floor and (when
- * the setting is on) the ground and upper floors below it ("show lower floors below"); a basement counts as underground.
- * In first person walk mode all floors (from outside the two storey home with its roof, the upper floor through the
- * stairwell). Every floor is drawn with the same components (RoomMesh, ItemNode); an inactive one only gets the `still`
- * flag: a floor change (on the stairs in walk mode) rebuilds nothing, only the group heights and the flag change (drawing
- * lower floors with separate components rebuilt hundreds of items on every switch and froze walk mode). The active floor's
- * group is named `level-active` (aiming in walk mode only looks at it).
+ * One floor. The floors above the open one belong to the closed house: Roofs.tsx lifts them off together with the roof
+ * (floors.ts > moveLid) and they wait hidden, in their place, while the home is open.
+ */
+function Storey({ levelId, y, above, active, children }: { levelId: string; y: number; above: boolean; active: boolean; children: ReactNode }) {
+  const ref = useRef<THREE.Group>(null)
+  const closed = useView((s) => s.closed)
+  useLayoutEffect(() => (ref.current ? addStorey({ group: ref.current, y, above }) : undefined), [y, above])
+  // A camera in the home sees the house with all its floors, also while they are lifted off (scene/CameraFeeds.tsx)
+  useEffect(() => {
+    if (!above) return
+    return addWhole(() => {
+      const g = ref.current
+      if (!g) return () => {}
+      const was = { visible: g.visible, y: g.position.y }
+      g.visible = true
+      g.position.y = y
+      return () => {
+        g.visible = was.visible
+        g.position.y = was.y
+      }
+    })
+  }, [y, above])
+  return (
+    <group ref={ref} name={active ? ACTIVE_LEVEL : undefined}>
+      <WholeCtx.Provider value={above}>
+        <ShownCtx.Provider value={!above || closed}>{children}</ShownCtx.Provider>
+      </WholeCtx.Provider>
+      <LitWindows levelId={levelId} />
+    </group>
+  )
+}
+
+/**
+ * Floors (floors.ts): the active floor at y = 0, the others a floor height below or above it: in view mode the ones below
+ * (when the setting is on) and, as part of the closed house, the ones above; a basement counts as underground. In first
+ * person walk mode all floors (from outside the two storey home with its roof, the upper floor through the stairwell).
+ * Every floor is drawn with the same components (RoomMesh, ItemNode); an inactive one only gets the `still` flag: a floor
+ * change (on the stairs in walk mode) rebuilds nothing, only the group heights and the flag change (drawing lower floors
+ * with separate components rebuilt hundreds of items on every switch and froze walk mode). The active floor's group is
+ * named `level-active` (aiming in walk mode only looks at it).
  * A flat's street (model/apartment.ts > dropFloors): street rooms sit in the `street` group at street level, items standing
  * on them are lowered by their own `drop` (an item dragged off the street is not remounted, which would end the drag). In a
  * house the drop is 0, so switching House / Apartment or the building floor only moves them.
@@ -611,15 +668,14 @@ function Levels({ night }: { night: boolean }) {
   const layout = useLayout((s) => s.layout)
   const level = useLayout((s) => activeLevel(s))
   const lower = useView((s) => s.lowerFloors)
+  const roof = useView((s) => (s.exterior ? 'on' : s.roof))
   const fps = useView((s) => s.fps)
   const entities = useHa((s) => s.entities)
   const local = useLocalDevices((s) => s.on)
   if (!layout || !level) return null
-  const e0 = level.elevation ?? 0
-  const shown = layout.levels.filter((l) => {
-    const e = l.elevation ?? 0
-    return l.id === level.id || fps || (lower && e < e0 && e >= 0)
-  })
+  const lid = lidOf(layout, level, roof)
+  const below = lower ? floorsBelow(layout, level) : []
+  const shown = layout.levels.filter((l) => l.id === level.id || fps || lid.includes(l) || below.includes(l))
   return (
     <>
       {shown.map((l) => {
@@ -627,7 +683,7 @@ function Levels({ night }: { night: boolean }) {
         const street = streetFloors(layout, l) * FLOOR_H
         const room = (r: Room) => <RoomMesh key={r.id} room={r} rooms={l.rooms} level={active ? undefined : l} still={!active} drop={dropFloors(layout, l, r) * FLOOR_H} />
         return (
-          <group key={l.id} name={active ? ACTIVE_LEVEL : undefined} position-y={((l.elevation ?? 0) - e0) * FLOOR_H}>
+          <Storey key={l.id} levelId={l.id} y={floorY(l, level)} above={!fps && lid.includes(l)} active={active}>
             {l.rooms.filter((r) => !isStreetRoom(r)).map(room)}
             <group name="street" position-y={-street}>
               {l.rooms.filter(isStreetRoom).map(room)}
@@ -644,7 +700,7 @@ function Levels({ night }: { night: boolean }) {
                 drop={street && dropFloors(layout, l, it) * FLOOR_H}
               />
             ))}
-          </group>
+          </Storey>
         )
       })}
     </>
@@ -675,14 +731,14 @@ function Contents() {
   const apartment = useLayout((s) => isApartment(s.layout))
   const groundY = apartment ? -flat * FLOOR_H : lower || fps ? -Math.max(0, level?.elevation ?? 0) * FLOOR_H : 0
   const edit = useLayout((s) => s.mode === 'edit')
-  const bounds = useMemo(() => levelBounds(level), [level])
+  const bounds = useHomeCircle()
 
   if (!level) return null
   return (
     <>
       <Lights night={night} shadows={!lite} real={real} />
       <FogRange />
-      <Weather />
+      <Weather ground={groundY} />
       <RoomLightSync night={night} real={real} />
       <ContactSync />
       <AlarmFlash />
