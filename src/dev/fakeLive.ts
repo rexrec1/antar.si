@@ -29,11 +29,14 @@ export const fakeUserData = {
   },
 }
 
-/** What the fake home has besides its lamp: entities, the device of each, and the answers to WebSocket commands by type */
+/** What the fake home has besides its lamp: entities, the device, area and model of each, and the answers to WebSocket commands by type */
 export const fakeHome = {
   entities: {} as Entities,
   devices: {} as Record<string, string>,
   areas: {} as Record<string, string>,
+  models: {} as Record<string, string>,
+  /** Areas a robot vacuum knows, by its entity */
+  cleanAreas: {} as Record<string, string[]>,
   /** Stream kinds its cameras offer, as Home Assistant reports them; webrtc: whether the offered WebRTC stream works */
   camera: { types: ['web_rtc'] as string[], webrtc: true },
   /** Answers to other commands (a value, or a function of the command); a missing one fails like an unknown command */
@@ -140,7 +143,7 @@ export async function fakeLive(areas: HaArea[] = []) {
       fakeCalls.push({ domain, service, data })
     },
     async registry() {
-      return { areas, entityArea: { ...fakeHome.areas }, skip: [], entityDevice: { ...fakeHome.devices } }
+      return { areas, entityArea: { ...fakeHome.areas }, skip: [], entityDevice: { ...fakeHome.devices }, entityModel: { ...fakeHome.models }, cleanAreas: { ...fakeHome.cleanAreas } }
     },
     async lengthUnit() {
       return 'km'

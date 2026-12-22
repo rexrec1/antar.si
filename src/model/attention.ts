@@ -61,7 +61,8 @@ export function troubleOf(e: HassEntity): { kind: AlertKind; level: AlertLevel }
   return null
 }
 
-export function attentionOf(levels: Level[], entities: Entities, now = Date.now()): HomeAlert[] {
+/** carried: phones and watches (model/deviceParts.ts), whose batteries are no matter of the home */
+export function attentionOf(levels: Level[], entities: Entities, now = Date.now(), carried: (id: string) => boolean = () => false): HomeAlert[] {
   const out: HomeAlert[] = []
   const places = new Map<string, { item: Item; level3d: Level; room?: Room }>()
   const climates = new Map<string, HassEntity>()
@@ -82,6 +83,7 @@ export function attentionOf(levels: Level[], entities: Entities, now = Date.now(
   for (const id in entities) {
     const e = entities[id]
     const d = domainOf(id)
+    if (carried(id)) continue
     const trouble = troubleOf(e)
     if (trouble) add(trouble.kind, trouble.level, e)
     else if ((d === 'cover' || d === 'binary_sensor') && OPEN_CLASS.includes(deviceClass(e)) && isActive(e)) open.push(e)

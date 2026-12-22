@@ -5,6 +5,7 @@ import { bindingsOf, ledOf, ledSource } from '@/model/bindings'
 import { BEAM, gardenLightDimensions, gardenLightScale, isSlidingDoor, isWallOpening, SOLAR_LIGHT, treeScale } from '@/model/catalog'
 import { apertureOf, besideDoor, doorSides, exteriorSide, isOutdoor, rectsOf, roomAt, WALL_H, WALL_T } from '@/model/geometry'
 import type { Item, ItemKind, Level, Rect, Room } from '@/model/types'
+import { isSashMotor } from '@/model/sashes'
 import { openNeighbors } from '@/model/walls'
 import { isStreetRoom, onStreet } from '@/model/apartment'
 import { STREET_LAMP_AUTO } from './kit/palette'
@@ -415,7 +416,7 @@ function shadePass(win: Item, entities: Record<string, HassEntity>) {
   if (type === 'none') return 1
   const cover = bindingsOf(win)
     .map((id) => entities[id])
-    .find((e) => e?.entity_id.startsWith('cover.'))
+    .find((e) => e?.entity_id.startsWith('cover.') && !isSashMotor(e))
   const at = Number(cover?.attributes.current_position)
   const pos = cover ? (Number.isFinite(at) ? at : cover.state === 'open' ? 100 : 0) / 100 : type === 'curtain' ? 0.9 : type === 'roller' ? 0.75 : 0
   const t = Number(cover?.attributes.current_tilt_position)

@@ -32,6 +32,15 @@ const roomAt = (L, x, z) => L.rooms.find((r) => x >= r.x && x <= r.x + r.w && z 
 const focus = async (roomId) => {
   await p.evaluate((id) => window.__homescape.focusRoom(id), roomId)
   await p.waitForTimeout(1700)
+  // The flight ends when the camera stands still: without a GPU it takes longer
+  let was = null
+  await until(async () => {
+    const c = await p.evaluate(() => window.__homescape.camera())
+    const here = [c.azimuth, c.distance, ...c.target].map((n) => n.toFixed(3)).join()
+    const rests = here === was
+    was = here
+    return rests
+  }, 12000)
 }
 const shot = (name) => p.screenshot({ path: `shots/world-${name}.png` })
 /** Waits for something that depends on a drawn frame: without a GPU one takes up to a second */
@@ -42,13 +51,14 @@ const until = async (fn, ms = 6000) => {
   }
   return false
 }
-/** Box of a part of the quick pill once the pill stands still (it follows the item with every drawn frame) */
+/** Box of a part of the quick pill once the pill shows and stands still (hidden until it has its place, then it follows the item with every drawn frame) */
 const still = async (selector, page = p, ms = 6000) => {
   let last = null
   for (const end = Date.now() + ms; Date.now() < end; ) {
     const box = await page.evaluate((s) => {
-      const r = document.querySelector(s)?.getBoundingClientRect()
-      return r?.width ? { x: r.x, y: r.y, width: r.width, height: r.height } : null
+      const el = document.querySelector(s)
+      const r = el?.getBoundingClientRect()
+      return r?.width && getComputedStyle(el).visibility === 'visible' ? { x: r.x, y: r.y, width: r.width, height: r.height } : null
     }, selector)
     if (box && last && Math.hypot(box.x - last.x, box.y - last.y) < 0.5) return box
     last = box

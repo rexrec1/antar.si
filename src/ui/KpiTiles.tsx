@@ -28,7 +28,7 @@ import { TimerChip } from './Timers'
 import { nameIn } from './shortName'
 import { tintIn } from './tints'
 import { useCameraList } from './useCameraList'
-import { fmt, type HomeLists, type Place, useHomeLists } from './useHome'
+import { fmt, type HomeLists, type Place, useHomeLists, useRoles } from './useHome'
 import { useWhereabouts } from './useHousehold'
 import { useWheelScrollX } from './useWheelScrollX'
 import { WeatherTile } from './WeatherTile'
@@ -195,7 +195,8 @@ function Places({ title, places, close, none, state }: { title: string; places: 
 /** Power now (ui/Energy.tsx). Hidden while no sensor measures the home, the grid or the sun. */
 function EnergyChip() {
   const entities = useHa((s) => s.entities)
-  const now = useMemo(() => energyNow(Object.values(entities)), [entities])
+  const roles = useRoles()
+  const now = useMemo(() => energyNow(Object.values(entities).filter((e) => !roles.get(e.entity_id)?.carried)), [entities, roles])
   if (now.home == null && now.solar == null && now.grid == null) return null
   return (
     <Chip id="kpi-energy" icon={Zap} label={t('Power now')} value={powerText(mainPower(now) ?? 0)} tint={now.solar && now.solar > 50 ? 'var(--ok)' : null}>

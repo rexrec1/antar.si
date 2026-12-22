@@ -217,7 +217,6 @@ export function Battery({ level, charging }: { level: number; charging?: boolean
   )
 }
 
-/** The map the robot draws of the home, refreshed while it drives */
 /**
  * The rooms Start cleans: all of them, or the ones picked here. A robot that could, but whose map is not matched with the
  * home's areas yet, says where to do it.
@@ -245,6 +244,7 @@ function RoomPick({ e, spots, picked, onPick }: { e: HassEntity; spots: CleanSpo
   )
 }
 
+/** The map the robot draws of the home, refreshed while it drives */
 function RobotMap({ e, busy }: { e: HassEntity; busy: boolean }) {
   const source = useHa((s) => s.source)
   const registry = useHa((s) => s.registry)

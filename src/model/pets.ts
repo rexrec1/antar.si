@@ -539,7 +539,8 @@ export function petPlaces(level: Level, species: Species): PetPlace[] {
         add(it, 'food', 0, d / 2 + REACH[species], 0, it.rot + Math.PI, 'stand')
         break
       case 'litterBox':
-        if (cat) add(it, 'litter', 0, 0, 0.06, it.rot, 'sit')
+        // In the globe of a self-cleaning one, else on the litter
+        if (cat) add(it, 'litter', 0, 0, it.variant === 'robot' ? 0.33 : 0.06, it.rot, it.variant === 'robot' ? 'lie' : 'sit')
         break
       case 'petToy':
         add(it, 'toy', 0, 0, 0, it.rot, 'stand')

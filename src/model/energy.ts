@@ -1,4 +1,4 @@
-import { deviceClass, domainOf, friendlyName, num } from '@/ha/derive'
+import { deviceClass, domainOf, friendlyName, num, watts } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
 import { plainName } from './doors'
 
@@ -68,14 +68,6 @@ function roleOf(name: string): Role | null {
   return { role: 'device', ...more }
 }
 
-/** Power of a sensor in watts; null when it has no value */
-export function watts(e: HassEntity): number | null {
-  const n = num(e.state)
-  if (n == null) return null
-  const unit = String(e.attributes.unit_of_measurement ?? 'W')
-  return unit === 'kW' ? n * 1000 : unit === 'MW' ? n * 1e6 : unit === 'mW' ? n / 1000 : n
-}
-
 /** The sensors that together tell one role: a total if there is one, else those that are not parts, else all parts */
 function telling(list: { e: HassEntity; r: Role }[]) {
   const total = list.filter((x) => x.r.total && !x.r.part)
@@ -101,8 +93,9 @@ export interface EnergyNow {
 /** Charge of the battery that feeds the home (not of a phone or a sensor): by the name of its system */
 const STORE = /powerwall|(home|house|storage|solar|inverter|energy) ?batter|batter\w* (storage|home|soc|state of charge)|(haus|heim|solar|strom)(speicher|batterie|akku)|batteriespeicher|speicher|bateria (domestica|solar|de casa)|batterie (domestique|solaire|maison)|batteria (domestica|casa|fotovolt|solare)|thuisbatterij|magazyn energii|hisn[aei] bateri|hranilnik|pylontech|luna ?2000|\bbyd\b|encharge|ev bataryasi|ev aku|накопител|домашн.. батаре|蓄電池|가정용 ?배터리|储能|होम बैटरी/
 const charge = new Map<string, boolean>()
-function storedOf(e: HassEntity): number | null {
-  if (domainOf(e.entity_id) !== 'sensor' || deviceClass(e) !== 'battery' || e.attributes.unit_of_measurement !== '%') return null
+/** Whether a sensor tells how full the battery of the home is */
+export function isHomeStore(e: HassEntity): boolean {
+  if (domainOf(e.entity_id) !== 'sensor' || deviceClass(e) !== 'battery' || e.attributes.unit_of_measurement !== '%') return false
   const key = `${e.entity_id}|${friendlyName(e)}`
   let is = charge.get(key)
   if (is === undefined) {
@@ -110,7 +103,7 @@ function storedOf(e: HassEntity): number | null {
     is = STORE.test(name) && !NOT_NOW.test(name)
     charge.set(key, is)
   }
-  return is ? num(e.state) : null
+  return is
 }
 
 /** Power flows of the home right now */
@@ -118,7 +111,7 @@ export function energyNow(entities: Iterable<HassEntity>): EnergyNow {
   const by = new Map<PowerRole, { e: HassEntity; r: Role }[]>()
   let stored: number | null = null
   for (const e of entities) {
-    stored ??= storedOf(e)
+    stored ??= isHomeStore(e) ? num(e.state) : null
     const r = powerRole(e)
     if (r) by.set(r.role, [...(by.get(r.role) ?? []), { e, r }])
   }

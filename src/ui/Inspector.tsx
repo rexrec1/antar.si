@@ -4,7 +4,8 @@ import { friendlyName, isActive } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import { bindingsOf, boundAnywhere, emitsLight, ledOf, ledSource } from '@/model/bindings'
 import { BEAM, BODY_COLORS, CATALOG, CONSOLE_LEN, consoleModel, GARAGE_DOOR, gardenLightDimensions, HINGED_DOOR, isSlidingDoor, isWallOpening, ITEM_PRESETS, OPENING_DOOR_H, OPENING_FULL_H, OPTIONS, RESIZABLE, RESIZABLE2, SLIDING_DOOR, sizeOf, TOP_COLORS, WALL_OPENING } from '@/model/catalog'
-import { extraFor, kindFor, modelName } from '@/model/generate'
+import { partsOf } from '@/model/deviceParts'
+import { extraFor, kindFor, modelName, rolesOf } from '@/model/generate'
 import { joins } from '@/model/recognize'
 import { doorSides, isOutdoor, rectsOf, openingMaxWidth, openingWallRun, roomArea, roomAt, WALL_IN, wallLengthAt, wallSnap, type Side } from '@/model/geometry'
 import { groupMates } from '@/model/groups'
@@ -1623,19 +1624,25 @@ function useUnboundDevices() {
     const skipped = new Set(registry?.skip ?? [])
     const areaName = new Map((registry?.areas ?? []).map((a) => [a.area_id, a.name]))
     const items = (levels ?? []).flatMap((l) => l.items)
+    const roles = rolesOf(registry, entities)
+    // Devices that came into the plan by another of their entities (the small picture of a camera)
+    const known = new Set(items.flatMap(bindingsOf).flatMap((id) => (['part', 'setting'].includes(roles.get(id)?.as ?? '') ? [registry?.entityDevice?.[id]] : [])))
     return Object.values(entities)
       .filter((e) => !skipped.has(e.entity_id) && !boundAnywhere(items, e.entity_id))
       .flatMap((e) => {
+        const role = roles.get(e.entity_id)
+        if (role && (role.as !== 'thing' || known.has(registry?.entityDevice?.[e.entity_id]))) return []
         const model = registry?.entityModel?.[e.entity_id] ?? ''
-        const kind = kindFor(e, model)
+        const kind = role?.kind ?? kindFor(e, model)
         if (!kind) return []
         // A sensor of a machine that is in the plan already (its door, its power) is no device of its own
         const device = registry?.entityDevice?.[e.entity_id]
         if (device && /^(sensor|binary_sensor|event)\./.test(e.entity_id) && items.some((i) => joins(i, e, kind) && bindingsOf(i).some((id) => registry?.entityDevice?.[id] === device))) return []
         // The model of the kind (HomePod mini) and a card name carrying the room's name are written to the item on placement
-        const extra = extraFor(kind, e, model)
-        const name = modelName(kind, friendlyName(e), areaName.get(registry?.entityArea[e.entity_id] ?? ''), extra.variant)
-        return [{ e, kind, extra: Object.keys(extra).length || name ? { ...extra, ...(name ? { name } : {}) } : undefined }]
+        const parts = partsOf(roles, e.entity_id)
+        const extra = { ...extraFor(kind, e, model), ...role?.extra, ...(parts.length ? { extras: parts } : {}) }
+        const name = modelName(kind, friendlyName(e), areaName.get(registry?.entityArea[e.entity_id] ?? ''), extra.variant) ?? role?.name
+        return [{ e, kind, name: name ?? friendlyName(e), extra: Object.keys(extra).length || name ? { ...extra, ...(name ? { name } : {}) } : undefined }]
       })
       .sort((a, b) => friendlyName(a.e).localeCompare(friendlyName(b.e), currentLang()))
   }, [entities, levels, registry])

@@ -53,6 +53,25 @@ export function isActive(e?: HassEntity): boolean {
   }
 }
 
+/** Power of a sensor in watts; null when it has no value */
+export function watts(e: HassEntity): number | null {
+  const n = num(e.state)
+  if (n == null) return null
+  const unit = String(e.attributes.unit_of_measurement ?? 'W')
+  return unit === 'kW' ? n * 1000 : unit === 'MW' ? n * 1e6 : unit === 'mW' ? n / 1000 : n
+}
+
+/** Whether a car or a battery is being charged: a charging contact, the state in words, the power that flows, else the switch */
+export function isCharging(all: HassEntity[]) {
+  const contact = all.find((e) => domainOf(e.entity_id) === 'binary_sensor' && deviceClass(e) === 'battery_charging')
+  if (contact) return isActive(contact)
+  const power = all.find((e) => domainOf(e.entity_id) === 'sensor' && deviceClass(e) === 'power' && num(e.state) != null)
+  if (power) return watts(power)! > 50
+  const words = all.filter((e) => domainOf(e.entity_id) === 'sensor' && !isUnavailable(e) && num(e.state) == null)
+  if (words.length) return words.some((e) => /^(ev |car |vehicle )?charging\b/i.test(e.state.replaceAll('_', ' ')))
+  return all.some((e) => domainOf(e.entity_id) !== 'sensor' && isActive(e))
+}
+
 /**
  * Whether a device is running: isActive always counts sensors as on (so the card shows a value); here a power sensor
  * above 8 W or a current above 0.05 A means running, other sensors (battery, temperature) do not count. A binary sensor
@@ -65,7 +84,7 @@ export function isRunning(e?: HassEntity) {
     const v = Number(e.state)
     const dc = deviceClass(e)
     if (!Number.isFinite(v)) return false
-    return dc === 'power' ? v > 8 : dc === 'current' ? v > 0.05 : false
+    return dc === 'power' ? watts(e)! > 8 : dc === 'current' ? v > 0.05 : false
   }
   if (d === 'binary_sensor') return RUN_CLASSES.includes(deviceClass(e) ?? '') && e.state === 'on'
   return isActive(e)
@@ -80,7 +99,7 @@ const AT_WORK = /^(run|running|washing|drying|rinsing|spinning|active|heating|pr
  */
 export function isBusy(all: HassEntity[]) {
   const power = all.find((e) => domainOf(e.entity_id) === 'sensor' && deviceClass(e) === 'power' && Number.isFinite(Number(e.state)))
-  if (power) return Number(power.state) > 8
+  if (power) return isRunning(power)
   return all.some((e) => {
     const d = domainOf(e.entity_id)
     if (d === 'vacuum') return e.state === 'cleaning'

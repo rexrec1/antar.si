@@ -8,6 +8,7 @@ import { isLightKind, isWallOpening } from '@/model/catalog'
 import { isOutdoor, ownsItem } from '@/model/geometry'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { formatNumber } from '@/i18n'
+import { rolesOf } from '@/model/generate'
 import type { Item, ItemKind, Level, Room } from '@/model/types'
 
 /* Derived home data the UI needs: room statistics, counters */
@@ -28,11 +29,19 @@ export function itemsOf(level: Level, roomId: string): Item[] {
   return map.get(roomId) ?? []
 }
 
-/** Entities of each Home Assistant area */
-function areaEntities(registry: HaRegistry | null, entities: Record<string, HassEntity>) {
+/** What each entity is to its device (model/deviceParts.ts): settings and parts of a device are no things of the home */
+export function useRoles() {
+  const registry = useHa((s) => s.registry)
+  const entities = useHa((s) => s.entities)
+  return rolesOf(registry, entities)
+}
+
+/** Entities of each Home Assistant area, without what a device says about its own electronics */
+export function areaEntities(registry: HaRegistry | null, entities: Record<string, HassEntity>) {
   const byArea = new Map<string, HassEntity[]>()
+  const roles = rolesOf(registry, entities)
   for (const [id, area] of Object.entries(registry?.entityArea ?? {})) {
-    if (!area || !entities[id]) continue
+    if (!area || !entities[id] || roles.get(id)?.as === 'setting') continue
     const list = byArea.get(area)
     if (list) list.push(entities[id])
     else byArea.set(area, [entities[id]])
@@ -131,7 +140,7 @@ export function useHomeLists(): HomeLists {
           if (id) out.open.push(place(entities[id]))
         }
         const main = item.entityId ? entities[item.entityId] : undefined
-        if (main && !running.has(main.entity_id) && !isLightKind(item.kind) && RUNNING.includes(domainOf(main.entity_id)) && isActive(main)) {
+        if (main && !running.has(main.entity_id) && !isLightKind(item.kind) && item.kind !== 'wallPanel' && RUNNING.includes(domainOf(main.entity_id)) && isActive(main)) {
           running.add(main.entity_id)
           out.running.push(place(main))
         }

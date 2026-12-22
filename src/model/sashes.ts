@@ -5,15 +5,19 @@ import type { Item } from './types'
 
 /*
  * Window sashes and their sensors. A window's sash opens with a bound window, opening or door contact sensor (or one
- * without a device class). A double window (Item.double, GitHub issue #7) has two sashes: the left one follows the first
+ * without a device class), or with the motor that opens the window itself (a cover of class window; every other cover is
+ * the shade in front of it). A double window (Item.double, GitHub issue #7) has two sashes: the left one follows the first
  * such sensor in binding order (main entity first, then the extras), the right one the second; with one sensor both
  * follow it. The card swaps the two (swapSashes).
  */
 
 const CONTACT = ['window', 'opening', 'door']
 
-/** Whether the entity opens a window sash: a binary contact sensor */
-export const isSashSensor = (e?: HassEntity): e is HassEntity => Boolean(e && domainOf(e.entity_id) === 'binary_sensor' && (deviceClass(e) === '' || CONTACT.includes(deviceClass(e))))
+/** A motor that opens the window itself, not its shade */
+export const isSashMotor = (e?: HassEntity) => Boolean(e && domainOf(e.entity_id) === 'cover' && deviceClass(e) === 'window')
+/** Whether the entity opens a window sash: a binary contact sensor, or the window's own motor */
+export const isSashSensor = (e?: HassEntity): e is HassEntity =>
+  Boolean(e && ((domainOf(e.entity_id) === 'binary_sensor' && (deviceClass(e) === '' || CONTACT.includes(deviceClass(e)))) || isSashMotor(e)))
 
 /** The window's sash sensors in binding order: [left, right] on a double window */
 export const sashSensorIds = (item: Item, entities: Record<string, HassEntity>) => bindingsOf(item).filter((id) => isSashSensor(entities[id]))

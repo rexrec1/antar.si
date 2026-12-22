@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { deviceClass, domainOf, isActive, lightColor, lightLevel, num } from '@/ha/derive'
 import { isSocketEntity, SOCKET_DOMAINS, socketCount } from '@/model/bindings'
-import { isSashSensor, sashesOpen } from '@/model/sashes'
+import { isSashMotor, isSashSensor, sashesOpen } from '@/model/sashes'
 import { BEAM, consoleModel, hingedDoorWidth, OPENING_DOOR_H, OPENING_FULL_H, OUTER_SHADE_COLOR, STRIP_PITCH, STRIP_WALL_Y, stripWidth, WALL_OPENING, WINDOW_BOTTOM, windowSize } from '@/model/catalog'
 import { APERTURE_INSET, inRoom, roomAt, WALL_CUT_H, WALL_H, WALL_IN, WALL_INNER_H, wallRuns, HALF_WALL_H, type Side } from '@/model/geometry'
 import { roofView } from '../camera'
@@ -13,6 +13,7 @@ import type { Room } from '@/model/types'
 import { useView } from '../camera'
 import { doorKey, useDoorTraffic } from '../doorTraffic'
 import { markShadows } from '../frame'
+import { entitiesOf, useRecent } from './common'
 import { Airflow, Glow, Mist, MusicNotes, Spin, StripGlow, useAmbient, useEased, useLitMaterial, useWhole, Wash } from './effects'
 import { C } from './palette'
 import { bandGlowTexture, glowTexture, siriTexture, softRectTexture, woodGrainTexture } from './textures'
@@ -1038,14 +1039,17 @@ export function PowerStrip({ v }: P) {
   )
 }
 
-/** Glass touch switch: a line of light, warm while on */
+/** Glass touch switch: a line of light, warm while on; the remote of a dimmer lights for a moment after a press */
 export function WallSwitch({ v }: P) {
-  const led = useLitMaterial('#9da3ad', v.on, C.sun, 1, 2.2)
+  const event = entitiesOf(v).find((e) => domainOf(e.entity_id) === 'event')
+  const pressed = useRecent(event?.state, 5000)
+  const on = v.on || pressed
+  const led = useLitMaterial('#9da3ad', on, C.sun, 1, 2.2)
   return (
     <group>
       <Box size={[0.088, 0.088, 0.012]} position={[0, 1.2, -0.063]} material={mat(C.white, { roughness: 0.12 })} radius={0.006} />
       <Box size={[0.036, 0.004, 0.003]} position={[0, 1.18, -0.0565]} material={led} shadow={false} />
-      {v.on && v.night && <Glow position={[0, 1.18, -0.04]} color={C.sun} opacity={0.4} size={0.14} />}
+      {on && v.night && <Glow position={[0, 1.18, -0.04]} color={C.sun} opacity={0.4} size={0.14} />}
     </group>
   )
 }
@@ -1492,18 +1496,20 @@ function Lever({ x, side }: { x: number; side: number }) {
 
 /** Window covering motor bound to the window (cover; main or related): opening % (current_position) and slat tilt % (current_tilt_position). */
 function coverOf(v: Visual) {
-  const e = v.domain === 'cover' ? { state: v.state, attributes: v.attrs } : v.related.find((x) => domainOf(x.entity_id) === 'cover')
+  const e = v.domain === 'cover' && !isSashMotor(v.main ?? undefined) ? { state: v.state, attributes: v.attrs } : v.related.find((x) => domainOf(x.entity_id) === 'cover' && !isSashMotor(x))
   if (!e) return null
   const st = e.state
   const pos = num(e.attributes.current_position) ?? (st === 'open' || st === 'opening' ? 100 : st === 'closing' ? 50 : 0)
   return { pos: Math.min(100, Math.max(0, pos)), tilt: num(e.attributes.current_tilt_position) }
 }
 
-/** Whether the window sash is open: from a bound window/opening sensor (a cover motor does not open the sash). */
+/** How far the window sash is open (0-1): from a bound window/opening sensor or the window's own motor (the motor of a shade does not open it). */
 function sashOpen(v: Visual) {
   const contact = (dc: string) => dc === '' || ['window', 'opening', 'door'].includes(dc)
-  if (v.domain === 'binary_sensor' && v.on && contact(String(v.attrs.device_class ?? ''))) return true
-  return v.related.some((e) => domainOf(e.entity_id) === 'binary_sensor' && contact(deviceClass(e)) && isActive(e))
+  if (v.domain === 'binary_sensor' && v.on && contact(String(v.attrs.device_class ?? ''))) return 1
+  const e = [v.main, ...v.related].find((x) => x && isSashSensor(x) && isActive(x))
+  if (!e) return 0
+  return isSashMotor(e) ? (num(e.attributes.current_position) ?? 100) / 100 : 1
 }
 
 /** Open states of a window's sash sensors in binding order (main entity first), for a double window's two sashes */
@@ -1785,7 +1791,7 @@ export function Window({ v }: P) {
   // A double window (Item.double) has two sashes hinged at the outer edges, each following its own sensor (model/sashes.ts).
   const dbl = !v.fixed && Boolean(v.double)
   const [openL, openR] = dbl ? sashesOpen(sashStates(v)) : [false, false]
-  const sash = useEased(!v.fixed && !dbl && sashOpen(v) ? -0.5 : 0)
+  const sash = useEased(v.fixed || dbl ? 0 : -0.5 * sashOpen(v))
   const sashL = useEased(openL ? -0.5 : 0)
   const sashR = useEased(openR ? -0.5 : 0)
   // Each sash of a double window: half the glass, less the gap in the middle

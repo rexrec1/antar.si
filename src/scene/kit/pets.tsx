@@ -1,9 +1,12 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
+import { domainOf, num } from '@/ha/derive'
 import { PetBody } from '../PetBody'
 import { restState } from '../petAnim'
 import { petKey, usePetLive } from '../petLive'
 import { petLook, type Species } from '../petModel'
+import { entitiesOf } from './common'
+import { Glow, Spin, useLitMaterial } from './effects'
 import { C } from './palette'
 import { Ball, Box, Cyl, lathe, mat, Shape, shape, tube } from './primitives'
 import type { Visual } from './visual'
@@ -138,6 +141,7 @@ export function PetBowl({ v }: P) {
 /** Litter box: open (rimmed tray, litter, scoop) or covered (domed, flap at the front). Color from Item.body. */
 export function LitterBox({ v }: P) {
   const c = bedColor(v, '#c9c5bc')
+  if (v.opts.variant === 'robot') return <LitterRobot v={v} />
   if (v.opts.variant === 'covered')
     return (
       <group>
@@ -153,6 +157,52 @@ export function LitterBox({ v }: P) {
       <Box size={[0.44, 0.02, 0.34]} position={[0, 0.105, 0]} color="#ecdfc2" radius={0.01} shadow={false} />
       <Box size={[0.54, 0.035, 0.44]} position={[0, 0.13, 0]} color={soft(c, 0.88)} radius={0.017} />
       <Box size={[0.07, 0.008, 0.1]} position={[0.31, 0.004, 0.08]} color={soft(c, 0.75)} radius={0.003} />
+    </group>
+  )
+}
+
+/** A globe with a round opening towards +z and four ribs, so its turning can be seen */
+const DRUM_R = 0.245
+const drum = () => {
+  const open = 0.62
+  const at = (a: number, r = DRUM_R): [number, number] => [Math.sin(a) * r, Math.cos(a) * r]
+  const out = Array.from({ length: 19 }, (_, i) => at(open + ((Math.PI - open) * i) / 18))
+  return lathe('litter-drum', [...out, ...[...out].reverse().map(([r, y]): [number, number] => [r * 0.93, y * 0.93])], 40)
+}
+const CLEANING = /^(cleaning|ccp|emptying|in[ _]progress|on)$/i
+const NEEDS_YOU = /^(error|problem|paused|dfs|df[12]|.*full.*|.*jam.*)$/i
+
+/**
+ * Self-cleaning litter box (56 x 48 cm, 72 cm tall): a globe on a base with the waste drawer. While it cleans, the globe
+ * turns and the light in front is amber; blue when it is ready, red when it waits for someone (drawer full, stuck).
+ */
+function LitterRobot({ v }: P) {
+  const c = bedColor(v, '#c9c5bc')
+  const all = entitiesOf(v)
+  const cleaning = v.bound ? all.some((e) => CLEANING.test(e.state) && domainOf(e.entity_id) !== 'switch') : v.on
+  const full = all.some((e) => NEEDS_YOU.test(e.state) || (domainOf(e.entity_id) === 'sensor' && /waste|drawer/.test(e.entity_id) && (num(e.state) ?? 0) >= 90))
+  const led = useLitMaterial('#9aa0ab', v.bound && !v.unavailable, cleaning ? C.sun : full ? C.alarm : C.cool, 1, 2)
+  const shell = lighter(c, 0.45)
+  return (
+    <group>
+      <Box size={[0.52, 0.2, 0.44]} position={[0, 0.1, 0]} color={c} radius={0.05} />
+      <Box size={[0.36, 0.11, 0.012]} position={[0, 0.095, 0.219]} color={soft(c, 0.9)} radius={0.01} shadow={false} />
+      <Box size={[0.1, 0.012, 0.012]} position={[0, 0.13, 0.228]} color={soft(c, 0.7)} radius={0.005} shadow={false} />
+      <Box size={[0.14, 0.008, 0.004]} position={[0, 0.176, 0.221]} material={led} shadow={false} />
+      <group position={[0, 0.45, 0]} scale={[1, 1, 0.9]}>
+        <Spin speed={cleaning ? 0.9 : 0}>
+          <Shape g={drum()} rotation-x={Math.PI / 2} color={shell} />
+          {[0, 1, 2, 3].map((i) => (
+            <group key={i} rotation-z={(i * Math.PI) / 2}>
+              <Box size={[0.035, 0.012, 0.26]} position={[0, DRUM_R - 0.004, -0.02]} color={soft(shell, 0.86)} radius={0.005} shadow={false} />
+            </group>
+          ))}
+          <mesh position={[0, 0, Math.cos(0.62) * DRUM_R]} geometry={shape('litter-rim', () => new THREE.TorusGeometry(Math.sin(0.62) * DRUM_R, 0.011, 10, 48))} material={mat(soft(c, 0.62))} />
+        </Spin>
+        <Cyl r={0.19} rTop={0.205} h={0.07} position={[0, -0.12, 0]} color="#e2d3b2" segments={32} shadow={false} />
+      </group>
+      <Box size={[0.3, 0.05, 0.05]} position={[0, 0.215, 0.2]} color={soft(c, 0.82)} radius={0.02} shadow={false} />
+      {v.bound && !v.unavailable && v.night && <Glow position={[0, 0.176, 0.25]} color={cleaning ? C.sun : full ? C.alarm : C.cool} opacity={0.35} size={0.2} />}
     </group>
   )
 }

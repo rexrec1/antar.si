@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { deviceClass, domainOf, isActive, isWorking, num } from '@/ha/derive'
+import { deviceClass, domainOf, isActive, isCharging, isWorking, num } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
 import { markShadows } from '../frame'
 import { useAmbient } from './effects'
@@ -38,6 +38,12 @@ export function measured(v: Visual, unit: string) {
 
 /** Whether a machine is at work (derive.ts > isWorking) */
 export const atWork = (v: Visual) => isWorking(entitiesOf(v))
+
+/** Whether a charger charges or a battery takes a charge; without entities: switched on */
+export const charges = (v: Visual) => (v.bound ? isCharging(entitiesOf(v)) : v.on)
+
+/** Whether a computer-like device is up: a reading of it is enough, a plug or a contact has to be on */
+export const isUp = (v: Visual) => (v.bound ? !v.unavailable && (v.domain === 'sensor' || v.on) : v.on)
 
 /** Whether a climate device cools at the moment (else it heats) */
 export function cools(v: Visual) {

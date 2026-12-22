@@ -5,6 +5,7 @@ import { deviceClass, domainOf, isActive, num } from '@/ha/derive'
 import { currentLang, formatNumber } from '@/i18n'
 import { WALL_H } from '@/model/geometry'
 import { markShadows } from '../frame'
+import { entitiesOf, isUp } from './common'
 import { Airflow, Glow, Mist, MusicNotes, Ripple, Spin, useAmbient, useEased, useLitMaterial } from './effects'
 import { Fire } from './fire'
 import { FloorHeat } from './floorHeat'
@@ -1262,10 +1263,11 @@ export function Router({ v }: P) {
  */
 export function Nas({ v }: P) {
   const body = bodyOf(v, '#2a2c33')
-  const power = useLitMaterial('#5a5f70', v.on, '#4f9dff', 1, 2.4)
-  const a = useLitMaterial('#5a5f70', v.on, '#4f9dff', 1, 2.4)
-  const b = useLitMaterial('#5a5f70', v.on, '#4f9dff', 1, 2.4)
-  const blink = useBlink(v.on, BLINK_PEAK)
+  const up = isUp(v)
+  const power = useLitMaterial('#5a5f70', up, '#4f9dff', 1, 2.4)
+  const a = useLitMaterial('#5a5f70', up, '#4f9dff', 1, 2.4)
+  const b = useLitMaterial('#5a5f70', up, '#4f9dff', 1, 2.4)
+  const blink = useBlink(up, BLINK_PEAK)
   const F = 0.119
   return (
     <group>
@@ -1290,8 +1292,13 @@ export function Nas({ v }: P) {
   )
 }
 
-/** Whether the printer is printing: state 'printing' (may be a sensor) or a non-sensor main entity that is on. */
-const isPrinting = (v: Visual) => /^printing$/i.test(v.state) || (v.on && v.domain !== 'sensor')
+/** Whether the printer is printing: a state in words says so ("printing", "running" of a 3D printer), else a contact or a switch is on. */
+const PRINTING = /^(printing|running|prepar(e|ing)|slicing|busy|in[ _]progress)$/i
+function isPrinting(v: Visual) {
+  if (!v.bound) return v.on
+  const words = entitiesOf(v).filter((e) => domainOf(e.entity_id) === 'sensor' && num(e.state) == null)
+  return words.length ? words.some((e) => PRINTING.test(e.state)) : v.on && v.domain !== 'sensor'
+}
 
 /** Inkjet / laser printer (~19 cm): body, scanner lid, output slot and tray, control panel; paper comes out while printing. */
 function PaperPrinter({ v, printing }: P & { printing: boolean }) {

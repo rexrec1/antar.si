@@ -69,7 +69,7 @@ import { TimerList } from './Timers'
 import { inkOn, lightFill, tintIn, tintOf } from './tints'
 import { clockText, dayText, useClock } from './useClock'
 import { useCameraList } from './useCameraList'
-import { fmt, itemsOf, roomAir, useHomeLists } from './useHome'
+import { areaEntities, fmt, itemsOf, roomAir, useHomeLists, useRoles } from './useHome'
 
 /*
  * Dashboard: the "Dashboard" tab of the top bar. The rooms of every floor as cards, with a direct control on each device
@@ -551,31 +551,26 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
   const levels = useMemo(() => [...(layout?.levels ?? [])].sort((a, b) => (a.elevation ?? 0) - (b.elevation ?? 0)), [layout])
   const all = useMemo(() => Object.values(entities), [entities])
 
-  const byArea = useMemo(() => {
-    const m = new Map<string, HassEntity[]>()
-    for (const [id, area] of Object.entries(registry?.entityArea ?? {})) {
-      if (!area || !entities[id]) continue
-      if (!m.has(area)) m.set(area, [])
-      m.get(area)!.push(entities[id])
-    }
-    return m
-  }, [registry, entities])
+  const byArea = useMemo(() => areaEntities(registry, entities), [registry, entities])
+  // The lock of a charging cable or the door of a dishwasher is none of the home's (model/deviceParts.ts)
+  const roles = useRoles()
+  const isSetting = (e: HassEntity) => roles.get(e.entity_id)?.as === 'setting'
 
   const bound = useMemo(() => new Set(levels.flatMap((l) => l.items.flatMap(bindingsOf))), [levels])
   const planLights = useMemo(() => [...new Set(levels.flatMap((l) => l.items.flatMap(itemLightIds)))].map((id) => entities[id]).filter((e): e is HassEntity => Boolean(e)), [levels, entities])
   const lightsOn = planLights.filter(isActive)
   const alarm = all.find((e) => e.entity_id.startsWith('alarm_control_panel.'))
   const scenes = all.filter((e) => e.entity_id.startsWith('scene.') || e.entity_id.startsWith('script.')).slice(0, 16)
-  const locks = all.filter((e) => e.entity_id.startsWith('lock.'))
+  const locks = all.filter((e) => e.entity_id.startsWith('lock.') && !isSetting(e))
   const cameras = useCameraList()
-  const safety = all.filter((e) => e.entity_id.startsWith('binary_sensor.') && ['smoke', 'gas', 'carbon_monoxide', 'moisture', 'safety', 'problem'].includes(deviceClass(e)))
+  const safety = all.filter((e) => e.entity_id.startsWith('binary_sensor.') && ['smoke', 'gas', 'carbon_monoxide', 'moisture', 'safety', 'problem'].includes(deviceClass(e)) && !isSetting(e))
   // Doors and windows of the plan (their sensors, garage doors and gates), and open ones that are not in it
   const lists = useHomeLists()
-  const openings = [...lists.open.map((p) => p.e), ...all.filter((e) => e.entity_id.startsWith('binary_sensor.') && ['door', 'window', 'opening', 'garage_door'].includes(deviceClass(e)) && e.state === 'on' && !bound.has(e.entity_id))]
-  const power = useMemo(() => energyNow(all), [all])
+  const openings = [...lists.open.map((p) => p.e), ...all.filter((e) => e.entity_id.startsWith('binary_sensor.') && ['door', 'window', 'opening', 'garage_door'].includes(deviceClass(e)) && e.state === 'on' && !bound.has(e.entity_id) && (roles.get(e.entity_id)?.as ?? 'thing') === 'thing')]
+  const power = useMemo(() => energyNow(all.filter((e) => !roles.get(e.entity_id)?.carried)), [all, roles])
   // Without a meter for the whole home: the devices that are measured
   const watts = mainPower(power) ?? (power.devices.length ? power.devices.reduce((a, d) => a + d.watts, 0) : null)
-  const media = all.filter((e) => e.entity_id.startsWith('media_player.') && isActive(e))
+  const media = all.filter((e) => e.entity_id.startsWith('media_player.') && isActive(e) && !isSetting(e))
   const todos = useTodoLists().filter((e) => !isUnavailable(e))
   const timers = all.some((e) => e.entity_id.startsWith('timer.') && !isUnavailable(e))
   const calendars = all.some((e) => e.entity_id.startsWith('calendar.') && !isUnavailable(e))
@@ -583,7 +578,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
   // Average temperature of the indoor rooms (a terrace or garden sensor reads the weather, not the home)
   const avgTemp = useMemo(() => averageTemp(levels.flatMap((l) => l.rooms.filter((r) => !isOutdoor(r)).map((r) => roomAir(r, l, entities, (r.areaId && byArea.get(r.areaId)) || []).temp))), [levels, entities, byArea])
   const CONTROL = ['light', 'switch', 'fan', 'cover', 'climate', 'media_player', 'lock', 'humidifier', 'vacuum', 'lawn_mower', 'valve', 'water_heater', 'siren']
-  const unplaced = all.filter((e) => CONTROL.includes(domainOf(e.entity_id)) && !bound.has(e.entity_id) && !registry?.skip.includes(e.entity_id))
+  const unplaced = all.filter((e) => CONTROL.includes(domainOf(e.entity_id)) && !bound.has(e.entity_id) && !registry?.skip.includes(e.entity_id) && (roles.get(e.entity_id)?.as ?? 'thing') === 'thing')
 
   const open = (item: Item, level: Level) => {
     const L = useLayout.getState()

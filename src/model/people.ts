@@ -74,6 +74,8 @@ export interface PeoplePlan {
 
 /** Motion and presence sensors */
 const PRESENCE = ['motion', 'occupancy', 'presence']
+/** What a camera recognizes beside people: a car in the garage or a parcel at the door is nobody */
+const NOBODY = /vehicle|animal|package|parcel|vozil|zival|paket|fahrzeug|\btier|[_ ](car|dog|cat|pet|bird|avto|pes|macka)([_ ]|$)/i
 /** After motion ends the person stays in that room this long (so brief motion does not make them leave at once) */
 export const HOLD_MS = 3 * 60_000
 /** Sleeping hours (without motion people are in bed at these hours even when night mode is not set) */
@@ -85,7 +87,11 @@ const lateNight = (now: number) => {
 /** The sensor's room: the room of the item it is bound to in the plan, else its HA area (if a room is linked to it). */
 function sensorRoom(level: Level, registry: HaRegistry | null | undefined, id: string) {
   const it = level.items.find((i) => bindingsOf(i).includes(id))
-  if (it) return roomAt(level.rooms, it.x, it.z)?.id
+  if (it) {
+    const room = roomAt(level.rooms, it.x, it.z)
+    // Whoever a camera sees in front of the house is a visitor, the wind or a neighbor
+    return room && isOutdoor(room) && (it.kind === 'camera' || it.kind === 'doorbell') ? undefined : room?.id
+  }
   const area = registry?.entityArea[id]
   return area ? level.rooms.find((r) => r.areaId === area)?.id : undefined
 }
@@ -170,7 +176,7 @@ export function roomSignals(level: Level, entities: Entities, registry: HaRegist
     }
   }
   for (const e of Object.values(entities)) {
-    if (!e.entity_id.startsWith('binary_sensor.') || !PRESENCE.includes(String(e.attributes.device_class))) continue
+    if (!e.entity_id.startsWith('binary_sensor.') || !PRESENCE.includes(String(e.attributes.device_class)) || NOBODY.test(e.entity_id)) continue
     if (e.state !== 'on' && e.state !== 'off') continue
     const changed = changedAt(e.entity_id)
     if (e.state === 'off' && now - changed > HOLD_MS) continue

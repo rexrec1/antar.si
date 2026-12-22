@@ -4,6 +4,7 @@ import { useHa } from '@/ha/store'
 import { attentionOf, type HomeAlert } from '@/model/attention'
 import { useLayout } from '@/model/layoutStore'
 import { useClock } from './useClock'
+import { useRoles } from './useHome'
 
 /*
  * The alerts of the home for the interface (model/attention.ts), without the ones put off on this device: "Remind me
@@ -42,11 +43,12 @@ export function useAttention(): HomeAlert[] {
   const levels = useLayout((s) => s.layout?.levels)
   const entities = useHa((s) => s.entities)
   const until = useLater((s) => s.until)
+  const roles = useRoles()
   // Something becomes "open for too long" without a state change: looked at every minute
   const now = useClock()
   return useMemo(() => {
     if (!levels) return NONE
-    const list = attentionOf(levels, entities, now.getTime()).filter((a) => a.level === 'danger' || !((until[a.id] ?? 0) > now.getTime()))
+    const list = attentionOf(levels, entities, now.getTime(), (id) => Boolean(roles.get(id)?.carried)).filter((a) => a.level === 'danger' || !((until[a.id] ?? 0) > now.getTime()))
     return list.length ? list : NONE
-  }, [levels, entities, until, now])
+  }, [levels, entities, until, now, roles])
 }

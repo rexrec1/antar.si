@@ -93,10 +93,10 @@ const COMPANION: Partial<Record<ItemKind, string[]>> = {
   pixelClock: ['light', 'temperature', 'humidity', 'battery'],
 }
 
-/** Suggestion score: a domain that fits the kind +3, a good companion +2, in the same HA area as the room +2. */
-export function suggestScore(kind: ItemKind, e: HassEntity, areaId: string | null | undefined, entityArea: Record<string, string | null>) {
+/** Suggestion score: of the same device as what is bound +6, a domain that fits the kind +3, a good companion +2, in the same HA area as the room +2. */
+function suggestScore(kind: ItemKind, e: HassEntity, areaId: string | null | undefined, entityArea: Record<string, string | null>, mate: boolean) {
   const d = domainOf(e.entity_id)
-  let s = 0
+  let s = mate ? 6 : 0
   if (CATALOG[kind].domains.includes(d)) s += 3
   const comp = COMPANION[kind]
   if (comp && (comp.includes(deviceClass(e)) || comp.includes(d))) s += 2
@@ -140,6 +140,7 @@ function BoundRow({ item, id, main, e }: { item: Item; id: string; main: boolean
 function EntityPicker({ item, room, onClose }: { item: Item; room?: Room; onClose: () => void }) {
   const entities = useHa((s) => s.entities)
   const entityArea = useHa((s) => s.registry?.entityArea)
+  const entityDevice = useHa((s) => s.registry?.entityDevice)
   const items = useLayout((s) => activeLevel(s)?.items)
   const [q, setQ] = useState('')
   const bound = bindingsOf(item)
@@ -154,13 +155,12 @@ function EntityPicker({ item, room, onClose }: { item: Item; room?: Room; onClos
     return m
   }, [items, item.id])
 
-  const scored = useMemo(
-    () =>
-      Object.values(entities)
-        .map((e) => ({ e, s: suggestScore(item.kind, e, room?.areaId, entityArea ?? {}) }))
-        .sort((a, b) => b.s - a.s || friendlyName(a.e).localeCompare(friendlyName(b.e), currentLang())),
-    [entities, entityArea, item.kind, room?.areaId],
-  )
+  const scored = useMemo(() => {
+    const devices = new Set(bindingsOf(item).flatMap((id) => entityDevice?.[id] ?? []))
+    return Object.values(entities)
+      .map((e) => ({ e, s: suggestScore(item.kind, e, room?.areaId, entityArea ?? {}, devices.has(entityDevice?.[e.entity_id] ?? '')) }))
+      .sort((a, b) => b.s - a.s || friendlyName(a.e).localeCompare(friendlyName(b.e), currentLang()))
+  }, [entities, entityArea, entityDevice, item, room?.areaId])
   const hasSuggestions = scored.some((x) => x.s > 0)
   const [all, setAll] = useState(!hasSuggestions)
 

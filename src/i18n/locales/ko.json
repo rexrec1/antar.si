@@ -1981,6 +1981,7 @@
  "Select the rooms and items in the area; Delete removes them all": "영역 안의 방과 아이템을 선택해요. Delete 키로 모두 삭제돼요",
  "Select the wall": "벽 선택",
  "Selection": "선택",
+ "Self-cleaning": "자동 청소",
  "Send to dock": "도크로 보내기",
  "Sensor": "센서",
  "sensor": "센서",

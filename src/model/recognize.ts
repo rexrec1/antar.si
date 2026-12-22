@@ -88,6 +88,7 @@ const NAMED: Named[] = [
   { kind: 'parcelBox', words: /kargo (kutu|dolab)|parcel ?(box|locker)|package ?box|delivery box|paketbox|paketkasten|buzon de paquetes|boite a colis|box (per )?pacchi|pakketbox|pakketbrievenbus|paczkomat|skrzynka na paczki|caixa de encomendas|paketnik|paketomat|(omarica|skrinjica) za pakete|посылк|почтомат|宅配ボックス|택배함|快递(柜|箱)|पार्सल/, domains: ['lock', 'binary_sensor', 'sensor', 'cover'] },
   { kind: 'mailbox', words: /posta kutusu|mail ?box|letter ?box|post ?box|briefkasten|buzon|boite aux lettres|cassetta (delle lettere|postale)|brievenbus|skrzynka (na listy|pocztowa)|caixa de correio|postni nabiralnik|nabiralnik|почтовый ящик|郵便受け|ポスト|우편함|信箱|邮箱|डाक/, domains: ['binary_sensor', 'sensor'] },
   { kind: 'petDoor', words: /kedi kapisi|kopek kapisi|(pet|cat|dog) ?(door|flap)|katzenklappe|hundeklappe|gatera|puerta para (gatos|perros)|chatiere|gattaiola|kattenluik|klapka dla (kota|psa)|porta para (gatos|caes)|macja loputa|vrata za (macko|psa)|дверца для (кошк|собак)|ペットドア|펫 ?도어|宠物门/, domains: ['lock', 'binary_sensor'] },
+  { kind: 'litterBox', words: /kedi (kumu|tuvalet)|litter ?(box|robot)|katzen(klo|toilette)|arenero|litiere|lettiera|kattenbak|kuweta dla kota|caixa de areia|macj[ei] (stranisc|wc)|кошачий туалет|猫トイレ|고양이 ?화장실|猫砂盆/, domains: ['sensor', 'switch', 'binary_sensor'], classes: ['enum', 'weight', 'problem', ''] },
   { kind: 'chickenCoop', words: /kumes|chicken ?(coop|door)|\bcoop\b|huhner|huehner|gallinero|poulailler|pollaio|kippenhok|kurnik|galinheiro|kokosnjak|kurnik|курятник|鶏小屋|닭장|鸡舍/, domains: ['cover', 'binary_sensor', 'switch'] },
   { kind: 'greenhouse', words: /\bsera\b|greenhouse|gewachshaus|gewaechshaus|invernadero|\bserre\b|\bserra\b|broeikas|\bkas\b|szklarnia|estufa de plantas|rastlinjak|steklenjak|теплиц|温室|온실|ग्रीनहाउस/, domains: ['sensor', 'cover', 'switch', 'binary_sensor'], classes: ['temperature', 'humidity', 'door', 'window', 'opening', 'moisture', ''] },
   { kind: 'gardenShed', words: /bahce kulube|garden ?shed|tool ?shed|\bshed\b|gartenhaus|geratehaus|geraetehaus|cobertizo|abri de jardin|casetta (da giardino|attrezzi)|tuinhuis|schuur|domek (ogrodowy|narzedziowy)|barraca de jardim|vrtna (uta|hisica|lopa)|orodjarn|садовый домик|сарай|物置|창고|工具房/, domains: ['binary_sensor', 'lock'] },
@@ -164,8 +165,15 @@ export function namedKind(e: HassEntity): ItemKind | null | undefined {
   return undefined
 }
 
+const APPLIANCES: ItemKind[] = ['dishwasher', 'dryer', 'washer', 'wineFridge', 'freezer', 'fridge', 'oven', 'rangeHood', 'stove', 'multicooker']
+/** The household machine whose name the entity carries, whatever the entity is: also its lamp and its child lock (deviceParts.ts) */
+export const machineOf = (e: HassEntity): ItemKind | undefined => {
+  const n = text(e)
+  return NAMED.find((r) => APPLIANCES.includes(r.kind) && r.words.test(n) && !r.not?.test(n))?.kind
+}
+
 /** Kinds that take any number of entities of the same kind: breakers of a fuse box, thermometers of a tank, pump, light and heater of a pool */
-const GATHERS: ItemKind[] = ['pool', 'hotTub', 'fuseBox', 'bufferTank', 'manifold', 'ventilation', 'heatPump', 'beehive', 'sauna', 'greenhouse', 'homeBattery', 'irrigation']
+const GATHERS: ItemKind[] = ['pool', 'hotTub', 'fuseBox', 'powerMeter', 'bufferTank', 'manifold', 'ventilation', 'heatPump', 'beehive', 'sauna', 'greenhouse', 'homeBattery', 'irrigation']
 /** One machine with several entities (its plug, its door, its power): one of each domain, the sensors as they come */
 const MACHINES: ItemKind[] = [
   'washer', 'dryer', 'dishwasher', 'fridge', 'freezer', 'wineFridge', 'oven', 'stove', 'rangeHood', 'multicooker', 'standMixer', 'woodStove', 'treadmill', 'exerciseBike', 'smartGarden',

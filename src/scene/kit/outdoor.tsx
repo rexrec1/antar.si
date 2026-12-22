@@ -10,7 +10,7 @@ import { APERTURE_INSET, WALL_CUT_H, WALL_H, WALL_INNER_H, WALL_T } from '@/mode
 import { U_FLIGHT, U_GAP, U_LANDING, U_SIZE, wallSides } from '@/model/stairs'
 import { roofView, useView } from '../camera'
 import { markShadows } from '../frame'
-import { useMotor } from './common'
+import { charges, entitiesOf, useMotor } from './common'
 import { Glow, Mist, Spin, useAmbient, useEased, useLitMaterial, useWaterClock, useWhole } from './effects'
 import { C, shadeOf } from './palette'
 import { FenceHedge } from './plants'
@@ -1123,14 +1123,17 @@ function anemometerGeometry() {
 
 /**
  * Weather station (~1.6 m): post, white stacked radiation shield, small solar panel; an arm on top with a wind vane at one
- * end (turns to wind_bearing if present) and a cup anemometer at the other. While bound the anemometer spins slowly
- * (proportional to wind_speed if present).
+ * end (turns to the wind's bearing if known) and a cup anemometer at the other. While bound the anemometer spins slowly
+ * (with the wind's speed if known). Both come from a weather entity or from the station's own sensors.
  */
 export function WeatherStation({ v }: P) {
   const body = v.unavailable ? DIM : C.white
-  const wind = num(v.attrs.wind_speed)
-  const bearing = num(v.attrs.wind_bearing)
-  const speed = v.bound && !v.unavailable ? 1.6 + Math.min(40, wind ?? 10) * 0.12 : 0
+  const sensor = (dc: string) => entitiesOf(v).find((e) => domainOf(e.entity_id) === 'sensor' && deviceClass(e) === dc)
+  const gauge = sensor('wind_speed')
+  const kmh = { 'm/s': 3.6, mph: 1.609, kn: 1.852, 'ft/s': 1.097 }[String(gauge?.attributes.unit_of_measurement ?? v.attrs.wind_speed_unit)] ?? 1
+  const wind = num(gauge ? gauge.state : v.attrs.wind_speed)
+  const bearing = num(sensor('wind_direction')?.state ?? v.attrs.wind_bearing)
+  const speed = v.bound && !v.unavailable ? (wind === 0 ? 0 : 1.6 + Math.min(40, (wind ?? 10) * kmh) * 0.12) : 0
   return (
     <group>
       <Cyl r={0.1} h={0.03} position={[0, 0.015, 0]} color="#5a6072" segments={18} />
@@ -1343,12 +1346,12 @@ export function Awning({ v }: P) {
 
 /**
  * EV charger (wall item, back at -z; 0.9-1.5 m): box with rounded corners, dark front panel, LED ring, coiled cable and
- * plug below. LED: neutral when not bound, green when bound and idle (ready), blue and pulsing while charging (v.on);
- * dimmed when unavailable.
+ * plug below. LED: neutral when not bound, green when bound and idle (ready), blue and pulsing while charging (its power,
+ * its state in words or its switch: derive.ts > isCharging); dimmed when unavailable.
  */
 export function EvCharger({ v }: P) {
-  const charging = v.bound && v.on && !v.unavailable
-  const ready = v.bound && !v.on && !v.unavailable
+  const charging = charges(v) && !v.unavailable
+  const ready = v.bound && !charging && !v.unavailable
   const color = charging ? '#3d8bff' : ready ? C.ok : '#e3e6ef'
   const led = useMemo(
     () => new THREE.MeshStandardMaterial({ color, emissive: charging || ready ? color : '#000000', emissiveIntensity: charging || ready ? 1.4 : 0, roughness: 0.4 }),

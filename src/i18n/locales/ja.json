@@ -1981,6 +1981,7 @@
  "Select the rooms and items in the area; Delete removes them all": "範囲内の部屋とアイテムを選択します。Deleteですべて削除されます",
  "Select the wall": "壁を選択",
  "Selection": "選択",
+ "Self-cleaning": "自動清掃",
  "Send to dock": "ドックに戻す",
  "Sensor": "センサー",
  "sensor": "センサー",

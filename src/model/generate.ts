@@ -4,11 +4,12 @@ import { lower, tc } from '@/i18n'
 import { bindingsOf, TV_BACKLIGHT, withBinding } from './bindings'
 import { CATALOG, CONSOLE_LEN, STRIP_SIZES, stripWidth } from './catalog'
 import { APERTURE_INSET, isAperture, isOutdoor, WALL_IN, wallRuns } from './geometry'
+import { deviceRoles, partsOf } from './deviceParts'
 import { connectRooms, foldName, keywords as kw, nameText, plainName, ROOM_WORDS } from './doors'
-import { powerRole } from './energy'
+import { isHomeStore, powerRole } from './energy'
 import { isSoil, plantName, potsOf } from './plants'
 import { FLOOR_HEATING, joins, namedExtra, namedKind } from './recognize'
-import { blocksDoor, CEILING, checkItem, footprints, layerOf, surfaceAt } from './rules'
+import { blocksDoor, CEILING, checkItem, DESK_ONLY, footprints, layerOf, SURFACE_Y, surfaceAt } from './rules'
 import { uid } from './ids'
 import type { FloorMaterial, Item, ItemKind, Layout, Room } from './types'
 
@@ -57,6 +58,8 @@ const LED_STRIP = kw(/\bled|led\b|strip|şerit|streifen|ruban|striscia|taśma|л
 const WALL = kw(/wall|duvar|wand|pared|mural|parete|muur|ścienn|scienn|настенн|壁|벽|दीवार|stensk|\bsteni?\b/)
 const WALL_LIGHT = kw(/aplik|applique|aplique|wandleuchte|wandlampe|wandlamp|kinkiet|arandela|настенный светильник|ブラケットライト|벽등|壁灯|stensk[aei] (luc|svetil)/)
 const MIRROR = kw(/ayna|mirror|spiegel|espejo|miroir|specchio|lustro|espelho|зеркал|ミラー|鏡|거울|镜|दर्पण|आईना|ogledal/)
+/** Boxes and sticks that bring films to a television of any make */
+const STREAMER = /apple ?tv|chromecast|google tv streamer|fire ?(tv|stick)|\broku\b(?! ?tv)|nvidia shield|shield (android )?tv|\bmi ?box\b|\bkodi\b|streaming ?box|stream ?tv ?box|set ?top/
 const DESK_LAMP =
   kw(/masa lamba|desk lamp|schreibtischlampe|schreibtischleuchte|lámpara de escritorio|lampara de escritorio|lampe de bureau|lampada da scrivania|bureaulamp|lampka biurkowa|luminária de mesa|настольная лампа|デスクライト|台灯|डेस्क लैंप|namizn[aei] (luc|svetil|lamp)/)
 const FLOOR_LAMP =
@@ -143,7 +146,7 @@ const WALL_SWITCH =
 const VALVE = kw(/\btrv\b|vana|valve|ventil\b|v[aá]lvula|valvol|vanne|zaw[oó]r|głowica|glowica|клапан|вентиль|バルブ|밸브|阀|वाल्व|termostatsk[aei] glav|\bglavic/)
 const WATER = kw(/su|water|wasser|agua|água|\beau\b|acqua|woda|wody|вод|水|물|पानी|\bvod[aeo]\b|\bvodn/)
 const MAIN = kw(/ana vana|main|haupt|principal|hoofd|główny|glowny|главн|元栓|메인|总阀|मुख्य|glavn/)
-const MOTORCYCLE = kw(/motosiklet|motor|scooter|vespa|\bmoto\b|motocic|motocykl|roller|skuter|мотоцикл|скутер|байк|バイク|オートバイ|오토바이|스쿠터|摩托|मोटरसाइकिल|स्कूटर/)
+const MOTORCYCLE = kw(/motosiklet|motor(?!ola)|scooter|vespa|\bmoto\b|motocic|motocykl|roller|skuter|мотоцикл|скутер|байк|バイク|オートバイ|오토바이|스쿠터|摩托|मोटरसाइकिल|स्कूटर/)
 const SCOOTER = kw(/scooter|vespa|roller|skuter|скутер|スクーター|스쿠터|踏板|स्कूटर/)
 const CAR =
   kw(/araba|araç|arac|\bcar\b|\bauto\b|coche|carro|voiture|samoch[oó]d|машина|автомобил|クルマ|自動車|자동차|汽车|爱车|गाड़ी|tesla|bmw|audi|mercedes|toyota|renault|fiat|volkswagen|\bvw\b|togg|hyundai|\bkia\b|ford|peugeot|skoda|honda|volvo|polestar|byd|\bavto(mobil)?\b|\bvozil[oa]\b/)
@@ -363,17 +366,17 @@ let ctx: { room: Room; rooms: Room[] } | null = null
 const SHIFTS = [0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.5, -1.5]
 
 /**
- * Adds a template item. Doors are placed before furniture; an item in front of a door is shifted along its own axis
- * (along the wall for wall items), and skipped when there is no room.
+ * Adds a template item. Doors are placed before furniture; an item in front of a door, or where an earlier one had to move
+ * to, is shifted along its own axis (along the wall for wall items), and skipped when there is no room.
  */
 function add(items: Item[], kind: ItemKind, p: { x: number; z: number; rot: number }, y?: number) {
   const it: Item = { id: uid('it'), kind, x: p.x, z: p.z, rot: p.rot, y }
-  if (!blocksDoor(items, it)) {
+  const level = ctx && { id: 'gen', name: '', rooms: ctx.rooms, items }
+  if (!blocksDoor(items, it) && (!level || checkItem(level, it).ok)) {
     items.push(it)
     return it
   }
-  if (ctx) {
-    const level = { id: 'gen', name: '', rooms: ctx.rooms, items }
+  if (ctx && level) {
     for (const d of SHIFTS) {
       const cand = { ...it, x: p.x + d * Math.cos(p.rot), z: p.z - d * Math.sin(p.rot) }
       if (!inRoom(ctx.room, cand.x, cand.z) || blocksDoor(items, cand)) continue
@@ -636,7 +639,7 @@ export function kindFor(e: HassEntity, model = ''): ItemKind | null {
   const dc = String(e.attributes.device_class ?? '')
   // Settings of a device that look like one
   if (d === 'light' && /segment/.test(n)) return null
-  if (d === 'switch' && /adguard|alarm|permit|dreamview|music mode|zigbee|bridge|güncelle|update|sonoff_10023|do not disturb|child lock|auto.?update|led indicator/.test(n)) return null
+  if (d === 'switch' && /adguard|alarm|permit|dreamview|music mode|zigbee|bridge|güncelle|update|sonoff_10023|do not disturb|child lock|auto.?update|led indicator|internet ?(access|zugang)|wake on lan|\bwol\b|\bpoe\b|port ?forward|parental|\bwi ?fi\b|\bwlan\b|\bvpn\b/.test(n)) return null
   // Machines and special devices by name (recognize.ts)
   const named = namedKind(e)
   if (named !== undefined) return named
@@ -677,8 +680,8 @@ export function kindFor(e: HassEntity, model = ''): ItemKind | null {
       if (GRILL.test(n)) return 'grill'
       if (EV_CHARGER.test(n)) return 'evCharger'
       if (FLOOR_HEATING.test(n)) return 'thermostat'
-      // A garage door opener; the garage's light and sockets are not its door
-      if (GARAGE.test(n) && !any(LAMP, OUTLET, FAN, SPACE_HEATER, HEATER, COMPUTER, SPEAKER, SIREN).test(n)) return 'garageDoor'
+      // A garage door opener: the name says door, or nothing but garage. The garage's light, pump and sockets are not its door
+      if (GARAGE.test(n) && (OPENER.test(n) || !/\s/.test(friendlyName(e).trim())) && !any(LAMP, OUTLET, FAN, SPACE_HEATER, HEATER, COMPUTER, SPEAKER, SIREN).test(n)) return 'garageDoor'
       // The boiler hangs on the wall with its own model; radiators are grouped with it
       if (BOILER.test(n)) return 'boiler'
       // Towel warmer before radiator: a "towel radiator" is a towel warmer
@@ -724,6 +727,9 @@ export function kindFor(e: HassEntity, model = ''): ItemKind | null {
       if (LAMP.test(n)) return 'floorLamp'
       return 'plug'
     case 'media_player':
+      // Accounts and pages that play are no things
+      if (/\bspotify\b|browser ?mod|\bplex\b|jellyfin|\bemby\b/.test(`${n} ${foldName(model)}`)) return null
+      if (STREAMER.test(`${n} ${foldName(model)}`)) return 'streamingBox'
       if (/homepod|home pod/.test(`${n} ${foldName(model)}`)) return 'homepod'
       if (/soundbar|sonos arc|sonos beam|playbar/.test(`${n} ${foldName(model)}`)) return 'soundbar'
       if (PROJECTOR.test(n)) return 'projector'
@@ -777,6 +783,7 @@ export function kindFor(e: HassEntity, model = ''): ItemKind | null {
       if (dc === 'garage' || (GARAGE.test(n) && !['window', 'shutter', 'blind', 'shade', 'curtain'].includes(dc))) return 'garageDoor'
       if (dc === 'gate' || GATE.test(n)) return 'drivewayGate'
       if (dc === 'awning' || AWNING.test(n)) return 'awning'
+      if (dc === 'window' && ROOF_WINDOW.test(n)) return 'skylight'
       return /garage|door|gate/.test(dc) ? 'door' : 'window'
     case 'binary_sensor':
       if (dc === 'window') return 'window'
@@ -799,13 +806,21 @@ export function kindFor(e: HassEntity, model = ''): ItemKind | null {
       if (['carbon_dioxide', 'pm25', 'aqi', 'volatile_organic_compounds'].includes(dc)) return 'airQuality'
       // The panels themselves lie on the roof (houseLook.ts > solarOf); their inverter hangs in the house
       if (dc === 'power' ? powerRole(e)?.role === 'solar' : dc === 'energy' && SOLAR.test(n)) return 'solarInverter'
+      if (dc === 'power' ? powerRole(e)?.role === 'battery' : isHomeStore(e)) return 'homeBattery'
       return dc === 'temperature' ? 'tempSensor' : null
     default:
       return null
   }
 }
 
+/** A window in the roof, opened by its motor */
+const ROOF_WINDOW = kw(/skylight|velux|roof ?window|dachfenster|dachflaechenfenster|dachluke|strešn|stresn|lucernario|claraboya|fenetre de toit|dakraam|okno dachow|claraboia|мансардн|天窓|천창|天窗/)
+
+/** What each entity is to the device it comes from (deviceParts.ts): a camera with its sensors and switches is one item */
+export const rolesOf = (registry: HaRegistry | null | undefined, entities: Entities) => deviceRoles(registry, entities, kindFor)
+
 /** A garage's big door, as opposed to the door between the garage and the house */
+const OPENER = kw(/door|open|gate|garagentor|\btor\b|port[aeo]|puerta|deur|brama|drzwi|vrat|kapi|ворот|двер|ドア|扉|シャッター|문|门|門|दरवाज/)
 const GATE_LIKE = kw(/garage ?door|garagentor|garazn[aei]|porton|porte de garage|porta garage|garagedeur|brama|portao|garaj kapi|гаражн.. ворота/)
 
 /** Model of the kind as told by the entity: HomePod mini or HomePod ("mini" in the model or the name), and so on. */
@@ -856,6 +871,7 @@ function surfaceSpot(here: Item[], kind: ItemKind, kinds: ItemKind[], fits: (c: 
 
 /** Preferred surfaces of devices placed on surfaces (automatic plan): kitchen appliances on the counter, speakers on the unit... */
 const ON_SURFACE: Partial<Record<ItemKind, ItemKind[]>> = {
+  smartButton: ['nightstand', 'coffeeTable', 'shoeCabinet', 'desk', 'dresser', 'tvUnit', 'roundTable', 'kitchenCounter'],
   coffeeMachine: ['kitchenCounter'],
   kettle: ['kitchenCounter'],
   microwave: ['kitchenCounter'],
@@ -1017,8 +1033,10 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
   const stripStem = new Map<string, string>()
   const stemOf = (id: string) => id.replace(/[_-]?\d+$/, '')
 
+  // What only sets a device up stays out, what goes to its item follows at the end
+  const roles = rolesOf(registry, entities)
   const candidates = Object.values(entities)
-    .filter((e) => !skip.has(e.entity_id) && DOMAIN_ORDER.includes(domainOf(e.entity_id)))
+    .filter((e) => !skip.has(e.entity_id) && DOMAIN_ORDER.includes(domainOf(e.entity_id)) && (roles.get(e.entity_id)?.as ?? 'thing') === 'thing')
     .sort((a, b) => DOMAIN_ORDER.indexOf(domainOf(a.entity_id)) - DOMAIN_ORDER.indexOf(domainOf(b.entity_id)))
 
   // The readings of one plant (soil, light, temperature) belong to one plant
@@ -1028,7 +1046,8 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
   for (const e of candidates) {
     const model = registry.entityModel?.[e.entity_id] ?? ''
     const pot = pots.get(e.entity_id)
-    const known = pot ? 'plant' : kindFor(e, model)
+    const role = roles.get(e.entity_id)
+    const known = pot ? 'plant' : (role?.kind ?? kindFor(e, model))
     if (!known) continue
     let kind: ItemKind = known
     const plant = pot && potted.get(pot)
@@ -1036,8 +1055,8 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
       join(plant, e)
       continue
     }
-    const name = (pot && plantName(friendlyName(e))) || friendlyName(e)
-    const lname = nameText(name)
+    const name = (pot && plantName(friendlyName(e))) || role?.name || friendlyName(e)
+    const lname = nameText(friendlyName(e))
 
     // One more entity of a machine that is in the plan already (same device): its door, its power
     const device = registry.entityDevice?.[e.entity_id]
@@ -1057,6 +1076,11 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     }
 
     if (kind === 'plant' && isOutdoor(room)) kind = room.type === 'garden' ? 'flowerBed' : 'planter'
+    // A lamp that only says it is one: outside it stands on the ground or hangs on the house
+    if (isOutdoor(room) && ['pendant', 'ceilingLight', 'floorLamp'].includes(kind)) kind = room.type === 'garden' ? 'gardenLight' : 'wallLight'
+    // In the garage and the utility room a batten, in the bathroom a flush light
+    else if (kind === 'pendant' && (room.type === 'garage' || TECH_ROOM.test(foldName(room.name)))) kind = 'utilityLight'
+    else if (kind === 'pendant' && roomTypeOf.get(room.id) === 'bathroom') kind = 'ceilingLight'
 
     const here = itemsIn(room)
     const same = here.find((i) => joins(i, e, kind))
@@ -1121,7 +1145,7 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     // Bind to an unbound template item of the same kind.
     const spare = here.find((i) => i.kind === kind && !i.entityId)
     if (spare) {
-      Object.assign(spare, { entityId: e.entity_id, name }, kind === 'window' ? extraFor(kind, e, model) : {})
+      Object.assign(spare, { entityId: e.entity_id, name }, kind === 'window' ? extraFor(kind, e, model) : {}, role?.extra)
       if (pot) potted.set(pot, spare)
       continue
     }
@@ -1147,7 +1171,11 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
       return stand ? { p: { x: stand.x, z: stand.z, rot: stand.rot }, y: surfaceAt(here, stand.x, stand.z)?.y } : null
     }
     const onTop = kind === 'deskCamera' ? ['desk', 'tvUnit', 'nightstand', 'dresser', 'shoeCabinet', 'coffeeTable'] : ON_SURFACE[kind]
-    const hp = kind === 'homepod' ? homepodAt() : onTop ? surfaceSpot(here, kind, onTop as ItemKind[], (c) => checkItem({ id: 'gen', name: '', rooms, items }, c).ok) : null
+    let hp = kind === 'homepod' ? homepodAt() : onTop ? surfaceSpot(here, kind, onTop as ItemKind[], (c) => checkItem({ id: 'gen', name: '', rooms, items }, c).ok) : null
+    // Without furniture for it a remote control hangs at the wall like a switch
+    if (kind === 'smartButton' && !hp) kind = 'wallSwitch'
+    // Something for a table in a room with other tables than usual
+    else if (!hp && DESK_ONLY.includes(kind) && !(kind === 'console' && tv)) hp = surfaceSpot(here, kind, Object.keys(SURFACE_Y) as ItemKind[], (c) => checkItem({ id: 'gen', name: '', rooms, items }, c).ok)
     if (kind === 'console' && tv) {
       p = { x: tv.x + 0.86, z: tv.z + 0.02, rot: tv.rot }
       y = 0.5
@@ -1159,7 +1187,10 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     } else if (CEILING.includes(kind)) {
       // Ceiling: the middle of the room, the next one beside it (further for fans so the blades fit)
       const n = here.filter((i) => CEILING.includes(i.kind)).length
-      p = { x: room.x + room.w / 2 + n * (kind === 'ceilingFan' ? 1.2 : 0.9), z: room.z + room.d / 2, rot: 0 }
+      const step = kind === 'ceilingFan' ? 1.2 : 0.9
+      const at = (dx: number, dz: number) => ({ x: room.x + room.w / 2 + dx * step, z: room.z + room.d / 2 + dz * step, rot: 0 })
+      const fits = (c: typeof p) => inRoom(room, c.x, c.z) && checkItem({ id: 'gen', name: '', rooms, items }, { kind, ...c, len: extraFor(kind, e, model).len }).ok
+      p = [at(n, 0), ...[1, 2, 3].flatMap((k) => [at(k, 0), at(-k, 0), at(0, k), at(0, -k)])].find(fits) ?? at(n, 0)
     } else if (kind === 'window') {
       // One more window sensor than windows: another one, in an outer wall if there is any
       const it = windowSpot(room, rooms, items, { w: 1.2, h: 1.2, y: 0.9 }, SIDES)
@@ -1176,13 +1207,13 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
         y = 0.75
       } else p = floorSlot(room, here, kind)
     }
-    const it: Item = { id: uid('it'), kind, x: p.x, z: p.z, rot: p.rot, y, entityId: e.entity_id, name, ...extraFor(kind, e, model) }
+    const it: Item = { id: uid('it'), kind, x: p.x, z: p.z, rot: p.rot, y, entityId: e.entity_id, name, ...extraFor(kind, e, model), ...role?.extra }
     // Not a good place (in front of a door, on something else): the first free one in the room. Something large that fits
     // nowhere goes to the list of unplaced devices.
     if (y == null && !CEILING.includes(kind) && !checkItem({ id: 'gen', name: '', rooms, items }, it).ok) {
       const spot = freeSpot(room, rooms, items, it)
       if (spot) Object.assign(it, spot)
-      else if (LARGE(kind)) {
+      else if (LARGE(kind) || DESK_ONLY.includes(kind)) {
         unplaced.push(e.entity_id)
         continue
       }
@@ -1195,6 +1226,20 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     }
     if (pot) potted.set(pot, it)
     items.push(it)
+  }
+
+  // A television nothing else reports about lights up with the box that feeds it
+  for (const box of items) {
+    if (box.kind !== 'streamingBox' || !box.entityId?.startsWith('media_player.')) continue
+    const room = rooms.find((r) => inRoom(r, box.x, box.z))
+    const tv = room && itemsIn(room).find((i) => i.kind === 'tv' && !i.entityId)
+    if (tv) tv.entityId = box.entityId
+  }
+
+  // The other entities of the devices: the movement a camera sees, what a plug uses, the charge of a lock
+  for (const it of items) {
+    const things = bindingsOf(it)
+    for (const id of things.flatMap((thing) => partsOf(roles, thing))) if (bindingsOf(it).length < 8) Object.assign(it, withBinding(it, id))
   }
 
   // Power strips: outlets in number order (outlet 1 is the main entity), the smallest size (2-8) holding all bound outlets.
@@ -1216,7 +1261,7 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     const taken = new Set(items.flatMap((i) => (i.kind === 'tempSensor' ? [] : bindingsOf(i))))
     const extras = Object.values(entities)
       .filter((e) => !taken.has(e.entity_id) && domainOf(e.entity_id) === 'sensor' && ['temperature', 'humidity'].includes(String(e.attributes.device_class)))
-      .filter((e) => registry.entityArea[e.entity_id] === room.areaId && !skip.has(e.entity_id))
+      .filter((e) => registry.entityArea[e.entity_id] === room.areaId && !skip.has(e.entity_id) && roles.get(e.entity_id)?.as !== 'setting')
       .map((e) => e.entity_id)
       .slice(0, 3)
     if (extras.length) it.extras = [...have, ...extras]
