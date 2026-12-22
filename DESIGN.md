@@ -108,7 +108,7 @@ Scripts outside the bundled subsets (for example Cyrillic in the UI font, Devana
 - **Chips** (View): one row of round pills under the bar, each an icon disc and a value: what needs a look (amber or red, only when there is something), timers, lights on, temperature, weather, open doors, running devices, power, security, people, cameras, to-do lists, calendar. A press opens the list behind the chip with the switches in it. No captions: the icon and the value have to be enough, the full name is in the tooltip.
 - **Tool column:** a vertical pill beside the card: card open / closed, whole home, plan view, roof, people, then rotate or pan, zoom, turn, room names, inner walls, help. The tool in use has a brand blue tint.
 - **Room bar:** a black "Whole home" pill, then a round icon, name and temperature for every room.
-- **Search (⌘K):** a glass card in the upper third with a large field; results with their disc, name, place and state and a round power button; a sentence nobody in the list answers to can be sent to Home Assistant's Assist, the answer stands above the list.
+- **Search (⌘K):** a glass card in the upper third with a large field; results with their disc, name, place and state and a round power button; scenes, automations, helpers and devices without a place in the plan as rows with their own control, which open below when pressed; a sentence nobody in the list answers to can be sent to Home Assistant's Assist, the answer stands above the list.
 - **Settings:** one dialog with pages (Wall tablet, Appearance, Sounds and messages, Home Assistant) in a list on the left (on phones a row on top), rows of a name, one short explanation and the switch or choice on the right.
 - **Home and floor menus:** rows with a check on the active one, a pencil and a bin at the end; floors have a badge (ground, 1, 2, B1). Below: add a floor or a basement, show the lower floors, the roof.
 - **Lost connection:** a glass pill with a red icon under the top bar says so after four seconds, with "Try now"; the house keeps its last states.
@@ -116,8 +116,9 @@ Scripts outside the bundled subsets (for example Cyrillic in the UI font, Devana
 
 ### View cards
 
-- **Home:** a large clock and the date, amber or red rows for what needs a look (a clock button puts one off until tomorrow), scenes as chips, rooms as tiles in two columns.
-- **Room:** name and air, a big slider for all its lights, **moods** as swatches showing their colors (Bright, Cozy, Movie, Night light, Sunset, Ocean, Forest, Northern lights), then the devices as tiles; a press on a tile switches, its corner opens the device.
+- **Home:** a large clock and the date, amber or red rows for what needs a look (a clock button puts one off until tomorrow), scenes as chips, the favorites as rows with their control, rooms as tiles in two columns.
+- **Values** (helpers and settings of a device): a slider where the range is short, else a field between round - and + buttons; a choice as a pill that opens its list; day and time in the tablet's own calendar and clock; a counter with a large number. **Run** is a round play button that turns into a check mark for a moment.
+- **Room:** name and air, a big slider for all its lights, **moods** as swatches showing their colors (Bright, Cozy, Movie, Night light, Sunset, Ocean, Forest, Northern lights), then the devices as tiles; a press on a tile switches, its corner opens the device. Its helpers stand below as rows.
 - **Light:** the brightness bar in the light's own color, then as far as the lamp can: White (a bar from candle to daylight, with named stops), Color (a large wheel and swatches), Effects.
 - **Climate:** a 270° dial in the color of the mode, the target very large in the middle, the current temperature and what it is doing below it, round - and + buttons, modes as tiles.
 - **Cover:** a picture of the blind, curtain, awning or garage door that is the control: drag its edge. Open, stop, close below it; slats have a second bar.
@@ -132,7 +133,7 @@ A dark theater over the dimmed home: the live picture edge to edge with rounded 
 
 ### Dashboard
 
-A frosted backdrop, at most 1500 px wide: the home's name and the date, "Turn off all lights (N)" and "Customize" on the right; five summary tiles; then room cards in a masonry layout of up to three columns, and a 380 px column with security, timers, calendar, lists, locks, safety, cameras, players, energy and people. A room card has its disc, name and air, a row for all its lights, and a row per device: tinted disc, name, state, the one control that fits (switch, - / +, arrows, play, hold button), a brightness bar under a light that is on.
+A frosted backdrop, at most 1500 px wide: the home's name and the date, "Turn off all lights (N)" and "Customize" on the right; five summary tiles; then room cards in a masonry layout of up to three columns, and a 380 px column with security, timers, calendar, lists, helpers, locks, safety, cameras, players, energy, people and automations. Long lists fold and get a search field. A room card has its disc, name and air, a row for all its lights, and a row per device: tinted disc, name, state, the one control that fits (switch, - / +, arrows, play, hold button), a brightness bar under a light that is on.
 
 **Customizing:** the controls give way to tools (grip, arrows, star, eye); hidden things stay visible at half strength until "Done".
 

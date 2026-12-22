@@ -26,7 +26,7 @@ p.on('pageerror', (e) => errors.push(e.message))
 await p.goto(BASE)
 await p.waitForSelector('body[data-ready="1"]')
 
-/** A bedroom and a kitchen; helpers in the bedroom's area and in none, automations, scenes, a washing machine with settings of its own */
+/** A bedroom, a kitchen and a yard with a gate; helpers in the bedroom's area and in none, automations, scenes, a washing machine with settings of its own */
 await p.evaluate(async () => {
   const H = window.__homescape
   const ago = (h) => new Date(Date.now() - h * 3_600_000).toISOString()
@@ -78,6 +78,7 @@ await p.evaluate(async () => {
         rooms: [
           { id: 'bedroom', name: 'Bedroom', x: 0, z: 0, w: 5, d: 4, floor: 'parquet', areaId: 'bedroom' },
           { id: 'kitchen', name: 'Kitchen', x: 5, z: 0, w: 4, d: 4, floor: 'tile' },
+          { id: 'yard', name: 'Yard', x: 0, z: 4, w: 9, d: 5, floor: 'grass', type: 'garden' },
         ],
         items: [
           { id: 'lamp', kind: 'pendant', x: 2, z: 2, rot: 0, entityId: 'light.bed' },
@@ -195,7 +196,7 @@ const names = (sel) => p.$$eval(`${sel} [data-entity-row]`, (els) => els.map((x)
   ok(c === 'input_button.press {"entity_id":"input_button.bell"}' && (await row('input_button.bell').locator('[data-run="ran"]').isVisible()), `A button that was never pressed runs and says so for a moment: ${c}`)
   ok(/Has not run yet/.test(await row('input_button.bell').innerText()), 'Its row says that it has not run yet')
   const schedule = await row('schedule.heating').innerText()
-  ok(/On until/.test(schedule) && (await row('schedule.heating').locator('button:enabled, input').count()) === 0, `A schedule only says until when it is on (${schedule.replace(/\n/g, ' ')})`)
+  ok(/On until .*\d/.test(schedule) && (await row('schedule.heating').locator('button:enabled, input').count()) === 0, `A schedule only says until when it is on (${schedule.replace(/\n/g, ' ')})`)
   await p.screenshot({ path: 'shots/helpers-dashboard.png' })
 }
 
@@ -217,6 +218,7 @@ const names = (sel) => p.$$eval(`${sel} [data-entity-row]`, (els) => els.map((x)
 {
   await p.click('#dash-customize')
   await p.waitForTimeout(250)
+  ok((await names('[data-list-card="side:automations"]')).length === 16, 'A list that was unfolded stays so while customizing')
   await p.locator('[data-dash-card="side:helpers"] [data-dash-row="input_text.note"] [data-dash-row-hide]').click()
   await p.locator('[data-dash-room="Bedroom"] [data-dash-row="input_number.volume"] [data-dash-row-hide]').click()
   for (const id of ['automation.sunset', 'input_select.mode', 'switch.gate_relay']) await p.locator(`#dashboard [data-dash-row="${id}"] [data-dash-pin]`).first().click()
@@ -348,7 +350,10 @@ const names = (sel) => p.$$eval(`${sel} [data-entity-row]`, (els) => els.map((x)
   const m = await q.evaluate(() => {
     const d = document.getElementById('dashboard')
     const small = [...d.querySelectorAll('[data-entity-row] button, [data-entity-row] input')].filter((x) => x.offsetParent && !x.disabled && x.getBoundingClientRect().height < 40 && x.getAttribute('role') !== 'switch')
-    const cut = [...d.querySelectorAll('[data-entity-row]')].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.getAttribute('data-entity-row'))
+    const right = (x) => x.getBoundingClientRect().right
+    const cut = [...d.querySelectorAll('[data-entity-row]')]
+      .filter((x) => [...x.querySelectorAll('button, input, [role="slider"]')].some((c) => right(c) > right(x) + 1) || x.querySelector('button').getBoundingClientRect().width < 140)
+      .map((x) => x.getAttribute('data-entity-row'))
     return { over: d.scrollWidth - d.clientWidth, small: small.length, cut }
   })
   ok(m.over <= 0 && m.cut.length === 0 && m.small === 0, `On a phone the rows fit and the controls are finger-sized (sideways ${m.over} px, cut ${m.cut.join(', ') || 'none'}, small ${m.small})`)

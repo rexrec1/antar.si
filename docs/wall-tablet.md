@@ -141,6 +141,15 @@ and the tablet shows the dark clock.
 
 - **Hold for what matters:** locks, garage doors, gates and turning the alarm off need a press of about a second, so a touch
   in passing opens nothing.
+- **Favorites:** the star at the top of a device's card pins it. What is pinned stands in the card of the home, under the
+  scenes, and first on the Dashboard, with its button. **Customize** on the Dashboard pins, hides and reorders everything
+  else: scenes, helpers, automations.
+- **Helpers:** the switches, numbers, choices, times, texts and counters you create in Home Assistant under **Settings >
+  Devices & services > Helpers** can be set from the tablet, for instance a guest mode or the time to wake up that your
+  automations use. Give a helper an area, and it stands with that room; the others share a card on the Dashboard.
+- **Automations** have a card on the Dashboard with a switch and a button that runs them right away.
+- **Search** (the magnifier): a few letters find a device, a room, a scene, an automation or a helper, with its button in the
+  list; also devices that have no place in the plan yet.
 - **Cameras:** a press on a camera shows its live picture; it can be made small and stay beside the home.
 - **What needs a look:** a chip at the top left when a window is open while the heating runs, the garage has been open for a
   while, a battery is low, a plant wants water or water runs where it should not.

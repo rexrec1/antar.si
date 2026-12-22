@@ -115,7 +115,7 @@ function NumberField({ e, size }: { e: HassEntity; size: Size }) {
           const n = numberIn(v)
           if (n != null) change(clamp(n), true)
         }}
-        className={`${field(size)} ${size === 'lg' ? 'w-full flex-1' : 'w-24'}`}
+        className={`${field(size)} ${size === 'lg' ? 'w-full flex-1' : 'w-22 !px-2'}`}
       />
       <button type="button" data-value-up aria-label={t('Increase')} disabled={isUnavailable(e) || shown >= max} className={round(size)} onClick={() => by(1)}>
         <Plus size={18} />

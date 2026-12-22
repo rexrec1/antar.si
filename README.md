@@ -55,7 +55,9 @@ automatically from your Home Assistant areas and devices; you shape it further d
 - **What the home wants to tell you**: a window open while heating, water where it should not be, empty batteries, a stuck
   robot; Home Assistant's messages; timers with a bell; calendars and to-do lists; the forecast; the history of every
   sensor; where power comes from and goes; Assist in the search.
-- **Dashboard**: every room and device as cards you can arrange, hide and pin.
+- **Dashboard**: every room and device as cards you can arrange, hide and pin. Your helpers (guest mode, wake-up time, a
+  counter) and automations are there too, ready to be set, switched and run.
+- **Search for everything**: devices, rooms, scenes, automations and helpers, each with its button right in the list.
 - **Build your plan in 3D**: draw rooms and wall segments, add floors and roofs, place things, bind them to entities. Leave
   walls out, make them half walls or cut doorless openings into them. Stairs, L-shaped sofas and counters, garage doors as
   wide as two cars; facade, cladding, roof and solar panels. Several homes, each with its own floors.

@@ -46,15 +46,52 @@ export function stairsHeightLocal(it: Pick<Item, 'variant' | 'len' | 'len2'>, lx
   return second ? half + (1 - t) * half : t * half
 }
 
-/** Straight segments (world) of the solid parts that block walking: side walls, and the spine between U flights */
-export function stairsSegments(items: Item[]): { a: { x: number; z: number }; b: { x: number; z: number } }[] {
-  const out: { a: { x: number; z: number }; b: { x: number; z: number } }[] = []
+interface Line {
+  a: { x: number; z: number }
+  b: { x: number; z: number }
+}
+/** From the stairs' own coordinates to those of the plan */
+const worldOf = (it: Item) => {
+  const c = Math.cos(it.rot)
+  const s = Math.sin(it.rot)
+  return (lx: number, lz: number) => ({ x: it.x + lx * c + lz * s, z: it.z - lx * s + lz * c })
+}
+
+/** From this height on (m) nobody steps onto a flight or off it from the side */
+const SIDE_H = 0.4
+
+/**
+ * Edges of the stairs that the walk (scene/fps.ts) does not cross: the sides of a flight above its lowest steps, the outer
+ * edges of a landing, and the upper end as seen from the floor below. Without them a step to the side was a fall.
+ */
+export function stairsEdges(items: Item[]): Line[] {
+  const out: Line[] = []
   for (const it of items) {
     if (it.kind !== 'stairs') continue
     const { w, l } = stairsSize(it)
-    const c = Math.cos(it.rot)
-    const s = Math.sin(it.rot)
-    const at = (lx: number, lz: number) => ({ x: it.x + lx * c + lz * s, z: it.z - lx * s + lz * c })
+    const at = worldOf(it)
+    const line = (x1: number, z1: number, x2: number, z2: number) => out.push({ a: at(x1, z1), b: at(x2, z2) })
+    const u = isUStairs(it)
+    const free = l / 2 - (u ? (SIDE_H / (STAIRS_H / 2)) * (l - U_LANDING) : (SIDE_H / STAIRS_H) * l)
+    if (u) {
+      const up = uSecondSide(it) * (w / 2)
+      line(-up, free, -up, -l / 2)
+      // The second flight starts at half height: its side and its end are closed all along
+      line(up, -l / 2, up, l / 2)
+      line(0, l / 2, up, l / 2)
+    } else for (const x of [-w / 2, w / 2]) line(x, free, x, -l / 2)
+    line(-w / 2, -l / 2, w / 2, -l / 2)
+  }
+  return out
+}
+
+/** Straight segments (world) of the solid parts that block walking: side walls, and the spine between U flights */
+export function stairsSegments(items: Item[]): Line[] {
+  const out: Line[] = []
+  for (const it of items) {
+    if (it.kind !== 'stairs') continue
+    const { w, l } = stairsSize(it)
+    const at = worldOf(it)
     for (const sx of wallSides(it)) out.push({ a: at(sx * (w / 2 + WALL_T / 2), -l / 2), b: at(sx * (w / 2 + WALL_T / 2), l / 2) })
     if (isUStairs(it)) out.push({ a: at(0, -l / 2 + U_LANDING), b: at(0, l / 2) })
   }

@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { APERTURE_INSET, besideDoor, frontDoor, inRoom, isOutdoor, rectsOf, runOpenings, WALL_IN, wallRuns } from '@/model/geometry'
-import { stairsHeightLocal, stairsSegments } from '@/model/stairs'
+import { stairsEdges, stairsHeightLocal, stairsSegments } from '@/model/stairs'
 import { footprints, layerOf, type Box2 } from '@/model/rules'
 import type { Item, Level } from '@/model/types'
 import { homePart } from '@/model/apartment'
@@ -77,6 +77,8 @@ export function buildColliders(floor: Level, rails: { a: { x: number; z: number 
   }
   // Stairs: walls along their sides and the spine between the flights of U stairs (model/stairs.ts)
   for (const { a, b } of stairsSegments(level.items)) segs.push({ x1: a.x, z1: a.z, x2: b.x, z2: b.z, half: WALL_IN })
+  // and their free edges: one goes up from the lowest steps and does not step off on the way
+  for (const { a, b } of stairsEdges(level.items)) segs.push({ x1: a.x, z1: a.z, x2: b.x, z2: b.z, half: 0.02 })
   const boxes: Box2[] = []
   for (const it of level.items) {
     if (WALKABLE.includes(it.kind)) continue

@@ -125,14 +125,15 @@ export function RowControl({ e, tint, kind }: { e: HassEntity; tint: string; kin
     if (needsHold(e, kind)) return <Hold label={d === 'siren' ? t('Hold to turn on') : t('Hold to open')} Icon={Power} tint={tint} onHold={() => void toggle(e)} />
     return <Switch on={on} tint={tint} onChange={run} label={t('Turn on or off')} />
   }
-  return <span className="max-w-32 truncate text-right text-[15px] font-semibold tabular-nums">{stateLabel(e)}</span>
+  // Until when a schedule is on stands under its name
+  return <span className="max-w-32 truncate text-right text-[15px] font-semibold tabular-nums">{d === 'schedule' ? (on ? t('On') : t('Off')) : stateLabel(e)}</span>
 }
 
 /** Line under the name: the state, or what kind of value it is when the state stands at the end of the row */
 function subtitle(e: HassEntity) {
   const d = domainOf(e.entity_id)
   if ((d === 'automation' || MOMENTARY.includes(d)) && !isUnavailable(e) && !(d === 'script' && isActive(e))) return lastRun(e)
-  return isReading(e) || isSettable(e) ? roleLabel(e) : stateLabel(e)
+  return d !== 'schedule' && (isReading(e) || isSettable(e)) ? roleLabel(e) : stateLabel(e)
 }
 
 interface EntityRowProps {
@@ -159,8 +160,9 @@ export function EntityRow({ e, item, name = friendlyName(e), note, Icon = domain
   const tint = tintIn(item, e)
   return (
     <div className={`grid grid-cols-1 gap-1 rounded-2xl p-1 ${faded ? 'opacity-50' : ''}`} data-entity-row={e.entity_id} {...data}>
-      <div className="flex min-h-12 items-center gap-2.5">
-        <button type="button" onClick={onOpen} disabled={!onOpen || Boolean(tools)} aria-expanded={open} className="flex min-w-0 flex-1 touch-manipulation items-center gap-3 text-left disabled:cursor-default">
+      {/* The name keeps its room: where a wide control does not fit beside it, the control goes below */}
+      <div className="flex min-h-12 flex-wrap items-center justify-end gap-x-2.5 gap-y-1">
+        <button type="button" onClick={onOpen} disabled={!onOpen || Boolean(tools)} aria-expanded={open} className="flex min-w-36 flex-1 touch-manipulation items-center gap-3 text-left disabled:cursor-default">
           <span className={`grid size-10 shrink-0 place-items-center rounded-full ${on ? 'tinted' : 'bg-surface-2 text-ink-3'}`} style={{ '--tint': tint } as CSSProperties}>
             {createElement(Icon, { size: 18, strokeWidth: 2.1 })}
           </span>

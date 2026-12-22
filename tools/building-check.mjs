@@ -556,15 +556,17 @@ await p.keyboard.press('Escape')
   const a0 = at(-0.55, 1.7)
   await H('fpsTeleport', a0.x, a0.z, S.rot, 0)
   await p.waitForTimeout(400)
-  // Walk until the height reaches the landing (half a floor), then stop: further on is the landing's back edge
+  // Walk on past the landing (half a floor up): its back edge holds the walker, nobody falls off
   await p.keyboard.down('KeyW')
   let onLanding = await H('fps')
   for (const end = Date.now() + 40_000; Date.now() < end && onLanding.h < 1.35; ) {
     await p.waitForTimeout(80)
     onLanding = await H('fps')
   }
+  await p.waitForTimeout(1200)
+  onLanding = await H('fps')
   await p.keyboard.up('KeyW')
-  ok(onLanding.h > 1.35 && onLanding.h < 1.45, `Walking up the first flight reaches the landing (height ${onLanding.h.toFixed(2)} m)`)
+  ok(onLanding.h > 1.35 && onLanding.h < 1.45, `Walking up the first flight reaches the landing, and its edge holds whoever walks on (height ${onLanding.h.toFixed(2)} m)`)
   const b0 = at(0.55, -0.7)
   await H('fpsTeleport', b0.x, b0.z, S.rot + Math.PI, 0)
   await p.waitForTimeout(400)

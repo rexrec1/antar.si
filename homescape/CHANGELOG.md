@@ -10,6 +10,14 @@
   Press a wall, a window or the roof and the room behind it opens; the floors above lift off together with the roof.
 - **Lit windows**: at night the windows show from outside in which rooms the light is on, in the color of the lamps.
 - **See what you choose**: in Edit the house closes while you pick its facade, roof or solar panels ("Closed house").
+- **Helpers and automations**: the switches, numbers, choices, times, texts, counters and schedules you made in Home Assistant
+  stand on the Dashboard and are set right there: the guest mode, the time to wake up, the temperature at night. Those with an
+  area stand with their room, in its card too. Automations have a card of their own: when each last ran, a switch, and a button
+  that runs it now.
+- **Favorites**: the star on a device's card pins it, and the card of the home shows what you pinned, ready to use.
+- **The search finds more**: scenes, scripts, automations, helpers and devices without a place in the plan, with their controls
+  right in the list. Enter runs a scene.
+- **Settings of a machine**, like the program or the spin speed, can be changed on its card.
 - **Safer against stray touches**: disarming the alarm, locks and sirens in the camera view, main water and gas valves, and
   garage doors and gates that open with a relay or a motor without a type now need a held button too (and the PIN, if you
   set one for doors). A touch on the picture of a closed garage door or gate no longer opens it.
@@ -29,6 +37,7 @@
 - The clock of the wall tablet stays bright through the evening: it is dark from 23:00 to 7:00 and while the alarm is set to
   night, no longer from sunset.
 - **States in your language**: what an appliance reports ("program_ended"), and the modes it offers, in Home Assistant's own words.
+- **Stairs in the walk** hold you: a step to the side of a flight or over the edge of a landing is no longer a fall.
 - **Color of the walls**: every room can have its own (Edit > a room > Wall color).
 - **Home battery**: its charge in numbers, and a light that runs up while it charges and down while it gives power.
 - **Names** above people and pets no longer lie on each other.

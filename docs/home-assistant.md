@@ -123,7 +123,7 @@ It reads states, areas, devices and entities, the history, energy statistics, ca
 messages it shows, and the pictures of your cameras. It reads and writes the two storage keys above (plus
 `homescape-plan-unreadable` if you choose to replace a plan it cannot read). It calls a service only when you press a
 control, and sends text to Assist only when you write to it. It does not change your configuration, entities, dashboards or
-automations.
+automations; an automation can only be switched off and on and run from its list.
 
 ### How your plan is protected
 

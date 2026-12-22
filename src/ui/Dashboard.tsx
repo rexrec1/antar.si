@@ -222,8 +222,8 @@ function DeviceRow({ e, item, room, Icon, onOpen, tools }: { e: HassEntity; item
   )
 }
 
-/** Rows of a side card in the saved order; hidden ones only while customizing. `card` is the card's key. */
-function ListRows({ list, card }: { list: HassEntity[]; card: string }) {
+/** Rows of a side card in the saved order; hidden ones only while customizing. `card` is the card's key; `some`: only a part of the list (searched), so nothing is moved in it. */
+function ListRows({ list, card, some }: { list: HassEntity[]; card: string; some?: boolean }) {
   const { editing, dash } = useContext(DashEdit)
   const keys = list.map((e) => e.entity_id)
   const at = new Map(list.map((e) => [e.entity_id, e]))
@@ -231,8 +231,8 @@ function ListRows({ list, card }: { list: HassEntity[]; card: string }) {
     .filter((k) => editing || !isRowHidden(dash, card, k))
     .map((k) => {
       const tools: RowTools = {
-        up: () => update((d) => stepRow(d, card, keys, k, -1)),
-        down: () => update((d) => stepRow(d, card, keys, k, 1)),
+        up: some ? undefined : () => update((d) => stepRow(d, card, keys, k, -1)),
+        down: some ? undefined : () => update((d) => stepRow(d, card, keys, k, 1)),
         hide: () => update((d) => toggleRow(d, card, k)),
         hidden: isRowHidden(dash, card, k),
       }
@@ -244,15 +244,23 @@ function ListRows({ list, card }: { list: HassEntity[]; card: string }) {
 const LONG = 8
 const SEARCH = 12
 
+/** Lists somebody has unfolded or folded stay so until the page is loaded again, also while customizing and after a look at the home */
+const unfolded = new Map<string, boolean>()
+
 /** A side card with a list that can be long (helpers, automations, devices that are not in the plan): it folds and searches */
 function ListCard({ card, title, Icon, list, folded = list.length > LONG }: { card: string; title: string; Icon: LucideIcon; list: HassEntity[]; folded?: boolean }) {
-  const [open, setOpen] = useState(!folded)
+  const [open, setOpen] = useState(() => unfolded.get(card) ?? !folded)
   const [query, setQuery] = useState('')
+  const turn = () => {
+    tick()
+    unfolded.set(card, !open)
+    setOpen(!open)
+  }
   const q = fold(query.trim())
   const found = q ? list.filter((e) => fold(friendlyName(e)).includes(q)) : list
   return (
     <section className={cardCls} data-list-card={card}>
-      <button type="button" onClick={() => (tick(), setOpen(!open))} className="-my-2 flex min-h-11 w-full touch-manipulation items-center gap-2 px-1 text-left text-[15px] font-semibold text-ink" aria-expanded={open}>
+      <button type="button" onClick={turn} className="-my-2 flex min-h-11 w-full touch-manipulation items-center gap-2 px-1 text-left text-[15px] font-semibold text-ink" aria-expanded={open}>
         <Icon size={17} className="shrink-0 text-ink-3" />
         <span className="min-w-0 flex-1 truncate">{title}</span>
         <span className="text-[13px] font-medium tabular-nums text-ink-3">{list.length}</span>
@@ -271,7 +279,7 @@ function ListCard({ card, title, Icon, list, folded = list.length > LONG }: { ca
               )}
             </label>
           )}
-          <ListRows list={found} card={card} />
+          <ListRows list={found} card={card} some={Boolean(q)} />
           {found.length === 0 && <p className="px-1 py-2 text-[13px] text-ink-3">{t('No results.')}</p>}
         </div>
       )}
