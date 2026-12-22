@@ -47,6 +47,10 @@ const start = () =>
       e('sensor.kitchen_temperature', '22.4', { friendly_name: 'Kitchen temperature', device_class: 'temperature', unit_of_measurement: '°C', state_class: 'measurement' }),
       e('sensor.solar_power', '3000', { friendly_name: 'Solar power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement' }),
       e('sensor.grid_power', '-1200', { friendly_name: 'Grid power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement' }),
+      e('alarm_control_panel.home', 'armed_home', { friendly_name: 'Alarm', supported_features: 15, code_format: null }),
+      // The relay of an old garage door: only the item tells that it opens the house
+      e('switch.garage_relay', 'off', { friendly_name: 'Garage relay' }),
+      e('cover.driveway', 'closed', { friendly_name: 'Driveway', supported_features: 15, current_position: 0 }),
     ]
     const day = (n) => new Date(Date.now() + n * 24 * hour)
     const date = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -102,6 +106,8 @@ const start = () =>
             { id: 'lamp', kind: 'pendant', x: 6.5, z: 2, rot: 0, entityId: 'light.kitchen' },
             { id: 'thermo', kind: 'tempSensor', x: 5, z: 0.07, rot: 0, entityId: 'sensor.kitchen_temperature' },
             { id: 'meter', kind: 'powerMeter', x: 0.8, z: 0.12, rot: 0, entityId: 'sensor.grid_power', extras: ['sensor.solar_power'] },
+            { id: 'garage', kind: 'garageDoor', x: 7, z: 3.79, rot: Math.PI, entityId: 'switch.garage_relay' },
+            { id: 'gate', kind: 'drivewayGate', x: 2, z: 7, rot: 0, entityId: 'cover.driveway' },
           ],
         },
       ],
@@ -222,7 +228,38 @@ const stored = (key) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 
   await type('1234')
   const done = await until(async () => (await calls()).some((c) => c.domain === 'lock' && c.service === 'unlock'))
   ok(short && pad && waits && done, `Unlocking: a short press does nothing, a held one asks for the PIN, the right PIN unlocks (short ${short}, asked ${pad}, waited ${waits}, unlocked ${done})`)
+  // What opens the house is held also when only the item tells what it is: a relay, a motor without a device class
+  const count = async (f) => (await calls()).filter(f).length
+  const opening = (c) => c.data?.entity_id === 'switch.garage_relay' || c.data?.entity_id === 'cover.driveway'
+  await select('garage')
+  await hold.waitFor()
+  await hold.click()
+  await select('gate')
+  await p.waitForSelector('[data-cover-picture="gate"]')
+  const picture = await p.locator('[data-cover-picture="gate"]').boundingBox()
+  await p.mouse.click(picture.x + picture.width * 0.3, picture.y + picture.height / 2)
+  await p.locator('aside button[data-hold]').first().click()
+  await p.waitForTimeout(500)
+  ok((await count(opening)) === 0, `The relay of a garage door and the picture of a closed gate do nothing at a touch (${await count(opening)} commands)`)
+  // The alarm: disarming is held, and the way to stop the siren lies over everything and asks for the PIN too
   await select(null)
+  await lock()
+  await p.click('#kpi-security')
+  await p.waitForSelector('[aria-label="Security mode"] [data-alarm="disarmed"]')
+  await p.click('[aria-label="Security mode"] [data-alarm="disarmed"]')
+  await p.waitForTimeout(400)
+  const stray = await count((c) => c.service === 'alarm_disarm')
+  await change('alarm_control_panel.home', 'triggered')
+  await seen('[role="alert"] >> text=Alarm is sounding')
+  const cleared = await gone('[aria-label="Security mode"]')
+  await p.screenshot({ path: 'shots/tablet-alarm.png' })
+  await p.click('[role="alert"] button:has-text("Disarm alarm")')
+  const asks = await seen('#pin-pad')
+  const early = await count((c) => c.service === 'alarm_disarm')
+  await type('1234')
+  const quiet = await until(async () => (await count((c) => c.service === 'alarm_disarm')) === 1)
+  ok(stray === 0 && cleared && asks && early === 0 && quiet, `Alarm: a short press on Disarmed does nothing, the siren's banner lies free and asks for the PIN (${stray} strays, free ${cleared}, asked ${asks}, disarmed ${quiet})`)
+  await change('alarm_control_panel.home', 'disarmed')
   await openSettings(p, 'tablet')
   await p.click('#pin-remove')
   ok((await stored('homescape-pin')) === null, 'The PIN can be removed')

@@ -215,6 +215,13 @@ function EnergyChip() {
 /** Security: the mode of the Home Assistant alarm; a press opens the mode buttons (AlarmControl). Hidden without an alarm. */
 function SecurityChip({ alarm }: { alarm: HassEntity }) {
   const [open, setOpen] = useState(false)
+  // The alarm goes off: the list closes, the way to stop it is the banner (AlarmBanner)
+  const sounding = alarm.state === 'triggered'
+  const [was, setWas] = useState(sounding)
+  if (was !== sounding) {
+    setWas(sounding)
+    if (sounding) setOpen(false)
+  }
   const ref = useRef<HTMLButtonElement>(null)
   const tint = alarm.state === 'disarmed' ? null : alarm.state === 'triggered' ? 'var(--miss)' : alarm.state.startsWith('armed') ? 'var(--ok)' : 'var(--sun)'
   return (

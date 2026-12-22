@@ -1,3 +1,4 @@
+import type { ItemKind } from '@/model/types'
 import { deviceClass, domainOf } from './derive'
 import type { HassEntity } from './types'
 
@@ -9,15 +10,23 @@ import type { HassEntity } from './types'
 
 /** Covers that let someone (or a car) in; curtains, blinds and awnings are harmless */
 const WAY_IN = ['garage', 'gate', 'door']
+/** Items that let someone in: whatever moves them is held, also a motor that does not say what it is and the relay of an old garage door */
+const WAY_ITEMS: ItemKind[] = ['garageDoor', 'gate', 'drivewayGate', 'barrier', 'door', 'intercom']
 
-/** Whether the next press of the device's main button (ha/actions.ts > toggle) needs a held press */
-export function needsHold(e?: HassEntity): boolean {
+/** Whether the next press of the device's main button (ha/actions.ts > toggle) needs a held press; kind: the item it is bound to */
+export function needsHold(e?: HassEntity, kind?: ItemKind): boolean {
   if (!e) return false
+  const way = kind !== undefined && WAY_ITEMS.includes(kind)
   switch (domainOf(e.entity_id)) {
     case 'lock':
       return e.state === 'locked'
     case 'cover':
-      return WAY_IN.includes(deviceClass(e)) && e.state !== 'open' && e.state !== 'opening'
+      return (way || WAY_IN.includes(deviceClass(e))) && e.state !== 'open' && e.state !== 'opening'
+    case 'switch':
+    case 'button':
+    case 'input_button':
+    case 'script':
+      return way
     case 'alarm_control_panel':
       return e.state !== 'disarmed'
     case 'valve':

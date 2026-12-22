@@ -4,10 +4,12 @@ import { alarmAction } from '@/ha/actions'
 import { friendlyName } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import { t } from '@/i18n'
+import { guardedHold } from './pin'
 
 /**
  * Alarm triggered: a red pulse on the screen edges and an "Alarm is sounding" strip at the top; "Disarm alarm" disarms it
- * (with a code field on a panel that asks for a code). In the scene every room flashes red (scene/AlarmFlash.tsx).
+ * (with a code field on a panel that asks for a code, after the PIN when the user wants it for doors and the alarm). It lies
+ * over every open card, list and camera. In the scene every room flashes red (scene/AlarmFlash.tsx).
  */
 export function AlarmBanner() {
   const alarm = useHa((s) => Object.values(s.entities).find((e) => e.entity_id.startsWith('alarm_control_panel.') && e.state === 'triggered'))
@@ -16,8 +18,8 @@ export function AlarmBanner() {
   const needCode = Boolean(alarm.attributes.code_format)
   return (
     <>
-      <div className="alarm-vignette pointer-events-none absolute inset-0 z-40" aria-hidden />
-      <div className="pointer-events-none absolute inset-x-0 top-[132px] z-50 flex justify-center px-4 lg:pr-(--panel)">
+      <div className="alarm-vignette pointer-events-none absolute inset-0 z-[74]" aria-hidden />
+      <div className="pointer-events-none absolute inset-x-0 top-[132px] z-[75] flex justify-center px-4 lg:pr-(--panel)">
         <div role="alert" className="pointer-events-auto flex items-center gap-3 rounded-full bg-miss py-2 pl-5 pr-2 text-white shadow-lg">
           <Siren size={20} className="animate-pulse" />
           <span className="text-[15px] font-semibold">{t('Alarm is sounding')}</span>
@@ -36,7 +38,9 @@ export function AlarmBanner() {
           <button
             type="button"
             onClick={() => {
-              void alarmAction(alarm, 'alarm_disarm', needCode ? code : undefined)
+              const disarm = () => void alarmAction(alarm, 'alarm_disarm', needCode ? code : undefined)
+              if (needCode) disarm()
+              else guardedHold(disarm)
               setCode('')
             }}
             className="h-11 touch-manipulation rounded-full bg-white px-5 text-[14px] font-semibold text-miss hover:bg-white/90"

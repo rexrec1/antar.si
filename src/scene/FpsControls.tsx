@@ -140,7 +140,7 @@ function FpsRig() {
       }
       const target = quickTarget(it.entityId ? ents[it.entityId] : undefined, (it.extras ?? []).map((id) => ents[id]).filter((e): e is HassEntity => Boolean(e)))
       // A lock, the garage, the alarm: its card, where it is held to act (ha/guard.ts)
-      if (target && needsHold(target)) details()
+      if (target && needsHold(target, it.kind)) details()
       else if (target) void toggle(target)
       // Cabinet, drawer: opens and closes the door
       else if (OPENS(it.kind)) useBins.getState().toggle(it.id)

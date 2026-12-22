@@ -273,7 +273,7 @@ function ExtraRow({ e, item, tag }: { e: HassEntity; item: Item; tag?: string | 
         </button>
         {canToggle(e) &&
           // What a stray touch must not do (a lock, the garage) is held in the opened row
-          !needsHold(e) &&
+          !needsHold(e, item.kind) &&
           (MOMENTARY.includes(domainOf(e.entity_id)) ? (
             <button type="button" onClick={() => (tick(), void toggle(e))} className="h-10 touch-manipulation rounded-full bg-surface px-4 text-[13px] font-semibold active:bg-brand active:text-on-brand" title={t('Run')}>
               {t('Run')}

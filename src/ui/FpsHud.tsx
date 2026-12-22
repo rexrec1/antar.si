@@ -127,13 +127,13 @@ export default function FpsHud() {
       {/* Floor and exit */}
       <div className="pointer-events-auto absolute right-4 top-4 flex items-center gap-2">
         {level && (
-          <span className="glass flex h-9 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-semibold text-ink">
-            <Footprints size={14} className="text-brand" />
+          <span className="glass flex h-11 items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold text-ink">
+            <Footprints size={16} className="text-brand" />
             {levelName(level)}
           </span>
         )}
-        <button type="button" onClick={() => useView.getState().setFps(false)} className="glass flex h-9 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-semibold text-ink hover:text-brand">
-          <LogOut size={14} />
+        <button type="button" onClick={() => useView.getState().setFps(false)} className="glass flex h-11 touch-manipulation items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold text-ink hover:text-brand">
+          <LogOut size={16} />
           {t('Exit')}
         </button>
       </div>

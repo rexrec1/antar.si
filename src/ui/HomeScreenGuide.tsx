@@ -33,7 +33,7 @@ export default function HomeScreenGuide() {
             <p className="text-[12px] font-semibold text-brand">{t('Fullscreen')}</p>
             <h2 className="text-[16px] font-semibold text-ink">{t('Add it to the home screen to open it without bars on iPad')}</h2>
           </div>
-          <button type="button" onClick={close} className="grid size-9 shrink-0 touch-manipulation place-items-center rounded-full text-ink-3 hover:bg-surface-2" aria-label={t('Close')}>
+          <button type="button" onClick={close} className="grid size-11 shrink-0 touch-manipulation place-items-center rounded-full bg-surface-2 text-ink-2 hover:text-ink" aria-label={t('Close')}>
             <X size={18} />
           </button>
         </div>

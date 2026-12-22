@@ -53,7 +53,7 @@ export function QuickMain({ target, item }: { target: HassEntity; item?: Item })
     label = off ? t('Arm alarm (away)') : t('Disarm alarm')
     active = !off
   }
-  if (needsHold(target)) return <QuickHold target={target} Icon={Icon} />
+  if (needsHold(target, item?.kind)) return <QuickHold target={target} Icon={Icon} />
   return (
     <button
       type="button"
@@ -151,7 +151,7 @@ function QuickSlider({ value, label, onSet }: { value: number; label: string; on
 }
 
 /** Extra control by type (null when there is none) */
-export function QuickExtras({ target }: { target: HassEntity }) {
+export function QuickExtras({ target, item }: { target: HassEntity; item?: Item }) {
   const d = domainOf(target.entity_id)
   const on = isActive(target)
   const keep = () => useQuick.getState().keep()
@@ -208,9 +208,12 @@ export function QuickExtras({ target }: { target: HassEntity }) {
     const moving = target.state === 'opening' || target.state === 'closing'
     return (
       <div className="flex shrink-0 items-center">
-        <button type="button" className={ghost} onClick={() => (keep(), void coverCommand(target, 'open_cover'))} aria-label={t('Open cover')} title={t('Open cover')}>
-          <ChevronUp size={16} />
-        </button>
+        {/* A closed garage door or gate opens with the held button on the left only */}
+        {!needsHold(target, item?.kind) && (
+          <button type="button" className={ghost} onClick={() => (keep(), void coverCommand(target, 'open_cover'))} aria-label={t('Open cover')} title={t('Open cover')}>
+            <ChevronUp size={16} />
+          </button>
+        )}
         {moving && (
           <button type="button" className={ghost} onClick={() => (keep(), void coverCommand(target, 'stop_cover'))} aria-label={t('Stop')} title={t('Stop')}>
             <Square size={13} />

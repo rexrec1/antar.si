@@ -157,14 +157,20 @@ v = await view()
 ok(v.large === 'Front door camera' && (await p.isVisible('#camera-ring')), `Someone rings: the doorbell's camera opens by itself (${v.large})`)
 await p.screenshot({ path: 'shots/cameras-ring.png' })
 const lock = '[data-camera-switch="lock.front"]'
-await press(lock)
+const locks = async () => (await p.evaluate(() => window.__homescape.fakeLiveCalls())).filter((c) => c.domain === 'lock')
+await p.locator(lock).click()
 await p.waitForTimeout(150)
-const first = (await p.evaluate(() => window.__homescape.fakeLiveCalls())).filter((c) => c.domain === 'lock').length
+const first = (await locks()).length
 const asks = await p.locator(lock).textContent()
-await press(lock)
-await p.waitForTimeout(200)
-const second = (await p.evaluate(() => window.__homescape.fakeLiveCalls())).filter((c) => c.domain === 'lock')
-ok(first === 0 && /again/i.test(asks ?? '') && second.length === 1 && second[0].service === 'unlock', `The door opens only on the second tap ("${asks?.trim()}", then ${second[0]?.service})`)
+// Held: the button fills, then it acts
+const at = await p.locator(lock).boundingBox()
+await p.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
+await p.mouse.down()
+await p.waitForTimeout(1100)
+await p.mouse.up()
+await p.waitForTimeout(400)
+const second = await locks()
+ok(first === 0 && /hold/i.test(asks ?? '') && second.length === 1 && second[0].service === 'unlock', `The door opens only with a held button ("${asks?.trim()}", then ${second[0]?.service})`)
 await p.keyboard.press('Escape')
 
 // --- Old rings after a reconnect do not open anything ---

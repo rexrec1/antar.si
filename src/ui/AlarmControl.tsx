@@ -11,8 +11,9 @@ import { HOLD_MS, useHold } from './HoldButton'
  * Security system (alarm_control_panel): every mode the panel has can be set. The modes come from the entity's
  * supported_features bits, so a mode Home Assistant would not accept is not shown (e.g. a manual alarm whose arming_states
  * are only away and night). Without that info (old integrations): home, away, night. A panel that asks for a code
- * (code_format) gets a code field with a keypad; the code is sent when arming too if that needs it (code_arm_required). Trigger (TRIGGER
- * bit): when triggered the home shows a visual alarm (scene/AlarmFlash.tsx, ui/AlarmBanner).
+ * (code_format) gets a code field with a keypad; the code is sent when arming too if that needs it (code_arm_required).
+ * Without a code disarming needs a held button. Trigger (TRIGGER bit): when triggered the home shows a visual alarm
+ * (scene/AlarmFlash.tsx, ui/AlarmBanner).
  */
 
 /** Whether it supports triggering (AlarmControlPanelEntityFeature.TRIGGER) */
@@ -90,32 +91,37 @@ export function AlarmControl({ e }: { e: HassEntity }) {
       )}
       {needCode && <CodeField digits={e.attributes.code_format === 'number'} value={code} onChange={setCode} placeholder={armCode ? t('Alarm code (to arm and disarm)') : t('Alarm code (to disarm)')} />}
       <div className="grid grid-cols-2 gap-2">
-        {btn('disarmed', t('Disarmed'), ShieldOff, e.state === 'disarmed', () => run('alarm_disarm'))}
+        {e.state === 'disarmed' || needCode ? (
+          btn('disarmed', t('Disarmed'), ShieldOff, e.state === 'disarmed', () => run('alarm_disarm'))
+        ) : (
+          <HeldMode id="disarmed" label={t('Disarmed')} title={t('Hold to disarm')} Icon={ShieldOff} tint="var(--ink-2)" disabled={dead} onHold={() => run('alarm_disarm')} />
+        )}
         {modes.map((m) => btn(m.state, m.label, m.Icon, e.state === m.state, () => run(m.service)))}
-        {canTrigger(e) && <Trigger active={e.state === 'triggered'} disabled={dead} onHold={() => run('alarm_trigger')} />}
+        {canTrigger(e) && <HeldMode id="triggered" label={t('Trigger')} title={t('Hold to sound the alarm')} Icon={Siren} tint="var(--miss)" filled={e.state === 'triggered'} disabled={dead} onHold={() => run('alarm_trigger')} />}
       </div>
     </div>
   )
 }
 
-/** Sounds the alarm: held, so a stray touch does not start the siren */
-function Trigger({ active, disabled, onHold }: { active: boolean; disabled: boolean; onHold: () => void }) {
+/** A mode a stray touch must not choose, so it is held (ui/HoldButton.tsx): sounding the siren, and disarming on a panel without a code */
+function HeldMode({ id, label, title, Icon, tint, filled, disabled, onHold }: { id: string; label: string; title: string; Icon: LucideIcon; tint: string; filled?: boolean; disabled: boolean; onHold: () => void }) {
   const { held, hint, handlers } = useHold(onHold)
   return (
     <button
       type="button"
       disabled={disabled}
-      data-alarm="triggered"
+      data-alarm={id}
       data-hold={held ? '1' : '0'}
       {...handlers}
-      title={t('Hold to sound the alarm')}
-      className={`relative flex min-h-16 min-w-0 touch-manipulation select-none items-center gap-2.5 overflow-hidden rounded-[20px] px-2.5 text-left text-[13.5px] font-semibold disabled:opacity-50 ${active ? 'bg-miss text-white' : 'bg-miss-50 text-miss'}`}
+      title={title}
+      className="relative flex min-h-16 min-w-0 touch-manipulation select-none items-center gap-2.5 overflow-hidden rounded-[20px] px-2.5 text-left text-[13.5px] font-semibold disabled:opacity-50"
+      style={filled ? { background: tint, color: '#fff' } : id === 'disarmed' ? { background: 'var(--surface-2)' } : { background: `color-mix(in srgb, ${tint} 12%, transparent)`, color: tint }}
     >
-      <span className="absolute inset-0 origin-left bg-miss/35" style={{ transform: held ? 'scaleX(1)' : 'scaleX(0)', transition: held ? `transform ${HOLD_MS}ms linear` : 'transform 180ms ease-out' }} />
-      <span className={`relative grid size-10 shrink-0 place-items-center rounded-full ${active ? 'bg-white/25' : 'bg-surface'}`}>
-        <Siren size={19} />
+      <span className="absolute inset-0 origin-left" style={{ background: `color-mix(in srgb, ${tint} 35%, transparent)`, transform: held ? 'scaleX(1)' : 'scaleX(0)', transition: held ? `transform ${HOLD_MS}ms linear` : 'transform 180ms ease-out' }} />
+      <span className={`relative grid size-10 shrink-0 place-items-center rounded-full ${filled ? 'bg-white/25' : id === 'disarmed' ? 'bg-surface text-ink-2' : 'bg-surface'}`}>
+        <Icon size={19} />
       </span>
-      <span className="relative min-w-0 truncate">{hint ? t('Hold the button') : t('Trigger')}</span>
+      <span className="relative min-w-0 truncate">{hint ? t('Hold the button') : label}</span>
     </button>
   )
 }

@@ -46,20 +46,20 @@ function Window() {
   }
   return createPortal(
     // grid-cols-1 (minmax(0, 1fr)): an auto track would grow to the unwrapped width of the truncated rows on phones
-    <div className="fixed inset-0 z-[70] grid grid-cols-1 place-items-center bg-black/30 p-4" onClick={close}>
-      <div id="plan-history" role="dialog" aria-label={t('Plan history')} className="glass flex max-h-[80dvh] w-full max-w-[460px] flex-col rounded-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between gap-3 border-b border-line px-5 pb-3 pt-4">
+    <div className="fixed inset-0 z-[70] grid grid-cols-1 place-items-center bg-black/40 p-4" onClick={close}>
+      <div id="plan-history" role="dialog" aria-label={t('Plan history')} className="pop-in glass flex max-h-[84dvh] w-full max-w-[500px] flex-col overflow-hidden rounded-3xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3 px-5 pb-2 pt-4">
           <div className="flex items-center gap-3">
-            <span className="icon-tile grid size-10 shrink-0 place-items-center rounded-xl">
-              <History size={18} className="text-brand" />
+            <span className="grid size-12 shrink-0 place-items-center rounded-full bg-surface-2">
+              <History size={21} className="text-brand" />
             </span>
             <div>
-              <h2 className="text-[16px] font-semibold text-ink">{t('Plan history')}</h2>
-              <p className="text-[12px] leading-snug text-ink-2">{t('Copies kept automatically before your plan is replaced. Restoring one keeps the current plan as a copy first.')}</p>
+              <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-ink">{t('Plan history')}</h2>
+              <p className="text-[12.5px] leading-snug text-ink-2">{t('Copies kept automatically before your plan is replaced. Restoring one keeps the current plan as a copy first.')}</p>
             </div>
           </div>
-          <button type="button" onClick={close} aria-label={t('Close')} className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink">
-            <X size={16} />
+          <button type="button" onClick={close} aria-label={t('Close')} className="grid size-11 shrink-0 touch-manipulation place-items-center rounded-full bg-surface-2 text-ink-2 hover:text-ink">
+            <X size={18} />
           </button>
         </div>
         <div className="grid grid-cols-1 gap-1.5 overflow-y-auto px-3 py-3">
@@ -68,10 +68,10 @@ function Window() {
             const n = sizeOf(c.homes)
             const when = new Date(c.at)
             return (
-              <div key={`${c.where}-${c.at}-${i}`} data-plan-backup={c.where} className="flex items-center gap-3 rounded-xl bg-surface-2 px-3 py-2">
+              <div key={`${c.where}-${c.at}-${i}`} data-plan-backup={c.where} className="flex min-h-14 items-center gap-3 rounded-2xl bg-surface-2 py-2 pl-4 pr-2">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-semibold text-ink">{Number.isNaN(when.getTime()) ? c.at : when.toLocaleString(currentLang(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
-                  <p className="truncate text-[11.5px] text-ink-3">
+                  <p className="truncate text-[14px] font-semibold text-ink">{Number.isNaN(when.getTime()) ? c.at : when.toLocaleString(currentLang(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
+                  <p className="truncate text-[12.5px] text-ink-3">
                     {n && (
                       <>
                         {tn(n.homes, '{count} home', '{count} homes')} · {tn(n.rooms, '{count} room', '{count} rooms')} · {tn(n.items, '{count} item', '{count} items')} ·{' '}
@@ -83,18 +83,18 @@ function Window() {
                 <button
                   type="button"
                   onClick={() => restore(c, i)}
-                  className={`flex min-h-9 shrink-0 touch-manipulation items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold ${ask === i ? 'bg-brand text-on-brand' : 'text-brand hover:bg-surface'}`}
+                  className={`flex min-h-11 shrink-0 touch-manipulation items-center gap-2 rounded-full px-4 text-[13px] font-semibold ${ask === i ? 'bg-brand text-on-brand' : 'bg-surface text-brand'}`}
                 >
-                  <RotateCcw size={13} />
+                  <RotateCcw size={15} />
                   {ask === i ? t('Click again to restore') : t('Restore')}
                 </button>
               </div>
             )
           })}
         </div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
-          <button type="button" id="plan-history-export" onClick={exportHomes} className="flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-semibold text-ink-2 hover:bg-surface-2 hover:text-ink">
-            <Download size={14} />
+        <div className="flex flex-wrap items-center gap-2 px-4 pb-4 pt-1">
+          <button type="button" id="plan-history-export" onClick={exportHomes} className="flex min-h-11 touch-manipulation items-center gap-2 rounded-full bg-surface-2 px-4 text-[13px] font-semibold text-ink-2 hover:text-ink">
+            <Download size={16} />
             {t('Download all homes')}
           </button>
           {blocked === 'unreadable' && (
@@ -105,7 +105,7 @@ function Window() {
                 void replaceUnreadable()
                 close()
               }}
-              className="ml-auto flex min-h-9 items-center rounded-lg px-2 text-[12.5px] font-semibold text-miss hover:bg-miss-50"
+              className="flex min-h-11 touch-manipulation items-center rounded-full bg-miss-50 px-4 text-left text-[13px] font-semibold text-miss"
             >
               {t('Replace it with the plan on this device')}
             </button>

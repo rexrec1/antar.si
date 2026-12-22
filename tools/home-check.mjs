@@ -1644,7 +1644,8 @@ await p.evaluate(() => window.__homescape.select(null))
     await p.click('[role="alert"] button:has-text("Disarm alarm")')
     await p.waitForTimeout(300)
     ok(away && banner && alarmLights === Math.min(16, rooms) && !(await p.isVisible('[role="alert"]')), `Away can be set; Trigger gives a red alarm light in every room (${alarmLights}/${rooms}) and an "Alarm is sounding" strip; "Disarm alarm" turns it off`)
-    await p.click('#kpi-security')
+    // The list closed when the alarm went off
+    if (await p.isVisible('[aria-label="Security mode"]')) await p.click('#kpi-security')
   } else ok(false, 'The security tile is not visible')
 
   // People: motion in two rooms -> at least two people in those rooms; Night -> in bed; Away -> outside

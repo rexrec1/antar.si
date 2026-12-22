@@ -44,7 +44,7 @@ export function PowerButton({ e, item }: { e: HassEntity; item?: Item }) {
   const runs = MOMENTARY.includes(domainOf(e.entity_id))
   const verb = runs ? t('Run') : on ? t('Turn off') : t('Turn on')
   const tint = tintIn(item, e)
-  if (needsHold(e)) return <HoldButton label={t('Hold to turn on')} Icon={Siren} tint={tint} onHold={() => void toggle(e)} />
+  if (needsHold(e, item?.kind)) return domainOf(e.entity_id) === 'siren' ? <HoldButton label={t('Hold to turn on')} Icon={Siren} tint={tint} onHold={() => void toggle(e)} /> : <HoldButton label={t('Hold to open')} Icon={Power} tint={tint} onHold={() => void toggle(e)} />
   return (
     <button
       type="button"
@@ -78,7 +78,7 @@ export function EntityControls({ e, item }: { e: HassEntity; item?: Item }) {
     case 'climate':
       return <ClimateControl e={e} />
     case 'cover':
-      return <CoverControl e={e} />
+      return <CoverControl e={e} item={item} />
     case 'media_player':
       return <MediaControl e={e} />
     case 'lock':
@@ -166,7 +166,7 @@ export function EntityControls({ e, item }: { e: HassEntity; item?: Item }) {
     return (
       <div className="grid gap-3">
         <PowerButton e={e} item={item} />
-        {num(e.attributes.current_position) != null && (
+        {num(e.attributes.current_position) != null && !needsHold(e) && (
           <BigSlider label={t('Position')} Icon={Gauge} color="var(--cool)" ink="#fff" live={false} disabled={dead} value={on ? (num(e.attributes.current_position) ?? 0) : 0} onSet={(v) => void setValvePosition(e, v)} />
         )}
       </div>

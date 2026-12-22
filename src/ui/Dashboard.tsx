@@ -48,7 +48,7 @@ import { energyNow } from '@/model/energy'
 import { inRoom, isOutdoor, isStreetSurface } from '@/model/geometry'
 import { activeHomeId, homesOf, levelName, useLayout } from '@/model/layoutStore'
 import { isAway } from '@/model/persons'
-import type { DashboardLayout, Item, Level, Room } from '@/model/types'
+import type { DashboardLayout, Item, ItemKind, Level, Room } from '@/model/types'
 import { useView } from '@/scene/camera'
 import { Agenda, listIcon, TodoList } from './Agenda'
 import { AlarmControl, alarmTone } from './AlarmControl'
@@ -191,7 +191,7 @@ const Hold = ({ label, Icon, tint, onHold }: { label: string; Icon: LucideIcon; 
 )
 
 /** Control at the end of a row, by entity domain. */
-function RowControl({ e, tint }: { e: HassEntity; tint: string }) {
+function RowControl({ e, tint, kind }: { e: HassEntity; tint: string; kind?: ItemKind }) {
   const d = domainOf(e.entity_id)
   const on = isActive(e)
   const run = () => {
@@ -222,7 +222,7 @@ function RowControl({ e, tint }: { e: HassEntity; tint: string }) {
     )
   }
   if (d === 'cover') {
-    if (needsHold(e)) return <Hold label={t('Hold to open')} Icon={ArrowUp} tint="var(--cover)" onHold={() => coverCommand(e, 'open_cover')} />
+    if (needsHold(e, kind)) return <Hold label={t('Hold to open')} Icon={ArrowUp} tint="var(--cover)" onHold={() => coverCommand(e, 'open_cover')} />
     return (
       <div className="flex items-center gap-1">
         <button type="button" className={round} aria-label={tc('action', 'Open')} onClick={() => (tick(), coverCommand(e, 'open_cover'))}>
@@ -273,7 +273,7 @@ function RowControl({ e, tint }: { e: HassEntity; tint: string }) {
     )
   }
   if (canToggle(e)) {
-    if (needsHold(e)) return <Hold label={d === 'siren' ? t('Hold to turn on') : t('Hold to open')} Icon={Power} tint={tint} onHold={() => void toggle(e)} />
+    if (needsHold(e, kind)) return <Hold label={d === 'siren' ? t('Hold to turn on') : t('Hold to open')} Icon={Power} tint={tint} onHold={() => void toggle(e)} />
     return <Switch on={on} tint={tint} onChange={run} label={t('Turn on or off')} />
   }
   return <span className="max-w-32 truncate text-right text-[15px] font-semibold tabular-nums">{stateLabel(e)}</span>
@@ -324,7 +324,7 @@ function DeviceRow({ e, item, room, Icon, onOpen, tools }: { e: HassEntity; item
             )}
           </div>
         ) : (
-          <RowControl e={e} tint={tint} />
+          <RowControl e={e} tint={tint} kind={item?.kind} />
         )}
       </div>
       {light && !editing && (

@@ -97,7 +97,7 @@ export default function QuickPill() {
             {readings.length > 0 && <span className="tabular-nums text-ink-3"> · {readings.join(' · ')}</span>}
           </span>
         </div>
-        {target && <QuickExtras target={target} />}
+        {target && <QuickExtras target={target} item={item} />}
         {OPENS(item.kind) && <DoorsButton id={item.id} />}
         {cameraIdOf(item) && <CameraButton id={cameraIdOf(item)!} />}
         <button

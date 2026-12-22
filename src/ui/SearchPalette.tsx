@@ -228,7 +228,7 @@ export default function SearchPalette() {
                     onClick={() => {
                       tick()
                       // A lock, the garage, the alarm: its card, where it is held to act (ha/guard.ts)
-                      if (needsHold(tog)) go(h)
+                      if (needsHold(tog, h.item.kind)) go(h)
                       else void toggle(tog)
                     }}
                     className={`grid size-11 shrink-0 touch-manipulation place-items-center rounded-full ${isActive(tog) ? 'tinted' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}

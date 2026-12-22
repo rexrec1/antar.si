@@ -36,7 +36,7 @@ export function DeviceTile({ item, room, entities, onOpen }: { item: Item; room:
   const press = () => {
     tick()
     if (live) return useCameras.getState().show(cameraIdOf(item) ?? item.id)
-    if (!target || needsHold(target)) return onOpen()
+    if (!target || needsHold(target, item.kind)) return onOpen()
     void toggle(target)
   }
   const tint = live ? 'var(--brand)' : tintIn(item, lead)

@@ -319,7 +319,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
           // What a stray touch must not switch (ha/guard.ts: a lock, the garage, the alarm) opens its card, where it is held to act
           const touch = isTouchPointer()
           const sim = s.mode === 'view' ? quickTarget(entity, related) : null
-          if (sim && isSimulated(sim.entity_id) && !needsHold(sim)) {
+          if (sim && isSimulated(sim.entity_id) && !needsHold(sim, item.kind)) {
             void toggle(sim)
             pointAt(item.id, e.point)
             useQuick.getState().show(item.id, true)
@@ -327,7 +327,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
           }
           if (touch && s.mode === 'view') {
             const target = quickTarget(entity, related)
-            if (target && !needsHold(target)) {
+            if (target && !needsHold(target, item.kind)) {
               void toggle(target)
               pointAt(item.id, e.point)
               useQuick.getState().show(item.id, true)
