@@ -36,12 +36,24 @@ export const fakeHome = {
   areas: {} as Record<string, string>,
   /** Stream kinds its cameras offer, as Home Assistant reports them; webrtc: whether the offered WebRTC stream works */
   camera: { types: ['web_rtc'] as string[], webrtc: true },
-  /** Answers to other commands; a missing one fails like an unknown command */
+  /** Answers to other commands (a value, or a function of the command); a missing one fails like an unknown command */
   answers: {} as Record<string, unknown>,
   /** Commands received, newest last */
   messages: [] as HaMessage[],
 }
 let notify: ((e: Entities) => void) | null = null
+const answerTo = (msg: HaMessage) => {
+  const a = fakeHome.answers[msg.type]
+  return typeof a === 'function' ? (a as (m: HaMessage) => unknown)(msg) : a
+}
+
+/** Subscriptions by command: an event for them, like a new message in Home Assistant */
+const listeners = new Map<string, Set<(ev: unknown) => void>>()
+export const fakeEvent = (type: string, ev: unknown) => listeners.get(type)?.forEach((cb) => cb(ev))
+
+let tellStatus: ((status: 'lost' | 'ready' | 'denied') => void) | null = null
+/** The connection drops or is back, as when Home Assistant restarts */
+export const fakeStatus = (status: 'lost' | 'ready' | 'denied') => tellStatus?.(status)
 const LAMP: Entities = { 'light.real_lamp': { entity_id: 'light.real_lamp', state: 'off', attributes: { friendly_name: 'Real lamp' } } }
 /** Changes or adds an entity of the fake home, like a state change in Home Assistant */
 export function fakeEntity(e: HassEntity) {
@@ -101,7 +113,7 @@ export async function fakeLive(areas: HaArea[] = []) {
       if (msg.type === 'camera/capabilities') return answer({ frontend_stream_types: fakeHome.camera.types })
       if (msg.type === 'camera/webrtc/get_client_config') return answer({ configuration: {} })
       if (msg.type === 'camera/webrtc/candidate') return answer(await fakePeer?.candidate(msg.candidate as RTCIceCandidateInit))
-      if (msg.type in fakeHome.answers) return answer(fakeHome.answers[msg.type])
+      if (msg.type in fakeHome.answers) return answer(answerTo(msg))
       throw new Error(`Unknown command: ${msg.type}`)
     },
     async listen<T>(msg: HaMessage, cb: (ev: T) => void) {
@@ -116,8 +128,11 @@ export async function fakeLive(areas: HaArea[] = []) {
         return () => peer.stop()
       }
       if (msg.type in fakeHome.answers) {
-        queueMicrotask(() => cb(fakeHome.answers[msg.type] as T))
-        return () => {}
+        queueMicrotask(() => cb(answerTo(msg) as T))
+        const set = listeners.get(msg.type) ?? new Set()
+        listeners.set(msg.type, set)
+        set.add(cb as (ev: unknown) => void)
+        return () => void set.delete(cb as (ev: unknown) => void)
       }
       throw new Error(`Unknown command: ${msg.type}`)
     },
@@ -129,6 +144,12 @@ export async function fakeLive(areas: HaArea[] = []) {
     },
     async lengthUnit() {
       return 'km'
+    },
+    onStatus(cb) {
+      tellStatus = cb
+      return () => {
+        tellStatus = null
+      }
     },
     userData: {
       async get(key) {

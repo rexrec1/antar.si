@@ -1969,7 +1969,10 @@ function SheetGrip() {
         title={t('Drag to grow or shrink the panel')}
         className="glass flex h-8 w-28 cursor-ns-resize touch-none items-center justify-center rounded-full"
         onPointerDown={(e) => {
-          drag.current = { y: e.clientY, f: usePanel.getState().sheet }
+          // From the height that is seen: a short card stays under its limit, and the finger must not move first without effect
+          const panel = e.currentTarget.closest<HTMLElement>('#side-panel')
+          const seen = panel ? panel.offsetHeight / Math.max(1, (panel.offsetParent ?? document.body).clientHeight) : 1
+          drag.current = { y: e.clientY, f: Math.min(usePanel.getState().sheet, seen) }
           e.currentTarget.setPointerCapture(e.pointerId)
         }}
         onPointerMove={(e) => {

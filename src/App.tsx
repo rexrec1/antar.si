@@ -602,6 +602,8 @@ export default function App() {
       fakeLiveCalls: () => import('@/dev/fakeLive').then((m) => [...m.fakeCalls]),
       fakeHome: (patch) => import('@/dev/fakeLive').then((m) => (Object.assign(m.fakeHome, patch ?? {}), [...m.fakeHome.messages])),
       fakeEntity: (e) => import('@/dev/fakeLive').then((m) => m.fakeEntity(e)),
+      fakeEvent: (type, ev) => import('@/dev/fakeLive').then((m) => m.fakeEvent(type, ev)),
+      fakeStatus: (status) => import('@/dev/fakeLive').then((m) => m.fakeStatus(status)),
       sync: () => import('@/ha/planSync').then((m) => JSON.parse(JSON.stringify(m.syncDebug()))),
       fakeUser: (patch) => import('@/dev/fakeLive').then((m) => void Object.assign(m.fakeUserData, patch)),
       fakeBackups: () => import('@/dev/fakeLive').then((m) => m.fakeUserData.get('homescape-plan-backups')),

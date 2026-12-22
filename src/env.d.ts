@@ -53,7 +53,12 @@ interface Window {
     fakeHome: (patch?: Record<string, unknown>) => Promise<{ type: string; [key: string]: unknown }[]>
     /** A state change in the fake live home */
     fakeEntity: (e: { entity_id: string; state: string; attributes: Record<string, unknown>; last_changed?: string }) => Promise<void>
+    /** An event for the app's subscriptions of that kind in the fake live home (a new message, a new forecast) */
+    fakeEvent: (type: string, ev: unknown) => Promise<void>
+    /** The connection of the fake live home drops or is back */
+    fakeStatus: (status: 'lost' | 'ready' | 'denied') => Promise<void>
     demo: () => Promise<void>
+    /** As if nobody had touched the screen for so many minutes (ui/idle.ts) */
     idle: (minutes: number) => void
     /** Ray in the scene: height, distance and item of the first visible hit (dev/sceneProbe.ts) */
     pick: (x: number, y: number, z: number, dx: number, dy: number, dz: number) => Promise<{ y: number; distance: number; itemId: string | null } | null>

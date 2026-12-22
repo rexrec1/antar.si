@@ -51,6 +51,19 @@ const wallBox = (axis: 0 | 2) => {
 }
 const wallX = wallBox(0)
 const wallZ = wallBox(2)
+/**
+ * One room's half of a wall between two rooms, along x with the other half behind it (-z). It has no face there: nobody sees
+ * it, and its upper edge showed as a dotted light line along the middle of the wall top.
+ */
+const wallHalfBox = (() => {
+  const g = new THREE.BufferGeometry()
+  for (const [name, a] of Object.entries(wallX.attributes)) g.setAttribute(name, a)
+  const normal = wallX.attributes.normal as THREE.BufferAttribute
+  g.setIndex(Array.from(wallX.index!.array).filter((v) => normal.getZ(v) > -0.5))
+  return asUnit('wallHalf', g)
+})()
+/** Turn of the half wall for the room's side the wall is on: its local +z faces the room */
+const HALF_TURN: Record<Side, number> = { back: 0, front: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 }
 const NORMAL: Record<Side, [number, number]> = { back: [0, -1], front: [0, 1], left: [-1, 0], right: [1, 0] }
 const OUT: Record<Side, number> = { back: -1, front: 1, left: -1, right: 1 }
 const UP = new THREE.Vector3(0, 1, 0)
@@ -69,6 +82,8 @@ interface Piece {
 const BASE_H = 0.14
 /** The pieces above and below an opening reach this far into the wall beside it: edges that only touch let single pixels of the background through */
 const LAP = 0.004
+/** The two halves of a wall between rooms reach this far over its middle (m): halves that only touch let a dotted light line through along the top */
+const SEAM = 0.002
 
 function pieces(s0: number, s1: number, openings: Opening[]): Piece[] {
   const out: Piece[] = []
@@ -156,8 +171,8 @@ function Wall({ run, interior, plan, innerFull, still, fps, roomId, picked, acce
   // The wall is centered on the room boundary: an exterior wall has full thickness (half of it outside), a shared interior
   // wall only this room's half (the neighbor draws the other half, together one wall). The ends reach a little further, so
   // corners close (beyond).
-  const thick = interior ? WALL_IN : WALL_T
-  const fixed = interior ? line - OUT[side] * (WALL_IN / 2) : line
+  const thick = interior ? WALL_IN + SEAM : WALL_T
+  const fixed = interior ? line - OUT[side] * ((WALL_IN - SEAM) / 2) : line
   const { ext0 = LAP, ext1 = LAP } = run
   const parts = useMemo(() => pieces(a0 - ext0, a1 + ext1, openings), [a0, a1, ext0, ext1, openings])
   // The outer face of an exterior wall is the facade (kit/surface.ts)
@@ -219,10 +234,11 @@ function Wall({ run, interior, plan, innerFull, still, fps, roomId, picked, acce
               return batch?.add(m)
             }}
             userData={look}
-            geometry={horizontal ? wallX : wallZ}
+            geometry={interior ? wallHalfBox : horizontal ? wallX : wallZ}
             material={picked ? pickedWallMat : fps ? wallFpsMat : mat(C.wall)}
             position={horizontal ? [mid, (p.y0 + p.y1) / 2, fixed] : [fixed, (p.y0 + p.y1) / 2, mid]}
-            scale={horizontal ? [len, p.y1 - p.y0, thick] : [thick, p.y1 - p.y0, len]}
+            rotation-y={interior ? HALF_TURN[side] : 0}
+            scale={interior || horizontal ? [len, p.y1 - p.y0, thick] : [thick, p.y1 - p.y0, len]}
             castShadow
             receiveShadow
             {...(still ? {} : { ...WALL_EVENTS, onClick: (e: ThreeEvent<MouseEvent>) => pickWall(e, roomId, wallKey(run)) })}

@@ -43,13 +43,13 @@ const until = async (fn, ms = 6000) => {
   return false
 }
 /** Box of a part of the quick pill once the pill stands still (it follows the item with every drawn frame) */
-const still = async (selector, ms = 6000) => {
+const still = async (selector, page = p, ms = 6000) => {
   let last = null
   for (const end = Date.now() + ms; Date.now() < end; ) {
-    const box = (await p.isVisible(selector)) ? await p.locator(selector).first().boundingBox({ timeout: 500 }).catch(() => null) : null
+    const box = (await page.isVisible(selector)) ? await page.locator(selector).first().boundingBox({ timeout: 500 }).catch(() => null) : null
     if (box && last && Math.hypot(box.x - last.x, box.y - last.y) < 0.5) return box
     last = box
-    await p.waitForTimeout(250)
+    await page.waitForTimeout(250)
   }
   return null
 }
@@ -603,10 +603,9 @@ let L = await level()
     ok(now !== before && (await t.isVisible('[data-quick]')), `On touch the tap toggles the item even if the finger slides 8 px (${before} -> ${now})`)
     // back to the first state
     await t.touchscreen.tap(lp.x, lp.y)
-    await t.waitForTimeout(400)
   }
   // Finger-sized button; tapping the button in the pill toggles again, the pill stays; tapping an empty spot closes it
-  const btn = await t.locator('[data-quick-toggle]').boundingBox().catch(() => null)
+  const btn = await still('[data-quick-toggle]', t)
   if (btn) await t.touchscreen.tap(btn.x + btn.width / 2, btn.y + btn.height / 2)
   await t.waitForTimeout(400)
   const again = item?.entityId ? (await t.evaluate((id) => window.__homescape.entity(id), item.entityId))?.state : null
@@ -656,11 +655,11 @@ let L = await level()
     const doors0 = (await w.evaluate(() => window.__homescape.bins()))[counter.id] ?? false
     const hasDoors = await w.isVisible('[data-quick-doors]')
     const l0 = (await w.evaluate((id) => window.__homescape.entity(id), led))?.state
-    const pw = await w.locator('[data-quick-toggle]').boundingBox().catch(() => null)
+    const pw = await still('[data-quick-toggle]', w)
     if (pw) await w.touchscreen.tap(pw.x + pw.width / 2, pw.y + pw.height / 2)
     await w.waitForTimeout(400)
     const l1 = (await w.evaluate((id) => window.__homescape.entity(id), led))?.state
-    const dr = await w.locator('[data-quick-doors]').boundingBox().catch(() => null)
+    const dr = await still('[data-quick-doors]', w)
     if (dr) await w.touchscreen.tap(dr.x + dr.width / 2, dr.y + dr.height / 2)
     await w.waitForTimeout(400)
     const doors1 = (await w.evaluate(() => window.__homescape.bins()))[counter.id] ?? false

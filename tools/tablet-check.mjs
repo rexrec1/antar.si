@@ -1,0 +1,373 @@
+// Wall tablet regression test (user request, 21 Dec 2026: "the whole house will be controlled from an Android tablet"): the
+// switch that makes a tablet a wall tablet, the clock, the way back to the whole home, the PIN, timers and their bell, to-do
+// lists, the calendar, alerts and messages, forecast, history, energy, Assist, a lost connection. Works on a small plan with a
+// fake Home Assistant (dev/fakeLive.ts); nothing real is contacted. `npm run dev` must be running first. Run: npm run check:tablet
+import { chromium } from 'playwright'
+import { mkdirSync } from 'node:fs'
+import { roofOff } from './roof-off.mjs'
+import { openSettings } from './settings.mjs'
+
+const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
+mkdirSync('shots', { recursive: true })
+let failures = 0
+const ok = (c, m) => {
+  if (!c) failures += 1
+  console.log(`${c ? 'PASS ' : 'FAIL '} ${m}`)
+}
+const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
+const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' })
+await ctx.addInitScript(() => {
+  localStorage.setItem('homescape-hint-controls', '1')
+  localStorage.setItem('homescape-lite', '1')
+})
+const p = await ctx.newPage()
+const errors = []
+p.on('pageerror', (e) => errors.push(e.message))
+await p.goto(BASE)
+await p.waitForSelector('body[data-ready="1"]')
+
+/** The fake home: a hall with the front door, a kitchen with a memo board and a window, sensors on the wall */
+const start = () =>
+  p.evaluate(async () => {
+    const H = window.__homescape
+    const hour = 3_600_000
+    const ago = (h) => new Date(Date.now() - h * hour).toISOString()
+    const e = (entity_id, state, attributes = {}, last_changed = ago(5)) => ({ entity_id, state, attributes, last_changed })
+    const list = [
+      e('light.kitchen', 'off', { friendly_name: 'Kitchen light' }),
+      e('lock.front', 'locked', { friendly_name: 'Front lock' }),
+      e('binary_sensor.front_door', 'on', { friendly_name: 'Front door', device_class: 'door' }, ago(2)),
+      e('sensor.motion_battery', '8', { friendly_name: 'Motion sensor battery', device_class: 'battery', unit_of_measurement: '%' }),
+      e('binary_sensor.sink_leak', 'off', { friendly_name: 'Sink', device_class: 'moisture' }),
+      e('binary_sensor.by_the_tablet', 'off', { friendly_name: 'By the tablet', device_class: 'motion' }),
+      e('timer.kitchen', 'idle', { friendly_name: 'Kitchen timer', duration: '0:10:00' }),
+      e('todo.shopping', '2', { friendly_name: 'Shopping' }),
+      e('calendar.family', 'off', { friendly_name: 'Family' }),
+      e('weather.home', 'sunny', { friendly_name: 'Home', temperature: 21.4, temperature_unit: '°C', supported_features: 3 }),
+      e('sensor.kitchen_temperature', '22.4', { friendly_name: 'Kitchen temperature', device_class: 'temperature', unit_of_measurement: '°C', state_class: 'measurement' }),
+      e('sensor.solar_power', '3000', { friendly_name: 'Solar power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement' }),
+      e('sensor.grid_power', '-1200', { friendly_name: 'Grid power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement' }),
+    ]
+    const day = (n) => new Date(Date.now() + n * 24 * hour)
+    const date = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const items = [
+      { uid: 'a', summary: 'Milk', status: 'needs_action' },
+      { uid: 'b', summary: 'Bread', status: 'needs_action' },
+      { uid: 'c', summary: 'Coffee', status: 'completed' },
+    ]
+    await H.fakeHome({
+      entities: Object.fromEntries(list.map((x) => [x.entity_id, x])),
+      answers: {
+        'todo/item/list': () => ({ items: items.map((x) => ({ ...x })) }),
+        call_service: (m) =>
+          m.domain === 'calendar' && m.service === 'get_events'
+            ? {
+                response: {
+                  'calendar.family': {
+                    events: [
+                      { start: new Date(Date.now() + 60_000).toISOString(), end: new Date(Date.now() + hour).toISOString(), summary: 'Football' },
+                      { start: date(day(1)), end: date(day(2)), summary: 'Paper collection' },
+                    ],
+                  },
+                },
+              }
+            : {},
+        'weather/subscribe_forecast': (m) => ({
+          type: m.forecast_type,
+          forecast:
+            m.forecast_type === 'daily'
+              ? [0, 1, 2, 3].map((n) => ({ datetime: day(n).toISOString(), condition: n ? 'rainy' : 'sunny', temperature: 24 - n, templow: 14 - n }))
+              : [0, 1, 2, 3, 4, 5].map((n) => ({ datetime: new Date(Date.now() + n * hour).toISOString(), condition: 'cloudy', temperature: 20 + n })),
+        }),
+        'persistent_notification/subscribe': { type: 'current', notifications: { washer: { notification_id: 'washer', title: 'Laundry', message: 'The **washing machine** is done', created_at: ago(0.2) } } },
+        'recorder/statistics_during_period': (m) => Object.fromEntries(m.statistic_ids.map((id) => [id, Array.from({ length: 24 }, (_, i) => ({ start: Date.now() - (24 - i) * hour, mean: 21 + Math.sin(i / 4), change: 0.5 }))])),
+        'history/history_during_period': {},
+        'energy/get_prefs': { energy_sources: [{ type: 'solar', stat_energy_from: 'sensor.solar_total' }, { type: 'grid', flow_from: [{ stat_energy_from: 'sensor.bought' }], flow_to: [{ stat_energy_to: 'sensor.sold' }] }] },
+        'conversation/process': (m) => ({ response: { response_type: 'action_done', speech: { plain: { speech: `Turned on (${m.language}: ${m.text})` } } } }),
+      },
+    })
+    await H.fakeLive([])
+    H.getState().layout.setLayout({
+      version: 1,
+      levels: [
+        {
+          id: 'l0',
+          name: '',
+          rooms: [
+            { id: 'hall', name: 'Hall', x: 0, z: 0, w: 4, d: 4, floor: 'parquet' },
+            { id: 'kitchen', name: 'Kitchen', x: 4, z: 0, w: 5, d: 4, floor: 'tile' },
+          ],
+          items: [
+            { id: 'door', kind: 'door', x: 2, z: 3.79, rot: Math.PI, entityId: 'lock.front', extras: ['binary_sensor.front_door'] },
+            { id: 'lamp', kind: 'pendant', x: 6.5, z: 2, rot: 0, entityId: 'light.kitchen' },
+            { id: 'thermo', kind: 'tempSensor', x: 5, z: 0.07, rot: 0, entityId: 'sensor.kitchen_temperature' },
+            { id: 'meter', kind: 'powerMeter', x: 0.8, z: 0.12, rot: 0, entityId: 'sensor.grid_power', extras: ['sensor.solar_power'] },
+          ],
+        },
+      ],
+    })
+    H.setMode('view')
+  })
+await start()
+await p.waitForTimeout(1200)
+
+const calls = () => p.evaluate(() => window.__homescape.fakeLiveCalls())
+const lastCall = async () => (await calls()).at(-1)
+const selected = () => p.evaluate(() => window.__homescape.getState().layout.selection?.id ?? null)
+const select = (id) => p.evaluate((x) => window.__homescape.select(x ? { type: 'item', id: x } : null), id)
+const idle = (min) => p.evaluate((m) => window.__homescape.idle(m), min)
+const change = (id, state, attributes) =>
+  p.evaluate(
+    ([id, state, attributes]) => {
+      const e = window.__homescape.entity(id)
+      return window.__homescape.fakeEntity({ ...e, state, attributes: { ...e.attributes, ...attributes }, last_changed: new Date().toISOString() })
+    },
+    [id, state, attributes ?? {}],
+  )
+const until = async (fn, ms = 5000) => {
+  for (const end = Date.now() + ms; Date.now() < end; ) {
+    if (await fn()) return true
+    await p.waitForTimeout(100)
+  }
+  return false
+}
+const gone = (sel) => until(async () => !(await p.isVisible(sel)))
+const seen = (sel) => p.waitForSelector(sel, { timeout: 5000 }).then(() => true, () => false)
+const stored = (key) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null'), key)
+
+// --- One switch makes the tablet a wall tablet ---
+{
+  await openSettings(p, 'tablet')
+  await p.click('#wall-tablet')
+  const s = await stored('homescape-tablet')
+  ok(s?.awake && s.saver === 5 && s.goHome === 2, `"This tablet hangs on the wall" keeps the screen on, shows the clock after 5 minutes and returns after 2 (${JSON.stringify({ awake: s?.awake, saver: s?.saver, goHome: s?.goHome })})`)
+  await p.selectOption('#tablet-wake', 'binary_sensor.by_the_tablet')
+  await p.screenshot({ path: 'shots/tablet-settings.png' })
+  await p.click('#settings-close')
+  ok(await gone('#settings'), 'The settings close')
+}
+
+// --- Nobody touches it: the open card closes, later the clock covers everything ---
+{
+  await select('lamp')
+  await p.waitForTimeout(300)
+  await idle(3)
+  ok((await until(async () => (await selected()) === null)) && !(await p.isVisible('#saver')), 'After two minutes without a touch the open card closes, the clock waits')
+  await idle(6)
+  const shown = await seen('#saver')
+  const time = shown ? (await p.locator('[data-saver-time]').innerText()).replace(/\s+/g, '') : ''
+  const now = await p.evaluate(() => new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\s+/g, ''))
+  ok(shown && (time === now || Math.abs(Number(time.replace(/\D/g, '')) - Number(now.replace(/\D/g, ''))) <= 1), `After five minutes a large clock shows the time (${time})`)
+  const text = await p.locator('#saver').innerText()
+  ok(/21°/.test(text) && /Football/.test(text) && /Front door/i.test(text) && /washing machine is done/.test(text), 'The clock shows the weather, the next event, what needs a look and the message of Home Assistant')
+  await p.waitForTimeout(1000)
+  await p.screenshot({ path: 'shots/tablet-clock.png' })
+  // The touch that ends the clock must not press what is underneath
+  const before = (await calls()).length
+  const at = await p.evaluate(() => window.__homescape.project(6.5, 2, 2))
+  await p.mouse.click(at.x, at.y)
+  ok((await gone('#saver')) && (await selected()) === null && (await calls()).length === before, 'A touch ends the clock and presses nothing underneath')
+  await idle(6)
+  await seen('#saver')
+  await change('binary_sensor.by_the_tablet', 'on')
+  ok(await gone('#saver'), 'Motion in front of the tablet ends the clock')
+}
+
+// --- PIN: for changes, and if wanted for doors ---
+{
+  const type = async (pin) => {
+    for (const d of pin) await p.click(`[data-pin-keys] button[aria-label="${d}"]`)
+  }
+  await openSettings(p, 'tablet')
+  await p.click('#pin-set')
+  await type('1234')
+  await type('1234')
+  const saved = await until(async () => Boolean(await stored('homescape-pin')))
+  ok(saved && !(await p.evaluate(() => localStorage.getItem('homescape-pin'))).includes('1234'), 'A PIN is set by entering it twice; the browser does not store the PIN itself')
+  await p.click('#pin-doors')
+  await p.click('#settings-close')
+  // The clock locks it
+  const lock = async () => {
+    await idle(6)
+    await seen('#saver')
+    await p.keyboard.press('Space')
+    await gone('#saver')
+  }
+  await lock()
+  await p.click('button[role="tab"][aria-label="Edit"]')
+  const asked = await seen('#pin-pad')
+  await type('0000')
+  const refused = (await p.locator('#pin-pad [role="status"]').innerText()) === 'Wrong PIN, try again' && (await p.evaluate(() => window.__homescape.getState().layout.mode)) === 'view'
+  await p.screenshot({ path: 'shots/tablet-pin.png' })
+  await type('1234')
+  const opened = await until(async () => (await p.evaluate(() => window.__homescape.getState().layout.mode)) === 'edit')
+  ok(asked && refused && opened, `Editing asks for the PIN: a wrong one is refused, the right one opens it (asked ${asked}, refused ${refused}, opened ${opened})`)
+  await p.click('button[role="tab"][aria-label="View"]')
+  await lock()
+  // The lock: held, then the PIN, only then the service call
+  await select('door')
+  const hold = p.locator('aside button[data-hold]').first()
+  await hold.waitFor()
+  const box = await hold.boundingBox()
+  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await p.mouse.down()
+  await p.waitForTimeout(150)
+  await p.mouse.up()
+  await p.waitForTimeout(300)
+  const short = !(await p.isVisible('#pin-pad')) && !(await calls()).some((c) => c.service === 'unlock')
+  await p.mouse.down()
+  const pad = await seen('#pin-pad')
+  await p.mouse.up()
+  const waits = !(await calls()).some((c) => c.service === 'unlock')
+  await type('1234')
+  const done = await until(async () => (await calls()).some((c) => c.domain === 'lock' && c.service === 'unlock'))
+  ok(short && pad && waits && done, `Unlocking: a short press does nothing, a held one asks for the PIN, the right PIN unlocks (short ${short}, asked ${pad}, waited ${waits}, unlocked ${done})`)
+  await select(null)
+  await openSettings(p, 'tablet')
+  await p.click('#pin-remove')
+  ok((await stored('homescape-pin')) === null, 'The PIN can be removed')
+  await p.click('#settings-close')
+}
+
+// --- Timers: started with one touch, counting down, ringing at the end ---
+{
+  await p.click('#kpi-timer')
+  const five = p.locator('[data-timer-minutes="5"]')
+  // The layout size: the card is still growing while it opens
+  const height = await five.evaluate((el) => el.offsetHeight)
+  await five.click()
+  const c = await lastCall()
+  ok(height >= 44 && c?.domain === 'timer' && c.service === 'start' && c.data.duration === '00:05:00', `A timer starts with one touch on a finger-sized button (${height} px, ${c?.service}, ${c?.data.duration})`)
+  await p.click('#kpi-timer')
+  await change('timer.kitchen', 'active', { duration: '0:05:00', finishes_at: new Date(Date.now() + 299_500).toISOString() })
+  ok(await until(async () => /4:5\d/.test(await p.locator('#kpi-timer').innerText())), `Its chip counts down (${(await p.locator('#kpi-timer').innerText()).replace(/\s+/g, ' ')})`)
+  await change('timer.kitchen', 'idle')
+  await p.waitForTimeout(500)
+  const quiet = !(await p.isVisible('[data-timer-done]'))
+  await change('timer.kitchen', 'active', { finishes_at: new Date(Date.now() + 700).toISOString() })
+  await p.waitForTimeout(900)
+  await change('timer.kitchen', 'idle')
+  const rings = await seen('[data-timer-done="timer.kitchen"]')
+  await p.screenshot({ path: 'shots/tablet-timer.png' })
+  if (rings) await p.click('[data-timer-ok]')
+  ok(quiet && rings && (await gone('[data-timer-done]')), 'A stopped timer is silent, one that ran out rings until it is pressed')
+}
+
+// --- To-do list ---
+{
+  const chip = (await p.locator('#kpi-todo').innerText()).replace(/\s+/g, ' ')
+  await p.click('#kpi-todo')
+  await seen('[data-todo-item]')
+  const rows = await p.locator('[data-todo-item]').evaluateAll((els) => els.map((x) => `${x.innerText.trim()}:${x.getAttribute('aria-checked')}:${Math.round(x.getBoundingClientRect().height)}`))
+  ok(/2/.test(chip) && rows.length === 3 && rows[2].startsWith('Coffee:true') && rows.every((r) => Number(r.split(':')[2]) >= 44), `The shopping list: open items first, done ones last, finger-sized (${rows.join(', ')})`)
+  await p.click('[data-todo-item="a"]')
+  const ticked = await lastCall()
+  await p.fill('[data-todo-text]', 'Eggs')
+  await p.keyboard.press('Enter')
+  const added = await lastCall()
+  await p.click('[data-todo-clear]')
+  const cleared = await lastCall()
+  ok(
+    ticked?.service === 'update_item' && ticked.data.item === 'a' && ticked.data.status === 'completed' && added?.service === 'add_item' && added.data.item === 'Eggs' && cleared?.service === 'remove_completed_items',
+    `Ticking, adding and clearing go to Home Assistant (${[ticked, added, cleared].map((c) => c?.service).join(', ')})`,
+  )
+  await p.click('#kpi-todo')
+}
+
+// --- Calendar ---
+{
+  const before = (await calls()).length
+  const chip = await p.locator('#kpi-agenda').innerText()
+  await p.click('#kpi-agenda')
+  await seen('[data-agenda]')
+  const text = await p.locator('[data-agenda]').innerText()
+  ok(/Football/.test(chip) && /Football/.test(text) && /Tomorrow/i.test(text) && /Paper collection/.test(text) && /All day/i.test(text) && (await calls()).length === before, 'The calendar shows the coming events by day, and only reads')
+  await p.click('#kpi-agenda')
+}
+
+// --- What needs a look, messages ---
+{
+  // The home's card shows the first ones too: here the list of the chip
+  const list = '[role="dialog"][aria-label="Needs a look"]'
+  await p.click('#kpi-attention')
+  await seen(`${list} [data-alert]`)
+  const ids = await p.locator(`${list} [data-alert]`).evaluateAll((els) => els.map((x) => x.dataset.alert))
+  ok(ids.includes('open:binary_sensor.front_door') && ids.includes('battery:sensor.motion_battery') && (await p.locator(`${list} [data-notice="washer"]`).innerText()).includes('The washing machine is done'), `A forgotten door, an empty battery and a message are listed (${ids.join(', ')})`)
+  await p.click(`${list} [data-alert="battery:sensor.motion_battery"] button[aria-label="Remind me tomorrow"]`)
+  const later = await until(async () => !(await p.isVisible('[data-alert="battery:sensor.motion_battery"]')))
+  await p.click(`${list} [data-notice-dismiss]`)
+  const c = await lastCall()
+  ok(later && c?.domain === 'persistent_notification' && c.service === 'dismiss' && c.data.notification_id === 'washer' && !(await p.isVisible('[data-notice]')), 'An alert can wait until tomorrow, a message is dismissed in Home Assistant too')
+  await change('binary_sensor.sink_leak', 'on')
+  await seen(`${list} [data-alert-level="danger"]`)
+  const first = p.locator(`${list} [data-alert]`).first()
+  ok((await first.getAttribute('data-alert')) === 'leak:binary_sensor.sink_leak' && (await first.locator('button[aria-label="Remind me tomorrow"]').count()) === 0, 'Water where none should be comes first and cannot be put off')
+  await change('binary_sensor.sink_leak', 'off')
+  await p.click('#kpi-attention')
+  await p.evaluate(() => window.__homescape.fakeEvent('persistent_notification/subscribe', { type: 'added', notifications: { post: { notification_id: 'post', title: '', message: 'A parcel is at the door', created_at: new Date().toISOString() } } }))
+  ok(await seen('[role="status"]:has-text("A parcel is at the door")'), 'A new message appears at the top of the screen')
+}
+
+// --- Forecast, history, energy ---
+{
+  await p.click('#kpi-weather')
+  await seen('[data-forecast]')
+  const text = await p.locator('[data-forecast]').innerText()
+  ok(/24°/.test(text) && /14°/.test(text) && /25°/.test(text), 'The weather chip opens the forecast by hour and by day')
+  await p.click('#kpi-weather')
+  await select('thermo')
+  await seen('[data-history-plot]')
+  await p.focus('[data-history-plot]')
+  await p.keyboard.press('ArrowLeft')
+  const tip = await p.locator('[data-history-tip]').innerText().catch(() => '')
+  ok(/2[0-4](\.\d)?/.test(tip), `The card of a sensor draws its last day; the arrow keys read it (${tip.replace(/\s+/g, ' ')})`)
+  await select(null)
+  await p.click('#kpi-energy')
+  await seen('[data-energy-flow]')
+  const flow = await p.evaluate(() => ({ sides: document.querySelector('[data-energy-flow]').dataset.energyFlow, home: document.querySelector('[data-energy-home]').innerText.replace(/\s+/g, ' ') }))
+  ok(/sun/.test(flow.sides) && /grid/.test(flow.sides) && /1\.8 kW|1,800 W/.test(flow.home), `The energy chip shows where the power comes from and what the home uses: 3000 W of sun less 1200 W sold (${flow.sides}; ${flow.home})`)
+  await p.screenshot({ path: 'shots/tablet-energy.png' })
+  await p.click('#kpi-energy')
+}
+
+// --- Assist in the search ---
+{
+  await p.keyboard.press('ControlOrMeta+k')
+  await p.fill('#search-palette', 'turn on something nice')
+  await p.keyboard.press('Enter')
+  const answered = await seen('[data-assist-answer]')
+  const text = answered ? await p.locator('[data-assist-answer]').innerText() : ''
+  ok(text === 'Turned on (en: turn on something nice)', `The search asks Assist when nothing in the plan fits (${text})`)
+  await p.keyboard.press('Escape')
+}
+
+// --- The connection drops and comes back ---
+{
+  await p.evaluate(() => window.__homescape.fakeStatus('lost'))
+  await p.waitForTimeout(1500)
+  const patient = !(await p.isVisible('#connection-lost'))
+  const told = await p.waitForSelector('#connection-lost', { timeout: 8000 }).then(() => true, () => false)
+  await p.evaluate(() => window.__homescape.fakeStatus('ready'))
+  ok(patient && told && (await gone('#connection-lost')), `A lost connection is told after a few seconds and the notice goes away by itself (waited ${patient}, told ${told})`)
+}
+
+// --- The settings stay; the app opens with the Dashboard if wanted ---
+{
+  await openSettings(p, 'tablet')
+  await p.click('#settings [role="group"][aria-label="It opens with"] [data-segment="dashboard"]')
+  await p.click('#settings-close')
+  await p.reload()
+  await p.waitForSelector('body[data-ready="1"]')
+  ok(await seen('#dashboard'), 'After a restart the tablet opens with the Dashboard')
+  await start()
+  await seen('[data-todo]')
+  await until(async () => /Football/.test(await p.locator('#dashboard').innerText()))
+  const cards = await p.evaluate(() => ['[data-timer="timer.kitchen"]', '[data-agenda]', '[data-todo="todo.shopping"]'].filter((q) => document.querySelector(`#dashboard ${q}`)))
+  ok(cards.length === 3, `Timers, calendar and lists have cards on the Dashboard (${cards.join(', ')})`)
+  await p.screenshot({ path: 'shots/tablet-dashboard.png' })
+}
+
+ok(errors.length === 0, `No page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`)
+console.log(`\n${failures ? `${failures} checks failed` : 'All checks passed'}`)
+await b.close()
+process.exit(failures ? 1 : 0)
