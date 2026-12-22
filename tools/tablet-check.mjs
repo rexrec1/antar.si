@@ -800,6 +800,51 @@ const stored = (key) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 
   ok(await gone('#announce'), 'Escape closes the window')
 }
 
+// --- Tablets of other sizes: the card beside the home on an 8 inch one, a sheet on an upright one and on a phone ---
+{
+  await p.evaluate(() => (window.__homescape.select(null), document.querySelector('button[role="tab"][aria-label="View"]').click()))
+  const box = (sel) =>
+    p.evaluate((sel) => {
+      const r = document.querySelector(sel)?.getBoundingClientRect()
+      return r && r.width ? { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) } : null
+    }, sel)
+  const size = async (width, height) => {
+    await p.setViewportSize({ width, height })
+    await p.waitForTimeout(900)
+  }
+  await size(961, 601)
+  await select('lamp')
+  await until(async () => (await box('#side-panel'))?.left > 500)
+  const side = await box('#side-panel')
+  const tools = await box('[data-tools]')
+  const card = await p.locator('#side-panel h2').innerText()
+  ok(side.left > 560 && side.bottom - side.top > 380 && tools?.right <= side.left && card === 'Kitchen light', `On an 8 inch tablet (961 x 601) the card stands beside the home, with the tools next to it (${JSON.stringify(side)})`)
+  await p.evaluate(() => window.__homescape.setMode('edit'))
+  await until(async () => Boolean(await box('nav[aria-label="Build bar"]')))
+  await p.waitForTimeout(500)
+  const bar = await box('nav[aria-label="Build bar"]')
+  const edit = await box('#side-panel')
+  await p.screenshot({ path: 'shots/tablet-small-edit.png' })
+  ok(bar.right <= edit.left && edit.bottom - edit.top > 460, `There the build bar leaves the card its whole height (${JSON.stringify(edit)}, the bar up to ${bar.right})`)
+
+  // What is selected stays in view above the sheet; the scene goes back when nothing is selected
+  await size(800, 1280)
+  const at = () => p.evaluate(() => Math.round(window.__homescape.project(6.5, 1.2, 2).y))
+  const top = async () => (await box('#side-panel [id="sheet-resize"]'))?.top ?? 0
+  const above = await until(async () => (await at()) > 64 && (await at()) < (await top()), 15000)
+  const high = await at()
+  await p.screenshot({ path: 'shots/tablet-upright-edit.png' })
+  await select(null)
+  const back = await until(async () => (await at()) > high + 120, 15000)
+  ok(above && back, `On an upright tablet the scene makes room above the card in Edit (${high} px, then ${await at()})`)
+
+  await p.evaluate(() => window.__homescape.setMode('view'))
+  await size(915, 412)
+  const phone = await box('#side-panel')
+  ok(phone.left < 40 && phone.right > 870, `A phone on its side keeps the sheet at the bottom (${JSON.stringify(phone)})`)
+  await size(1280, 800)
+}
+
 ok(errors.length === 0, `No page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`)
 console.log(`\n${failures ? `${failures} checks failed` : 'All checks passed'}`)
 await b.close()

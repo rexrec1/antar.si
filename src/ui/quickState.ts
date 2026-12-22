@@ -3,7 +3,7 @@ import { canToggle } from '@/ha/actions'
 import type { HassEntity } from '@/ha/types'
 import { useLayout } from '@/model/layoutStore'
 import type { Item } from '@/model/types'
-import { panelSpace, WIDE_PX } from './panelState'
+import { isWide, panelSpace } from './panelState'
 
 /*
  * State of the quick on/off pill: hovering an item shows a button that toggles it; on touch screens one tap does it.
@@ -183,7 +183,7 @@ export function placePill(box: { left: number; right: number; top: number; botto
   const minY = (document.querySelector('header')?.getBoundingClientRect().bottom ?? TOP_PX) + 6
   // On narrow screens it does not cover the open bottom sheet (the right panel)
   let floor = vh - BOTTOM_PX
-  if (panel && vw < WIDE_PX) {
+  if (panel && !isWide()) {
     const sheet = document.getElementById('side-panel')
     if (sheet?.dataset.open === '1') {
       const r = sheet.getBoundingClientRect()

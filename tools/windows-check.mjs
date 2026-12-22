@@ -53,6 +53,40 @@ await p.waitForSelector('body[data-ready="1"]', { state: 'attached', timeout: 60
 await p.waitForTimeout(2500)
 await p.screenshot({ path: 'shots/windows-before.png' })
 
+// --- A window in a wall that is cut away takes no press meant for what stands behind it; in Edit it is taken hold of by its line ---
+{
+  // The window stands where the line of sight to the table goes through the front wall
+  const ray = await p.evaluate(() => {
+    const { at } = window.__homescape.camera()
+    const [tx, ty, tz] = [2, 0.4, 2.95]
+    const k = (4 - tz) / (at[2] - tz)
+    const ray = { x: tx + (at[0] - tx) * k, y: ty + (at[1] - ty) * k }
+    const s = window.__homescape.getState().layout
+    const l = JSON.parse(JSON.stringify(s.layout))
+    l.levels[0].items.push({ id: 'w-front', kind: 'window', x: ray.x, z: 3.79, rot: Math.PI }, { id: 'table', kind: 'coffeeTable', x: tx, z: tz, rot: 0 })
+    s.setLayout(l)
+    return ray
+  })
+  await p.waitForTimeout(1500)
+  const press = async (x, y, z) => {
+    await p.evaluate(() => window.__homescape.select(null))
+    const at = await p.evaluate((q) => window.__homescape.project(...q), [x, y, z])
+    await p.mouse.click(at.x, at.y)
+    await p.waitForTimeout(400)
+    return p.evaluate(() => window.__homescape.getState().layout.selection?.id ?? null)
+  }
+  const behind = await press(2, 0.4, 2.95)
+  const line = await press(ray.x - 0.4, 0.2, 4)
+  ok(ray.y > 1 && ray.y < 2 && behind === 'table' && line === 'w-front', `Behind the hidden window the table is pressed (${behind}, through the glass ${ray.y.toFixed(2)} m up), the window by its line on the low wall (${line})`)
+  await p.evaluate(() => {
+    const s = window.__homescape.getState().layout
+    s.deleteItem('w-front')
+    s.deleteItem('table')
+    s.select(null)
+  })
+  await settle()
+}
+
 // --- The window card: Opens / Fixed, with hinge and direction while it opens ---
 await p.evaluate(() => window.__homescape.select({ type: 'item', id: 'w-fixed' }))
 await p.waitForSelector('#window-fixed')

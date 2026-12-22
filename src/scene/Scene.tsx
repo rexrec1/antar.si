@@ -820,6 +820,13 @@ const CAPTURE = (() => {
   }
 })()
 
+/** three.js also finds what is hidden (`visible`): the window of a wall that is cut away would take the press meant for what stands behind it */
+const onlyShown = (hits: THREE.Intersection[]) =>
+  hits.filter(({ object }) => {
+    for (let o: THREE.Object3D | null = object; o; o = o.parent) if (!o.visible) return false
+    return true
+  })
+
 /** Time of the scene's animations; it goes on after the scene has rested (R3F sets it back to 0 then) */
 let sceneTime = 0
 function keepTime(clock: THREE.Clock) {
@@ -858,9 +865,10 @@ export default function Scene() {
       dpr={dpr}
       performance={{ min: 0.6, debounce: 250 }}
       camera={{ position: [12, 16, 15], fov: FOV, near: 0.3, far: 400 }}
-      onCreated={({ gl }) => {
+      onCreated={({ gl, setEvents }) => {
         gl.toneMapping = THREE.NeutralToneMapping
         gl.toneMappingExposure = 1
+        setEvents({ filter: onlyShown })
       }}
     >
       <ClockKeeper />

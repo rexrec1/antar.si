@@ -5,7 +5,7 @@ import { isApartment } from '@/model/apartment'
 import { bounds, homeBounds } from '@/model/geometry'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import type { Layout, RoofStyle, Room } from '@/model/types'
-import { panelSpace, sheetSpace } from '@/ui/panelState'
+import { isWide, panelSpace, sheetSpace } from '@/ui/panelState'
 import { isLite, type Quality, useAuto } from './quality'
 
 /*
@@ -294,10 +294,12 @@ function viewport() {
   const w = window.innerWidth
   const h = window.innerHeight
   const edit = useLayout.getState().mode === 'edit'
-  const wide = w >= 1024
+  const wide = isWide()
+  // On a narrow screen the card of what is selected stands above the build bar, over the scene (px)
+  const card = edit && !wide && useLayout.getState().selection ? sheetSpace() * h : 0
   // Extra vertical space taken by the UI (px): the framing fits into an area that much shorter.
-  const used = !edit ? 0 : wide ? BUILD_BAR_EXTRA_PX : NARROW_EDIT_USED_PX
-  return { w, h, wide, edit, used }
+  const used = !edit ? 0 : wide ? BUILD_BAR_EXTRA_PX : Math.min(NARROW_EDIT_USED_PX + card, 0.72 * h)
+  return { w, h, wide, edit, used, card }
 }
 
 /** The interface is off the screen (the clock over the living home, ui/Saver.tsx): the home has all of it */
@@ -308,14 +310,14 @@ const worldPerPx = (d: number, h: number) => (2 * d * tanHalf) / h
 
 function panelOffset(d: number): [number, number, number] {
   if (bare) return [0, 0, 0]
-  const { h, wide, edit, used } = viewport()
+  const { h, wide, edit, used, card } = viewport()
   const wpp = worldPerPx(d, h)
   // +y moves the scene up. On a wide screen by half the build bar's extra height;
-  // on a phone above the bottom card in view mode, between the top bar and the build bar in edit mode.
+  // on a phone above the bottom card in view mode, between the top bar and the build bar (or the card over it) in edit mode.
   // It is centered between what stands on the left (the edit toolbar) and on the right (the tool column and the panel, ui/panelState.ts)
   if (wide) return [((panelSpace() + TOOLS_PX - (edit ? EDIT_TOOLS_PX : 0)) / 2) * wpp, (-BIAS_PX + used / 2) * wpp, 0]
   // On a narrow screen the scene moves up while the bottom card is open (proportional to the card height), centered when closed
-  return [0, (edit ? NARROW_EDIT_UP_PX : Math.min(0.5, sheetSpace()) * 0.4 * h) * wpp, 0]
+  return [0, (edit ? NARROW_EDIT_UP_PX + card / 2 : Math.min(0.5, sheetSpace()) * 0.4 * h) * wpp, 0]
 }
 
 /** Whether the whole home is looked at from above, room by room: in edit mode (unless its exterior is being chosen) and in the plan view */

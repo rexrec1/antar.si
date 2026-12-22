@@ -159,7 +159,7 @@ export default function BuildBar() {
   }, [])
 
   return (
-    <nav ref={bar} className="glass pointer-events-auto absolute inset-x-3 bottom-3 z-30 rounded-2xl lg:inset-x-4 lg:bottom-4" aria-label={t('Build bar')}>
+    <nav ref={bar} className="glass pointer-events-auto absolute inset-x-3 bottom-3 z-30 rounded-2xl transition-[right] duration-200 ease-out wide:inset-x-4 wide:bottom-4 wide:low:right-(--panel)" aria-label={t('Build bar')}>
       <Suspense fallback={null}>
         <ThumbnailFactory />
       </Suspense>

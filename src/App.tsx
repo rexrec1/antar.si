@@ -362,7 +362,7 @@ function MultiBar() {
     useHa.setState({ notice })
   }
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--build,176px)+28px)] z-40 flex justify-center px-4 lg:pr-(--panel)">
+    <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--build,176px)+28px)] z-40 flex justify-center px-4 wide:pr-(--panel)">
       <div className="glass pointer-events-auto flex items-center gap-3 rounded-2xl py-2 pl-4 pr-2" role="status">
         <span className="text-[13px] font-semibold text-ink">{selected}</span>
         <span className="hidden text-[11.5px] text-ink-3 sm:inline">{t('rooms include their contents · ⌘ / Ctrl-click: add / remove')}</span>
@@ -407,7 +407,7 @@ function EmptyHint() {
   const drawing = useLayout((s) => s.tool !== 'select')
   if (!empty || placing || drawing) return null
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-[38%] z-20 flex justify-center px-4 lg:pr-(--panel)">
+    <div className="pointer-events-none absolute inset-x-0 top-[38%] z-20 flex justify-center px-4 wide:pr-(--panel)">
       <div className="glass flex max-w-[420px] flex-col items-center gap-1 rounded-2xl px-5 py-3 text-center">
         <p className="text-[14px] font-semibold text-ink">{t('Empty ground: draw your home')}</p>
         <p className="text-[12.5px] leading-relaxed text-ink-2">{t('Drag a room here from the Rooms tab below, or draw one by dragging on the ground with Free draw.')}</p>

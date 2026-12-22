@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* The panel stands beside the home (ui/panelState.ts > isWide): laptops and tablets on their side, small ones too */
+@custom-variant wide (&:where([data-wide] *));
+/* A low screen: 7 and 8 inch tablets on their side */
+@custom-variant low (@media (max-height: 719px));
+
 /*
  * Homescape UI tokens. The single source of truth is DESIGN.md.
  * Neutral glass over the 3D home: white frosted cards by day, graphite at night (main[data-night]); color belongs to the

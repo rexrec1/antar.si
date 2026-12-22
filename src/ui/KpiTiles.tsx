@@ -291,7 +291,7 @@ export default function KpiTiles() {
       id="kpi-tiles"
       ref={row}
       data-wheel-row="chips"
-      className="pointer-events-none absolute left-0 top-0 z-30 flex max-w-full gap-2 overflow-x-auto px-2 pb-12 pt-1 [mask-image:linear-gradient(90deg,#000_calc(100%-20px),transparent)] [scrollbar-width:none] *:pointer-events-auto sm:px-4 lg:max-w-[calc(100%-var(--panel)-60px)]"
+      className="pointer-events-none absolute left-0 top-0 z-30 flex max-w-full gap-2 overflow-x-auto px-2 pb-12 pt-1 [mask-image:linear-gradient(90deg,#000_calc(100%-20px),transparent)] [scrollbar-width:none] *:pointer-events-auto sm:px-4 wide:max-w-[calc(100%-var(--panel)-60px)]"
     >
       <AttentionChip />
       <TimerChip />

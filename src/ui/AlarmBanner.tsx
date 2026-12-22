@@ -19,7 +19,7 @@ export function AlarmBanner() {
   return (
     <>
       <div className="alarm-vignette pointer-events-none absolute inset-0 z-[74]" aria-hidden />
-      <div className="pointer-events-none absolute inset-x-0 top-[132px] z-[75] flex justify-center px-4 lg:pr-(--panel)">
+      <div className="pointer-events-none absolute inset-x-0 top-[132px] z-[75] flex justify-center px-4 wide:pr-(--panel)">
         <div role="alert" className="pointer-events-auto flex items-center gap-3 rounded-full bg-miss py-2 pl-5 pr-2 text-on-tint shadow-lg">
           <Siren size={20} className="animate-pulse" />
           <span className="text-[15px] font-semibold">{t('Alarm is sounding')}</span>

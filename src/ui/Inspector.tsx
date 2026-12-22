@@ -11,7 +11,7 @@ import { doorSides, isOutdoor, rectsOf, openingMaxWidth, openingWallRun, roomAre
 import { groupMates } from '@/model/groups'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
-import { maxWidth, PANEL_DEFAULT, usePanel } from './panelState'
+import { maxWidth, PANEL_DEFAULT, panelWidth, usePanel } from './panelState'
 import { checkItem, isWallMounted, MOUNTABLE, mountRange, overlapsRoom, SURFACE_Y, surfaceAt, wallTop } from '@/model/rules'
 import { stairsWallRuns } from '@/model/stairs'
 import { containerOf, interiorOf, moveWithContents, placeInside, toLocal } from '@/model/containers'
@@ -1930,9 +1930,9 @@ export default function Inspector({ stats }: { stats: Record<string, RoomStats> 
         id="side-panel"
         data-open={open ? '1' : '0'}
         aria-hidden={open ? undefined : true}
-        className={`pointer-events-none absolute inset-x-3 z-30 flex max-h-(--sheet) flex-col justify-end transition-[translate,opacity,visibility] duration-200 ease-out lg:inset-x-auto lg:right-4 lg:top-4 lg:max-h-none lg:w-(--panel-w) lg:justify-start ${
-          guide ? 'bottom-3 lg:bottom-4' : mode === 'edit' ? 'bottom-[calc(var(--build,196px)+20px)] lg:bottom-[calc(var(--build,176px)+28px)]' : 'bottom-[76px] sm:bottom-[84px]'
-        } ${helpOnly ? 'hidden lg:flex' : ''} ${open ? '' : 'invisible translate-y-[calc(100%+80px)] opacity-0 lg:translate-x-[calc(100%+24px)] lg:translate-y-0'}`}
+        className={`pointer-events-none absolute inset-x-3 z-30 flex max-h-(--sheet) flex-col justify-end transition-[translate,opacity,visibility] duration-200 ease-out wide:inset-x-auto wide:right-4 wide:top-4 wide:max-h-none wide:w-(--panel-w) wide:justify-start ${
+          guide ? 'bottom-3 wide:bottom-4' : mode === 'edit' ? 'bottom-[calc(var(--build,196px)+20px)] wide:bottom-[calc(var(--build,176px)+28px)] wide:low:bottom-4' : 'bottom-[76px] sm:bottom-[84px]'
+        } ${helpOnly ? 'hidden wide:flex' : ''} ${open ? '' : 'invisible translate-y-[calc(100%+80px)] opacity-0 wide:translate-x-[calc(100%+24px)] wide:translate-y-0'}`}
       >
         <SheetGrip />
         <div className="relative flex min-h-0 flex-col">
@@ -1946,7 +1946,7 @@ export default function Inspector({ stats }: { stats: Record<string, RoomStats> 
           type="button"
           id="panel-open-sheet"
           onClick={() => usePanel.getState().setOpen(true)}
-          className={`glass pointer-events-auto absolute right-3 z-30 flex h-10 touch-manipulation items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold text-ink-2 shadow-lg lg:hidden ${mode === 'edit' ? 'bottom-[calc(var(--build,196px)+20px)]' : 'bottom-[84px]'}`}
+          className={`glass pointer-events-auto absolute right-3 z-30 flex h-10 touch-manipulation items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold text-ink-2 shadow-lg wide:hidden ${mode === 'edit' ? 'bottom-[calc(var(--build,196px)+20px)]' : 'bottom-[84px]'}`}
           title={t('Open panel')}
         >
           <PanelBottomOpen size={16} className="text-brand" />
@@ -1976,9 +1976,9 @@ function WidthGrip() {
       aria-orientation="vertical"
       aria-label={t('Panel width')}
       title={t('Drag to narrow or widen the panel (double-click: default width)')}
-      className="group pointer-events-auto absolute -left-3.5 top-0 z-10 hidden h-full w-4 cursor-ew-resize touch-none lg:block"
+      className="group pointer-events-auto absolute -left-3.5 top-0 z-10 hidden h-full w-4 cursor-ew-resize touch-none wide:block"
       onPointerDown={(e) => {
-        drag.current = { x: e.clientX, w: Math.min(usePanel.getState().width, maxWidth(window.innerWidth)) }
+        drag.current = { x: e.clientX, w: panelWidth() }
         e.currentTarget.setPointerCapture(e.pointerId)
         document.body.dataset.resizing = '1'
       }}
@@ -2004,7 +2004,7 @@ function SheetGrip() {
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
   }
   return (
-    <div className="pointer-events-auto mb-1.5 flex shrink-0 items-center justify-center gap-2 lg:hidden">
+    <div className="pointer-events-auto mb-1.5 flex shrink-0 items-center justify-center gap-2 wide:hidden">
       <div
         id="sheet-resize"
         role="separator"

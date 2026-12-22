@@ -123,7 +123,7 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
   const row = 'flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-[13px] text-ink hover:bg-surface-2'
   const fullscreen = useFullscreen()
   const labels = useView((s) => s.labels)
-  // The People panel lives in the tool column, which narrow screens do not have: here it opens as a sheet (ui/MapControls.tsx)
+  // The People panel and the room names live in the tool column, which narrow screens do not have: here the panel opens as a sheet (ui/MapControls.tsx)
   const floorPlan = useFloorPlanActive((s) => s.workspace !== null)
   return (
     <div ref={ref} className="relative lg:hidden">
@@ -182,7 +182,7 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
             <button
               type="button"
               id="people-open-mobile"
-              className={row}
+              className={`${row} wide:hidden`}
               onClick={() => {
                 setOpen(false)
                 // The sheet belongs to the scene view: leave the Dashboard and the walk first
@@ -196,7 +196,7 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
               {t('People and pets')}
             </button>
           )}
-          <button type="button" id="labels-toggle-mobile" className={row} aria-pressed={labels} onClick={() => useView.getState().setLabels(!labels)}>
+          <button type="button" id="labels-toggle-mobile" className={`${row} wide:hidden`} aria-pressed={labels} onClick={() => useView.getState().setLabels(!labels)}>
             <Tag size={16} className={labels ? 'text-brand' : 'text-ink-3'} />
             {labels ? t('Hide room names') : t('Show room names')}
           </button>

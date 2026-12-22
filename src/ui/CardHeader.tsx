@@ -11,7 +11,7 @@ export function CardHeader({ eyebrow, title, Icon, onClose, extra, tint }: { eye
         </div>
       )}
       <div className="min-w-0 flex-1 leading-snug">
-        <h2 className="truncate text-[18px] font-semibold tracking-[-0.01em]">{title}</h2>
+        <h2 className="line-clamp-2 text-balance text-[18px] font-semibold leading-tight tracking-[-0.01em]">{title}</h2>
         <p className="truncate text-[13px] text-ink-2">{eyebrow}</p>
       </div>
       {extra}

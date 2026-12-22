@@ -290,7 +290,7 @@ export default function MapControls() {
   const help: Tool = { key: 'help', Icon: CircleHelp, label: t('Controls and shortcuts'), title: t('Controls and shortcuts'), onClick: () => show('help'), on: open === 'help' }
   return (
     // Left of the right panel; moves with it when the panel closes or narrows (ui/panelState.ts, --panel)
-    <div className="pointer-events-auto absolute right-4 top-4 z-30 hidden transition-[right] duration-200 ease-out lg:right-(--panel) lg:block">
+    <div className="pointer-events-auto absolute right-4 top-4 z-30 hidden transition-[right] duration-200 ease-out wide:right-(--panel) wide:block">
       <div className="glass flex flex-col gap-0.5 rounded-full p-1" data-tools>
         {/* Close / open the right panel (P) */}
         <button

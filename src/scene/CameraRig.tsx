@@ -3,7 +3,7 @@ import type CameraControlsImpl from 'camera-controls'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { activeHomeId, activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { dropFloors } from '@/model/apartment'
-import { usePanel } from '@/ui/panelState'
+import { isWide, usePanel } from '@/ui/panelState'
 import { cameraApi, homeFlight, registerControls, useView } from './camera'
 
 function apply() {
@@ -59,6 +59,12 @@ export function CameraRig() {
       }),
     [],
   )
+
+  // On a narrow screen the card of what is selected opens over the scene in edit mode: the scene makes room above it
+  const card = useLayout((s) => s.mode === 'edit' && s.selection !== null)
+  useEffect(() => {
+    if (!isWide()) cameraApi.reoffset()
+  }, [card])
 
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>

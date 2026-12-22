@@ -86,7 +86,8 @@ Scripts outside the bundled subsets (for example Cyrillic in the UI font, Devana
 
 - Everything floats in pills and cards 16 px from the edges (8 px on phones), 8 px apart. Radii: cards 28 px, dialogs and popovers 22 px, tiles and buttons 14 px, small buttons 10 px, bars and chips fully round.
 - **Touch targets at least 44 px** (`h-11`), the main ones 48-64 px. Fine sliders exist only in Edit.
-- Narrow screens (< 1024): the card opens from the bottom as a sheet whose height can be dragged; the top bar shows icons, the rest is in its three-dot menu; the tool column is gone.
+- The card stands beside the home from 1024 px on, and on small tablets on their side (8 inches are about 960 x 600). On low screens in Edit the build bar ends at the card, which keeps the whole height.
+- Narrow screens (upright tablets, phones): the card opens from the bottom as a sheet whose height can be dragged; the top bar shows icons, the rest is in its three-dot menu; the tool column is gone.
 - Short screens (≤ 859 px tall, such as a tablet lying on its side): the tool column keeps the whole home, plan view, roof and people, the rest is behind three dots.
 - A row that does not fit scrolls sideways (with a plain mouse wheel too) and fades out at its end. Text in other languages can be much longer than English: buttons, segments and rows truncate (…) instead of overflowing.
 

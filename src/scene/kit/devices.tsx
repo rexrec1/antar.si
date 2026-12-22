@@ -1851,6 +1851,8 @@ export function Window({ v }: P) {
         ))}
       <mesh ref={glyph} position={[0, WALL_INNER_H + 0.012 - yoff, EDGE_Z]} visible={false} material={GLYPH}>
         <boxGeometry args={[W - 0.04, 0.024, 0.05]} />
+        {/* The line is thin: in edit mode the window is taken hold of a little around it too */}
+        {v.edit && <mesh geometry={unitCube} material={openingHit} position-y={0.09} scale={[W, 0.26, 0.24]} userData={{ selectionAid: true }} />}
       </mesh>
     </group>
   )

@@ -396,10 +396,11 @@ for (const kind of ['dog', 'birds', 'cat']) {
 // --- Performance: while asleep they do not ask for frames themselves (only the slow ambient rate), draw cost ---
 {
   await p.evaluate(() => window.__homescape.pets().then((d) => d.setHour(2)))
-  for (let k = 0; k < 40; k++) {
+  // On a slow computer the way to bed takes its time
+  for (const end = Date.now() + 90_000; Date.now() < end; ) {
     await p.waitForTimeout(500)
     const d = await pets()
-    if (d.pets.every((q) => q.action === 'sleep' && !q.moving && q.pose === 'curl')) break
+    if (d.ambient === 'slow' && d.pets.every((q) => q.action === 'sleep' && !q.moving)) break
   }
   await p.waitForTimeout(2500)
   const b0 = (await pets()).busy
