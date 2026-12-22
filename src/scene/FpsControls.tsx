@@ -18,7 +18,7 @@ import { useCameras } from '@/ui/cameraState'
 import { cameraApi, useView } from './camera'
 import { useBins } from './bins'
 import { OPENS } from '@/model/containers'
-import { railEdges, stairwellsOf } from '@/model/stairwell'
+import { arrivalEdge, railEdges, stairwellsOf } from '@/model/stairwell'
 import { ACTIVE_LEVEL, buildColliders, EYE, indoorAt, resolve, RUN, spawnPoint, stairHeight, touchInput, useFps, WALK } from './fps'
 import { quickTarget } from '@/ui/quickState'
 import { isLocalOn, localDomain, toggleLocal } from '@/model/localDevices'
@@ -77,8 +77,8 @@ function FpsRig() {
   // The stairwell edges other than the arrival end act like walls (model/stairwell.ts)
   const colliders = useMemo(() => {
     if (!level) return { segs: [], boxes: [] }
-    const rails = stairwellsOf(levels ?? [], level).flatMap((w) => railEdges(w, []))
-    return buildColliders(level, rails, flat)
+    const wells = stairwellsOf(levels ?? [], level)
+    return buildColliders(level, wells.flatMap((w) => railEdges(w, [])), flat, wells.map(arrivalEdge))
   }, [level, levels, flat])
   const st = useRef({ x: 0, z: 0, yaw: 0, pitch: -0.05, h: 0, stride: 0, foot: 0, aimAt: 0, placed: false, keys: new Set<string>() })
 

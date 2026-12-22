@@ -63,6 +63,13 @@ export function stairwellsOf(levels: Level[], level: Level): Stairwell[] {
   return below.items.filter((it) => it.kind === 'stairs').map((it) => ({ ...stairFootprint(it), ...(steps.length ? { steps } : {}) }))
 }
 
+/** Where one arrives from the floor below and goes down again */
+export function arrivalEdge({ r: { x, z, w, d }, open, openSeg }: Stairwell): { a: Pt; b: Pt } {
+  if (openSeg) return openSeg
+  if (open === 'l' || open === 'r') return { a: { x: open === 'l' ? x : x + w, z }, b: { x: open === 'l' ? x : x + w, z: z + d } }
+  return { a: { x, z: open === 't' ? z : z + d }, b: { x: x + w, z: open === 't' ? z : z + d } }
+}
+
 /** Holes in the ceiling opened by this level's stairs */
 export const ceilingHoles = (level: Level) => level.items.filter((it) => it.kind === 'stairs').map((it) => stairFootprint(it).r)
 

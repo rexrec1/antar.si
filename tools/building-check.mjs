@@ -548,6 +548,34 @@ await p.keyboard.press('Escape')
   ok(m.segs === 2 && m.coll === 1 && m.blocked, `The spine between the flights and the side wall block walking and the pets (${m.segs} segments, the wall adds ${m.coll} collider, wall cell blocked ${m.blocked})`)
   ok(m.runs === 1 && m.snap && Math.hypot(m.snap.x - m.face.x, m.snap.z - m.face.z) < 0.03, `Items stick to the outer face of the stairs' wall (${m.runs} wall, snapped ${m.snap ? `${m.snap.x.toFixed(2)}, ${m.snap.z.toFixed(2)}` : 'no'})`)
 
+  // Stairs over stairs: from the floor between them one walks down where the flight from below arrives, under the upper end of
+  // the flight above. Without stairs below that end is shut (one would walk in under the steps)
+  const ways = await p.evaluate(async () => {
+    const [st, sw, fps] = await Promise.all(['/src/model/stairs.ts', '/src/model/stairwell.ts', '/src/scene/fps.ts'].map((f) => import(f)))
+    const walk = (it, below) => {
+      const level = (elevation, items) => ({ id: `l${elevation}`, name: '', elevation, rooms: [], items })
+      const levels = [level(-1, below ? [{ ...it, id: 'below' }] : []), level(0, [it])]
+      const wells = sw.stairwellsOf(levels, levels[1])
+      const { segs, boxes } = fps.buildColliders(levels[1], wells.flatMap((w) => sw.railEdges(w, [])), false, wells.map(sw.arrivalEdge))
+      const { l } = st.stairsSize(it)
+      // From 60 cm in front of the upper end straight on, in the stairs' own frame: straight stairs end at -z, U stairs at +z
+      const u = st.isUStairs(it)
+      const [lx, from, dir] = u ? [st.uSecondSide(it) * 0.55, l / 2 + 0.6, -1] : [0, -l / 2 - 0.6, 1]
+      const [c, s] = [Math.cos(it.rot), Math.sin(it.rot)]
+      let [x, z] = [it.x + lx * c + from * s, it.z - lx * s + from * c]
+      for (let i = 0; i < 40; i++) [x, z] = fps.resolve(x + dir * 0.04 * s, z + dir * 0.04 * c, segs, boxes)
+      return ((x - it.x) * s + (z - it.z) * c - from) * dir
+    }
+    return [undefined, 'uLeft', 'uRight'].flatMap((variant) =>
+      [0, Math.PI / 2, Math.PI].map((rot) => {
+        const it = { id: 'here', kind: 'stairs', x: 3, z: 2, rot, variant, ...(variant ? { len: 2.1, len2: 2.6 } : {}) }
+        return { way: `${variant ?? 'straight'} ${Math.round((rot * 180) / Math.PI)}`, down: walk(it, true), shut: walk(it, false) }
+      }),
+    )
+  })
+  const odd = ways.filter((w) => w.down < 1.5 || w.shut > 0.6)
+  ok(!odd.length, `Where stairs stand over stairs the way down is open, without stairs below that end is shut (${odd.map((w) => `${w.way}: ${w.down.toFixed(2)} / ${w.shut.toFixed(2)} m`).join(', ') || `${ways.length} ways, ${ways[0].down.toFixed(2)} / ${ways[0].shut.toFixed(2)} m`})`)
+
   // Walk: up the first flight to the landing, then on the landing turn and climb the second flight to the upper floor
   const at = (lx, lz) => ({ x: Ux + lx * Math.cos(S.rot) + lz * Math.sin(S.rot), z: S.z - lx * Math.sin(S.rot) + lz * Math.cos(S.rot) })
   await p.click('#fps-toggle')

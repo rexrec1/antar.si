@@ -60,17 +60,30 @@ const worldOf = (it: Item) => {
 /** From this height on (m) nobody steps onto a flight or off it from the side */
 const SIDE_H = 0.4
 
+/** Whether the middle of an edge lies on a line (up to 20 cm beside it) */
+function liesOn({ a, b }: Line, on: Line) {
+  const [x, z] = [(a.x + b.x) / 2, (a.z + b.z) / 2]
+  const [dx, dz] = [on.b.x - on.a.x, on.b.z - on.a.z]
+  const t = Math.max(0, Math.min(1, ((x - on.a.x) * dx + (z - on.a.z) * dz) / (dx * dx + dz * dz || 1)))
+  return Math.hypot(on.a.x + t * dx - x, on.a.z + t * dz - z) < 0.2
+}
+
 /**
  * Edges of the stairs that the walk (scene/fps.ts) does not cross: the sides of a flight above its lowest steps, the outer
  * edges of a landing, and the upper end as seen from the floor below. Without them a step to the side was a fall.
+ * `arrivals`: where stairs from the floor below end (model/stairwell.ts > arrivalEdge). With stairs over stairs that is
+ * under the upper end of the flight above: there one goes down, so the edge stays open.
  */
-export function stairsEdges(items: Item[]): Line[] {
+export function stairsEdges(items: Item[], arrivals: Line[] = []): Line[] {
   const out: Line[] = []
   for (const it of items) {
     if (it.kind !== 'stairs') continue
     const { w, l } = stairsSize(it)
     const at = worldOf(it)
-    const line = (x1: number, z1: number, x2: number, z2: number) => out.push({ a: at(x1, z1), b: at(x2, z2) })
+    const line = (x1: number, z1: number, x2: number, z2: number) => {
+      const edge = { a: at(x1, z1), b: at(x2, z2) }
+      if (!arrivals.some((way) => liesOn(edge, way))) out.push(edge)
+    }
     const u = isUStairs(it)
     const free = l / 2 - (u ? (SIDE_H / (STAIRS_H / 2)) * (l - U_LANDING) : (SIDE_H / STAIRS_H) * l)
     if (u) {

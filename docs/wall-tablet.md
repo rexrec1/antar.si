@@ -14,6 +14,9 @@ part can be changed.
 - [What helps in daily use](#what-helps-in-daily-use)
 - [If the tablet is slow](#if-the-tablet-is-slow)
 
+Any size works. On a tablet of 8 inches or more that hangs on its side, the card of a device or room stands beside the home;
+on an upright one it opens from below, and the home moves up.
+
 First [install Homescape in Home Assistant](home-assistant.md) and draw your home once on a computer: the plan is stored in
 Home Assistant, so the tablet has it as soon as it signs in with **the same Home Assistant user**. (Another user starts with
 an empty plan. To give the tablet its own user, use **Plan history > Download all homes** and open that file on the tablet in
