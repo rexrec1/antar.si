@@ -2,6 +2,7 @@
 // hiding cards, summary tiles and device rows, favorites, reset, saving with the plan and syncing it to Home Assistant
 // (fake live source), new rooms after customizing, touch. Run with the dev server open: `npm run check:dashboard`
 import { chromium } from 'playwright'
+import { roofOff } from './roof-off.mjs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 let failures = 0
@@ -9,7 +10,7 @@ const ok = (c, m) => {
   if (!c) failures += 1
   console.log(`${c ? 'PASS ' : 'FAIL '} ${m}`)
 }
-const b = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
 const errors = []
 const ctx = await b.newContext({ viewport: { width: 1600, height: 900 }, locale: 'en-US' })
 const p = await ctx.newPage()

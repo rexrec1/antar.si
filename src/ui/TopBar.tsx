@@ -127,7 +127,7 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
         <EllipsisVertical size={18} />
       </button>
       {open && (
-        <div className={`glass absolute right-0 top-[calc(100%+8px)] z-50 grid max-h-[calc(100dvh-90px)] gap-1 overflow-y-auto rounded-2xl p-2 ${sky || lang ? 'w-72' : 'w-60'}`}>
+        <div className={`pop-in glass absolute right-0 top-[calc(100%+8px)] z-50 grid max-h-[calc(100dvh-90px)] gap-1 overflow-y-auto rounded-2xl p-2 ${sky || lang ? 'w-72' : 'w-60'}`}>
           <button
             type="button"
             className={row}

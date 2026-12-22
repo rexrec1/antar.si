@@ -49,7 +49,7 @@ function useDismiss(open: boolean, close: () => void) {
 
 // Below 1280 px the top bar is full: long home and floor names are cut with an ellipsis
 const trigger = 'flex h-10 max-w-[124px] xl:max-w-[190px] touch-manipulation items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold text-ink hover:bg-surface-2 sm:px-3'
-const menu = 'glass absolute left-0 top-[calc(100%+8px)] z-50 grid w-[290px] gap-1 rounded-2xl p-2'
+const menu = 'pop-in glass absolute left-0 top-[calc(100%+8px)] z-50 grid w-[290px] gap-1 rounded-2xl p-2'
 const row = (on: boolean) => `group flex min-h-10 items-center gap-2 rounded-xl px-2.5 text-left text-[13px] ${on ? 'bg-brand-50 font-semibold text-brand' : 'text-ink hover:bg-surface-2'}`
 const iconBtn = 'grid size-7 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface hover:text-ink'
 /** Button waiting for confirmation (deletes on the second click): red. A separate class because the hover colors of iconBtn overrode the red and left a white icon on white. */

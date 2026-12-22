@@ -100,7 +100,7 @@ export function SoundButton() {
         <SoundIcon />
       </button>
       {open && (
-        <div id="sound-menu" className="glass absolute right-0 top-[calc(100%+8px)] z-50 max-h-[calc(100dvh-90px)] w-80 overflow-y-auto rounded-2xl p-3.5">
+        <div id="sound-menu" className="pop-in glass absolute right-0 top-[calc(100%+8px)] z-50 max-h-[calc(100dvh-90px)] w-80 overflow-y-auto rounded-2xl p-3.5">
           <SoundPanel />
         </div>
       )}

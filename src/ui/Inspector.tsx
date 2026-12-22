@@ -1506,7 +1506,7 @@ function RoomEdit({ room }: { room: Room }) {
         </div>
         <div className="grid gap-1.5">
           <span className="text-[12px] font-semibold text-ink-2">{t('Flooring')}</span>
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-3 gap-1.5">
             {FLOORS.map(([f, label]) => (
               <button key={f} type="button" onClick={() => updateRoom(room.id, { floor: f })} className={seg(room.floor === f)}>
                 {label}
@@ -1887,7 +1887,7 @@ export default function Inspector({ stats }: { stats: Record<string, RoomStats> 
         data-open={open ? '1' : '0'}
         aria-hidden={open ? undefined : true}
         className={`pointer-events-none absolute inset-x-3 z-30 flex max-h-(--sheet) flex-col justify-end transition-[translate,opacity,visibility] duration-200 ease-out lg:inset-x-auto lg:right-4 lg:top-4 lg:max-h-none lg:w-(--panel-w) lg:justify-start ${
-          guide ? 'bottom-3 lg:bottom-4' : mode === 'edit' ? 'bottom-[176px] lg:bottom-[184px]' : 'bottom-[76px] lg:bottom-[84px]'
+          guide ? 'bottom-3 lg:bottom-4' : mode === 'edit' ? 'bottom-[calc(var(--build,196px)+20px)] lg:bottom-[calc(var(--build,176px)+28px)]' : 'bottom-[76px] sm:bottom-[84px]'
         } ${helpOnly ? 'hidden lg:flex' : ''} ${open ? '' : 'invisible translate-y-[calc(100%+80px)] opacity-0 lg:translate-x-[calc(100%+24px)] lg:translate-y-0'}`}
       >
         <SheetGrip />
@@ -1902,7 +1902,7 @@ export default function Inspector({ stats }: { stats: Record<string, RoomStats> 
           type="button"
           id="panel-open-sheet"
           onClick={() => usePanel.getState().setOpen(true)}
-          className={`glass pointer-events-auto absolute right-3 z-30 flex h-10 touch-manipulation items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold text-ink-2 shadow-lg lg:hidden ${mode === 'edit' ? 'bottom-[184px]' : 'bottom-[84px]'}`}
+          className={`glass pointer-events-auto absolute right-3 z-30 flex h-10 touch-manipulation items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold text-ink-2 shadow-lg lg:hidden ${mode === 'edit' ? 'bottom-[calc(var(--build,196px)+20px)]' : 'bottom-[84px]'}`}
           title={t('Open panel')}
         >
           <PanelBottomOpen size={16} className="text-brand" />

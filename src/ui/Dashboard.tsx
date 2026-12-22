@@ -793,7 +793,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
       <div id="dashboard" data-dash-editing={editing ? '1' : undefined} className={`pointer-events-auto absolute inset-0 z-30 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] ${leaving ? 'dash-out' : 'dash-in'}`}>
         <div className="mx-auto grid max-w-[1560px] grid-cols-1 gap-4 p-3 pb-10 sm:p-4 lg:px-6">
           <div className="dash-rise flex flex-wrap items-center gap-2.5 px-1" style={rise(0)}>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-full sm:basis-0">
               <h1 className="truncate text-[26px] font-semibold leading-tight tracking-[-0.02em]">{home?.name ?? t('My home')}</h1>
               <p className="truncate text-[13px] text-ink-2 first-letter:uppercase">
                 {dayText(clock)} · <span className="tabular-nums">{clockText(clock)}</span>

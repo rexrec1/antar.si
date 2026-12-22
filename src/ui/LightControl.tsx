@@ -1,14 +1,14 @@
 import { Palette, Power, Sparkles, Sun, SunMedium } from 'lucide-react'
 import { useState } from 'react'
 import { setEffect, setKelvin, setLightLevel, setRgb, toggle } from '@/ha/actions'
-import { isActive, isUnavailable, kelvinToHex, num, supportsBrightness, supportsColor, supportsColorTemp } from '@/ha/derive'
+import { isActive, isUnavailable, num, supportsBrightness, supportsColor, supportsColorTemp } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
 import { t } from '@/i18n'
 import { BigSlider } from './BigSlider'
 import { ColorWheel, hueSat, rgbOf, type Rgb } from './ColorWheel'
 import { tick } from './haptics'
 import { Segments } from './Segments'
-import { inkOn, lightFill } from './tints'
+import { inkOn, lightFill, softWhite } from './tints'
 import { useLive } from './useLive'
 
 /*
@@ -55,7 +55,7 @@ function whites(e: HassEntity): [number, number] {
   return max > min ? [min, max] : [2000, 6500]
 }
 
-const track = ([min, max]: [number, number]) => `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((k) => kelvinToHex(min + (max - min) * k)).join(', ')})`
+const track = ([min, max]: [number, number]) => `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((k) => softWhite(min + (max - min) * k)).join(', ')})`
 
 export function LightPower({ e, on }: { e: HassEntity; on: boolean }) {
   const fill = on ? lightFill(e) : undefined
@@ -172,7 +172,7 @@ export function LightControl({ e }: { e: HassEntity }) {
                 }}
                 className="group grid min-w-0 flex-1 touch-manipulation gap-1 text-center"
               >
-                <span className="h-11 rounded-[14px] ring-1 ring-black/10 transition-transform group-active:scale-95 group-aria-pressed:ring-[2.5px] group-aria-pressed:ring-ink" style={{ background: kelvinToHex(k) }} />
+                <span className="h-11 rounded-[14px] ring-1 ring-black/10 transition-transform group-active:scale-95 group-aria-pressed:ring-[2.5px] group-aria-pressed:ring-ink" style={{ background: softWhite(k) }} />
                 <span className="truncate text-[12px] font-medium text-ink-2 group-aria-pressed:font-semibold group-aria-pressed:text-ink">{label}</span>
               </button>
             ))}

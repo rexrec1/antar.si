@@ -5,6 +5,7 @@
 // Works on a small plan with a fake Home Assistant (dev/fakeLive.ts); nothing real is contacted.
 // `npm run dev` must be running first. Run: npm run check:persons
 import { chromium } from 'playwright'
+import { roofOff } from './roof-off.mjs'
 import { mkdirSync } from 'node:fs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
@@ -14,7 +15,7 @@ const ok = (c, m) => {
   if (!c) failures += 1
   console.log(`${c ? 'PASS ' : 'FAIL '} ${m}`)
 }
-const b = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
 const ctx = await b.newContext({ viewport: { width: 1100, height: 700 }, locale: 'en-US' })
 await ctx.addInitScript(() => {
   localStorage.setItem('homescape-hint-controls', '1')

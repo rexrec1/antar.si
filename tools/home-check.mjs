@@ -2,13 +2,14 @@
 // `npm run dev` must be running first. Run: npm run check:home  (both at once: npm run check)
 // Intermediate screenshots: shots/home-*.png
 import { chromium } from 'playwright'
+import { roofOff } from './roof-off.mjs'
 import { mkdirSync } from 'node:fs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 
 mkdirSync('shots', { recursive: true })
 let failures = 0
-const b = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
 const p = await b.newPage({ viewport: { width: 1600, height: 900 }, locale: 'en-US' })
 // The checks type and read metres; a US browser would use feet
 await p.addInitScript(() => localStorage.setItem('homescape-units', 'metric'))

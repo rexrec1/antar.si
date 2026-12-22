@@ -327,7 +327,7 @@ function MultiBar() {
     useHa.setState({ notice })
   }
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-[196px] z-40 flex justify-center px-4 lg:pr-(--panel)">
+    <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--build,176px)+28px)] z-40 flex justify-center px-4 lg:pr-(--panel)">
       <div className="glass pointer-events-auto flex items-center gap-3 rounded-2xl py-2 pl-4 pr-2" role="status">
         <span className="text-[13px] font-semibold text-ink">{selected}</span>
         <span className="hidden text-[11.5px] text-ink-3 sm:inline">{t('rooms include their contents · ⌘ / Ctrl-click: add / remove')}</span>

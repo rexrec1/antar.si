@@ -1,5 +1,6 @@
-import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useCursor } from '@react-three/drei'
+import { useFrame, type ThreeEvent } from '@react-three/fiber'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { isActive } from '@/ha/derive'
 import { useHa } from '@/ha/store'
@@ -12,6 +13,7 @@ import type { Level } from '@/model/types'
 import { useHouseLook } from '@/ui/useHouseLook'
 import { cameraApi, roofView, useView } from './camera'
 import { addWhole } from './cameraFeed'
+import { enterRoom, houseClosed } from './enterRoom'
 import { markShadows } from './frame'
 import { Mist, useAmbient } from './kit/effects'
 import { newSolarMaterial } from './kit/solar'
@@ -30,14 +32,19 @@ import { weatherLight } from './weatherState'
  * - Always: the roof of the active floor is always shown too. Off: no roof.
  * Solar panels (Layout.look.solar, scene/roofSolar.ts) belong to the roof: they lift and fade with it, and shine while Home
  * Assistant's solar sensors say they produce.
- * In first person walk mode all floors and their roofs are drawn (the ceiling covers from inside). The roof is not
- * clickable (whatever is below it gets selected).
+ * In first person walk mode all floors and their roofs are drawn (the ceiling covers from inside).
+ * A press on a roof that is down opens the room below it (scene/enterRoom.ts); it never reaches the items inside.
  */
 
 const SOFFIT = '#e8e6e1'
 /** Gravel of a flat roof */
 const GRAVEL = '#b4b2ac'
 const noRay = () => {}
+/** Only a roof that is down catches the pointer */
+function closedRay(this: THREE.Mesh, raycaster: THREE.Raycaster, hits: THREE.Intersection[]) {
+  if (houseClosed() && (roofView.alpha[this.userData.levelId as string] ?? 0) > 0.5) THREE.Mesh.prototype.raycast.call(this, raycaster, hits)
+}
+const stop = (e: ThreeEvent<PointerEvent>) => e.stopPropagation()
 const SNOW = new THREE.Color('#e9eef4')
 /** Snow cover (scene/Weather.tsx > weatherLight.snow): the roof turns white, its edges a little (kit/surface.ts > roofMaterial) */
 const snowOn = { value: 0 }
@@ -178,6 +185,8 @@ export function Roofs() {
   const flat = useLayout((s) => isApartment(s.layout))
   const e0 = level?.elevation ?? 0
   useAmbient(sunny && !flat && pref !== 'off' && mode === 'view' && !plan && (fps || (focus.kind === 'house' && !selected)), true)
+  const [over, setOver] = useState(false)
+  useCursor(over)
   const groups = useRef(new Map<string, THREE.Group>())
   const alpha = useRef(new Map<string, number>())
   const near = useRef(false)
@@ -269,7 +278,25 @@ export function Roofs() {
           }}
           visible={false}
         >
-          <mesh geometry={en.geo.top} material={en.top} castShadow receiveShadow raycast={noRay} />
+          <mesh
+            geometry={en.geo.top}
+            material={en.top}
+            castShadow
+            receiveShadow
+            raycast={closedRay}
+            userData={{ levelId: en.id }}
+            onPointerDown={stop}
+            onPointerMove={stop}
+            onPointerOver={(e) => {
+              stop(e)
+              setOver(true)
+            }}
+            onPointerOut={() => setOver(false)}
+            onClick={(e) => {
+              e.stopPropagation()
+              enterRoom(e, en.id)
+            }}
+          />
           <mesh geometry={en.geo.trim} material={en.trim} castShadow receiveShadow={style === 'concrete'} raycast={noRay} />
           <mesh geometry={en.geo.caps} material={en.caps} castShadow raycast={noRay} />
           {en.panels && <mesh geometry={en.panels} material={en.cells} castShadow receiveShadow raycast={noRay} />}

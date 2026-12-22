@@ -111,19 +111,19 @@ export default function EditToolbar() {
       </div>
       {reset && <ResetDialog onClose={() => setReset(false)} />}
       {tool === 'area' && (
-        <div className="glass absolute left-[60px] top-0 whitespace-nowrap [@media(max-height:820px)]:left-[108px] rounded-xl px-3 py-2 text-[12px] font-medium text-ink-2">
+        <div className="pop-in glass absolute left-[60px] top-0 whitespace-nowrap [@media(max-height:820px)]:left-[108px] rounded-xl px-3 py-2 text-[12px] font-medium text-ink-2">
           {t('Drag on the ground to frame an area: the rooms and items inside are selected')}
           <span className="ml-2 text-ink-3">{t('Esc: cancel')}</span>
         </div>
       )}
       {tool === 'part' && (
-        <div className="glass absolute left-[60px] top-0 whitespace-nowrap [@media(max-height:820px)]:left-[108px] rounded-xl px-3 py-2 text-[12px] font-medium text-ink-2">
+        <div className="pop-in glass absolute left-[60px] top-0 whitespace-nowrap [@media(max-height:820px)]:left-[108px] rounded-xl px-3 py-2 text-[12px] font-medium text-ink-2">
           {t('Start at an edge of the selected room and drag on the ground: a part is added to the room (L, T, U)')}
           <span className="ml-2 text-ink-3">{t('Esc: cancel')}</span>
         </div>
       )}
       {tool === 'room' && (
-        <div className="glass absolute left-[60px] top-0 whitespace-nowrap [@media(max-height:820px)]:left-[108px] rounded-xl px-3 py-2 text-[12px] font-medium text-ink-2">
+        <div className="pop-in glass absolute left-[60px] top-0 whitespace-nowrap [@media(max-height:820px)]:left-[108px] rounded-xl px-3 py-2 text-[12px] font-medium text-ink-2">
           {t('Drag on the ground to draw a room; the edges snap to neighboring rooms')}
           <span className="ml-2 text-ink-3">{t('Esc: cancel')}</span>
         </div>

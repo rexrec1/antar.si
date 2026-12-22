@@ -65,7 +65,7 @@ export function LanguageButton() {
         <span className="text-[12.5px] font-semibold uppercase">{currentLang()}</span>
       </button>
       {open && (
-        <div id="language-menu" className="glass absolute right-0 top-[calc(100%+8px)] z-50 max-h-[calc(100dvh-90px)] w-60 overflow-y-auto rounded-2xl p-2" role="dialog" aria-label={t('Language')}>
+        <div id="language-menu" className="pop-in glass absolute right-0 top-[calc(100%+8px)] z-50 max-h-[calc(100dvh-90px)] w-60 overflow-y-auto rounded-2xl p-2" role="dialog" aria-label={t('Language')}>
           <LanguageList />
         </div>
       )}

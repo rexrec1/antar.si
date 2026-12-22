@@ -1,4 +1,4 @@
-import { domainOf, isUnavailable, lightColor } from '@/ha/derive'
+import { domainOf, isUnavailable, kelvinToHex, lightColor, num } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
 import { itemLightIds } from '@/model/bindings'
 import type { Item } from '@/model/types'
@@ -50,25 +50,38 @@ export function inkOn(hex: string) {
   return 0.299 * r + 0.587 * g + 0.114 * b > 140 ? '#17130a' : '#ffffff'
 }
 
-/** Fill of a light's slider: its own color, a little deeper when it is nearly white, so the filled part stands out on a white card */
-export const lightFill = (e: HassEntity) => fillOf(lightColor(e))
+const rgbOf = (hex: string) => {
+  const v = Number.parseInt(hex.slice(1), 16)
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255]
+}
+const hexOf = (c: number[]) => `#${c.map((x) => Math.round(Math.min(255, Math.max(0, x))).toString(16).padStart(2, '0')).join('')}`
+
+/** A white as the eye sees it: the plain formula (ha/derive.ts, used for the light in the 3D) looks orange on a flat card */
+export const softWhite = (k: number) => hexOf(rgbOf(kelvinToHex(k)).map((c) => c + (255 - c) * 0.42))
+
+/** Color of a light in the interface */
+const hueOf = (e: HassEntity) => {
+  const k = num(e.attributes.color_temp_kelvin)
+  return k && (e.attributes.color_mode === 'color_temp' || !Array.isArray(e.attributes.rgb_color)) ? softWhite(k) : lightColor(e)
+}
+
+/** Fill of a light's slider: its own color, deeper the closer it is to white, so the filled part stands out on a white card */
+export const lightFill = (e: HassEntity) => fillOf(hueOf(e))
 
 function fillOf(hex: string) {
-  const v = Number.parseInt(hex.slice(1), 16)
-  const low = Math.min((v >> 16) & 255, (v >> 8) & 255, v & 255)
-  if (low < 200) return hex
-  const deep = (c: number, k: number) => Math.round(c * k).toString(16).padStart(2, '0')
-  return `#${deep((v >> 16) & 255, 0.97)}${deep((v >> 8) & 255, 0.9)}${deep(v & 255, 0.8)}`
+  const [r, g, b] = rgbOf(hex)
+  const near = Math.min(1, Math.max(0, (Math.min(r, g, b) - 170) / 60))
+  // Warm whites turn golden, cold ones a light blue
+  const warm = Math.min(1, Math.max(0, (r - b) / 60))
+  const by = (cold: number, gold: number) => 1 - near * (1 - (cold + (gold - cold) * warm))
+  return hexOf([r * by(0.83, 0.97), g * by(0.9, 0.9), b * by(1, 0.8)])
 }
 
 /** Fill for several lit lights together: their average while they are alike, else plain lamp yellow (blue and orange would mix to mud) */
 export function lightsFill(lit: HassEntity[]): { fill: string; ink: string } {
-  const all = lit.map((e) => {
-    const v = Number.parseInt(lightColor(e).slice(1), 16)
-    return [(v >> 16) & 255, (v >> 8) & 255, v & 255]
-  })
+  const all = lit.map((e) => rgbOf(hueOf(e)))
   const mid = [0, 1, 2].map((k) => all.reduce((a, c) => a + c[k], 0) / Math.max(1, all.length))
   if (!all.length || all.some((c) => Math.hypot(c[0] - mid[0], c[1] - mid[1], c[2] - mid[2]) > 48)) return { fill: 'var(--sun)', ink: 'var(--on-sun)' }
-  const fill = fillOf(`#${mid.map((c) => Math.round(c).toString(16).padStart(2, '0')).join('')}`)
+  const fill = fillOf(hexOf(mid))
   return { fill, ink: inkOn(fill) }
 }

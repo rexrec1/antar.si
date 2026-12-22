@@ -12,6 +12,7 @@ import type { FloorMaterial, Layout, Level, Rect, Room } from '@/model/types'
 import { isApartment, isStreetRoom } from '@/model/apartment'
 import { accentRooms } from '@/model/houseLook'
 import { cameraApi, cameraKey, DRAG_PX, roofView, useView } from './camera'
+import { enterRoom, houseClosed } from './enterRoom'
 import { addWhole } from './cameraFeed'
 import { markShadows } from './frame'
 import { useAmbient } from './kit/effects'
@@ -125,6 +126,7 @@ const WALL_EVENTS = { onPointerDown: stopAtWall, onPointerMove: stopAtWall, onPo
 const pickWall = (e: ThreeEvent<MouseEvent>, roomId: string, key: string) => {
   const s = useLayout.getState()
   if (s.tool === 'select') e.stopPropagation()
+  if (houseClosed()) return enterRoom(e)
   if (s.mode !== 'edit' || s.tool !== 'select' || e.delta > DRAG_PX || cameraKey() || usePlacement.getState().target) return
   s.select({ type: 'wall', id: roomId, wall: key })
 }
