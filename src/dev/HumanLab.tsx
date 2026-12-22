@@ -6,6 +6,7 @@ import type { Activity } from '@/model/people'
 import { Human } from '@/scene/Human'
 import { animateHuman, type AnimState, type HumanRefs } from '@/scene/humanAnim'
 import { LOOKS } from '@/scene/humanModel'
+import '@/scene/tone'
 
 /*
  * Character lab (developer tool; #characters in the address bar): four people on a bright, plain floor, each with a

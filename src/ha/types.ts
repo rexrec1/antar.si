@@ -3,6 +3,8 @@ export interface HassEntity {
   state: string
   attributes: Record<string, unknown>
   last_changed?: string
+  /** Also moves when only an attribute changed */
+  last_updated?: string
 }
 
 export type Entities = Record<string, HassEntity>
@@ -21,7 +23,14 @@ export interface HaRegistry {
   skip: string[]
   /** Manufacturer and model of the entity's device ("Apple HomePod Mini"): tells the device type when the name does not */
   entityModel?: Record<string, string>
+  /** Device of the entity: entities of one device belong together (a camera with its siren, light and pan buttons) */
+  entityDevice?: Record<string, string>
+  /** Areas a robot vacuum can clean on their own: matched with the rooms of its map in Home Assistant (ha/cleaning.ts) */
+  cleanAreas?: Record<string, string[]>
 }
+
+/** A Home Assistant WebSocket command */
+export type HaMessage = { type: string; [key: string]: unknown }
 
 /** Home Assistant snapshot for the demo source and tests. Same shape as the live source provides. */
 export interface HaSnapshot {
@@ -40,6 +49,17 @@ export interface HaSource {
   registry(): Promise<HaRegistry>
   /** Live only: Home Assistant's length unit setting ("km" or "mi"); read-only */
   lengthUnit?(): Promise<string | null>
+  /** Live only: full address of a Home Assistant path ("/api/..."), for pictures and video (ha/camera.ts) */
+  url?(path: string): string
+  /** Sends one WebSocket command and returns its answer (camera streams, history, lists); the demo source makes answers up (ha/demoAnswers.ts) */
+  message?<T>(msg: HaMessage): Promise<T>
+  /** A WebSocket subscription (forecast, messages); the returned function ends it. once: not repeated after a reconnect */
+  listen?<T>(msg: HaMessage, cb: (event: T) => void, once?: boolean): Promise<() => void>
+  /**
+   * Live only: tells when the open connection drops (the states on the screen are old from then on), when it is back, and
+   * when it cannot come back because the sign-in is no longer valid
+   */
+  onStatus?(cb: (status: 'lost' | 'ready' | 'denied') => void): () => void
   close(): void
   /** Demo only: adds or updates an entity in the local state (tests; never touches a real home) */
   inject?(e: HassEntity): void

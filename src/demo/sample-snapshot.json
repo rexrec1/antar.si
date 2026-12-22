@@ -43,6 +43,9 @@
     { "entity_id": "fan.office_fan", "area_id": "office", "state": "on", "attributes": { "friendly_name": "Fan", "percentage": 50 } },
     { "entity_id": "switch.office_camera", "area_id": "office", "state": "off", "attributes": { "friendly_name": "Office Camera" } },
 
+    { "entity_id": "person.emma", "area_id": null, "state": "home", "attributes": { "friendly_name": "Emma" } },
+    { "entity_id": "person.james", "area_id": null, "state": "home", "attributes": { "friendly_name": "James" } },
+
     { "entity_id": "sun.sun", "area_id": null, "state": "above_horizon", "attributes": { "friendly_name": "Sun", "elevation": 38 } }
   ]
 }

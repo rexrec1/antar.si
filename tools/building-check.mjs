@@ -328,7 +328,10 @@ const blocked = await p.evaluate(async () => {
   const l1 = levels.find((l) => (l.elevation ?? 0) === 1)
   const { roofGeometry } = await import('/src/scene/roof.ts')
   const g = roofGeometry(l0, [l1])
-  const pos = g.top.getAttribute('position').array
+  // Heights of the roof all over (the drawn surface only has its corners)
+  const { x0, z0, cell, nx, nz, on, y } = g.grid
+  const pos = []
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (on[j * nx + i]) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) pos.push(x0 + (i + a) * cell, y[(j + b) * (nx + 1) + i + a], z0 + (j + b) * cell)
   const inside = (x, z) => l1.rooms.some((r) => r.type !== 'garden' && r.type !== 'terrace' && r.type !== 'balcony' && [r, ...(r.parts ?? [])].some((q) => q.x < x && q.x + q.w > x && q.z < z && q.z + q.d > z))
   const wins = l1.items.filter((i) => i.kind === 'window' && !inside(i.x - Math.sin(i.rot), i.z - Math.cos(i.rot)))
   let worst = -9
@@ -426,9 +429,9 @@ const flat = await p.evaluate(async () => {
   const ys = new Set()
   const pos = g.top.getAttribute('position').array
   for (let k = 1; k < pos.length; k += 3) ys.add(pos[k].toFixed(3))
-  return { tops: [...ys], maxY: g.box.maxY, parapet: g.trim.getAttribute('position')?.count ?? 0, stored: localStorage.getItem('homescape-roof-style') }
+  return { tops: [...ys], maxY: g.box.maxY, parapet: g.trim.getAttribute('position')?.count ?? 0, stored: s.layout.look?.roof }
 })
-ok(flat.tops.length === 1 && Math.abs(flat.maxY - 3.3) < 0.01 && flat.parapet > 0 && /concrete/.test(flat.stored ?? ''), `The concrete roof is a flat slab with a parapet (slab ${flat.tops.join(',')} m, top of the parapet ${flat.maxY.toFixed(2)} m), remembered per home (${flat.stored})`)
+ok(flat.tops.length === 1 && Math.abs(flat.maxY - 3.3) < 0.01 && flat.parapet > 0 && /concrete/.test(flat.stored ?? ''), `The concrete roof is a flat slab with a parapet (slab ${flat.tops.join(',')} m, top of the parapet ${flat.maxY.toFixed(2)} m), saved with the plan (${flat.stored})`)
 ok((await roofOf(plan.l1)) > 0.99, 'The concrete roof comes down from afar too')
 {
   const t = await wallTops('concrete', 0.3)

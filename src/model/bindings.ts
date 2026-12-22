@@ -33,6 +33,9 @@ const PRIMARY: Partial<Record<ItemKind, string[]>> = {
   // The boiler's actual device is a climate (heating) or water heater entity; a plug goes to the extras
   boiler: ['climate', 'water_heater'],
   car: ['device_tracker', 'person'],
+  plant: ['plant'],
+  hangingPlant: ['plant'],
+  deskPlant: ['plant'],
 }
 const domain = (id: string) => id.split('.')[0]
 const isPrimaryFor = (kind: ItemKind, id: string) => PRIMARY[kind]?.includes(domain(id)) ?? false
@@ -167,11 +170,16 @@ export function socketLabel(item: Item, id: string): string | null {
   return i < socketCount(item) ? t('Outlet {n}', { n: i + 1 }) : t('No outlet left')
 }
 
+/** Devices with a lamp of their own beside their main job: the bound light lights it (scene/roomLights.ts > BUILT_IN) */
+const WITH_LAMP: ItemKind[] = ['rangeHood', 'carport', 'stairs']
+/** The light of such an item; light in the stairs often hangs on a relay */
+export const lampOf = (item: Item) => bindingsOf(item).find((id) => id.startsWith('light.')) ?? (item.kind === 'stairs' ? bindingsOf(item).find((id) => id.startsWith('switch.')) : undefined)
+
 /** Whether the item lights the room ("Light intensity" slider on the card): lamps, mirror cabinet, counter, bed, TV, diffuser and ceiling fan with the LED on. */
 export function emitsLight(item: Item): boolean {
   if (isLightKind(item.kind) || item.kind === 'mirrorCabinet') return true
   if (item.kind === 'kitchenCounter' || item.kind === 'bed' || item.kind === 'tv' || item.kind === 'diffuser' || item.kind === 'ceilingFan') return ledOf(item) !== 'none'
-  return false
+  return WITH_LAMP.includes(item.kind) && Boolean(lampOf(item))
 }
 
 /**
@@ -185,6 +193,7 @@ export function itemLightIds(item: Item): string[] {
     const id = led === 'none' ? undefined : ledSource(item)
     return id ? [id] : []
   }
+  if (WITH_LAMP.includes(item.kind)) return [lampOf(item)].filter((id) => id != null)
   const lit = (id?: string | null) => (id && (id.startsWith('light.') || id.startsWith('switch.')) ? [id] : [])
   if (item.kind === 'mirrorCabinet' || item.kind === 'dresser') return lit(item.entityId)
   return []

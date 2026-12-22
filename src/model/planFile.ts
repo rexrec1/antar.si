@@ -1,6 +1,6 @@
 import { CATALOG } from './catalog'
 import { STORE_VERSION } from './layoutStore'
-import type { FloorMaterial, Gender, Layout, RoomType } from './types'
+import type { FloorMaterial, Gender, HouseLook, Layout, RoofStyle, RoomType } from './types'
 
 /*
  * Reading a plan file (ha/planSync.ts > importPlanFile) before anything reaches the store. A file is either all homes
@@ -36,6 +36,11 @@ const FLOORS: Record<FloorMaterial, true> = {
   parking: true,
   gravel: true,
   water: true,
+  herringbone: true,
+  walnut: true,
+  marble: true,
+  terrazzo: true,
+  slate: true,
 }
 const ROOM_TYPES: Record<RoomType, true> = { room: true, garage: true, balcony: true, terrace: true, garden: true }
 /** Optional item fields read as numbers and as text */
@@ -107,17 +112,24 @@ function dashboard(d: unknown) {
 }
 
 const GENDERS: Record<Gender, true> = { female: true, male: true }
-/** Layout.household: people with an id, a name, a known gender and optionally a bed id */
+/** Layout.household: people with an id, a name, a known gender and optionally a bed id and a person entity; removed person entities */
 function household(h: unknown) {
   if (h == null) return true
-  if (!isObj(h) || !Array.isArray(h.people)) return false
-  return h.people.every((p) => isObj(p) && typeof p.id === 'string' && typeof p.name === 'string' && has(GENDERS, p.gender) && optText(p.bed))
+  if (!isObj(h) || !Array.isArray(h.people) || !texts(h.ignored)) return false
+  return h.people.every((p) => isObj(p) && typeof p.id === 'string' && typeof p.name === 'string' && has(GENDERS, p.gender) && optText(p.bed) && optText(p.entity))
 }
+
+const ROOFS: Record<RoofStyle, true> = { tile: true, metal: true, concrete: true }
+const SOLAR: Record<NonNullable<HouseLook['solar']>, true> = { none: true, sun: true, all: true }
+const ACCENTS: Record<NonNullable<HouseLook['accent']>, true> = { none: true, wood: true, stone: true, panel: true }
+const optColor = (v: unknown) => v === undefined || (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v))
+/** Layout.look: known roof style and cladding, colors as #rrggbb */
+const look = (l: unknown) => l == null || (isObj(l) && (l.roof === undefined || has(ROOFS, l.roof)) && (l.accent === undefined || has(ACCENTS, l.accent)) && (l.solar === undefined || has(SOLAR, l.solar)) && optColor(l.roofColor) && optColor(l.facade))
 
 /** A plan the scene can draw (Layout version 1) */
 export function isPlan(v: unknown): v is Layout {
   if (!isObj(v) || v.version !== 1 || !Array.isArray(v.levels) || !v.levels.length || !v.levels.every(level)) return false
-  return dashboard(v.dashboard) && optNum(v.up) && (v.apartment == null || (isObj(v.apartment) && num(v.apartment.floor))) && household(v.household)
+  return dashboard(v.dashboard) && optNum(v.up) && (v.apartment == null || (isObj(v.apartment) && num(v.apartment.floor))) && household(v.household) && look(v.look)
 }
 
 /** A plan from a newer Homescape: a higher Layout version */

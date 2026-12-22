@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { bake, type Prim, type V3 } from './bake'
 
 /*
  * Character model, stylized like game characters: large head and eyes, distinctive hair (bun with bandana, ponytail, spiky,
@@ -89,51 +89,6 @@ export function residentLooks(genders: ('female' | 'male')[], slots: number): Lo
   return out
 }
 
-/* ---------- merging ---------- */
-
-type V3 = [number, number, number]
-interface Prim {
-  g: THREE.BufferGeometry
-  c: string | THREE.Color
-  p?: V3
-  /** Euler (radians, XYZ) */
-  r?: V3
-  /** Orientation (instead of Euler) */
-  q?: THREE.Quaternion
-  s?: V3
-}
-
-const _m = new THREE.Matrix4()
-const _q = new THREE.Quaternion()
-const _e = new THREE.Euler()
-const _p = new THREE.Vector3()
-const _s = new THREE.Vector3()
-
-/** Places primitives by position, rotation and scale and merges them with their colors into one geometry. */
-function bake(prims: Prim[]): THREE.BufferGeometry {
-  const parts = prims.map(({ g, c, p = [0, 0, 0], r = [0, 0, 0], q, s = [1, 1, 1] }) => {
-    // The rounded box is non-indexed and the other primitives are indexed: make all non-indexed so they can merge
-    const geo = g.index ? g.toNonIndexed() : g.clone()
-    if (geo.attributes.uv) geo.deleteAttribute('uv')
-    _m.compose(_p.set(...p), q ?? _q.setFromEuler(_e.set(...r)), _s.set(...s))
-    geo.applyMatrix4(_m)
-    const col = c instanceof THREE.Color ? c : new THREE.Color(c)
-    const n = geo.attributes.position.count
-    const arr = new Float32Array(n * 3)
-    for (let i = 0; i < n; i++) {
-      arr[i * 3] = col.r
-      arr[i * 3 + 1] = col.g
-      arr[i * 3 + 2] = col.b
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(arr, 3))
-    return geo
-  })
-  const out = mergeGeometries(parts, false) ?? new THREE.BufferGeometry()
-  for (const g of parts) g.dispose()
-  out.computeBoundingSphere()
-  return out
-}
-
 /* ---------- primitives (unit size; sized by scale) ---------- */
 
 const SPH = new THREE.SphereGeometry(1, 24, 16)
@@ -145,6 +100,9 @@ const rbox = (w: number, h: number, d: number, rad: number) => new RoundedBoxGeo
 const cone = (r: number, h: number, seg = 14) => new THREE.ConeGeometry(r, h, seg)
 /** Hair cap: sphere slice from the top down to thetaLength */
 const HAIR_CAP = new THREE.SphereGeometry(1, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.54)
+/** Open shirt: a ball without a slice at the front (+z), this far to both sides (radians) */
+const SHIRT_OPEN = 0.32
+const SHIRT = new THREE.SphereGeometry(1, 26, 16, Math.PI / 2 + SHIRT_OPEN, Math.PI * 2 - 2 * SHIRT_OPEN)
 
 const tint = (hex: string, k: number) => new THREE.Color(hex).multiplyScalar(k)
 const mix = (a: string, b: string, t: number) => new THREE.Color(a).lerp(new THREE.Color(b), t)
@@ -353,8 +311,8 @@ function build(look: Look): Record<PartName, THREE.BufferGeometry> {
   const chest: Prim[] = [
     { g: SPH, c: top, p: [0, 0.06, 0], s: [0.18 * b, 0.17, 0.13] },
     // shoulders
-    { g: SPH, c: top, p: [-0.158 * b, 0.122, 0], s: [0.064, 0.058, 0.064] },
-    { g: SPH, c: top, p: [0.158 * b, 0.122, 0], s: [0.064, 0.058, 0.064] },
+    { g: SPH, c: over ?? top, p: [-0.158 * b, 0.122, 0], s: [0.064, 0.058, 0.064] },
+    { g: SPH, c: over ?? top, p: [0.158 * b, 0.122, 0], s: [0.064, 0.058, 0.064] },
     // crew neck (thick rib on the sweater)
     { g: torus(0.066, look.topStyle === 'sweater' ? 0.02 : 0.013, Math.PI * 2, 22), c: look.topStyle === 'tee' ? tint(top, 0.9) : rib, p: [0, 0.192, 0.006], r: [Math.PI / 2 - 0.25, 0, 0] },
   ]
@@ -376,14 +334,18 @@ function build(look: Look): Record<PartName, THREE.BufferGeometry> {
   }
   if (over) {
     // open shirt: a shell over the tee, open at the front (the tee shows), collar points and buttons
-    chest.push({ g: SPH, c: over, p: [0, 0.055, -0.004], s: [0.19 * b, 0.172, 0.134] })
-    chest.push({ g: rbox(0.1, 0.27, 0.03, 0.014), c: top, p: [0, 0.06, 0.118], r: [-0.08, 0, 0] })
+    const shell = { y: 0.058, r: [0.195 * b, 0.181, 0.145] as V3 }
+    chest.push({ g: SHIRT, c: over, p: [0, shell.y, 0], s: shell.r })
     for (const sx of [-1, 1]) {
-      chest.push({ g: rbox(0.06, 0.05, 0.012, 0.006), c: tint(over, 1.1), p: [sx * 0.06, 0.175, 0.105], r: [-0.5, sx * 0.4, sx * 0.5] })
-      for (const y of [0.13, 0.06, -0.01]) chest.push({ g: SPH_LO, c: '#e8e2d2', p: [sx * 0.055, y, 0.13 - Math.abs(y - 0.06) * 0.1], s: [0.007, 0.007, 0.004] })
+      chest.push({ g: rbox(0.062, 0.05, 0.012, 0.006), c: tint(over, 1.1), p: [sx * 0.062, 0.183, 0.1], r: [-0.6, sx * 0.4, sx * 0.5] })
+      // Edge of the shirt with its buttons, along the slice
+      for (const y of [0.12, 0.075, 0.03, -0.015]) {
+        const ring = Math.sqrt(Math.max(0, 1 - ((y - shell.y) / shell.r[1]) ** 2))
+        const a = SHIRT_OPEN + 0.05
+        chest.push({ g: SPH_LO, c: '#e8e2d2', p: [sx * Math.sin(a) * shell.r[0] * ring, y, Math.cos(a) * shell.r[2] * ring + 0.001], s: [0.007, 0.007, 0.004] })
+      }
     }
-    spine.push({ g: SPH, c: over, p: [0, 0.075, -0.004], s: [0.163 * b, 0.13, 0.124] })
-    spine.push({ g: rbox(0.11, 0.17, 0.03, 0.014), c: top, p: [0, 0.08, 0.108] })
+    spine.push({ g: SHIRT, c: over, p: [0, 0.076, 0], s: [0.169 * b, 0.138, 0.134] })
   }
   const sleeve = over ?? top
   const upperArm: Prim[] = [{ g: SPH, c: sleeve, p: [0, 0, 0], s: [0.066, 0.066, 0.066] }]

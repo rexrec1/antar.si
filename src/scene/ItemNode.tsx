@@ -5,11 +5,13 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { play } from '@/audio/engine'
 import { domainOf, isActive, isUnavailable, lightColor, lightLevel } from '@/ha/derive'
+import { needsHold } from '@/ha/guard'
 import { isSimulated, useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { toggle } from '@/ha/actions'
 import { t } from '@/i18n'
 import { isBound } from '@/model/bindings'
+import { cameraIdOf, opensCamera } from '@/model/cameras'
 import { localDomain, toggleLocal } from '@/model/localDevices'
 import { CATALOG, isLightKind, sizeOf, SOLAR_LIGHT } from '@/model/catalog'
 import { backOnWall, doorSides, HALF_WALL_H, isAperture, isOutdoor, openingOnHalfWall, snap, wallSnap } from '@/model/geometry'
@@ -23,6 +25,7 @@ import type { Item } from '@/model/types'
 import { cameraApi, cameraKey, clickSlop, DRAG_PX, isTouchPointer, pointerKind } from './camera'
 import { DEFAULT_Y, KIT } from './kit/registry'
 import { useFps } from './fps'
+import { useCameras } from '@/ui/cameraState'
 import { pointAt, quickTarget, useQuick } from '@/ui/quickState'
 import { quickObjects } from './hoverTargets'
 import { ItemSelection } from './Selection'
@@ -91,8 +94,10 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   // In view mode only linked (controllable) items are clickable
   // Cabinets and drawers are clickable in view mode too: opens and closes the door (scene/bins.ts), and so is an unbound
   // light, plug, fan, TV or cover: it switches on and off here only (model/localDevices.ts)
+  // A camera opens its live picture (ui/CameraViewer.tsx)
   const opensKind = OPENS(item.kind)
-  const interactive = !still && (edit || isBound(item) || opensKind || localDomain(item) !== null)
+  const live = opensCamera(item)
+  const interactive = !still && (edit || isBound(item) || opensKind || live || localDomain(item) !== null)
   // In first person walk mode the item under the crosshair is highlighted
   const aimed = useFps((s) => s.aim?.itemId === item.id)
   const hingeRight = item.hinge === 'right'
@@ -113,12 +118,13 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   // If the quick on/off pill opens on this item, it is placed by this group's body (scene/QuickAnchor.tsx)
   useEffect(() => {
     const o = inner.current
-    if (!o || still || !interactive) return
+    // Cameras on every drawn floor: their view of the 3D home is drawn from here (scene/CameraFeeds.tsx)
+    if (!o || (!live && (still || !interactive))) return
     quickObjects.set(item.id, o)
     return () => {
       if (quickObjects.get(item.id) === o) quickObjects.delete(item.id)
     }
-  }, [item.id, still, interactive])
+  }, [item.id, still, interactive, live])
   // py: height of the drag plane, the floor it stood on when grabbed (a street item is dragged on the street)
   const drag = useRef<{ ox: number; oz: number; sx: number; sy: number; started: boolean; py: number } | null>(null)
   // Cabinets and drawers (model/containers.ts): whether the cabinet itself is open and which compartments hold items; if
@@ -169,7 +175,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   })
 
   const v: Visual = useMemo(() => {
-    const opening = { related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, at: { x: item.x, z: item.z, rot: item.rot, y: item.y } }
+    const opening = { main: entity, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, at: { x: item.x, z: item.z, rot: item.rot, y: item.y, level: levelId } }
     if (!entity) {
       // An unbound solar garden light turns on by itself at night (roomLights.ts lights the garden)
       const solar = item.kind === 'gardenLight' && opts.powerSource === 'solar' && !item.entityId && night
@@ -192,7 +198,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
       open: open ? 1 : 0,
       openParts,
     }
-  }, [entity, item.entityId, item.kind, item.x, item.z, item.rot, item.y, night, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, intensity, open, openParts])
+  }, [entity, item.entityId, item.kind, item.x, item.z, item.rot, item.y, levelId, night, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, intensity, open, openParts])
 
   const y = item.y ?? DEFAULT_Y[item.kind] ?? 0
   // The model is not re-rendered unless its look changes (selection, hover and floor change only update this node)
@@ -301,13 +307,19 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
             return
           }
           if (s.mode === 'view' && opens) return useBins.getState().toggle(item.id)
+          // A camera: its live picture opens, growing out of the camera
+          if (s.mode === 'view' && live) {
+            useQuick.getState().hide()
+            return useCameras.getState().show(cameraIdOf(item) ?? item.id, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })
+          }
           if (s.mode === 'view' && localDomain(item)) return toggleLocal(item)
           // On touch in view mode a tap toggles the item directly; the pill stays for a few seconds with "Details".
           // A mouse click does the same on the demo home's locally simulated devices; in other homes a click opens the detail
           // card (so a real device is not toggled by accident)
+          // What a stray touch must not switch (ha/guard.ts: a lock, the garage, the alarm) opens its card, where it is held to act
           const touch = isTouchPointer()
           const sim = s.mode === 'view' ? quickTarget(entity, related) : null
-          if (sim && isSimulated(sim.entity_id)) {
+          if (sim && isSimulated(sim.entity_id) && !needsHold(sim)) {
             void toggle(sim)
             pointAt(item.id, e.point)
             useQuick.getState().show(item.id, true)
@@ -315,7 +327,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
           }
           if (touch && s.mode === 'view') {
             const target = quickTarget(entity, related)
-            if (target) {
+            if (target && !needsHold(target)) {
               void toggle(target)
               pointAt(item.id, e.point)
               useQuick.getState().show(item.id, true)

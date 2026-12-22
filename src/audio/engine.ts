@@ -123,7 +123,7 @@ export function voiceBus(voice: VoiceName): Bus {
 /** Default type of a short sound */
 export function shotBus(name: ShotName): Bus {
   if (['click', 'relay', 'doorOpen', 'doorClose', 'windowOpen', 'windowClose', 'lock', 'unlock', 'button', 'valve', 'cabinetOpen', 'cabinetClose', 'drawerOpen', 'drawerClose'].includes(name)) return 'home'
-  if (['dingDong', 'armed', 'disarmed', 'beep', 'done', 'microDone', 'botStart', 'botDock', 'acOn', 'acOff'].includes(name)) return 'alert'
+  if (['dingDong', 'armed', 'disarmed', 'beep', 'done', 'microDone', 'timerDone', 'botStart', 'botDock', 'acOn', 'acOff'].includes(name)) return 'alert'
   if (['tvOn', 'tvOff'].includes(name)) return 'media'
   if (['step', 'flush', 'trampoline'].includes(name)) return 'people'
   if (['meow', 'bark', 'purr', 'hiss', 'squeak', 'land', 'kibble'].includes(name)) return 'pets'
@@ -180,13 +180,21 @@ export function unlock() {
   else if (ctx.state !== 'running') void ctx.resume().catch(() => {})
 }
 
+/** While the clock covers the screen of a wall tablet (ui/Saver.tsx) the home is silent; alerts and the doorbell still sound */
+let hushed = false
+export function hush(on: boolean) {
+  if (hushed === on) return
+  hushed = on
+  applyPrefs()
+}
+
 function applyPrefs() {
   const s = useSound.getState()
   if (!ctx || !master) return
   const t = ctx.currentTime
   // The ear perceives level logarithmically: square of the slider; MAKEUP compensates for quiet distant sounds (the compressor holds the peaks)
   master.gain.setTargetAtTime(s.on ? s.volume * s.volume * MAKEUP : 0, t, 0.08)
-  for (const b of BUSES) buses[b].gain.setTargetAtTime(s.buses[b] ? BUS_GAIN[b] * s.levels[b] * s.levels[b] : 0, t, 0.08)
+  for (const b of BUSES) buses[b].gain.setTargetAtTime(s.buses[b] && (!hushed || b === 'alert') ? BUS_GAIN[b] * s.levels[b] * s.levels[b] : 0, t, hushed ? 0.5 : 0.08)
   clearTimeout(suspendT)
   if (!s.on) {
     // While off the context is suspended: no CPU use
@@ -413,7 +421,7 @@ function applyLoops() {
   }
   const c = ctx
   const scored = wanted
-    .filter((w) => s.buses[w.bus!] && s.levels[w.bus!] > 0)
+    .filter((w) => s.buses[w.bus!] && s.levels[w.bus!] > 0 && (!hushed || w.bus === 'alert'))
     .map((w) => {
       const m = muffler?.(w.x, w.z) ?? 0
       return { w, m, l: loudness(w, m) }

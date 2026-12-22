@@ -1,6 +1,7 @@
 import { useThree } from '@react-three/fiber'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import * as THREE from 'three'
+import { useDetail } from './bake'
 import { animatePet, type PetAnimState, type PetRefs } from './petAnim'
 import { FRAME, petMaterial, petParts, type PetLook } from './petModel'
 
@@ -58,6 +59,8 @@ export function PetBody({ look, register, pose, pick, children }: { look: PetLoo
     register?.(out)
     return () => register?.(null)
   }, [register, pose, look.species, invalidate])
+
+  useDetail(() => refs.current.root, F.hipY * 2 * look.scale)
 
   // sideways spread of the leg joints
   const hx = F.rumpR[0] * 0.55

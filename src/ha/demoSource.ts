@@ -1,4 +1,6 @@
-import type { Entities, HaSnapshot, HaSource, HassEntity } from './types'
+import { demoAnswer, demoEvent, type DemoTodo, demoTodos } from './demoAnswers'
+import { spanClock, spanOf, timerNow } from './timerTime'
+import type { Entities, HaMessage, HaSnapshot, HaSource, HassEntity } from './types'
 
 /*
  * Demo source: starts with the states of the snapshot, applies service calls locally the way HA would and now and then
@@ -75,8 +77,50 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
     entities = { ...entities, [id]: next }
   }
 
+  /** Items of the to-do lists (ui/Agenda.tsx) */
+  const lists = new Map<string, DemoTodo[]>()
+  const todos = (id: string) => {
+    let list = lists.get(id)
+    if (!list) lists.set(id, (list = demoTodos()))
+    return list
+  }
+  const applyTodo = (id: string, service: string, data: Data) => {
+    const list = todos(id)
+    const is = (x: DemoTodo) => (Array.isArray(data.item) ? data.item : [data.item]).some((i) => i === x.uid || i === x.summary)
+    const next =
+      service === 'add_item'
+        ? [...list, { uid: `${Date.now()}`, summary: String(data.item), status: 'needs_action' as const }]
+        : service === 'remove_item'
+          ? list.filter((x) => !is(x))
+          : service === 'remove_completed_items'
+            ? list.filter((x) => x.status !== 'completed')
+            : list.map((x) => (is(x) ? { ...x, summary: String(data.rename ?? x.summary), status: (data.status ?? x.status) as DemoTodo['status'] } : x))
+    lists.set(id, next)
+    patch(id, String(next.filter((x) => x.status === 'needs_action').length))
+  }
+
+  /** Timers count here as they would in Home Assistant */
+  const bells = new Map<string, ReturnType<typeof setTimeout>>()
+  const applyTimer = (id: string, service: string, data: Data) => {
+    const x = timerNow(entities[id])
+    clearTimeout(bells.get(id))
+    if (service === 'start') {
+      const ms = spanOf(data.duration) ?? (x.state === 'idle' ? x.whole : x.left)
+      patch(id, 'active', { finishes_at: new Date(Date.now() + ms).toISOString(), remaining: spanClock(ms), ...(data.duration ? { duration: data.duration } : {}) })
+      bells.set(
+        id,
+        setTimeout(() => {
+          patch(id, 'idle')
+          emit()
+        }, ms),
+      )
+    } else if (service === 'pause' && x.state === 'active') patch(id, 'paused', { finishes_at: null, remaining: spanClock(x.left) })
+    else if (service === 'cancel' || service === 'finish') patch(id, 'idle', { finishes_at: null, remaining: null })
+  }
+
   const apply = (domain: string, service: string, data: Data) => {
-    for (const id of ids(data)) {
+    for (const id of domain === 'todo' ? ids(data) : []) if (entities[id]) applyTodo(id, service, data)
+    for (const id of domain === 'todo' ? [] : ids(data)) {
       const e = entities[id]
       if (!e) continue
       const d = id.split('.')[0]
@@ -90,6 +134,8 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
         else if (d === 'light' && e.attributes.brightness == null) attrs.brightness = 255
         if (Array.isArray(data.rgb_color)) Object.assign(attrs, { rgb_color: data.rgb_color, color_mode: 'rgb' })
         if (typeof data.color_temp_kelvin === 'number') Object.assign(attrs, { color_temp_kelvin: data.color_temp_kelvin, color_mode: 'color_temp', rgb_color: null })
+        // A color picked by hand ends the running effect
+        if (e.attributes.effect_list) attrs.effect = data.effect ?? (attrs.color_mode ? null : (e.attributes.effect ?? null))
         // A water heater turned on switches to its operating mode (eco); everything else to "on"
         patch(id, d === 'water_heater' ? 'eco' : 'on', attrs)
       } else if (service === 'turn_off') {
@@ -98,6 +144,11 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
         patch(id, e.state === 'playing' ? 'paused' : 'playing', e.attributes.volume_level == null ? { volume_level: 0.4 } : undefined)
       } else if (domain === 'media_player' && service === 'volume_set') {
         patch(id, undefined, { volume_level: Number(data.volume_level) })
+      } else if (domain === 'media_player' && (service === 'volume_up' || service === 'volume_down')) {
+        const v = Number(e.attributes.volume_level ?? 0.4) + (service === 'volume_up' ? 0.05 : -0.05)
+        patch(id, undefined, e.attributes.volume_level == null ? {} : { volume_level: Math.round(Math.min(1, Math.max(0, v)) * 100) / 100 })
+      } else if (domain === 'media_player' && service === 'media_seek') {
+        patch(id, undefined, { media_position: Number(data.seek_position), media_position_updated_at: new Date().toISOString() })
       } else if (domain === 'climate' && service === 'set_hvac_mode') {
         const mode = String(data.hvac_mode)
         patch(id, mode, { hvac_action: mode === 'off' ? 'off' : mode === 'cool' ? 'cooling' : 'heating' })
@@ -122,19 +173,24 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
         }
         if (service === 'set_cover_tilt_position') patch(id, undefined, { current_tilt_position: Number(data.tilt_position) })
       } else if (domain === 'lock') {
-        patch(id, service === 'lock' ? 'locked' : 'unlocked')
+        patch(id, service === 'lock' ? 'locked' : service === 'open' ? 'open' : 'unlocked')
       } else if (domain === 'alarm_control_panel') {
         const map: Record<string, string> = { alarm_arm_away: 'armed_away', alarm_arm_home: 'armed_home', alarm_arm_night: 'armed_night', alarm_arm_vacation: 'armed_vacation', alarm_arm_custom_bypass: 'armed_custom_bypass', alarm_disarm: 'disarmed', alarm_trigger: 'triggered' }
         if (map[service]) patch(id, map[service])
       } else if (domain === 'vacuum') {
-        const map: Record<string, string> = { start: 'cleaning', pause: 'paused', return_to_base: 'docked', stop: 'idle' }
+        const map: Record<string, string> = { start: 'cleaning', clean_area: 'cleaning', pause: 'paused', return_to_base: 'docked', stop: 'idle' }
         if (map[service]) patch(id, map[service])
+        // One room is soon done
+        if (service === 'clean_area') timers.push(setTimeout(() => entities[id]?.state === 'cleaning' && (patch(id, 'docked'), emit()), 180_000))
+        if (service === 'set_fan_speed') patch(id, undefined, { fan_speed: data.fan_speed })
       } else if (domain === 'humidifier' && service === 'set_mode') {
         patch(id, undefined, { mode: data.mode })
       } else if (domain === 'fan' && service === 'set_percentage') {
         patch(id, Number(data.percentage) > 0 ? 'on' : 'off', { percentage: data.percentage })
       } else if (domain === 'fan' && service === 'oscillate') {
         patch(id, undefined, { oscillating: Boolean(data.oscillating) })
+      } else if (domain === 'fan' && service === 'set_direction') {
+        patch(id, undefined, { direction: data.direction })
       } else if (domain === 'fan' && service === 'set_preset_mode') {
         patch(id, 'on', { preset_mode: data.preset_mode })
       } else if (domain === 'humidifier' && service === 'set_humidity') {
@@ -142,6 +198,8 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
       } else if (domain === 'lawn_mower') {
         const map: Record<string, string> = { start_mowing: 'mowing', pause: 'paused', dock: 'docked' }
         if (map[service]) patch(id, map[service])
+      } else if (domain === 'timer') {
+        applyTimer(id, service, data)
       } else if (domain === 'valve') {
         if (service === 'open_valve') patch(id, 'open', { current_position: 100 })
         if (service === 'close_valve') patch(id, 'closed', { current_position: 0 })
@@ -166,9 +224,21 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
     emit()
   }
 
+  // Now and then (about every two minutes) one of the people goes out or comes home; somebody always stays. Not in automated
+  // browsers: the tests count the people.
+  const comeAndGo = () => {
+    if (document.hidden || navigator.webdriver || Math.random() > 0.11) return false
+    const people = Object.values(entities).filter((e) => e.entity_id.startsWith('person.'))
+    const e = people[Math.floor(Math.random() * people.length)]
+    if (!e || (e.state === 'home' && people.filter((p) => p.state === 'home').length < 2)) return false
+    patch(e.entity_id, e.state === 'home' ? 'not_home' : 'home')
+    emit()
+    return true
+  }
   // Keep the scene alive: now and then a motion/occupancy or door sensor turns "on" briefly (the sample home's too).
   const timers: ReturnType<typeof setTimeout>[] = []
   const pulse = setInterval(() => {
+    if (comeAndGo()) return
     const lively = Object.values(entities).filter((e) => {
       const dc = e.attributes.device_class
       return e.entity_id.startsWith('binary_sensor.') && (dc === 'motion' || dc === 'occupancy' || dc === 'door' || dc === 'opening')
@@ -200,6 +270,17 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
     inject(e) {
       entities = { ...entities, [e.entity_id]: e }
       emit()
+    },
+    async message<T>(msg: HaMessage) {
+      const answer = demoAnswer(msg, entities, todos)
+      if (answer === undefined) throw new Error(`Unknown command: ${msg.type}`)
+      return answer as T
+    },
+    async listen<T>(msg: HaMessage, cb: (event: T) => void) {
+      const event = demoEvent(msg, entities, hasDemoExtras())
+      if (event === undefined) throw new Error(`Unknown command: ${msg.type}`)
+      const timer = setTimeout(() => cb(event as T), 0)
+      return () => clearTimeout(timer)
     },
     async registry() {
       return {

@@ -21,7 +21,7 @@ export default function HomeScreenGuide() {
   if (!open) return null
   const close = () => useFsGuide.setState({ open: false })
   const step = 'flex items-start gap-3 rounded-xl bg-surface-2 p-3'
-  const num = 'grid size-6 shrink-0 place-items-center rounded-full bg-brand font-mono text-[12px] font-semibold text-white'
+  const num = 'grid size-6 shrink-0 place-items-center rounded-full bg-brand text-[12px] font-semibold text-on-brand'
   return (
     <div className="fixed inset-0 z-[80] grid place-items-center bg-black/30 p-4" onClick={close}>
       <div id="home-screen-guide" role="dialog" aria-label={t('Fullscreen on iPad')} className="glass w-full max-w-[440px] rounded-2xl p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
@@ -30,7 +30,7 @@ export default function HomeScreenGuide() {
             <Tablet size={20} className="text-brand" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="font-mono text-[10.5px] font-medium uppercase tracking-wider text-brand">{t('Fullscreen')}</p>
+            <p className="text-[12px] font-semibold text-brand">{t('Fullscreen')}</p>
             <h2 className="text-[16px] font-semibold text-ink">{t('Add it to the home screen to open it without bars on iPad')}</h2>
           </div>
           <button type="button" onClick={close} className="grid size-9 shrink-0 touch-manipulation place-items-center rounded-full text-ink-3 hover:bg-surface-2" aria-label={t('Close')}>
@@ -61,7 +61,7 @@ export default function HomeScreenGuide() {
           </li>
         </ol>
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" onClick={close} className="flex min-h-11 flex-1 touch-manipulation items-center justify-center rounded-xl bg-brand px-4 text-[13.5px] font-semibold text-white hover:bg-brand-600">
+          <button type="button" onClick={close} className="flex min-h-11 flex-1 touch-manipulation items-center justify-center rounded-xl bg-brand px-4 text-[13.5px] font-semibold text-on-brand hover:bg-brand-600">
             {t('Got it')}
           </button>
           <button

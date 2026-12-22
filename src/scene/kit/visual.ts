@@ -1,4 +1,4 @@
-import { deviceClass, domainOf, isActive } from '@/ha/derive'
+import { deviceClass, domainOf, isActive, isBusy, tellsWork } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
 import type { Item } from '@/model/types'
 
@@ -19,7 +19,9 @@ export interface Visual {
   /** Night mode: lights cast real light, the scene darkens */
   night: boolean
   /** Item position in the plan (world): for items that build themselves around the room (a ceiling strip follows the room walls) */
-  at?: { x: number; z: number; rot: number; y?: number }
+  at?: { x: number; z: number; rot: number; y?: number; /** Its floor (Level.id); missing: the active one */ level?: string }
+  /** The main bound entity itself */
+  main?: HassEntity
   /** Extra bound entities (lock or sensor on a door, temperature sensor next to an AC...) */
   related: HassEntity[]
   /** Door/window sits in a (low) interior wall shared by two rooms */
@@ -55,7 +57,7 @@ export interface ItemOpts {
   variant?: string
   cover?: Item['cover']
   len2?: number
-  led?: 'none' | 'under' | 'plinth' | 'back' | 'strip'
+  led?: Item['led']
   /** Entity that drives the LED (picked on the card; one of the related entities) */
   ledEntity?: string
   /** Light intensity multiplier (Item.intensity, default 1) */
@@ -81,6 +83,19 @@ export interface ItemOpts {
  * entity (headboard, counter, TV backlight, diffuser) multiply that entity's level by it.
  */
 export const gainOf = (v: Visual) => v.opts.intensity ?? 1
+
+const boundOf = (v: Visual) => (v.main ? [v.main, ...v.related] : v.related)
+
+/** A machine at work (washer, dishwasher, oven...): what its power sensor or its own state says, else whether it is on */
+export function working(v: Visual) {
+  const all = boundOf(v)
+  return tellsWork(all) ? isBusy(all) : v.domain !== 'sensor' && v.on
+}
+
+const CONTACT = ['door', 'opening', 'window', 'garage_door']
+/** Whether a bound door contact (main or extra) reads open: the door of a fridge, a washer, an oven */
+export const contactOpen = (v: Visual) =>
+  boundOf(v).some((e) => domainOf(e.entity_id) === 'binary_sensor' && e.state === 'on' && (CONTACT.includes(deviceClass(e) ?? '') || (deviceClass(e) == null && e === v.main)))
 
 /** Network presence of a computer: sensor of the HA Ping integration (binary_sensor, device_class connectivity). */
 const isPing = (e: HassEntity) => domainOf(e.entity_id) === 'binary_sensor' && deviceClass(e) === 'connectivity'

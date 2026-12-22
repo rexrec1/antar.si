@@ -69,6 +69,18 @@ export function rectBounds(rects: Rect[]) {
 
 export const bounds = (rooms: Room[]) => rectBounds(rooms.flatMap(rectsOf))
 
+/**
+ * What the view of the whole home frames: the house with its balconies and terraces and the grounds around it, up to
+ * about a third of its size (a street or a large garden would leave the house tiny on the screen). No house: everything.
+ */
+export function homeBounds(rooms: Room[]) {
+  const all = bounds(rooms)
+  if (!rooms.some((r) => !isOutdoor(r))) return all
+  const b = bounds(rooms.filter((r) => !isOutdoor(r) || r.type === 'balcony' || r.type === 'terrace'))
+  const m = Math.max(3, Math.max(b.maxX - b.minX, b.maxZ - b.minZ) * 0.3)
+  return { minX: Math.max(all.minX, b.minX - m), maxX: Math.min(all.maxX, b.maxX + m), minZ: Math.max(all.minZ, b.minZ - m), maxZ: Math.min(all.maxZ, b.maxZ + m) }
+}
+
 /** Area of the union of the parts (overlapping parts count once). */
 export function roomArea(room: Room) {
   const rects = rectsOf(room)

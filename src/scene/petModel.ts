@@ -1,11 +1,11 @@
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { bake, type Prim, type V3 } from './bake'
 import { rng } from './kit/primitives'
 
 /*
  * Pet and outdoor visitor models: cats and dogs placed in the home roam on their own and can be interacted with; animals
  * visit outside. Same approach as the people (humanModel.ts): each bone segment merges colored primitives into one geometry
- * (vertex colors, one shared material), large shiny eyes, soft rounded shapes. About 20 draw calls per cat. Real-world sizes
+ * (bake.ts: vertex colors, one shared material), large shiny eyes, soft rounded shapes. About 20 draw calls per cat. Real-world sizes
  * (cat nose to tail base ~47 cm, golden ~88 cm, terrier ~57 cm); stylized proportions (large head). Local +z forward,
  * x < 0 is the animal's right (N, negative), x > 0 its left (P, positive).
  */
@@ -91,7 +91,6 @@ export interface PetFrame {
   sitY: number
 }
 
-type V3 = [number, number, number]
 
 export const FRAME: Record<Species, PetFrame> = {
   cat: {
@@ -134,48 +133,6 @@ export const FRAME: Record<Species, PetFrame> = {
     lieY: 0.13,
     sitY: 0.12,
   },
-}
-
-/* ---------- merging (same approach as humanModel.ts > bake) ---------- */
-
-interface Prim {
-  g: THREE.BufferGeometry
-  c: string | THREE.Color
-  p?: V3
-  r?: V3
-  q?: THREE.Quaternion
-  s?: V3
-}
-
-const _m = new THREE.Matrix4()
-const _q = new THREE.Quaternion()
-const _e = new THREE.Euler()
-const _p = new THREE.Vector3()
-const _s = new THREE.Vector3()
-
-/** Places the primitives and merges them with their colors into one geometry (vertex colors, non-indexed). */
-export function bake(prims: Prim[]): THREE.BufferGeometry {
-  if (!prims.length) return new THREE.BufferGeometry()
-  const parts = prims.map(({ g, c, p = [0, 0, 0], r = [0, 0, 0], q, s = [1, 1, 1] }) => {
-    const geo = g.index ? g.toNonIndexed() : g.clone()
-    if (geo.attributes.uv) geo.deleteAttribute('uv')
-    _m.compose(_p.set(...p), q ?? _q.setFromEuler(_e.set(...r)), _s.set(...s))
-    geo.applyMatrix4(_m)
-    const col = c instanceof THREE.Color ? c : new THREE.Color(c)
-    const n = geo.attributes.position.count
-    const arr = new Float32Array(n * 3)
-    for (let i = 0; i < n; i++) {
-      arr[i * 3] = col.r
-      arr[i * 3 + 1] = col.g
-      arr[i * 3 + 2] = col.b
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(arr, 3))
-    return geo
-  })
-  const out = mergeGeometries(parts, false) ?? new THREE.BufferGeometry()
-  for (const g of parts) g.dispose()
-  out.computeBoundingSphere()
-  return out
 }
 
 /* ---------- primitives (unit size; sized by scale) ---------- */

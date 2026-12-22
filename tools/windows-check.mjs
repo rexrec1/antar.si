@@ -4,13 +4,14 @@
 // (width, door height or up to the ceiling, a passage for the walk). `npm run dev` must be
 // running first. Run: npm run check:windows   Screenshots: shots/windows-*.png
 import { chromium } from 'playwright'
+import { roofOff } from './roof-off.mjs'
 import { mkdirSync } from 'node:fs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 
 mkdirSync('shots', { recursive: true })
 let failures = 0
-const b = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
 const p = await b.newPage({ viewport: { width: 1600, height: 900 }, locale: 'en-US' })
 const errors = []
 p.on('pageerror', (e) => errors.push(e.message))
@@ -56,7 +57,7 @@ await p.screenshot({ path: 'shots/windows-before.png' })
 await p.evaluate(() => window.__homescape.select({ type: 'item', id: 'w-fixed' }))
 await p.waitForSelector('#window-fixed')
 let card = await p.textContent('#side-panel')
-ok(/Opens/.test(card) && /Fixed/.test(card) && /Hinge/.test(card), 'An opening window shows Opens / Fixed plus the hinge and direction')
+ok(/Opens/.test(card) && /Fixed/.test(card) && /Hinge(?!d)/.test(card), 'An opening window shows Opens / Fixed plus the hinge and direction')
 ok(Boolean(await p.$('[title="Flip the opening direction"]')), 'Its bubble has the flip button')
 
 // --- Fixed: stored on the item, no hinge or direction, no flip button ---
@@ -64,7 +65,7 @@ await p.click('#window-fixed')
 await settle()
 ok((await item('w-fixed')).fixed === true, 'Fixed is stored on the item')
 card = await p.textContent('#side-panel')
-ok(!/Hinge/.test(card) && /does not open/.test(card), 'A fixed window hides the hinge and direction and says it does not open')
+ok(!/Hinge(?!d)/.test(card) && /does not open/.test(card), 'A fixed window hides the hinge and direction and says it does not open')
 ok(!(await p.$('[title="Flip the opening direction"]')), 'A fixed window has no flip button')
 ok((await item('w-open')).fixed === undefined, 'The other window still opens')
 await p.evaluate(() => window.__homescape.select(null))
@@ -108,7 +109,7 @@ await p.click('#window-fixed')
 await settle()
 await p.click('#window-opens')
 await settle()
-ok(!(await item('w-fixed')).fixed && /Hinge/.test(await p.textContent('#side-panel')), 'Opens brings back the hinge and direction')
+ok(!(await item('w-fixed')).fixed && /Hinge(?!d)/.test(await p.textContent('#side-panel')), 'Opens brings back the hinge and direction')
 
 // --- The item bar has a "Fixed window" card ---
 await p.evaluate(() => window.__homescape.select(null))

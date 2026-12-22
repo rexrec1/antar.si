@@ -16,7 +16,7 @@ interface Window {
     /** Pans the camera (x right, z forward; on the ground plane) */
     cameraPan: (x: number, z: number) => void
     /** Usual framing of rooms: target, camera position (before the focal shift), focal shift */
-    framePose: (rooms: import('@/model/types').Room[], pad?: number) => { target: [number, number, number]; position: [number, number, number]; focal: [number, number, number] }
+    framePose: (rooms: import('@/model/types').Room[], pad?: number, y?: number, home?: boolean) => { target: [number, number, number]; position: [number, number, number]; focal: [number, number, number] }
     placement: () => unknown
     perf: () => Promise<Record<string, number>>
     setEntity: (e: { entity_id: string; state: string; attributes: Record<string, unknown>; last_changed?: string }) => boolean
@@ -49,7 +49,17 @@ interface Window {
     /** Plan backups in the fake live source */
     fakeBackups: () => Promise<unknown>
     fakeLiveCalls: () => Promise<{ domain: string; service: string; data: Record<string, unknown> }[]>
+    /** Settings of the fake live source (dev/fakeLive.ts > fakeHome): entities, devices, areas, camera streams, answers to commands. Returns the commands received */
+    fakeHome: (patch?: Record<string, unknown>) => Promise<{ type: string; [key: string]: unknown }[]>
+    /** A state change in the fake live home */
+    fakeEntity: (e: { entity_id: string; state: string; attributes: Record<string, unknown>; last_changed?: string }) => Promise<void>
+    /** An event for the app's subscriptions of that kind in the fake live home (a new message, a new forecast) */
+    fakeEvent: (type: string, ev: unknown) => Promise<void>
+    /** The connection of the fake live home drops or is back */
+    fakeStatus: (status: 'lost' | 'ready' | 'denied') => Promise<void>
     demo: () => Promise<void>
+    /** As if nobody had touched the screen for so many minutes (ui/idle.ts) */
+    idle: (minutes: number) => void
     /** Ray in the scene: height, distance and item of the first visible hit (dev/sceneProbe.ts) */
     pick: (x: number, y: number, z: number, dx: number, dy: number, dz: number) => Promise<{ y: number; distance: number; itemId: string | null } | null>
     /** The item's group in the scene: its id (changes when rebuilt), world height, visible or not, size and named parts */
@@ -71,6 +81,7 @@ interface Window {
     }>
     /** Pets and outdoor visitors (scene/petsDebug.ts): positions, tasks; test commands (forceVisitor, command, poke, setHour) */
     pets: () => Promise<unknown>
+    robots: () => Promise<unknown>
     /** Sound (audio/engine.ts): state, playing loops, recent short sounds, output level; unlock; measure a sound offline; play a short sound */
     sound: () => Promise<unknown>
     soundUnlock: () => Promise<void>
@@ -89,4 +100,10 @@ interface Window {
     /** Test: Home Assistant service call on the demo source (applied locally); on a live connection it does not call and returns false */
     call: (domain: string, service: string, data: Record<string, unknown>) => Promise<boolean>
   }
+}
+
+/** The build without subtitles, DRM and alternate audio (ha/camera.ts loads it only when a camera needs it); the package has no types for it */
+declare module 'hls.js/light' {
+  export * from 'hls.js'
+  export { default } from 'hls.js'
 }

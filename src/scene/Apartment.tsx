@@ -4,14 +4,17 @@ import { isOutdoor, rectsOf, WALL_IN, wallRuns, type Side, type WallRun } from '
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { streetFloors } from '@/model/apartment'
 import type { Level } from '@/model/types'
+import { useHouseLook } from '@/ui/useHouseLook'
 import { useView } from './camera'
+import { rng } from './kit/primitives'
+import { useNight } from './useNight'
 
 /*
- * The building under a flat (apartment mode, model/apartment.ts): a plain facade with a window per bay and floor drops
- * from the outer face of the flat's exterior walls down to the street, so the flat does not float and a balcony looks down
+ * The building under a flat (apartment mode, model/apartment.ts): a facade in the home's facade color with a tall window
+ * per bay and floor, a few of them lit at night, drops from the outer face of the flat's exterior walls down to the street, so the flat does not float and a balcony looks down
  * a real height. Only the outline of the indoor rooms of the lowest drawn floor (balconies stick out of the building).
- * One plane per side of that outline with a repeating texture (one tile per floor and bay): a few meshes, nothing per
- * frame, not clickable.
+ * One plane per side of that outline with a repeating texture (four floors and bays): a few meshes, nothing per frame, not
+ * clickable.
  */
 
 /** Test and debug (tools/apartment-check.mjs): how many facade sides are drawn and how tall they are */
@@ -22,28 +25,66 @@ const OUT: Record<Side, [number, number]> = { back: [0, -1], front: [0, 1], left
 const ROT: Record<Side, number> = { back: Math.PI, front: 0, left: -Math.PI / 2, right: Math.PI / 2 }
 const noRay = () => null
 
-let tile: THREE.CanvasTexture | null = null
-/** One floor and bay of the facade: wall, a window, the slab line at the floor (drawn once, shared by every side). */
-function facadeTile() {
-  if (tile) return tile
+/** Bays and floors in one texture, and the pixels each takes */
+const TILES = 4
+const PX = 128
+const tiles = new Map<string, { map: THREE.CanvasTexture; glow: THREE.CanvasTexture }>()
+
+const texture = (draw: (g: CanvasRenderingContext2D) => void) => {
   const c = document.createElement('canvas')
-  c.width = c.height = 128
-  const g = c.getContext('2d')!
-  g.fillStyle = '#e6e3ec'
-  g.fillRect(0, 0, 128, 128)
-  g.fillStyle = '#d3cfdb'
-  g.fillRect(0, 118, 128, 10)
-  g.fillStyle = '#c9c4d3'
-  g.fillRect(30, 26, 68, 70)
-  g.fillStyle = '#9fb3d4'
-  g.fillRect(34, 30, 60, 62)
-  g.fillStyle = '#e6e3ec'
-  g.fillRect(62, 30, 4, 62)
-  tile = new THREE.CanvasTexture(c)
-  tile.colorSpace = THREE.SRGBColorSpace
-  tile.wrapS = tile.wrapT = THREE.RepeatWrapping
-  tile.anisotropy = 4
-  return tile
+  c.width = c.height = TILES * PX
+  draw(c.getContext('2d')!)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.anisotropy = 4
+  return t
+}
+
+/** The facade in this color and its lit windows at night (drawn once per color, shared by every side) */
+function facadeTiles(color: string) {
+  let t = tiles.get(color)
+  if (t) return t
+  const shade = (k: number) => `#${new THREE.Color(color).multiplyScalar(k).getHexString()}`
+  const each = (fn: (x: number, y: number, r: () => number) => void) => {
+    const r = rng(11)
+    for (let i = 0; i < TILES * TILES; i++) fn((i % TILES) * PX, Math.floor(i / TILES) * PX, r)
+  }
+  const map = texture((g) => {
+    g.fillStyle = color
+    g.fillRect(0, 0, TILES * PX, TILES * PX)
+    each((x, y, r) => {
+      // Slab line at the floor, a dark frame, glass in two sashes, the sill
+      g.fillStyle = shade(0.72)
+      g.fillRect(x, y + 121, PX, 3)
+      g.fillStyle = '#2b2e33'
+      g.fillRect(x + 28, y + 22, 72, 86)
+      const curtain = r() < 0.45
+      for (const [gx, w] of [[31, 31], [66, 31]]) {
+        g.fillStyle = curtain ? '#b9bcbd' : '#5d6a76'
+        g.fillRect(x + gx, y + 25, w, 80)
+        g.fillStyle = curtain ? '#a9acad' : '#74828f'
+        g.fillRect(x + gx, y + 25, w, 26)
+      }
+      g.fillStyle = shade(0.82)
+      g.fillRect(x + 24, y + 108, 80, 4)
+    })
+  })
+  const glow = texture((g) => {
+    g.fillStyle = '#000000'
+    g.fillRect(0, 0, TILES * PX, TILES * PX)
+    each((x, y, r) => {
+      const lit = r() < 0.38
+      const tone = ['#ffcf92', '#ffe0b8', '#ffc27a', '#dfe8ff'][Math.floor(r() * 4)]
+      if (!lit) return
+      g.fillStyle = tone
+      g.fillRect(x + 31, y + 25, 31, 80)
+      g.fillRect(x + 66, y + 25, 31, 80)
+    })
+  })
+  t = { map, glow }
+  tiles.set(color, t)
+  return t
 }
 
 /** The lowest floor drawn at the moment (same rule as Scene > Levels) */
@@ -75,7 +116,10 @@ export function ApartmentFacade() {
     return wallRuns({ id: 'building', name: '', floor: 'concrete', ...main, parts }, [], 'edges')
   }, [rooms, floors])
   const height = floors * FLOOR_H
-  const planes = useMemo(() => sides.map((run) => facadePlane(run, height)), [sides, height])
+  const color = useHouseLook().facade
+  const night = useNight()
+  const planes = useMemo(() => sides.map((run, i) => facadePlane(run, height, color, i)), [sides, height, color])
+  useEffect(() => planes.forEach((p) => lightUp(p.mat, night)), [planes, night])
   useEffect(() => {
     facadeDebug.sides = planes.length
     facadeDebug.height = planes.length ? height : 0
@@ -88,6 +132,7 @@ export function ApartmentFacade() {
         p.geo.dispose()
         p.mat.dispose()
         p.map.dispose()
+        p.glow.dispose()
       }
     },
     [planes],
@@ -102,16 +147,27 @@ export function ApartmentFacade() {
   )
 }
 
-function facadePlane(run: WallRun, height: number) {
+/** The lit windows of the neighbors */
+const lightUp = (m: THREE.MeshStandardMaterial, night: boolean) => void (m.emissiveIntensity = night ? 0.85 : 0)
+
+function facadePlane(run: WallRun, height: number, color: string, i: number) {
   const len = run.a1 - run.a0 + 2 * WALL_IN
   const [ox, oz] = OUT[run.side]
   const mid = (run.a0 + run.a1) / 2
   const line = run.line + (run.horizontal ? oz : ox) * WALL_IN
   const at: [number, number, number] = run.horizontal ? [mid, -height / 2, line] : [line, -height / 2, mid]
   const geo = new THREE.PlaneGeometry(len, height)
-  const map = facadeTile().clone()
-  map.repeat.set(Math.max(1, Math.round(len / BAY)), height / FLOOR_H)
-  map.needsUpdate = true
-  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.92 })
-  return { geo, mat, map, at, rot: ROT[run.side] }
+  const own = (t: THREE.CanvasTexture) => {
+    const c = t.clone()
+    c.repeat.set(Math.max(1, Math.round(len / BAY)) / TILES, height / FLOOR_H / TILES)
+    // Another part of the texture on every side
+    c.offset.x = i / TILES
+    c.needsUpdate = true
+    return c
+  }
+  const t = facadeTiles(color)
+  const map = own(t.map)
+  const glow = own(t.glow)
+  const mat = new THREE.MeshStandardMaterial({ map, emissiveMap: glow, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.9 })
+  return { geo, mat, map, glow, at, rot: ROT[run.side] }
 }

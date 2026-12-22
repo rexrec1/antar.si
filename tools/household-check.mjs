@@ -3,14 +3,24 @@
 // `npm run dev` must be running first. Run: node tools/household-check.mjs
 // Works on the sample home (never synced); screenshots: shots/household-*.png.
 import { chromium } from 'playwright'
+import { roofOff } from './roof-off.mjs'
 import { mkdirSync } from 'node:fs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 
 mkdirSync('shots', { recursive: true })
 let failures = 0
-const b = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
-const p = await b.newPage({ viewport: { width: 1600, height: 900 }, locale: 'en-US' })
+const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
+const p = await b.newPage({ viewport: { width: 1200, height: 760 }, locale: 'en-US' })
+// The household made by hand; Home Assistant's people adding themselves have their own check (tools/persons-check.mjs)
+await p.addInitScript(() => {
+  localStorage.setItem('homescape-auto-people', '0')
+  // Lite mode without street life and with the people hidden: this check does not look at the graphics, and the sample home
+  // draws much faster (every step waits for a frame)
+  localStorage.setItem('homescape-lite', '1')
+  localStorage.setItem('homescape-people', '0')
+  localStorage.setItem('homescape-street', JSON.stringify({ cars: false, walkers: false, kids: false }))
+})
 const errors = []
 p.on('pageerror', (e) => errors.push(`${e.message} ${(e.stack ?? '').split('\n').slice(1, 3).join(' ')}`))
 p.on('console', (m) => {
@@ -20,6 +30,13 @@ await p.goto(BASE)
 await p.waitForSelector('body[data-ready="1"]')
 await p.evaluate(() => window.__homescape.loadDemo('american'))
 await p.waitForTimeout(2500)
+// The sample home comes with its family; the checks start without a household
+const family = await p.evaluate(() => {
+  const s = window.__homescape.getState().layout
+  const people = s.layout.household?.people ?? []
+  s.setHousehold(null)
+  return people.map((q) => q.name).join()
+})
 
 const ok = (c, m) => {
   if (!c) failures += 1
@@ -182,7 +199,8 @@ await p.evaluate(() => {
 })
 await p.evaluate(() => window.__homescape.loadDemo('american', true))
 await p.waitForTimeout(500)
-ok(!(await layout()).household, 'The sample home was rebuilt without the test household')
+const rebuilt = ((await layout()).household?.people ?? []).map((q) => q.name).join()
+ok(family === 'Emma,James,Ethan,Mia' && rebuilt === family, `The sample home comes with its family and is rebuilt with it, without the test household (${rebuilt})`)
 
 // --- Phones and tablets: no tool column, so the People panel opens from the "More" menu as a sheet ---
 for (const [name, size] of [

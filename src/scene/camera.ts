@@ -1,10 +1,11 @@
 import type CameraControlsImpl from 'camera-controls'
 import type { Camera } from 'three'
 import { create } from 'zustand'
-import { bounds } from '@/model/geometry'
+import { bounds, homeBounds } from '@/model/geometry'
 import { useLayout } from '@/model/layoutStore'
-import type { Room } from '@/model/types'
+import type { RoofStyle, Room } from '@/model/types'
 import { panelSpace, sheetSpace } from '@/ui/panelState'
+import { isLite, type Quality, useAuto } from './quality'
 
 /*
  * Camera API: access from outside the Canvas (UI buttons, dragging) and framing math.
@@ -18,8 +19,11 @@ let fpsCamera: Camera | null = null
 export const FOV = 32
 /** View direction from the target to the camera (isometric feel) */
 const DIR = [0.55, 0.72, 0.68] as const
-/** Vertical shift caused by the top bar and the bottom room bar (px) */
-const BIAS_PX = 30
+/** Wide screens: the tool column beside the right panel and, in edit mode, the toolbar on the left (px, with their gaps) */
+const TOOLS_PX = 66
+const EDIT_TOOLS_PX = 114
+/** Vertical shift between the chips at the top and the room bar at the bottom (px): the drawn home rises above its floor's center */
+const BIAS_PX = 22
 /** In edit mode the bottom build bar is this much taller than the room bar (px) */
 const BUILD_BAR_EXTRA_PX = 120
 /** Editing on a phone: shift to the middle of the gap between the top bar (~64) and the build bar (~190), and the total vertical margin */
@@ -32,6 +36,8 @@ export type LeftDrag = 'pan' | 'rotate'
 
 // v2: the default became "rotate"; the key was renewed so an old "pan" choice is not carried over.
 const LEFT_KEY = 'homescape-left-drag-v2'
+/** Picture quality; before it, only lite mode on or off was remembered (LITE_KEY) */
+const QUALITY_KEY = 'homescape-quality'
 const LITE_KEY = 'homescape-lite'
 const INNER_KEY = 'homescape-inner-walls'
 const PEOPLE_KEY = 'homescape-people'
@@ -44,7 +50,7 @@ export interface StreetKinds {
   walkers: boolean
   kids: boolean
 }
-/** Saved roof types (by home id) */
+/** Roof styles picked before they became part of the plan (Layout.look, model/houseLook.ts), by home id: used until the plan has one */
 function readRoofStyle(): Record<string, RoofStyle> {
   try {
     const v = JSON.parse(readPref(ROOF_STYLE_KEY) ?? '{}') as Record<string, RoofStyle>
@@ -65,6 +71,7 @@ function readStreet(): StreetKinds {
   }
 }
 const RESIDENTS_KEY = 'homescape-residents'
+const AUTO_PEOPLE_KEY = 'homescape-auto-people'
 const LOWER_KEY = 'homescape-lower-floors'
 // v2: the old roof button switched to "Always" (which turned off lifting on approach); the new button toggles between Auto and Hidden
 const ROOF_KEY = 'homescape-roof-v2'
@@ -73,8 +80,6 @@ const ROOF_KEY = 'homescape-roof-v2'
  * always, off.
  */
 export type RoofMode = 'auto' | 'on' | 'off'
-/** Roof type: tiled hip roof or flat concrete roof */
-export type RoofStyle = 'tile' | 'concrete'
 const ROOF_STYLE_KEY = 'homescape-roof-style'
 /** Interior walls: full height (default, hides what is behind) or low (like a floor plan). */
 export type InnerWalls = 'full' | 'low'
@@ -92,6 +97,9 @@ function writePref(key: string, value: string) {
     /* storage unavailable: valid for this session only */
   }
 }
+const readQuality = (): Quality | 'auto' =>
+  (['auto', 'high', 'standard', 'lite'] as const).find((q) => q === readPref(QUALITY_KEY)) ?? (readPref(LITE_KEY) === '1' ? 'lite' : 'auto')
+const liteOf = (q: Quality | 'auto') => q === 'lite' || (q === 'auto' && isLite(useAuto.getState().step))
 const readLeftDrag = (): LeftDrag => (readPref(LEFT_KEY) === 'pan' ? 'pan' : 'rotate')
 
 interface ViewState {
@@ -102,7 +110,9 @@ interface ViewState {
   /** ⌥ or ⇧ held: a left drag rotates the camera, item/room interaction pauses */
   rotateKey: boolean
   leftDrag: LeftDrag
-  /** Lite mode (weak computers): no shadows, no ambient animations, 1x resolution. Remembered. */
+  /** Picture quality, auto: what this device manages (scene/quality.ts). Remembered. */
+  quality: Quality | 'auto'
+  /** Lite mode (weak devices): no shadows, no ambient animations, 1x resolution; from the quality setting */
   lite: boolean
   /** Height of interior walls (full height is not cut while the camera turns) */
   innerWalls: InnerWalls
@@ -118,6 +128,8 @@ interface ViewState {
    * home when there is no motion (1-6, default 2). Remembered.
    */
   residents: number
+  /** Home Assistant's people (person.*) join the household by themselves (model/persons.ts). Remembered. */
+  autoPeople: boolean
   /** Whether lower floors are drawn below the active floor (building view in a multi-storey home). Remembered. */
   lowerFloors: boolean
   /** Room names on the 3D view in view mode (remembered); edit mode always shows them with their size */
@@ -126,7 +138,7 @@ interface ViewState {
   names: boolean
   /** Roof display (scene/Roofs.tsx). Remembered. */
   roof: RoofMode
-  /** Roof type of the homes (by home id; tile when missing). Remembered. */
+  /** Roof styles of earlier versions (by home id); read only, ui/useHouseLook.ts */
   roofStyle: Record<string, RoofStyle>
   /** Whether first person (FPS) walk mode is on (scene/FpsControls.tsx) */
   fps: boolean
@@ -139,16 +151,18 @@ interface ViewState {
   setPanKey: (on: boolean) => void
   setRotateKey: (on: boolean) => void
   setLeftDrag: (mode: LeftDrag) => void
+  setQuality: (quality: Quality | 'auto') => void
+  /** Lite mode on, or back to Auto */
   setLite: (on: boolean) => void
   setInnerWalls: (v: InnerWalls) => void
   setPeople: (on: boolean) => void
   setStreet: (kind: keyof StreetKinds, on: boolean) => void
   setResidents: (n: number) => void
+  setAutoPeople: (on: boolean) => void
   setLowerFloors: (on: boolean) => void
   setLabels: (on: boolean) => void
   setNames: (on: boolean) => void
   setRoof: (mode: RoofMode) => void
-  setRoofStyle: (homeId: string, style: RoofStyle) => void
   setFps: (on: boolean) => void
   setDashboard: (on: boolean) => void
   request: (focus: FocusTarget) => void
@@ -159,11 +173,13 @@ export const useView = create<ViewState>()((set, get) => ({
   panKey: false,
   rotateKey: false,
   leftDrag: readLeftDrag(),
-  lite: readPref(LITE_KEY) === '1',
+  quality: readQuality(),
+  lite: liteOf(readQuality()),
   innerWalls: readPref(INNER_KEY) === 'low' ? 'low' : 'full',
   people: readPref(PEOPLE_KEY) !== '0',
   street: readStreet(),
   residents: Math.min(6, Math.max(1, Number(readPref(RESIDENTS_KEY)) || 2)),
+  autoPeople: readPref(AUTO_PEOPLE_KEY) !== '0',
   lowerFloors: readPref(LOWER_KEY) !== '0',
   labels: readPref(LABELS_KEY) !== '0',
   names: readPref(NAMES_KEY) !== '0',
@@ -180,10 +196,11 @@ export const useView = create<ViewState>()((set, get) => ({
     writePref(LEFT_KEY, leftDrag)
     set({ leftDrag })
   },
-  setLite: (lite) => {
-    writePref(LITE_KEY, lite ? '1' : '0')
-    set({ lite })
+  setQuality: (quality) => {
+    writePref(QUALITY_KEY, quality)
+    set({ quality, lite: liteOf(quality) })
   },
+  setLite: (lite) => get().setQuality(lite ? 'lite' : 'auto'),
   setInnerWalls: (innerWalls) => {
     writePref(INNER_KEY, innerWalls)
     set({ innerWalls })
@@ -201,6 +218,10 @@ export const useView = create<ViewState>()((set, get) => ({
     writePref(RESIDENTS_KEY, String(residents))
     set({ residents })
   },
+  setAutoPeople: (autoPeople) => {
+    writePref(AUTO_PEOPLE_KEY, autoPeople ? '1' : '0')
+    set({ autoPeople })
+  },
   setLowerFloors: (lowerFloors) => {
     writePref(LOWER_KEY, lowerFloors ? '1' : '0')
     set({ lowerFloors })
@@ -216,11 +237,6 @@ export const useView = create<ViewState>()((set, get) => ({
   setRoof: (roof) => {
     writePref(ROOF_KEY, roof)
     set({ roof })
-  },
-  setRoofStyle: (homeId, style) => {
-    const roofStyle = { ...get().roofStyle, [homeId]: style }
-    writePref(ROOF_STYLE_KEY, JSON.stringify(roofStyle))
-    set({ roofStyle })
   },
   setFps: (fps) => set({ fps, ...(fps ? { plan: false, dashboard: false } : { nonce: get().nonce + 1 }) }),
   setDashboard: (dashboard) => set({ dashboard }),
@@ -280,15 +296,15 @@ function panelOffset(d: number): [number, number, number] {
   const wpp = worldPerPx(d, h)
   // +y moves the scene up. On a wide screen by half the build bar's extra height;
   // on a phone above the bottom card in view mode, between the top bar and the build bar in edit mode.
-  // With the right panel (ui/panelState.ts) open the scene moves left by half the panel width; centered when closed
-  if (wide) return [(panelSpace() / 2) * wpp, (-BIAS_PX + used / 2) * wpp, 0]
+  // It is centered between what stands on the left (the edit toolbar) and on the right (the tool column and the panel, ui/panelState.ts)
+  if (wide) return [((panelSpace() + TOOLS_PX - (edit ? EDIT_TOOLS_PX : 0)) / 2) * wpp, (-BIAS_PX + used / 2) * wpp, 0]
   // On a narrow screen the scene moves up while the bottom card is open (proportional to the card height), centered when closed
   return [0, (edit ? NARROW_EDIT_UP_PX : Math.min(0.5, sheetSpace()) * 0.4 * h) * wpp, 0]
 }
 
 function fit(b: ReturnType<typeof bounds>, plan: boolean) {
-  const { w, h, wide, used } = viewport()
-  const free = wide ? w - panelSpace(w) - 24 : w
+  const { w, h, wide, edit, used } = viewport()
+  const free = wide ? w - panelSpace(w) - TOOLS_PX - (edit ? EDIT_TOOLS_PX : 0) - 24 : w
   const vfree = (h - used) / h
   const bw = b.maxX - b.minX
   const bd = b.maxZ - b.minZ
@@ -340,6 +356,12 @@ export const cameraApi = {
       distance: controls.distance,
       buttons: { left: controls.mouseButtons.left, right: controls.mouseButtons.right },
     }
+  },
+  /** Test hook: puts the camera somewhere at once (position, then the point it looks at) */
+  look: (px: number, py: number, pz: number, tx: number, ty: number, tz: number) => {
+    if (!controls) return
+    void controls.setLookAt(px, py, pz, tx, ty, tz, false)
+    void controls.setFocalOffset(0, 0, 0, false)
   },
   /** Walk mode camera (FpsControls registers it on enter and clears it on exit). */
   setFpsCamera: (cam: Camera | null) => {
@@ -400,10 +422,12 @@ export const cameraApi = {
 
   /**
    * Framing: target, camera position (before the focal offset) and focal offset. `frame` applies it; the flight between
-   * homes (scene/HomeFlight.tsx) uses it as the arrival framing. y: height of the floor framed (a flat's street is lower).
+   * homes (scene/HomeFlight.tsx) uses it as the arrival framing. y: height of the floor framed (a flat's street is lower);
+   * home: the rooms are the whole home, its grounds may reach out of the picture (geometry.ts > homeBounds; not while
+   * drawing it, nor in the plan view).
    */
-  framePose: (rooms: Room[], pad = 0, y = 0) => {
-    const b = bounds(rooms)
+  framePose: (rooms: Room[], pad = 0, y = 0, home = false) => {
+    const b = home && !useView.getState().plan && !viewport().edit ? homeBounds(rooms) : bounds(rooms)
     const bb = { minX: b.minX - pad, maxX: b.maxX + pad, minZ: b.minZ - pad, maxZ: b.maxZ + pad }
     const plan = useView.getState().plan
     const d = fit(bb, plan)
@@ -414,9 +438,9 @@ export const cameraApi = {
     return { target: [cx, y, cz] as [number, number, number], position, focal: panelOffset(d) }
   },
   /** Fits the given rooms (or the whole home) into the area not covered by the cards. */
-  frame: (rooms: Room[], pad = 0, y = 0) => {
+  frame: (rooms: Room[], pad = 0, y = 0, home = false) => {
     if (!controls) return
-    const f = cameraApi.framePose(rooms, pad, y)
+    const f = cameraApi.framePose(rooms, pad, y, home)
     controls.setLookAt(...f.position, ...f.target, true)
     controls.setFocalOffset(...f.focal, true)
   },
@@ -468,3 +492,10 @@ export function toggleRoof() {
   v.setRoof(v.roof === 'off' ? 'auto' : 'off')
   return v.roof !== 'off'
 }
+
+// Auto quality ended in lite mode, or left it (scene/quality.ts)
+useAuto.subscribe(() => {
+  const s = useView.getState()
+  const lite = liteOf(s.quality)
+  if (lite !== s.lite) useView.setState({ lite })
+})

@@ -1,6 +1,7 @@
 import { Billboard } from '@react-three/drei'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { useDetail } from './bake'
 import { mat } from './kit/primitives'
 import type { HumanRefs } from './humanAnim'
 import { EYE, eyeZ, humanMaterial, humanParts, LEG, propParts, type Look, type PropName } from './humanModel'
@@ -89,6 +90,8 @@ export function Human({ look, register }: { look: Look; register: (r: HumanRefs 
     })
     return () => register(null)
   }, [register])
+
+  useDetail(() => refs.current.root, 1.66)
 
   const side = (s: -1 | 1) => (s < 0 ? 'N' : 'P')
   const ez = eyeZ()

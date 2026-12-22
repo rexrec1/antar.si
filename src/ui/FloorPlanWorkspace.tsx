@@ -278,7 +278,7 @@ export function FloorPlanWorkspace({ plan, image, wallMask, rooms, selectedRoom,
             <span className="flex items-center gap-2"><i className="h-3 w-3 rounded bg-purple-500" />{t('Repaired wall gaps')}</span>
             <span className="flex items-center gap-2"><i className="h-3 w-3 rounded bg-teal-500" />{t('Virtual boundaries')}</span>
           </div>}
-        <button type="button" onClick={onReturn} title={`${t('Return to 3D')} (Esc)`} aria-label={t('Return to 3D')} className="flex min-h-9 shrink-0 items-center gap-1 rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white"><X size={15} /><span className="hidden lg:inline">{t('Return to 3D')}</span></button>
+        <button type="button" onClick={onReturn} title={`${t('Return to 3D')} (Esc)`} aria-label={t('Return to 3D')} className="flex min-h-9 shrink-0 items-center gap-1 rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-on-brand"><X size={15} /><span className="hidden lg:inline">{t('Return to 3D')}</span></button>
       </div>
       {/* On narrow screens between the toolbar and the panel, so neither covers the plan */}
       <div ref={viewport} data-floor-plan-workspace style={{ bottom: !isWide && panelOpen ? `${sheet * 100}%` : 0 }} className={`absolute inset-x-0 top-32 touch-none overflow-hidden lg:top-16 ${panning ? 'cursor-grabbing' : panMode ? 'cursor-grab' : ''}`}
@@ -369,13 +369,13 @@ export function FloorPlanWorkspace({ plan, image, wallMask, rooms, selectedRoom,
           {t('Detecting rooms…')}
           <button type="button" data-workspace-cancel onClick={onCancel} className="min-h-9 rounded-full border border-line px-3">{t('Cancel')}</button>
         </div>}
-        {picking !== 'off' && <p role="status" data-pick-hint={picking} className="pointer-events-none absolute bottom-14 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white shadow">
+        {picking !== 'off' && <p role="status" data-pick-hint={picking} className="pointer-events-none absolute bottom-14 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-on-brand shadow">
           <Pipette size={14} className="shrink-0" />{picking === 'background' ? t('That is the background color. Click inside a wall.') : t('Click a wall to use its color.')}
         </p>}
         {rooms === null && !busy && picking === 'off' && <p className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl bg-card/95 px-4 py-3 text-sm text-ink-2 shadow">{t('Run Detect rooms in the side panel to start correcting walls, doors and windows.')}</p>}
         {tool === 'outdoor' && <p className="pointer-events-none absolute bottom-14 left-1/2 -translate-x-1/2 rounded-full bg-lime-100/95 px-4 py-2 text-xs text-lime-950 shadow">{t('Trace a closed outdoor boundary. The enclosed region defaults to a roofless patio; select it to change it to garden or lawn.')}</p>}
         {/* The help for the mouse would cover the plan on narrow screens. Only hidden from view, so the same element can announce the keyboard hints. */}
-        <p role="status" data-plan-hint data-keyboard-hint={keyboardHint ? '' : undefined} className={`pointer-events-none absolute bottom-4 left-1/2 w-max max-w-[92%] -translate-x-1/2 rounded-2xl px-4 py-2 text-center text-xs shadow ${keyboardHint ? 'bg-brand font-semibold text-white' : 'bg-card/90 text-ink-2 max-lg:sr-only pointer-coarse:sr-only'}`}>
+        <p role="status" data-plan-hint data-keyboard-hint={keyboardHint ? '' : undefined} className={`pointer-events-none absolute bottom-4 left-1/2 w-max max-w-[92%] -translate-x-1/2 rounded-2xl px-4 py-2 text-center text-xs shadow ${keyboardHint ? 'bg-brand font-semibold text-on-brand' : 'bg-card/90 text-ink-2 max-lg:sr-only pointer-coarse:sr-only'}`}>
           {keyboardHint ?? t('Wheel or pinch to zoom · drag with the hand tool, middle button or Space to pan')}
         </p>
       </div>

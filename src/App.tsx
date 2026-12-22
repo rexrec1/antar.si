@@ -1,6 +1,8 @@
 import { ArrowDown, Group, Trash2 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { openDemoHome } from '@/demo/demoHomes'
+import { type Notice, useNoticeFeed } from '@/ha/notices'
+import { useTimerBell } from '@/ha/timers'
 import { startPlanSync, withoutEdit } from '@/ha/planSync'
 import { useHa } from '@/ha/store'
 import { t, tn } from '@/i18n'
@@ -16,20 +18,32 @@ import { floorPlanDebug, floorPlanWorkspaceActive, useFloorPlanActive } from '@/
 import { isApartment } from '@/model/apartment'
 import { usePlacement } from '@/model/placement'
 import { cameraApi, toggleRoof, useView } from '@/scene/camera'
+import { useAuto } from '@/scene/quality'
 import { useNight } from '@/scene/useNight'
 import { kick } from '@/scene/frame'
+import { startAwake } from '@/ui/awake'
 import BuildBar from '@/ui/BuildBar'
 import ConnectDialog from '@/ui/ConnectDialog'
+import ConnectionBanner from '@/ui/ConnectionBanner'
 import SiteIntro from '@/ui/SiteIntro'
 import { useSiteIntro } from '@/ui/siteIntroState'
 import { SITE } from '@/site'
 import { isAmericanLayout } from '@/demo/american'
 import Dashboard from '@/ui/Dashboard'
 import FpsHud from '@/ui/FpsHud'
+import { startFresh } from '@/ui/freshApp'
+import { idleFor, startIdle } from '@/ui/idle'
 import { applyPanelVars, usePanel } from '@/ui/panelState'
 import HomeScreenGuide from '@/ui/HomeScreenGuide'
 import { isStandalone } from '@/ui/fullscreen'
+import { guarded } from '@/ui/pin'
+import PinPad from '@/ui/PinPad'
 import QuickPill from '@/ui/QuickPill'
+import Saver from '@/ui/Saver'
+import SettingsDialog from '@/ui/SettingsDialog'
+import { useTablet } from '@/ui/tablet'
+import { useCameras } from '@/ui/cameraState'
+import { useDoorbell } from '@/ui/doorbell'
 import PlanHistory from '@/ui/PlanHistory'
 import SyncPrompt from '@/ui/SyncPrompt'
 import SearchPalette from '@/ui/SearchPalette'
@@ -39,9 +53,10 @@ import KpiTiles from '@/ui/KpiTiles'
 import MapControls from '@/ui/MapControls'
 import PinLayer from '@/ui/PinLayer'
 import RoomBar from '@/ui/RoomBar'
+import { TimerDone } from '@/ui/Timers'
 import Toast from '@/ui/Toast'
 import TopBar from '@/ui/TopBar'
-import { useHomeTotals, useRoomStats } from '@/ui/useHome'
+import { useRoomStats } from '@/ui/useHome'
 import { multiCounts, removeMulti, removeRoom, removeWalls } from '@/ui/removal'
 import { usePlacementInput } from '@/ui/usePlacementInput'
 import { mountY, nudgeAlongWall, setMountY } from '@/ui/mount'
@@ -49,6 +64,8 @@ import { isWallMounted } from '@/model/rules'
 import { wallKey, wallRuns } from '@/model/geometry'
 
 const Scene = lazy(() => import('@/scene/Scene'))
+const cameraWindow = () => import('@/ui/CameraViewer')
+const CameraViewer = lazy(cameraWindow)
 /** In the home screen app the connection dialog opened once by itself (once closed, it does not open again) */
 const STANDALONE_ASKED = 'homescape-standalone-asked'
 function askStandalone() {
@@ -82,6 +99,25 @@ function useAutoLayout() {
       useLayout.setState({ past: [] })
     })
   }, [hasLayout, registry, ready, entities])
+}
+
+/** What this device shows when the app starts (ui/tablet.ts): its floor, and the Dashboard when that was chosen */
+function useStartView() {
+  const ready = useLayout((s) => Boolean(s.layout))
+  const [started, setStarted] = useState(false)
+  if (ready && !started) setStarted(true)
+  useEffect(() => {
+    if (!started) return
+    const { start, level } = useTablet.getState()
+    const L = useLayout.getState()
+    if (level && level !== L.levelId && L.layout?.levels.some((l) => l.id === level)) L.setLevel(level)
+    if (start === 'dashboard' && L.mode === 'view') useView.getState().setDashboard(true)
+  }, [started])
+}
+
+/** A message of Home Assistant that arrived just now: shown at the top for a moment (the list keeps it: ui/Attention.tsx) */
+const tellNotice = (n: Notice) => {
+  if (useTablet.getState().notices) useHa.setState({ notice: n.title ? `${n.title}: ${n.text}` : n.text })
 }
 
 const isField = (el: EventTarget | null) => {
@@ -120,6 +156,8 @@ function useShortcuts() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (isField(e.target)) return
+      // An open camera window has its own keys (ui/CameraViewer.tsx); the small floating one leaves them to the home
+      if (['single', 'grid'].includes(useCameras.getState().view ?? '')) return
       // In first-person walk FpsControls handles the keys (WASD walks, Esc exits)
       if (useView.getState().fps) return
       // The 2D floor plan workspace has its own keys (ui/FloorPlanWorkspace.tsx); the hidden 3D editor must not undo, delete or move anything
@@ -321,7 +359,7 @@ function MultiBar() {
     useHa.setState({ notice })
   }
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-[196px] z-40 flex justify-center px-4 lg:pr-(--panel)">
+    <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--build,176px)+28px)] z-40 flex justify-center px-4 lg:pr-(--panel)">
       <div className="glass pointer-events-auto flex items-center gap-3 rounded-2xl py-2 pl-4 pr-2" role="status">
         <span className="text-[13px] font-semibold text-ink">{selected}</span>
         <span className="hidden text-[11.5px] text-ink-3 sm:inline">{t('rooms include their contents · ⌘ / Ctrl-click: add / remove')}</span>
@@ -329,7 +367,7 @@ function MultiBar() {
           <button
             type="button"
             onClick={() => group(lights, tn(lights.length, '{count} light grouped: their links now change together.', '{count} lights grouped: their links now change together.'))}
-            className="flex items-center gap-1.5 rounded-xl bg-brand px-3 py-1.5 text-[12.5px] font-semibold text-white hover:bg-brand-600"
+            className="flex items-center gap-1.5 rounded-xl bg-brand px-3 py-1.5 text-[12.5px] font-semibold text-on-brand hover:bg-brand-600"
           >
             <Group size={14} />
             {tn(lights.length, 'Group {count} light', 'Group {count} lights')}
@@ -341,7 +379,7 @@ function MultiBar() {
             id="group-heating"
             title={t('The boiler, radiators, towel warmer and thermostat are linked to the same entity: when the boiler heats, the radiators warm up too')}
             onClick={() => group(heat.map((it) => it.id), t('Heating group created ({summary}): their links now change together.', { summary: heatingSummary(heat) }))}
-            className="flex items-center gap-1.5 rounded-xl bg-brand px-3 py-1.5 text-[12.5px] font-semibold text-white hover:bg-brand-600"
+            className="flex items-center gap-1.5 rounded-xl bg-brand px-3 py-1.5 text-[12.5px] font-semibold text-on-brand hover:bg-brand-600"
           >
             <Group size={14} />
             {heatLabel}
@@ -443,28 +481,45 @@ export default function App() {
   const dash = usePresence(dashboard, 200)
   const fps = useView((s) => s.fps)
   const night = useNight()
-  // The status bar (home screen app) and the browser's bar take the top bar color; dark at night (ui/fullscreen.ts)
+  // The status bar (home screen app) and the browser's bar take the color of the sky; dark at night (ui/fullscreen.ts)
   useEffect(() => {
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#151b38' : '#f7f8fd')
-    // In the home screen app the app paints under the status bar (index.css): at night the same dark as the top bar, by day dark blue
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#11141a' : '#eceef0')
+    // In the home screen app the app paints under the status bar (index.css): the night sky at night, graphite by day
     document.body.dataset.night = night ? '1' : '0'
     if (isStandalone()) document.body.dataset.standalone = '1'
   }, [night])
   const stats = useRoomStats()
-  const totals = useHomeTotals(stats)
 
   useSiteStart()
   useAutoLayout()
+  useStartView()
   useShortcuts()
   useFirstHint()
   usePlacementInput()
+  useDoorbell()
+  useNoticeFeed(true, tellNotice)
+  useTimerBell()
+  const camera = useCameras((c) => c.view !== null)
+  // The camera window is loaded ahead of time: a ring at the door must not wait for it, nor fail while the network is weak
+  useEffect(() => {
+    const timer = setTimeout(() => void cameraWindow().catch(() => {}), 6000)
+    return () => clearTimeout(timer)
+  }, [])
+  // A tablet on the wall (ui/tablet.ts): the screen stays on, the clock and the way home come by themselves
+  useEffect(() => startAwake(), [])
+  useEffect(() => startIdle(), [])
+  useEffect(() => startFresh(), [])
 
-  // Lite mode marks the body (CSS turns off the frosted glass).
+  // The frosted glass costs a small graphics chip more than the scene saves: only the best picture has it, lite mode none (index.css)
   const lite = useView((s) => s.lite)
+  const quality = useView((s) => s.quality)
+  const step = useAuto((s) => s.step)
+  const glass = quality === 'high' || (quality === 'auto' && step === 0)
   useEffect(() => {
     if (lite) document.body.dataset.lite = '1'
     else delete document.body.dataset.lite
-  }, [lite])
+    document.body.dataset.glass = glass ? '1' : '0'
+  }, [lite, glass])
 
   // Switching to view mode cancels an unfinished placement.
   useEffect(() => {
@@ -512,7 +567,7 @@ export default function App() {
       floorPlan: () => floorPlanDebug.get?.() ?? { plans: {}, sessions: {}, planView: useView.getState().plan },
       // Camera commands and framing (tests do not import the camera module: after HMR it would be a second copy)
       cameraPan: (x, z) => cameraApi.pan(x, z),
-      framePose: (rooms, pad) => cameraApi.framePose(rooms, pad),
+      framePose: (rooms, pad, y, home) => cameraApi.framePose(rooms, pad, y, home),
       project: (x, y, z) => cameraApi.project(x, y, z),
       perf: () => import('@/scene/perf').then((m) => ({ ...m.perf })),
       walls: (roomId) =>
@@ -537,6 +592,7 @@ export default function App() {
       bins: () => import('@/scene/bins').then((m) => ({ ...m.binsDebug })),
       homeFlight: () => import('@/scene/camera').then((m) => JSON.parse(JSON.stringify(m.flightDebug))),
       pets: () => import('@/scene/petsDebug').then((m) => m.petsDebug),
+      robots: () => import('@/scene/robotLive').then((m) => m.allRobots()),
       street: () => import('@/scene/streetPlan').then((m) => m.streetDebug),
       roof: () => import('@/scene/camera').then((m) => ({ ...m.roofView })),
       weather: () => import('@/scene/weatherState').then((m) => ({ ...m.weatherDebug, light: { ...m.weatherLight } })),
@@ -544,11 +600,17 @@ export default function App() {
       fakeLive: (areas) => import('@/dev/fakeLive').then((m) => m.fakeLive(areas)),
       doorTraffic: () => import('@/scene/doorTraffic').then((m) => Object.keys(m.useDoorTraffic.getState().open)),
       fakeLiveCalls: () => import('@/dev/fakeLive').then((m) => [...m.fakeCalls]),
+      fakeHome: (patch) => import('@/dev/fakeLive').then((m) => (Object.assign(m.fakeHome, patch ?? {}), [...m.fakeHome.messages])),
+      fakeEntity: (e) => import('@/dev/fakeLive').then((m) => m.fakeEntity(e)),
+      fakeEvent: (type, ev) => import('@/dev/fakeLive').then((m) => m.fakeEvent(type, ev)),
+      fakeStatus: (status) => import('@/dev/fakeLive').then((m) => m.fakeStatus(status)),
       sync: () => import('@/ha/planSync').then((m) => JSON.parse(JSON.stringify(m.syncDebug()))),
       fakeUser: (patch) => import('@/dev/fakeLive').then((m) => void Object.assign(m.fakeUserData, patch)),
       fakeBackups: () => import('@/dev/fakeLive').then((m) => m.fakeUserData.get('homescape-plan-backups')),
       fakeRemote: (value) => import('@/dev/fakeLive').then((m) => (value === undefined ? m.fakeUserData.get('homescape-plan') : (m.fakeUserData.put('homescape-plan', value), m.fakeUserData.get('homescape-plan')))),
       demo: () => useHa.getState().connectDemo(),
+      // As if nobody had touched the screen for so many minutes (ui/idle.ts)
+      idle: (minutes) => idleFor(minutes),
       pick: (x, y, z, dx, dy, dz) => import('@/dev/sceneProbe').then((m) => m.pick(x, y, z, dx, dy, dz)),
       itemObject: (id) => import('@/dev/sceneProbe').then((m) => m.itemObject(id)),
       sound: () => import('@/audio/engine').then((m) => m.soundDebug()),
@@ -586,10 +648,11 @@ export default function App() {
     }
   }, [])
 
+  const connect = () => guarded(() => setConnectOpen(true))
   return (
     <main data-night={night} className="relative h-dvh w-full overflow-hidden bg-ground text-ink">
-      <div className="absolute inset-0">
-        <Suspense fallback={<p className="grid h-full place-items-center font-mono text-xs uppercase tracking-widest text-ink-3">{t('Building the home')}</p>}>
+      <div className="absolute inset-0" data-scene>
+        <Suspense fallback={<p className="grid h-full place-items-center text-[13px] font-medium text-ink-3">{t('Building the home')}</p>}>
           <Scene />
         </Suspense>
       </div>
@@ -599,7 +662,7 @@ export default function App() {
       </div>
       {!fps && !floorPlanWorkspace && <PinLayer stats={stats} />}
       <div className="pointer-events-none absolute inset-0 flex flex-col">
-        <TopBar onConnect={() => setConnectOpen(true)} />
+        <TopBar onConnect={connect} />
         <div className="relative flex-1">
           {fps ? (
             <>
@@ -610,7 +673,7 @@ export default function App() {
             <>
               {!dashboard && (
                 <>
-                  {!floorPlanWorkspace && (mode === 'view' ? <KpiTiles totals={totals} /> : <EditToolbar />)}
+                  {!floorPlanWorkspace && (mode === 'view' ? <KpiTiles /> : <EditToolbar />)}
                   {!floorPlanWorkspace && <MapControls />}
                   <Inspector stats={stats} />
                   {!floorPlanWorkspace && (mode === 'edit' ? <BuildBar /> : <RoomBar stats={stats} />)}
@@ -625,10 +688,20 @@ export default function App() {
       {mode === 'edit' && !floorPlanWorkspace && <EmptyHint />}
       {mode === 'edit' && !floorPlanWorkspace && <MultiBar />}
       <AlarmBanner />
+      <ConnectionBanner />
+      {camera && (
+        <Suspense fallback={null}>
+          <CameraViewer />
+        </Suspense>
+      )}
       <SearchPalette />
       <SyncPrompt />
       <PlanHistory />
       <HomeScreenGuide />
+      <SettingsDialog onConnect={() => setConnectOpen(true)} />
+      <PinPad />
+      <Saver />
+      <TimerDone />
       <Toast />
       {SITE && <SiteIntro />}
       {connectOpen && (

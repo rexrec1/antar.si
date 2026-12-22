@@ -1,15 +1,15 @@
-import { ArrowLeftRight, Building, Check, ChevronDown, ChevronUp, PanelBottomOpen, Compass, Copy, PersonStanding, Power, Fish, Group, History, House, Lightbulb, Link, Minus, Pencil, Plus, RotateCcw, RotateCw, Search, SquarePlus, Trash2, TriangleAlert, WandSparkles, X } from 'lucide-react'
+import { ArrowLeftRight, Building, Check, ChevronDown, PanelBottomOpen, Compass, Copy, Group, History, House, Lightbulb, Minus, Pencil, Plus, RotateCcw, RotateCw, Search, SquarePlus, Trash2, WandSparkles } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { canToggle, toggle, turnOffAll } from '@/ha/actions'
-import { friendlyName, isActive, relativeTime, stateLabel } from '@/ha/derive'
+import { friendlyName, isActive } from '@/ha/derive'
 import { useHa } from '@/ha/store'
-import { bindingsOf, boundAnywhere, emitsLight, isBound, ledOf, ledSource } from '@/model/bindings'
-import { localDomain } from '@/model/localDevices'
+import { bindingsOf, boundAnywhere, emitsLight, ledOf, ledSource } from '@/model/bindings'
 import { BEAM, BODY_COLORS, CATALOG, CONSOLE_LEN, consoleModel, GARAGE_DOOR, gardenLightDimensions, HINGED_DOOR, isSlidingDoor, isWallOpening, ITEM_PRESETS, OPENING_DOOR_H, OPENING_FULL_H, OPTIONS, RESIZABLE, RESIZABLE2, SLIDING_DOOR, sizeOf, TOP_COLORS, WALL_OPENING } from '@/model/catalog'
-import { kindFor, modelName, variantFor } from '@/model/generate'
-import { doorSides, isOutdoor, isStreetSurface, rectsOf, openingMaxWidth, openingWallRun, ownsItem, roomArea, roomAt, WALL_IN, wallLengthAt, wallSnap, type Side } from '@/model/geometry'
-import { groupFamily, groupMates, heatingSummary } from '@/model/groups'
-import { activeHomeId, activeLevel, homesOf, useLayout } from '@/model/layoutStore'
+import { partsOf } from '@/model/deviceParts'
+import { extraFor, kindFor, modelName, rolesOf } from '@/model/generate'
+import { joins } from '@/model/recognize'
+import { doorSides, isOutdoor, rectsOf, openingMaxWidth, openingWallRun, roomArea, roomAt, WALL_IN, wallLengthAt, wallSnap, type Side } from '@/model/geometry'
+import { groupMates } from '@/model/groups'
+import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
 import { maxWidth, PANEL_DEFAULT, usePanel } from './panelState'
 import { checkItem, isWallMounted, MOUNTABLE, mountRange, overlapsRoom, SURFACE_Y, surfaceAt, wallTop } from '@/model/rules'
@@ -19,17 +19,22 @@ import { counterSink, islandParts } from '@/model/counter'
 import { mountCenter, mountY, setMountY, setWallMount } from './mount'
 import type { FloorMaterial, Item, ItemKind, Room, RoomType } from '@/model/types'
 import { currentLang, floorNumber, lower, msg, t, tc, tn } from '@/i18n'
-import { clampFloor, DEFAULT_BUILDING_FLOOR, MAX_BUILDING_FLOOR } from '@/model/apartment'
+import { clampFloor, DEFAULT_BUILDING_FLOOR, isApartment, MAX_BUILDING_FLOOR } from '@/model/apartment'
+import { ACCENTS, FACADE_COLORS, ROOF_COLORS, ROOF_STYLES, SOLAR, solarOf } from '@/model/houseLook'
+import { useHouseLook } from './useHouseLook'
 import { useView } from '@/scene/camera'
-import { BindingEditor, BindingSummary, itemName, itemStateLabel } from './Bindings'
-import { EntityControls } from './Controls'
+import { BindingEditor, itemName } from './Bindings'
+import { CardHeader } from './CardHeader'
+import { body, panel, seg } from './cardStyles'
 import { halfWall, removeRoom, removeRoomPart, removeWalls, restoreWalls, roomContentsCount, wallContentsCount } from './removal'
 import { roomWalls, type RoomWall } from '@/model/walls'
 import { sashSensorIds, swapSashes } from '@/model/sashes'
 import { rotateRoom } from './rotateRoom'
 import { regenerateFromHa } from './regenerate'
 import { KIND_ICON } from './kindIcons'
-import { fmt, type RoomStats } from './useHome'
+import type { RoomStats } from './useHome'
+import { useGroupSize, useHeatingSummary } from './useGroups'
+import { ItemView, Overview, RoomView } from './ViewCards'
 import { CAMERA_BASE_HEIGHT, CAMERA_SUPPORTS, defaultCameraHeight, type CameraMountSurface } from '@/model/cameraMount'
 import { LengthField } from './LengthField'
 import { useFloorPlanActive } from '@/model/floorPlanActive'
@@ -40,58 +45,6 @@ const ReferencePlanControls = lazy(() => import('./ReferencePlanControls').then(
 
 /** Longest side of a room that can be typed (m) */
 const MAX_ROOM_SIDE = 100
-
-const panel = 'glass pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-2xl'
-/** Card body: a single column that never scrolls sideways (index.css > .panel-body). */
-const body = 'panel-body grid overflow-y-auto px-5 py-4'
-
-/** Segmented choice button (Yes / No, On the wall / On a table...): easy to hit, text that does not fit is truncated. */
-const seg = (on: boolean) =>
-  `min-h-10 min-w-0 flex-1 truncate rounded-lg px-2 text-[12.5px] font-semibold transition-colors ${on ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:bg-surface hover:text-ink'}`
-
-/** Translated text with a React node in place of one {placeholder}, wherever the language puts it in the sentence */
-function rich(text: string, name: string, node: React.ReactNode) {
-  const [before, after = ''] = text.split(`{${name}}`)
-  return (
-    <>
-      {before}
-      {node}
-      {after}
-    </>
-  )
-}
-
-function Header({ eyebrow, title, Icon, onClose, extra }: { eyebrow: string; title: string; Icon?: React.ComponentType<{ size?: number }>; onClose?: () => void; extra?: React.ReactNode }) {
-  return (
-    <div className="flex items-start gap-3 border-b border-line px-5 pb-3 pt-4">
-      {Icon && (
-        <div className="icon-tile grid size-11 shrink-0 place-items-center rounded-xl">
-          <Icon size={20} />
-        </div>
-      )}
-      <div className="min-w-0 flex-1">
-        <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-brand">{eyebrow}</p>
-        <h2 className="truncate text-[16px] font-semibold">{title}</h2>
-      </div>
-      {extra}
-      {onClose && (
-        <button type="button" onClick={onClose} className="grid size-8 shrink-0 place-items-center rounded-lg border border-line text-ink-2 hover:bg-surface-2" title={t('Close')}>
-          <X size={16} />
-        </button>
-      )}
-    </div>
-  )
-}
-
-function StatePill({ on, text }: { on: boolean; text: string }) {
-  return <span className={`w-fit rounded-lg px-2.5 py-1 text-[12px] font-semibold ${on ? 'bg-ok-50 text-ok' : 'bg-surface-2 text-ink-2'}`}>{text}</span>
-}
-
-/** Number of members in the item's group (0 when not grouped). */
-const useGroupSize = (item: Item) => useLayout((s) => (item.group ? (activeLevel(s)?.items.filter((i) => i.group === item.group).length ?? 0) : 0))
-/** Summary of the heating group ("1 boiler, 3 radiators"); empty when not in a heating group. */
-const useHeatingSummary = (item: Item) =>
-  useLayout((s) => (item.group && groupFamily(item.kind) === 'heating' ? heatingSummary(activeLevel(s)?.items.filter((i) => i.group === item.group) ?? []) : ''))
 
 /**
  * Item group (Item.group): a light group (lights bound to the same entity) or a heating group (boilers and radiators):
@@ -134,75 +87,6 @@ function GroupInfo({ item }: { item: Item }) {
   )
 }
 
-/* ---------- item: view ---------- */
-
-function ItemView({ item, room }: { item: Item; room?: Room }) {
-  const entity = useHa((s) => (item.entityId ? s.entities[item.entityId] : undefined))
-  const select = useLayout((s) => s.select)
-  const setMode = useLayout((s) => s.setMode)
-  const meta = CATALOG[item.kind]
-  const title = itemName(item, entity)
-  const groupSize = useGroupSize(item)
-  const heating = useHeatingSummary(item)
-
-  return (
-    <div className={panel}>
-      <Header eyebrow={`${meta.label}${room ? ` · ${room.name}` : ''}`} title={title} Icon={KIND_ICON[item.kind]} onClose={() => select(null)} />
-      <div className={`${body} gap-4`}>
-        {entity && (
-          <>
-            <div className="flex min-w-0 items-center gap-2">
-              <StatePill on={isActive(entity)} text={itemStateLabel(item, entity)} />
-              {friendlyName(entity) !== title && <span className="min-w-0 truncate text-[12px] font-medium text-ink-2">{friendlyName(entity)}</span>}
-              <span className="shrink-0 text-[12px] text-ink-3">{relativeTime(entity.last_changed)}</span>
-            </div>
-            <EntityControls e={entity} />
-          </>
-        )}
-        {!entity && item.entityId && (
-          <p className="flex gap-2 rounded-xl bg-warn-50 px-3 py-2.5 text-[13px] text-ink-2">
-            <TriangleAlert size={16} className="shrink-0 text-warn" />
-            <span>{rich(t('{entity} was not found in this Home Assistant. You can bind another entity in edit mode.'), 'entity', <b className="font-mono text-[12px]">{item.entityId}</b>)}</span>
-          </p>
-        )}
-        {(item.kind === 'aquarium' || item.kind === 'fishbowl') && <AquariumFeed item={item} />}
-        <BindingSummary item={item} />
-        {groupSize > 1 && (
-          <p className="flex items-center gap-1.5 text-[12px] text-ink-2">
-            <Group size={14} className="text-brand" />
-            {heating
-              ? t('Part of a heating group ({summary}): heats up with the boiler', { summary: heating })
-              : tn(groupSize, 'Part of a group of {count} light: they all turn on together', 'Part of a group of {count} lights: they all turn on together')}
-          </p>
-        )}
-        {entity && <p className="font-mono text-[11px] text-ink-3">{entity.entity_id}</p>}
-        {!isBound(item) && (
-          <div className="grid gap-3">
-            <p className="text-[13px] leading-relaxed text-ink-2">
-              {t('No Home Assistant entity is bound to this item yet. You can bind any entity: a light, a plug, a temperature and humidity sensor, a lock...')}
-            </p>
-            {localDomain(item) && <p className="text-[12px] leading-relaxed text-ink-3">{t('Until then, a click in view mode turns it on and off on this screen only.')}</p>}
-            <button
-              type="button"
-              onClick={() => {
-                setMode('edit')
-                select({ type: 'item', id: item.id })
-              }}
-              className="flex items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-brand-600"
-            >
-              <Link size={15} />
-              {t('Bind in edit mode')}
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/* ---------- item: edit ---------- */
-
-/** Color chips: the selected one gets a brand blue ring. */
 function Swatches({ list, value, onPick }: { list: [string, string][]; value?: string; onPick: (hex: string) => void }) {
   return (
     <div className="flex flex-wrap gap-2">
@@ -213,7 +97,7 @@ function Swatches({ list, value, onPick }: { list: [string, string][]; value?: s
           title={name}
           aria-label={name}
           onClick={() => onPick(hex)}
-          className={`size-7 rounded-full ring-offset-2 ring-offset-[var(--surface-solid)] transition-shadow ${value === hex ? 'ring-2 ring-brand' : 'ring-1 ring-line hover:ring-ink-3'}`}
+          className={`size-9 touch-manipulation rounded-full ring-offset-2 ring-offset-[var(--surface-solid)] transition-shadow ${value === hex ? 'ring-2 ring-brand' : 'ring-1 ring-line hover:ring-ink-3'}`}
           style={{ background: hex }}
         />
       ))}
@@ -264,7 +148,7 @@ function MountHeight({ item }: { item: Item }) {
     <label className="grid gap-1.5">
       <span className="flex justify-between text-[12px] font-semibold text-ink-2">
         {t('Height on the wall (center)')}
-        <span className="font-mono tabular-nums text-ink">{formatLength(mid, currentUnits())}</span>
+        <span className="tabular-nums text-ink">{formatLength(mid, currentUnits())}</span>
       </span>
       <input
         id={`mount-${item.id}`}
@@ -330,12 +214,12 @@ function LedEntityPicker({ item, label }: { item: Item; label: string }) {
         aria-selected={sel}
         data-ledent={id}
         onClick={() => pick(id)}
-        className={`flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors ${sel ? 'bg-brand text-white' : 'text-ink hover:bg-surface'}`}
+        className={`flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors ${sel ? 'bg-brand text-on-brand' : 'text-ink hover:bg-surface'}`}
       >
         <span className={`size-2 shrink-0 rounded-full ${on == null ? 'bg-transparent' : on ? 'bg-sun shadow-[0_0_6px_var(--color-sun)]' : sel ? 'bg-white/50' : 'bg-ink-3/40'}`} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-semibold">{title}</span>
-          <span className={`block truncate font-mono text-[10.5px] ${sel ? 'text-white/75' : 'text-ink-3'}`}>{sub}</span>
+          <span className={`block truncate font-mono text-[10.5px] ${sel ? 'opacity-75' : 'text-ink-3'}`}>{sub}</span>
         </span>
         {sel && <Check size={16} className="shrink-0" />}
       </button>
@@ -412,7 +296,7 @@ function LightIntensity({ item }: { item: Item }) {
               {t('Default')}
             </button>
           )}
-          <span className="font-mono text-[12px] font-semibold tabular-nums text-ink">{t('{value}%', { value: pct })}</span>
+          <span className="text-[12px] font-semibold tabular-nums text-ink">{t('{value}%', { value: pct })}</span>
         </span>
       </div>
       <input id={`intensity-${item.id}`} type="range" min={10} max={300} step={5} value={pct} onPointerDown={() => checkpoint()} onChange={(e) => set(Number(e.target.value), false)} />
@@ -442,7 +326,7 @@ function BeamAngle({ item }: { item: Item }) {
               {t('Default')}
             </button>
           )}
-          <span className="font-mono text-[12px] font-semibold tabular-nums text-ink">{deg}°</span>
+          <span className="text-[12px] font-semibold tabular-nums text-ink">{deg}°</span>
         </span>
       </div>
       <input id={`beam-${item.id}`} type="range" min={BEAM.min} max={BEAM.max} step={5} value={deg} onPointerDown={() => checkpoint()} onChange={(e) => set(Number(e.target.value), false)} />
@@ -463,6 +347,8 @@ function tvHeight(item: Item, variant: string) {
 /** Settings of items like desks and cabinets: length, drawers, top and body color. */
 function FurnitureOptions({ item }: { item: Item }) {
   const opt = OPTIONS[item.kind]
+  // Exterior shutters have colors of their own (catalog.ts > OPTIONS.window.bodyBy)
+  const bodyRow = opt?.bodyBy?.[item.variant ?? opt.variantDef ?? ''] ?? { label: opt?.body, list: opt?.bodyList ?? BODY_COLORS, def: opt?.bodyDef }
   // A wall opening is no wider than the wall it is in (a short half wall leaves less room)
   const openingMax = useLayout((s) => (item.kind === 'door' ? openingMaxWidth(item, activeLevel(s)?.rooms ?? []) : undefined))
   const doorRange = isSlidingDoor(item) ? SLIDING_DOOR : isWallOpening(item) ? WALL_OPENING : HINGED_DOOR
@@ -527,7 +413,7 @@ function FurnitureOptions({ item }: { item: Item }) {
         <label className="grid gap-1.5">
           <span className="flex justify-between text-[12px] font-semibold text-ink-2">
             {range.label ?? t('Length')}
-            <span className="font-mono tabular-nums text-ink">{formatLength(len, currentUnits())}</span>
+            <span className="tabular-nums text-ink">{formatLength(len, currentUnits())}</span>
           </span>
           <input
             id={`len-${item.id}`}
@@ -608,7 +494,7 @@ function FurnitureOptions({ item }: { item: Item }) {
         <label className="grid gap-1.5">
           <span className="flex justify-between text-[12px] font-semibold text-ink-2">
             {t('Spotlight tilt')}
-            <span className="font-mono tabular-nums text-ink">{item.tilt ?? 20}°</span>
+            <span className="tabular-nums text-ink">{item.tilt ?? 20}°</span>
           </span>
           <input type="range" min={0} max={90} step={5} value={item.tilt ?? 20} onPointerDown={() => checkpoint()} onChange={(e) => updateItem(item.id, { tilt: Number(e.target.value) }, false)} />
         </label>
@@ -658,7 +544,7 @@ function FurnitureOptions({ item }: { item: Item }) {
         <label className="grid gap-1.5">
           <span className="flex justify-between text-[12px] font-semibold text-ink-2">
             {range2.label}
-            <span className="font-mono tabular-nums text-ink">{formatLength(len2, currentUnits())}</span>
+            <span className="tabular-nums text-ink">{formatLength(len2, currentUnits())}</span>
           </span>
           <input
             id={`len2-${item.id}`}
@@ -815,10 +701,10 @@ function FurnitureOptions({ item }: { item: Item }) {
           <Swatches list={opt.topList ?? TOP_COLORS} value={item.top ?? opt.topDef ?? '#ffffff'} onPick={(hex) => updateItem(item.id, { top: hex })} />
         </div>
       )}
-      {opt?.body && (
+      {opt?.body && doorRange === HINGED_DOOR && (
         <div className="grid gap-1.5">
-          <span className="text-[12px] font-semibold text-ink-2">{opt.body}</span>
-          <Swatches list={opt.bodyList ?? BODY_COLORS} value={item.body ?? opt.bodyDef} onPick={(hex) => updateItem(item.id, { body: hex })} />
+          <span className="text-[12px] font-semibold text-ink-2">{bodyRow.label}</span>
+          <Swatches list={bodyRow.list} value={item.body ?? bodyRow.def} onPick={(hex) => updateItem(item.id, { body: hex })} />
         </div>
       )}
       {opt?.note && <p className="text-[11px] leading-relaxed text-ink-3">{opt.note}</p>}
@@ -827,41 +713,6 @@ function FurnitureOptions({ item }: { item: Item }) {
 }
 
 /** Recognizes a bound automatic feeder by its name or id (feed / yem / besle and the word in other languages) */
-const FEEDER = /feed|yem|besle|futter|voer|karm|aliment|comida|nourri|mangiat|корм|餌|먹이|喂|饲|खिला/i
-
-/** Aquarium: feed the fish (they come up to the surface). Also runs a bound automatic feeder if there is one. */
-function AquariumFeed({ item }: { item: Item }) {
-  const entities = useHa((s) => s.entities)
-  const feeder = bindingsOf(item)
-    .map((id) => entities[id])
-    .find((e) => e && ['button', 'input_button', 'script', 'switch'].includes(e.entity_id.split('.')[0]) && FEEDER.test(`${friendlyName(e)} ${e.entity_id}`))
-  const [, tick] = useState(0)
-  useEffect(() => {
-    const id = setInterval(() => tick((n) => n + 1), 30000)
-    return () => clearInterval(id)
-  }, [])
-  return (
-    <div className="grid gap-2 rounded-xl bg-surface-2 p-3">
-      <button
-        type="button"
-        onClick={() => {
-          useLayout.getState().updateItem(item.id, { fedAt: new Date().toISOString() }, false)
-          if (feeder) void toggle(feeder)
-          useHa.setState({ notice: feeder ? t('{name} started, the fish are being fed.', { name: friendlyName(feeder) }) : t('The fish are being fed.') })
-        }}
-        className="flex items-center justify-center gap-2 rounded-xl bg-brand py-2.5 text-[13px] font-semibold text-white hover:bg-brand-600"
-      >
-        <Fish size={16} />
-        {t('Feed')}
-      </button>
-      <p className="text-[11.5px] text-ink-3">
-        {item.fedAt ? t('Last fed: {time}', { time: relativeTime(item.fedAt) }) : t('Not fed yet.')}
-        {feeder ? ` · ${t('Feeder: {name}', { name: friendlyName(feeder) })}` : ` · ${t('Bind an automatic feeder (button, script or plug) and it runs too.')}`}
-      </p>
-    </div>
-  )
-}
-
 /**
  * The two sashes of a double window and the sensor each follows (model/sashes.ts): the first window sensor bound opens
  * the left sash, the second the right one; with one both follow it. Swap exchanges the two in the binding order.
@@ -1233,14 +1084,14 @@ function CameraMountOptions({ item }: { item: Item }) {
           <label className="grid gap-1.5">
             <span className="flex justify-between text-[12px] font-semibold text-ink-2">
               {t('Mounting height')}
-              <span className="font-mono tabular-nums text-ink">{formatLength(height, currentUnits())}</span>
+              <span className="tabular-nums text-ink">{formatLength(height, currentUnits())}</span>
             </span>
             <input type="range" min={0.4} max={surface === 'tree' ? 3.5 : 1.3} step={0.05} value={height} onPointerDown={() => checkpoint()} onChange={(e) => updateItem(item.id, { y: Number(e.target.value) - CAMERA_BASE_HEIGHT }, false)} />
           </label>
           <label className="grid gap-1.5">
             <span className="flex justify-between text-[12px] font-semibold text-ink-2">
               {t('Camera direction')}
-              <span className="font-mono tabular-nums text-ink">{item.mountYaw ?? 0}°</span>
+              <span className="tabular-nums text-ink">{item.mountYaw ?? 0}°</span>
             </span>
             <input type="range" min={0} max={355} step={5} value={item.mountYaw ?? 0} onPointerDown={() => checkpoint()} onChange={(e) => updateItem(item.id, { mountYaw: Number(e.target.value) }, false)} />
           </label>
@@ -1288,7 +1139,7 @@ function ItemEdit({ item, room }: { item: Item; room?: Room }) {
 
   return (
     <div className={panel}>
-      <Header eyebrow={`${t('Edit')} · ${meta.label}${room ? ` · ${room.name}` : ''}`} title={itemName(item, entity)} Icon={KIND_ICON[item.kind]} onClose={() => select(null)} />
+      <CardHeader eyebrow={`${t('Edit')} · ${meta.label}${room ? ` · ${room.name}` : ''}`} title={itemName(item, entity)} Icon={KIND_ICON[item.kind]} onClose={() => select(null)} />
       <div className={`${body} gap-4`}>
         <label className="grid gap-1.5">
           <span className="text-[12px] font-semibold text-ink-2">{t('Name')}</span>
@@ -1363,7 +1214,12 @@ function ItemEdit({ item, room }: { item: Item; room?: Room }) {
 
 const FLOORS: [FloorMaterial, string][] = [
   ['wood', t('Wood')],
+  ['herringbone', t('Herringbone')],
+  ['walnut', t('Walnut')],
   ['tile', t('Tile')],
+  ['slate', t('Slate')],
+  ['marble', t('Marble')],
+  ['terrazzo', t('Terrazzo')],
   ['carpet', t('Carpet')],
   ['concrete', t('Concrete')],
   ['paving', t('Stone')],
@@ -1387,67 +1243,6 @@ const ROOM_TYPES: [RoomType, string, FloorMaterial][] = [
   ['terrace', t('Terrace'), 'paving'],
   ['garden', t('Garden'), 'grass'],
 ]
-
-function RoomView({ room, stats }: { room: Room; stats?: RoomStats }) {
-  const level = useLayout((s) => activeLevel(s))
-  const entities = useHa((s) => s.entities)
-  const select = useLayout((s) => s.select)
-  const items = (level?.items ?? []).filter((it) => bindingsOf(it).some((id) => entities[id]) && level && ownsItem(room, it, level.rooms))
-  return (
-    <div className={panel}>
-      <Header eyebrow={t('Room')} title={room.name} onClose={() => select(null)} />
-      <div className={`${body} gap-4`}>
-        <div className="grid grid-cols-3 gap-2">
-          {[
-            [t('Temperature'), stats?.temp != null ? `${fmt(stats.temp)}°` : '-'],
-            [t('Humidity'), stats?.humidity != null ? t('{value}%', { value: fmt(stats.humidity, 0) }) : '-'],
-            [t('Lights'), stats ? `${stats.lightsOn}/${stats.lights}` : '-'],
-          ].map(([k, v]) => (
-            <div key={k} className="rounded-xl bg-surface-2 px-3 py-2">
-              <p className="text-[11px] text-ink-3">{k}</p>
-              <p className="font-mono text-[16px] font-semibold tabular-nums">{v}</p>
-            </div>
-          ))}
-        </div>
-        {stats && stats.lightsOn > 0 && (
-          <button type="button" onClick={() => turnOffAll(stats.lightEntities)} className="rounded-xl bg-sun-50 py-2 text-[13px] font-semibold text-ink ring-1 ring-sun/40">
-            {t('Turn off all lights in the room')}
-          </button>
-        )}
-        {/* The first-person walk starts in this room (FpsControls starts from the selected room) */}
-        <button type="button" id="room-walk" onClick={() => useView.getState().setFps(true)} className="flex items-center justify-center gap-2 rounded-xl bg-surface-2 py-2 text-[13px] font-semibold text-ink-2 hover:text-brand">
-          <PersonStanding size={15} />
-          {t('Walk this room (first person)')}
-        </button>
-        <div className="grid gap-1">
-          {items.length === 0 && <p className="text-[13px] text-ink-3">{t('No bound devices in this room.')}</p>}
-          {items.map((it) => {
-            const e = entities[bindingsOf(it).find((id) => entities[id])!]
-            const Icon = KIND_ICON[it.kind]
-            // On / off right in the row
-            const tog = canToggle(e) ? e : bindingsOf(it).map((id) => entities[id]).find((x) => x && canToggle(x))
-            return (
-              <div key={it.id} className="flex items-center gap-1 rounded-xl hover:bg-surface-2">
-                <button type="button" onClick={() => select({ type: 'item', id: it.id })} className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left">
-                  <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${isActive(e) ? 'bg-sun-50 text-sun' : 'bg-surface-2 text-ink-3'}`}>
-                    <Icon size={16} />
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{itemName(it, it.entityId ? entities[it.entityId] : undefined)}</span>
-                  <span className="shrink-0 text-[12px] text-ink-2">{stateLabel(e)}</span>
-                </button>
-                {tog && (
-                  <button type="button" aria-label={t('Turn on or off')} onClick={() => void toggle(tog)} className={`mr-1.5 grid size-8 shrink-0 place-items-center rounded-full ${isActive(tog) ? 'bg-sun text-white' : 'bg-surface-2 text-ink-2 hover:text-brand'}`}>
-                    <Power size={14} />
-                  </button>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      </div>
-    </div>
-  )
-}
 
 /**
  * Deletes a room with everything in it: items, devices, doors. The first click says what will be deleted and asks for
@@ -1495,7 +1290,7 @@ function RoomParts({ room }: { room: Room }) {
     <div className="grid gap-2">
       <div className="flex items-center justify-between">
         <span className="text-[12px] font-semibold text-ink-2">{t('Shape')}</span>
-        <span className="font-mono text-[11px] text-ink-3">{formatArea(roomArea(room), currentUnits(), 1)}</span>
+        <span className="text-[11px] text-ink-3">{formatArea(roomArea(room), currentUnits(), 1)}</span>
       </div>
       {parts.map((p, i) => (
         <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_32px] items-end gap-2">
@@ -1561,7 +1356,7 @@ function RoomWalls({ room }: { room: Room }) {
             title={rail ? t('Select the railing') : t('Select the wall')}
           >
             <span className="truncate text-[12.5px] font-semibold text-ink-2">{wallName(w)}</span>
-            <span className="shrink-0 font-mono text-[11px] text-ink-3">{formatLength(w.length, currentUnits(), 1)}</span>
+            <span className="shrink-0 text-[11px] text-ink-3">{formatLength(w.length, currentUnits(), 1)}</span>
           </button>
           <div className={`flex gap-1 ${rail ? 'w-[150px]' : 'w-[204px]'}`}>
             <button type="button" data-wall-state="closed" className={seg(w.state === 'wall')} onClick={() => w.state !== 'wall' && restoreWalls(room.id, [w.key])}>
@@ -1612,7 +1407,7 @@ function WallEdit({ room, wall }: { room: Room; wall: RoomWall }) {
   ]
   return (
     <div className={panel}>
-      <Header eyebrow={`${t('Edit')} · ${rail ? t('Railing') : t('Wall')}`} title={`${room.name} · ${wallName(wall)}`} onClose={() => select(null)} />
+      <CardHeader eyebrow={`${t('Edit')} · ${rail ? t('Railing') : t('Wall')}`} title={`${room.name} · ${wallName(wall)}`} onClose={() => select(null)} />
       <div className={`${body} gap-4`}>
         <div className="flex flex-wrap items-center gap-1.5">
           {sides.map(([name, id], i) =>
@@ -1629,7 +1424,7 @@ function WallEdit({ room, wall }: { room: Room; wall: RoomWall }) {
         </div>
         <div className="flex items-center justify-between text-[12.5px]">
           <span className="font-semibold text-ink-2">{t('Length')}</span>
-          <span className="font-mono tabular-nums text-ink-2">{formatLength(wall.length, currentUnits())}</span>
+          <span className="tabular-nums text-ink-2">{formatLength(wall.length, currentUnits())}</span>
         </div>
         {!wall.open && !rail && (
           <div className="grid gap-1.5">
@@ -1680,7 +1475,7 @@ function RoomEdit({ room }: { room: Room }) {
   const areas = useHa((s) => s.registry?.areas ?? [])
   return (
     <div className={panel}>
-      <Header eyebrow={`${t('Edit')} · ${t('Room')}`} title={room.name} onClose={() => select(null)} />
+      <CardHeader eyebrow={`${t('Edit')} · ${t('Room')}`} title={room.name} onClose={() => select(null)} />
       <div className={`${body} gap-4`}>
         <label className="grid gap-1.5">
           <span className="text-[12px] font-semibold text-ink-2">{t('Name')}</span>
@@ -1712,7 +1507,7 @@ function RoomEdit({ room }: { room: Room }) {
         </div>
         <div className="grid gap-1.5">
           <span className="text-[12px] font-semibold text-ink-2">{t('Flooring')}</span>
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-3 gap-1.5">
             {FLOORS.map(([f, label]) => (
               <button key={f} type="button" onClick={() => updateRoom(room.id, { floor: f })} className={seg(room.floor === f)}>
                 {label}
@@ -1817,95 +1612,6 @@ function BearingPicker() {
   )
 }
 
-function Overview({ stats }: { stats: Record<string, RoomStats> }) {
-  const level = useLayout((s) => activeLevel(s))
-  const entities = useHa((s) => s.entities)
-  const source = useHa((s) => s.source)
-  const select = useLayout((s) => s.select)
-  const request = useView((s) => s.request)
-  const bound = (level?.items ?? []).flatMap(bindingsOf)
-  const missing = bound.filter((id) => !entities[id]).length
-  const mismatch = bound.length > 0 && Object.keys(entities).length > 0 && missing / bound.length > 0.5
-  // Collapsible: when collapsed only the header shows; the choice is remembered
-  const [small, setSmall] = useState(() => {
-    try {
-      return localStorage.getItem('homescape-overview-small') === '1'
-    } catch {
-      return false
-    }
-  })
-  const toggleSmall = () => {
-    setSmall(!small)
-    try {
-      localStorage.setItem('homescape-overview-small', small ? '0' : '1')
-    } catch {
-      /* storage unavailable */
-    }
-  }
-  const home = useLayout((s) => homesOf(s).find((h) => h.id === activeHomeId(s))?.name ?? t('My home'))
-
-  return (
-    <div className={panel}>
-      <Header
-        eyebrow={source?.kind === 'live' ? t('Live') : t('Demo')}
-        title={home}
-        extra={
-          <button type="button" id="overview-toggle" onClick={toggleSmall} className="grid size-8 shrink-0 place-items-center rounded-lg border border-line text-ink-2 hover:bg-surface-2" title={small ? t('Show rooms') : t('Collapse')} aria-expanded={!small}>
-            {small ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
-          </button>
-        }
-      />
-      {!small && <div className={`${body} gap-3`}>
-        {mismatch && (
-          <div className="grid gap-2 rounded-xl bg-warn-50 p-3 text-[13px] text-ink-2">
-            <p className="flex gap-2">
-              <TriangleAlert size={16} className="shrink-0 text-warn" />
-              {t('Most devices in this plan are not in the connected Home Assistant.')}
-            </p>
-            <button type="button" onClick={regenerateFromHa} className="rounded-lg bg-brand py-2 text-[12px] font-semibold text-white">
-              {t('Build the plan from this Home Assistant')}
-            </button>
-          </div>
-        )}
-        {(level?.rooms.length ?? 0) === 0 && (
-          <div className="grid gap-2 rounded-xl bg-surface-2 p-3">
-            <p className="text-[13px] text-ink-2">{t('The plan is empty. Switch to edit mode, draw the rooms and place the devices.')}</p>
-            <button type="button" onClick={() => useLayout.getState().setMode('edit')} className="flex items-center justify-center gap-2 rounded-lg bg-brand py-2 text-[12.5px] font-semibold text-white hover:bg-brand-600">
-              <Pencil size={14} />
-              {t('Draw your home')}
-            </button>
-          </div>
-        )}
-        {(level?.rooms ?? [])
-          .filter((r) => !isStreetSurface(r))
-          .map((r) => {
-          const s = stats[r.id]
-          return (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => {
-                select({ type: 'room', id: r.id })
-                request({ kind: 'room', id: r.id })
-              }}
-              className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5 text-left hover:border-brand"
-            >
-              <span className={`size-2.5 rounded-full ${s?.lightsOn ? 'bg-sun' : 'bg-line'}`} />
-              <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{r.name}</span>
-              <span className="font-mono text-[12px] tabular-nums text-ink-2">{s?.temp != null ? `${fmt(s.temp)}°` : ''}</span>
-              <span className="text-[12px] text-ink-3">{s?.lights ? tn(s.lights, '{on}/{count} light', '{on}/{count} lights', { on: s.lightsOn }) : ''}</span>
-            </button>
-          )
-        })}
-        {(level?.rooms.length ?? 0) > 0 && <BearingPicker />}
-        <p className="text-[12px] leading-relaxed text-ink-3">
-          {t('Hover over an item: its button turns it on or off, a click shows the details. Click the door of a cabinet or drawer to open it, click again to close it. Dashboard at the top for all controls, Edit to shape the home.')}
-        </p>
-      </div>}
-    </div>
-  )
-}
-
 /**
  * Devices in HA that could go in the plan but are bound to no item (recomputed on every change). All floors of the home
  * are checked, so a device bound to an item upstairs does not show as unbound while the ground floor is open.
@@ -1918,16 +1624,25 @@ function useUnboundDevices() {
     const skipped = new Set(registry?.skip ?? [])
     const areaName = new Map((registry?.areas ?? []).map((a) => [a.area_id, a.name]))
     const items = (levels ?? []).flatMap((l) => l.items)
+    const roles = rolesOf(registry, entities)
+    // Devices that came into the plan by another of their entities (the small picture of a camera)
+    const known = new Set(items.flatMap(bindingsOf).flatMap((id) => (['part', 'setting'].includes(roles.get(id)?.as ?? '') ? [registry?.entityDevice?.[id]] : [])))
     return Object.values(entities)
       .filter((e) => !skipped.has(e.entity_id) && !boundAnywhere(items, e.entity_id))
       .flatMap((e) => {
+        const role = roles.get(e.entity_id)
+        if (role && (role.as !== 'thing' || known.has(registry?.entityDevice?.[e.entity_id]))) return []
         const model = registry?.entityModel?.[e.entity_id] ?? ''
-        const kind = kindFor(e, model)
+        const kind = role?.kind ?? kindFor(e, model)
         if (!kind) return []
+        // A sensor of a machine that is in the plan already (its door, its power) is no device of its own
+        const device = registry?.entityDevice?.[e.entity_id]
+        if (device && /^(sensor|binary_sensor|event)\./.test(e.entity_id) && items.some((i) => joins(i, e, kind) && bindingsOf(i).some((id) => registry?.entityDevice?.[id] === device))) return []
         // The model of the kind (HomePod mini) and a card name carrying the room's name are written to the item on placement
-        const variant = variantFor(kind, e, model)
-        const name = modelName(kind, friendlyName(e), areaName.get(registry?.entityArea[e.entity_id] ?? ''), variant)
-        return [{ e, kind, extra: variant || name ? { variant, name } : undefined }]
+        const parts = partsOf(roles, e.entity_id)
+        const extra = { ...extraFor(kind, e, model), ...role?.extra, ...(parts.length ? { extras: parts } : {}) }
+        const name = modelName(kind, friendlyName(e), areaName.get(registry?.entityArea[e.entity_id] ?? ''), extra.variant) ?? role?.name
+        return [{ e, kind, name: name ?? friendlyName(e), extra: Object.keys(extra).length || name ? { ...extra, ...(name ? { name } : {}) } : undefined }]
       })
       .sort((a, b) => friendlyName(a.e).localeCompare(friendlyName(b.e), currentLang()))
   }, [entities, levels, registry])
@@ -1992,6 +1707,64 @@ function HomeType() {
   )
 }
 
+/** How the house looks from outside (Layout.look, model/houseLook.ts): roof, facade, cladding around the front door. Every change is one undo step. */
+function HouseExterior() {
+  const look = useHouseLook()
+  const solar = useLayout((s) => solarOf(s.layout))
+  const flat = useLayout((s) => isApartment(s.layout))
+  const { setLook } = useLayout.getState()
+  const names = (list: [string, string][]) => list.map(([name, hex]) => [t(name), hex] as [string, string])
+  const label = 'text-[12px] text-ink-2'
+  return (
+    <div id="house-exterior" className="grid gap-2.5 rounded-xl border border-line px-3 py-2.5">
+      <span className="text-[12px] font-semibold text-ink-2">{t('Exterior')}</span>
+      {!flat && (
+        <>
+          <div className="flex gap-1.5" role="radiogroup" aria-label={t('Roof style')}>
+            {ROOF_STYLES.map(([id, name]) => (
+              <button key={id} type="button" role="radio" aria-checked={look.roof === id} data-roof={id} title={t(name)} className={seg(look.roof === id)} onClick={() => setLook({ roof: id })}>
+                {t(name)}
+              </button>
+            ))}
+          </div>
+          {look.roof !== 'concrete' && (
+            <div className="grid gap-1.5">
+              <span className={label}>{t('Roof color')}</span>
+              <Swatches list={names(ROOF_COLORS)} value={look.roofColor} onPick={(roofColor) => setLook({ roofColor })} />
+            </div>
+          )}
+          <div className="grid gap-1.5">
+            <span className={label}>{t('Solar panels on the roof')}</span>
+            <div className="flex gap-1.5" role="radiogroup" aria-label={t('Solar panels on the roof')}>
+              {SOLAR.map(([id, name]) => (
+                <button key={id} type="button" role="radio" aria-checked={solar === id} data-solar={id} title={t(name)} className={seg(solar === id)} onClick={() => setLook({ solar: id })}>
+                  {t(name)}
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+      <div className="grid gap-1.5">
+        <span className={label}>{t('Facade color')}</span>
+        <Swatches list={names(FACADE_COLORS)} value={look.facade} onPick={(facade) => setLook({ facade })} />
+      </div>
+      {!flat && (
+        <div className="grid gap-1.5">
+          <span className={label}>{t('Cladding at the entrance and garage')}</span>
+          <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label={t('Cladding at the entrance and garage')}>
+            {ACCENTS.map(([id, name]) => (
+              <button key={id} type="button" role="radio" aria-checked={look.accent === id} data-accent={id} className={seg(look.accent === id)} onClick={() => setLook({ accent: id })}>
+                {t(name)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function EditHelp() {
   const empty = useLayout((s) => (activeLevel(s)?.rooms.length ?? 0) === 0)
   const backup = useLayout((s) => s.backup)
@@ -2003,12 +1776,12 @@ function EditHelp() {
   const shown = more ? list : list.slice(0, 8)
   return (
     <div className={panel}>
-      <Header eyebrow={empty ? t('Empty plan') : t('Edit')} title={empty ? t('Draw your home') : t('Shape your home')} Icon={Pencil} />
+      <CardHeader eyebrow={empty ? t('Empty plan') : t('Edit')} title={empty ? t('Draw your home') : t('Shape your home')} Icon={Pencil} />
       <div className={`${body} gap-3 text-[13px] leading-relaxed text-ink-2`}>
         {!guide && <ol className="grid gap-2">
           {STEPS[empty ? 'empty' : 'edit'].map(([title, text], i) => (
             <li key={title} className="grid grid-cols-[24px_1fr] gap-2">
-              <span className="grid size-6 place-items-center rounded-full bg-brand-50 font-mono text-[11px] font-semibold text-brand">{i + 1}</span>
+              <span className="grid size-6 place-items-center rounded-full bg-brand-50 text-[11px] font-semibold text-brand">{i + 1}</span>
               <span>
                 <b className="font-semibold text-ink">{title}.</b> {text}
               </span>
@@ -2016,6 +1789,8 @@ function EditHelp() {
           ))}
         </ol>}
         {!guide && !empty && <HomeType />}
+        {!guide && !empty && <HouseExterior />}
+        {!guide && !empty && <BearingPicker />}
         <Suspense fallback={null}>
           <ReferencePlanControls />
         </Suspense>
@@ -2119,7 +1894,7 @@ export default function Inspector({ stats }: { stats: Record<string, RoomStats> 
         data-open={open ? '1' : '0'}
         aria-hidden={open ? undefined : true}
         className={`pointer-events-none absolute inset-x-3 z-30 flex max-h-(--sheet) flex-col justify-end transition-[translate,opacity,visibility] duration-200 ease-out lg:inset-x-auto lg:right-4 lg:top-4 lg:max-h-none lg:w-(--panel-w) lg:justify-start ${
-          guide ? 'bottom-3 lg:bottom-4' : mode === 'edit' ? 'bottom-[176px] lg:bottom-[184px]' : 'bottom-[76px] lg:bottom-[84px]'
+          guide ? 'bottom-3 lg:bottom-4' : mode === 'edit' ? 'bottom-[calc(var(--build,196px)+20px)] lg:bottom-[calc(var(--build,176px)+28px)]' : 'bottom-[76px] sm:bottom-[84px]'
         } ${helpOnly ? 'hidden lg:flex' : ''} ${open ? '' : 'invisible translate-y-[calc(100%+80px)] opacity-0 lg:translate-x-[calc(100%+24px)] lg:translate-y-0'}`}
       >
         <SheetGrip />
@@ -2134,7 +1909,7 @@ export default function Inspector({ stats }: { stats: Record<string, RoomStats> 
           type="button"
           id="panel-open-sheet"
           onClick={() => usePanel.getState().setOpen(true)}
-          className={`glass pointer-events-auto absolute right-3 z-30 flex h-10 touch-manipulation items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold text-ink-2 shadow-lg lg:hidden ${mode === 'edit' ? 'bottom-[184px]' : 'bottom-[84px]'}`}
+          className={`glass pointer-events-auto absolute right-3 z-30 flex h-10 touch-manipulation items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold text-ink-2 shadow-lg lg:hidden ${mode === 'edit' ? 'bottom-[calc(var(--build,196px)+20px)]' : 'bottom-[84px]'}`}
           title={t('Open panel')}
         >
           <PanelBottomOpen size={16} className="text-brand" />
@@ -2201,7 +1976,10 @@ function SheetGrip() {
         title={t('Drag to grow or shrink the panel')}
         className="glass flex h-8 w-28 cursor-ns-resize touch-none items-center justify-center rounded-full"
         onPointerDown={(e) => {
-          drag.current = { y: e.clientY, f: usePanel.getState().sheet }
+          // From the height that is seen: a short card stays under its limit, and the finger must not move first without effect
+          const panel = e.currentTarget.closest<HTMLElement>('#side-panel')
+          const seen = panel ? panel.offsetHeight / Math.max(1, (panel.offsetParent ?? document.body).clientHeight) : 1
+          drag.current = { y: e.clientY, f: Math.min(usePanel.getState().sheet, seen) }
           e.currentTarget.setPointerCapture(e.pointerId)
         }}
         onPointerMove={(e) => {

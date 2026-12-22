@@ -21,7 +21,7 @@ export type Layer = 'floor' | 'wall' | 'ceiling' | 'rug' | 'top'
  * Wall-mounted items: their height is adjustable (Item.y = offset up/down from the default; for an LED strip the strip's
  * height above the floor). Items standing on the floor against a wall (cabinet, counter, fridge) are not in this list.
  */
-export const WALL_MOUNTED: ItemKind[] = ['wallLight', 'ledStrip', 'mirrorLight', 'acUnit', 'camera', 'motionSensor', 'tempSensor', 'alarmPanel', 'wallSwitch', 'plug', 'window', 'painting', 'pegboard', 'mirror', 'mirrorCabinet', 'wallFan', 'thermostat', 'waterHeater', 'boiler', 'towelWarmer', 'projectorScreen', 'wallPanel', 'doorbell', 'siren', 'powerMeter', 'waterValve', 'awning', 'evCharger', 'toolWall', 'nightLight', 'floodlight', 'lightPanels', 'neonSign', 'exhaustFan', 'fireExtinguisher', 'chime', 'parkingSensor', 'solarInverter', 'wallClock', 'wallShelf', 'whiteboard', 'petDoor', 'hoseReel']
+export const WALL_MOUNTED: ItemKind[] = ['wallLight', 'ledStrip', 'mirrorLight', 'acUnit', 'camera', 'motionSensor', 'tempSensor', 'alarmPanel', 'wallSwitch', 'plug', 'window', 'painting', 'pegboard', 'mirror', 'mirrorCabinet', 'wallFan', 'thermostat', 'waterHeater', 'boiler', 'towelWarmer', 'projectorScreen', 'wallPanel', 'doorbell', 'siren', 'powerMeter', 'waterValve', 'awning', 'evCharger', 'toolWall', 'nightLight', 'floodlight', 'lightPanels', 'neonSign', 'exhaustFan', 'fireExtinguisher', 'chime', 'parkingSensor', 'solarInverter', 'wallClock', 'wallShelf', 'whiteboard', 'petDoor', 'hoseReel', 'ventilation', 'infraredPanel', 'manifold', 'flowMeter', 'fuseBox', 'irrigation', 'keypad', 'intercom']
 
 /**
  * Items that can optionally hang on a wall (Item.mount 'wall', e.g. a power strip). While hung they behave like wall
@@ -87,6 +87,15 @@ const WALL_SPAN: Record<string, [number, number]> = {
   whiteboard: [1.1, 1.7],
   petDoor: [0.12, 0.42],
   hoseReel: [0.2, 0.75],
+  // The ducts of the ventilation unit reach up to the ceiling from any height (kit/utility.tsx)
+  ventilation: [1.0, 1.75],
+  infraredPanel: [1.0, 1.6],
+  manifold: [0.3, 0.9],
+  flowMeter: [0.48, 0.72],
+  fuseBox: [1.15, 1.85],
+  irrigation: [1.12, 1.44],
+  keypad: [1.27, 1.43],
+  intercom: [1.375, 1.525],
 }
 function spanOf(kind: ItemKind, variant?: string, len2?: number): [number, number] {
   // An outdoor lantern is taller than the indoor wall light
@@ -108,7 +117,7 @@ export const snapsToWall = (kind: ItemKind, mount?: Item['mount']) => Boolean(CA
  * FREE_SNAP of a wall they still stick to it, elsewhere they stand where they are dropped and turn with R. A counter away
  * from a wall has no wall cabinets (geometry.ts > backOnWall, Visual.free).
  */
-export const FREESTANDING: ItemKind[] = ['kitchenCounter', 'stove', 'sink', 'dishwasher', 'oven', 'fridge', 'tallCabinet']
+export const FREESTANDING: ItemKind[] = ['kitchenCounter', 'stove', 'sink', 'dishwasher', 'oven', 'fridge', 'tallCabinet', 'heatPump']
 export const FREE_SNAP = 0.35
 
 /** Current vertical range of a wall-mounted item, above the floor (m). */
@@ -160,10 +169,10 @@ export const SURFACE_Y: Partial<Record<ItemKind, number>> = {
 }
 
 /** Small items that can be stacked on a surface. */
-export const STACKABLE: ItemKind[] = ['monitor', 'deskLamp', 'console', 'vibrationSensor', 'diffuser', 'keyboard', 'mouse', 'mousePad', 'monitorV', 'deskPlant', 'deskPalm', 'fishbowl', 'soapDispenser', 'deskFan', 'powerStrip', 'homepod', 'deskCamera', 'tableLamp', 'humidifier', 'speaker', 'soundbar', 'computer', 'airQuality', 'smartButton', 'router', 'nas', 'printer', 'coffeeMachine', 'kettle', 'microwave', 'airFryer', 'turntable', 'streamingBox', 'smartDisplay', 'voiceAssistant', 'smartHub', 'phone', 'ups', 'toaster', 'multicooker', 'blender', 'toothbrush', 'alarmClock', 'vase', 'photoFrame', 'candles', 'petCage']
+export const STACKABLE: ItemKind[] = ['monitor', 'deskLamp', 'console', 'vibrationSensor', 'diffuser', 'keyboard', 'mouse', 'mousePad', 'monitorV', 'deskPlant', 'deskPalm', 'fishbowl', 'soapDispenser', 'deskFan', 'powerStrip', 'homepod', 'deskCamera', 'tableLamp', 'humidifier', 'speaker', 'soundbar', 'computer', 'airQuality', 'smartButton', 'router', 'nas', 'printer', 'coffeeMachine', 'kettle', 'microwave', 'airFryer', 'turntable', 'streamingBox', 'smartDisplay', 'voiceAssistant', 'smartHub', 'phone', 'ups', 'toaster', 'multicooker', 'blender', 'toothbrush', 'alarmClock', 'vase', 'photoFrame', 'candles', 'petCage', 'avReceiver', 'vrHeadset', 'pixelClock', 'irBlaster', 'smartGarden', 'standMixer']
 
 /** Items that only go on a surface (desk, coffee table, cabinet, washbasin): pointless on the floor. */
-export const DESK_ONLY: ItemKind[] = ['keyboard', 'mouse', 'mousePad', 'monitorV', 'deskPlant', 'deskPalm', 'fishbowl', 'soapDispenser', 'deskFan', 'tableLamp', 'coffeeMachine', 'kettle', 'microwave', 'airFryer', 'smartButton', 'streamingBox', 'smartDisplay', 'voiceAssistant', 'phone', 'toaster', 'multicooker', 'blender', 'toothbrush', 'alarmClock', 'photoFrame']
+export const DESK_ONLY: ItemKind[] = ['keyboard', 'mouse', 'mousePad', 'monitorV', 'deskPlant', 'deskPalm', 'fishbowl', 'soapDispenser', 'deskFan', 'tableLamp', 'coffeeMachine', 'kettle', 'microwave', 'airFryer', 'smartButton', 'streamingBox', 'smartDisplay', 'voiceAssistant', 'phone', 'toaster', 'multicooker', 'blender', 'toothbrush', 'alarmClock', 'photoFrame', 'vrHeadset', 'pixelClock', 'irBlaster', 'smartGarden', 'standMixer']
 
 /** Appliances that stack (a dryer on a washing machine): only on each other. */
 export const APPLIANCE_STACK: ItemKind[] = ['washer', 'dryer', 'dishwasher']
@@ -178,7 +187,7 @@ const TUCKS: Partial<Record<ItemKind, ItemKind[]>> = { barStool: ['kitchenCounte
  * Ceiling items (ceiling layer: no collision with floor and wall items). The pergola / gazebo is in this layer too, like a
  * roof: a garden table, bench or sun lounger goes under it.
  */
-export const CEILING: ItemKind[] = ['pendant', 'downlight', 'ceilingStrip', 'ceilingFan', 'ceilingLight', 'trackLight', 'projector', 'smokeDetector', 'pergola', 'hangingPlant', 'skylight', 'utilityLight']
+export const CEILING: ItemKind[] = ['pendant', 'downlight', 'ceilingStrip', 'ceilingFan', 'ceilingLight', 'trackLight', 'projector', 'smokeDetector', 'pergola', 'hangingPlant', 'skylight', 'utilityLight', 'ceilingAc', 'accessPoint', 'ceilingSpeaker', 'rangeHood', 'carport']
 
 export function layerOf(kind: ItemKind, y?: number, variant?: string, mount?: Item['mount']): Layer {
   if (kind === 'rug' || kind === 'doormat' || kind === 'yogaMat') return 'rug'

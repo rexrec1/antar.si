@@ -5,7 +5,10 @@ import { CATALOG, sizeOf } from './catalog'
 import { counterSink } from './counter'
 import { APERTURE_INSET, besideDoor, doorSides, exteriorSide, frontDoor, inRoom, isOutdoor, rectsOf, roomAt } from './geometry'
 import { buildPetGrid, findPath, gridRoom, isFree, nearestFree, type PetGrid } from './pets'
+import type { PersonPlace } from './persons'
 import { isSectional, sofaSeats } from './sofa'
+import { isUStairs, stairsSize, U_FLIGHT, U_GAP, uSecondSide } from './stairs'
+import { stairwellsOf } from './stairwell'
 import type { Item, ItemKind, Level, Room } from './types'
 
 /*
@@ -42,7 +45,8 @@ export interface Spot {
   bedId?: string
   /**
    * Who takes this spot: the index of the person in the household (guests after them). Set at night, so everyone goes to
-   * their own bed (Layout.household); otherwise the nearest person takes the spot (scene/People.tsx).
+   * their own bed (Layout.household), and for someone whose room a presence sensor knows (model/persons.ts); otherwise the
+   * nearest person takes the spot (scene/People.tsx).
    */
   who?: number
 }
@@ -62,10 +66,16 @@ export interface PeoplePlan {
    * another floor (no spot here). Whoever is up is someone else.
    */
   asleep?: number[]
+  /** People of the household (by index) who are not at home, as Home Assistant sees them (model/persons.ts) */
+  out?: number[]
+  /** People of the household (by index) a presence sensor sees on another floor */
+  elsewhere?: number[]
 }
 
 /** Motion and presence sensors */
 const PRESENCE = ['motion', 'occupancy', 'presence']
+/** What a camera recognizes beside people: a car in the garage or a parcel at the door is nobody */
+const NOBODY = /vehicle|animal|package|parcel|vozil|zival|paket|fahrzeug|\btier|[_ ](car|dog|cat|pet|bird|avto|pes|macka)([_ ]|$)/i
 /** After motion ends the person stays in that room this long (so brief motion does not make them leave at once) */
 export const HOLD_MS = 3 * 60_000
 /** Sleeping hours (without motion people are in bed at these hours even when night mode is not set) */
@@ -77,7 +87,11 @@ const lateNight = (now: number) => {
 /** The sensor's room: the room of the item it is bound to in the plan, else its HA area (if a room is linked to it). */
 function sensorRoom(level: Level, registry: HaRegistry | null | undefined, id: string) {
   const it = level.items.find((i) => bindingsOf(i).includes(id))
-  if (it) return roomAt(level.rooms, it.x, it.z)?.id
+  if (it) {
+    const room = roomAt(level.rooms, it.x, it.z)
+    // Whoever a camera sees in front of the house is a visitor, the wind or a neighbor
+    return room && isOutdoor(room) && (it.kind === 'camera' || it.kind === 'doorbell') ? undefined : room?.id
+  }
   const area = registry?.entityArea[id]
   return area ? level.rooms.find((r) => r.areaId === area)?.id : undefined
 }
@@ -162,7 +176,7 @@ export function roomSignals(level: Level, entities: Entities, registry: HaRegist
     }
   }
   for (const e of Object.values(entities)) {
-    if (!e.entity_id.startsWith('binary_sensor.') || !PRESENCE.includes(String(e.attributes.device_class))) continue
+    if (!e.entity_id.startsWith('binary_sensor.') || !PRESENCE.includes(String(e.attributes.device_class)) || NOBODY.test(e.entity_id)) continue
     if (e.state !== 'on' && e.state !== 'off') continue
     const changed = changedAt(e.entity_id)
     if (e.state === 'off' && now - changed > HOLD_MS) continue
@@ -314,6 +328,21 @@ function bedSpots(level: Level): Spot[] {
 export function arrivalPoint(level: Level, apartment = false) {
   const f = frontDoor(level.items, level.rooms, apartment)
   return f ? besideDoor(f.door, apartment ? f.side : -f.side, 0.45) : null
+}
+
+/**
+ * Where someone leaves for another floor and comes from one: 35 cm before the foot of this floor's stairs, else on the
+ * landing of the stairs that come up from the floor below. null without stairs.
+ */
+export function stairsPoint(levels: Level[], level: Level): { x: number; z: number } | null {
+  const up = level.items.find((i) => i.kind === 'stairs')
+  if (up) return local(up, isUStairs(up) ? (-uSecondSide(up) * (U_FLIGHT + U_GAP)) / 2 : 0, stairsSize(up).l / 2 + 0.35)
+  const well = stairwellsOf(levels, level)[0]
+  if (!well) return null
+  const { r, open, openSeg } = well
+  const m = openSeg ? { x: (openSeg.a.x + openSeg.b.x) / 2, z: (openSeg.a.z + openSeg.b.z) / 2 } : { x: open === 'l' ? r.x : open === 'r' ? r.x + r.w : r.x + r.w / 2, z: open === 't' ? r.z : open === 'b' ? r.z + r.d : r.z + r.d / 2 }
+  const out = { l: [-0.35, 0], r: [0.35, 0], t: [0, -0.35], b: [0, 0.35] }[open]
+  return { x: m.x + out[0], z: m.z + out[1] }
 }
 
 /** Outside the front door: 1.4 m out on the non-indoor side of the door (empty space, porch or garden), side by side along the wall. */
@@ -628,6 +657,11 @@ export interface PeopleInput {
    */
   beds?: ({ bed?: string; elsewhere?: boolean } | undefined)[]
   /**
+   * Where Home Assistant sees each person (by index; model/persons.ts): someone out is not drawn, someone whose room is
+   * known goes there. Without an entry they are at home and follow the rooms' activity.
+   */
+  places?: (PersonPlace | undefined)[]
+  /**
    * A flat (Layout.apartment): its entrance door opens onto the stairwell, so nobody waits outside it while the home is
    * empty (they are simply not home).
    */
@@ -635,7 +669,7 @@ export interface PeopleInput {
 }
 
 /** Plan of the people: mode, how many, who is where. */
-export function planPeople({ level, entities, registry, alarm, now, residents, beds, apartment = false }: PeopleInput): PeoplePlan {
+export function planPeople({ level, entities, registry, alarm, now, residents, beds, places, apartment = false }: PeopleInput): PeoplePlan {
   const signals = roomSignals(level, entities, registry, now)
   const anchorOf = new Map(signals.map((s) => [s.roomId, s.anchor]))
   // Someone sits at a computer that is on: strong activity; that room's motion and light are the same person
@@ -644,20 +678,31 @@ export function planPeople({ level, entities, registry, alarm, now, residents, b
   const moved = signals.filter((s) => s.strong && !desk.includes(s.roomId)).map((s) => s.roomId)
   const active = [...desk, ...moved]
   const lit = signals.filter((s) => !s.strong && !desk.includes(s.roomId)).map((s) => s.roomId)
-  const mode = peopleMode(alarm, now, active.length > 0)
-  // Every room with motion at the same time and every computer on is at least one person: more than the household (guests) up to 3 or the household size
-  const count = mode === 'away' ? residents : Math.min(Math.max(3, residents), Math.max(residents, desks.length + moved.length))
-  if (mode === 'away' || !level.rooms.length) return { mode, count, active, lit, desk, spots: apartment ? [] : outsideSpots(level, count) }
+  const roomOf = (id: string | undefined) => level.rooms.find((r) => r.id === id)
+  // The household by where Home Assistant sees them: out, on another floor, in a room of this floor, or simply at home
+  const all = Array.from({ length: residents }, (_, i) => i)
+  const out = all.filter((i) => places?.[i]?.away)
+  const elsewhere = all.filter((i) => !out.includes(i) && places?.[i]?.elsewhere)
+  const here = all.filter((i) => !out.includes(i) && !elsewhere.includes(i))
+  const placed = here.filter((i) => roomOf(places?.[i]?.roomId))
+  const who = { ...(out.length ? { out } : {}), ...(elsewhere.length ? { elsewhere } : {}) }
+  const mode = out.length && out.length === residents && !active.length ? 'away' : peopleMode(alarm, now, active.length > 0)
+  // Every room with motion at the same time and every computer on is at least one person: more than the household (guests)
+  // up to 3 or the household size. The activity of a room where someone is known to be is theirs.
+  const taken = new Set(placed.map((i) => places![i]!.roomId!))
+  const freeDesks = desks.filter((d) => !taken.has(d.roomId))
+  const freeMoved = moved.filter((id) => !taken.has(id))
+  const count = mode === 'away' ? here.length : Math.min(Math.max(3, here.length), Math.max(here.length, placed.length + freeDesks.length + freeMoved.length))
+  if (mode === 'away' || !level.rooms.length) return { mode, count, active, lit, desk, ...who, spots: apartment ? [] : outsideSpots(level, count) }
   const used = new Set<string>()
   const spots: Spot[] = []
-  const take = (s: Spot) => {
+  const take = (s: Spot, i?: number) => {
     used.add(key(s))
-    spots.push(s)
+    spots.push(i == null ? s : { ...s, who: i })
   }
-  const roomOf = (id: string) => level.rooms.find((r) => r.id === id)
   // Someone walks to a device that was just switched and presses it (not while asleep). If someone will be in the device's
   // room anyway (motion or light) they go; else an idle person. Rooms with motion and computers in use never stay empty.
-  const lived = [...moved, ...(mode === 'sleep' ? [] : lit)]
+  const lived = [...taken, ...moved, ...(mode === 'sleep' ? [] : lit)]
   const pressIn = new Map<string, Spot>()
   const spare: Spot[] = []
   if (mode === 'home')
@@ -665,80 +710,105 @@ export function planPeople({ level, entities, registry, alarm, now, residents, b
       if (t.roomId && lived.includes(t.roomId) && !pressIn.has(t.roomId)) pressIn.set(t.roomId, t)
       else spare.push(t)
     }
-  // Order: computers in use, rooms with strong activity, devices an idle person presses; while at home rooms with a light
-  // on (a weak hint does not get anyone out of bed)
-  for (const d of desks) {
-    if (spots.length >= count) break
-    const room = roomOf(d.roomId)
-    if (room) take(deskSpot(level, room, used, d.anchor))
-  }
   const sinceOf = new Map(signals.map((s) => [s.roomId, s.since]))
-  const visit = (id: string) => {
+  const visit = (id: string, i?: number) => {
     const room = roomOf(id)
     if (!room) return
     const t = pressIn.get(id)
-    if (t && !used.has(key(t))) return take(t)
-    // The next spot by the time since the room's activity started (wandering)
-    const turn = Math.max(0, Math.floor((now - (sinceOf.get(id) ?? now)) / WANDER_MS))
-    take(activeSpot(level, room, used, anchorOf.get(id), turn, entities))
+    if (t && !used.has(key(t))) return take(t, i)
+    // The next spot by the time since the room's activity started (wandering); without activity (a presence sensor alone)
+    // they change it as slowly as idle people do
+    const since = sinceOf.get(id)
+    const turn = since == null && i != null ? Math.floor((now + i * 73_000) / ROAM_MS) : Math.max(0, Math.floor((now - (since ?? now)) / WANDER_MS))
+    take(activeSpot(level, room, used, anchorOf.get(id), turn, entities), i)
   }
-  for (const id of moved) if (spots.length < count) visit(id)
-  for (const t of spare) if (spots.length < count && !used.has(key(t))) take(t)
+  // Order: people whose room is known (at its computer when that is on; at night those in a bedroom sleep), computers in
+  // use, rooms with strong activity, devices an idle person presses; while at home rooms with a light on (a weak hint does
+  // not get anyone out of bed)
+  const atDesk = new Set<string>()
+  const inBedroom: number[] = []
+  for (const i of placed) {
+    const room = roomOf(places![i]!.roomId)!
+    if (mode === 'sleep' && itemsIn(level, room).some((it) => it.kind === 'bed')) {
+      inBedroom.push(i)
+      continue
+    }
+    const d = atDesk.has(room.id) ? undefined : desks.find((q) => q.roomId === room.id)
+    if (!d) visit(room.id, i)
+    else {
+      atDesk.add(room.id)
+      take(deskSpot(level, room, used, d.anchor), i)
+    }
+  }
+  const open = () => spots.length + inBedroom.length < count
+  for (const d of freeDesks) {
+    if (!open()) break
+    const room = roomOf(d.roomId)
+    if (room) take(deskSpot(level, room, used, d.anchor))
+  }
+  for (const id of freeMoved) if (open()) visit(id)
+  for (const t of spare) if (open() && !used.has(key(t))) take(t)
   // Pressing a device in a room with a light on: the idle person going to that room presses it
-  if (mode !== 'sleep') for (const t of pressIn.values()) if (spots.length < count && t.roomId && lit.includes(t.roomId) && !used.has(key(t))) take(t)
+  if (mode !== 'sleep') for (const t of pressIn.values()) if (open() && t.roomId && lit.includes(t.roomId) && !used.has(key(t))) take(t)
   // With the TV on, idle people sit facing it and watch (at home; not while asleep)
   if (mode === 'home')
     for (const room of level.rooms)
       for (const s of tvSeats(level, room, entities)) {
-        if (spots.length >= count) break
+        if (!open()) break
         if (!used.has(key(s))) take(s)
       }
   // Idle people: at home they move around with the daily routine; beds while asleep
   if (mode !== 'sleep') {
     const cands = roamSpots(level, entities, now, lit)
-    for (let k = 0; spots.length < count && k < 8; k++) {
+    for (let k = 0; open() && k < 8; k++) {
       const s = roamSpot(cands, used, k, now)
       if (!s) break
       take(s)
     }
   }
-  const asleep = mode === 'sleep' ? sleepInBeds(level, spots, used, count, residents, beds) : undefined
+  const asleep = mode === 'sleep' ? sleepInBeds(level, spots, used, here, inBedroom, beds, places) : undefined
   if (mode !== 'sleep')
     for (const s of idleSpots(level)) {
-      if (spots.length >= count) break
+      if (!open()) break
       if (!used.has(key(s))) take(s)
     }
-  return { mode, count, active, lit, desk, asleep, spots: spots.map((s, k) => ({ ...s, activity: s.activity ?? activityFor(s, k, level, entities, now) })) }
+  return { mode, count, active, lit, desk, asleep, ...who, spots: spots.map((s, k) => ({ ...s, activity: s.activity ?? activityFor(s, k, level, entities, now) })) }
 }
 
 /**
- * At night: as many people as there are spots taken so far are up (the last ones of the household, then guests); the first
- * ones sleep, each in their own bed (Layout.household) when it is on this floor, not on this floor at all when it is on
- * another, else in a free bed nobody else has (then any free bed, then an idle spot). Their spots carry `who`
- * (scene/People.tsx gives each to that person; whoever is up takes the nearest of the others). Returns who is asleep.
+ * At night: as many people as there are spots taken so far are up (those whose room is known, then the last ones of the
+ * household, then guests); the first ones of the rest sleep, each in their own bed (Layout.household) when it is on this
+ * floor, not on this floor at all when it is on another, else in a free bed nobody else has (then any free bed, then an
+ * idle spot). Someone a presence sensor sees in a bedroom sleeps there, in their own bed when it is that room's. Their
+ * spots carry `who` (scene/People.tsx gives each to that person; whoever is up takes the nearest of the others). Returns
+ * who is asleep.
  */
-function sleepInBeds(level: Level, spots: Spot[], used: Set<string>, count: number, residents: number, beds: PeopleInput['beds']): number[] {
-  const sleepers = Math.max(0, Math.min(residents, count) - spots.length)
+function sleepInBeds(level: Level, spots: Spot[], used: Set<string>, here: number[], inBedroom: number[], beds: PeopleInput['beds'], places: PeopleInput['places']): number[] {
+  const known = new Set(spots.flatMap((s) => (s.who == null ? [] : [s.who])))
+  const rest = here.filter((i) => !known.has(i) && !inBedroom.includes(i))
+  const sleepers = [...inBedroom, ...rest.slice(0, Math.max(0, rest.length - spots.filter((s) => s.who == null).length))].sort((a, b) => a - b)
   const inBed = bedSpots(level)
   const take = (s: Spot, who: number) => {
     used.add(key(s))
     spots.push({ ...s, who })
   }
+  const free = (s: Spot) => !used.has(key(s))
   const later: number[] = []
-  for (let i = 0; i < sleepers; i++) {
+  for (const i of sleepers) {
     const b = beds?.[i]
-    if (b?.elsewhere) continue
-    const own = b?.bed ? inBed.find((s) => s.bedId === b.bed && !used.has(key(s))) : undefined
+    const room = inBedroom.includes(i) ? places![i]!.roomId : undefined
+    if (b?.elsewhere && !room) continue
+    const own = b?.bed ? inBed.find((s) => s.bedId === b.bed && free(s) && (!room || s.roomId === room)) : undefined
     if (own) take(own, i)
     else later.push(i)
   }
   const claimed = new Set((beds ?? []).flatMap((b) => (b?.bed ? [b.bed] : [])))
   for (const i of later) {
-    const free = (s: Spot) => !used.has(key(s))
-    const s = inBed.find((q) => free(q) && !claimed.has(q.bedId!)) ?? inBed.find(free) ?? idleSpots(level).find(free)
+    const room = inBedroom.includes(i) ? places![i]!.roomId : undefined
+    const s = (room && inBed.find((q) => free(q) && q.roomId === room)) || (inBed.find((q) => free(q) && !claimed.has(q.bedId!)) ?? inBed.find(free) ?? idleSpots(level).find(free))
     if (s) take(s, i)
   }
-  return Array.from({ length: sleepers }, (_, i) => i)
+  return sleepers
 }
 
 /** Whether the TV is on (player or plug; not off, standby or unavailable) */

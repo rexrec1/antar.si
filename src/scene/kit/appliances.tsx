@@ -1,15 +1,16 @@
-import { useEffect, useMemo } from 'react'
-import * as THREE from 'three'
-import { Glow, Spin, useLitMaterial } from './effects'
+import { useEased, Glow, Spin, useLitMaterial } from './effects'
+import { OvenPanel, steelPanel } from './furniture'
 import { C } from './palette'
-import { Ball, Box, Cyl } from './primitives'
-import type { Visual } from './visual'
+import { Ball, Box, Cyl, mat, ring, Shape } from './primitives'
+import { pane } from './surface'
+import { contactOpen, working, type Visual } from './visual'
 
 /*
- * Major appliances: washer, dryer, dishwasher, oven.
+ * Major appliances: washer, dryer, dishwasher, oven, water dispenser.
  * All 60 × 60 cm, back against the wall (-z), front at +z. Washer/dryer/dishwasher can be stacked
- * (rules.ts > APPLIANCE_STACK); the upper one is raised in ItemNode. Runs while the bound entity is "on":
- * the drum spins, the display lights up, the oven glass glows orange.
+ * (rules.ts > APPLIANCE_STACK); the upper one is raised in ItemNode. They run while their power sensor or own state says
+ * so, else while the bound entity is on (visual.ts > working): the drum turns, the display lights up, the oven glows. A
+ * bound door contact opens the door.
  */
 
 type P = { v: Visual }
@@ -18,104 +19,175 @@ const H = 0.85
 const D = 0.58
 const FRONT = D / 2
 
-/** Door glass: translucent dark blue; the spinning laundry shows behind it. */
-function useDoorGlass(tint: string) {
-  return useMemo(() => new THREE.MeshStandardMaterial({ color: tint, transparent: true, opacity: 0.55, roughness: 0.1, metalness: 0.2 }), [tint])
+const BLACK = mat('#15171b', { roughness: 0.1, metalness: 0.1 })
+const DRUM = mat('#8b8f95', { roughness: 0.4, metalness: 0.5 })
+const PORTHOLE = pane('#1d232b', 0.38)
+const bodyMat = (v: Visual, def: string) => {
+  const c = v.opts.body ?? def
+  return c === '#a9adb2' ? steelPanel : mat(c, { roughness: 0.32 })
 }
 
-/** Machine with a round front door (shared body of washer and dryer). */
-function DrumMachine({ v, ring, tint, panel }: P & { ring: string; tint: string; panel: string }) {
-  const glass = useDoorGlass(tint)
-  const led = useLitMaterial('#9aa0b8', v.on, C.ok, 1, 2.2)
-  const speed = v.on ? 7 : 0
+/** Machine with a round front door (shared body of washer and dryer): the laundry turns behind the glass while it runs */
+function DrumMachine({ v, dry = false }: P & { dry?: boolean }) {
+  const on = working(v)
+  const open = contactOpen(v)
+  const body = bodyMat(v, C.white)
+  const led = useLitMaterial('#30343b', on, dry ? '#ffcf8f' : '#9fd6ff', 1, 2)
+  const time = useLitMaterial('#3f444c', on, '#ffffff', 0.7, 1.2)
+  const door = useEased(open ? -1.9 : 0)
   return (
     <group>
-      <Box size={[W, H, D]} position={[0, H / 2, 0]} color={C.white} radius={0.025} />
-      {/* control panel */}
-      <Box size={[W - 0.04, 0.11, 0.012]} position={[0, H - 0.08, FRONT + 0.004]} color={panel} shadow={false} />
-      <Cyl r={0.032} h={0.02} position={[0.18, H - 0.08, FRONT + 0.012]} rotation={[Math.PI / 2, 0, 0]} color={C.steel} segments={18} shadow={false} />
-      <Box size={[0.12, 0.035, 0.008]} position={[-0.12, H - 0.08, FRONT + 0.012]} material={led} shadow={false} />
-      {/* door: ring, glass, spinning laundry inside */}
-      <group position={[0, 0.4, FRONT + 0.006]}>
-        <mesh>
-          <torusGeometry args={[0.17, 0.025, 10, 36]} />
-          <meshStandardMaterial color={ring} roughness={0.35} metalness={0.3} />
-        </mesh>
-        <Spin speed={speed}>
-          <Ball r={0.05} position={[0.06, 0.03, -0.03]} color={C.coral} detail={1} shadow={false} />
-          <Ball r={0.045} position={[-0.05, -0.04, -0.03]} color={C.brandLight} detail={1} shadow={false} />
-          <Ball r={0.04} position={[0.01, -0.07, -0.03]} color={C.sun} detail={1} shadow={false} />
+      <Box size={[W, H - 0.03, D]} position={[0, (H - 0.03) / 2, 0]} material={body} radius={0.012} />
+      <Box size={[W, 0.025, D]} position={[0, H - 0.0125, 0]} material={body} radius={0.008} />
+      {/* control strip: the detergent drawer, a dial, a dark glass display with the time left */}
+      <Box size={[0.17, 0.082, 0.004]} position={[-0.2, H - 0.085, FRONT]} color="#d5d6d8" radius={0.002} shadow={false} />
+      <Box size={[0.164, 0.076, 0.006]} position={[-0.2, H - 0.085, FRONT + 0.001]} material={body} radius={0.002} shadow={false} />
+      <Cyl r={0.034} h={0.022} position={[0, H - 0.085, FRONT + 0.011]} rotation={[Math.PI / 2, 0, 0]} color={C.steel} segments={36} shadow={false} />
+      <Shape g={ring(0.041, 0.0018, 40, 6)} position={[0, H - 0.085, FRONT + 0.001]} material={led} shadow={false} />
+      <Box size={[0.19, 0.07, 0.004]} position={[0.185, H - 0.085, FRONT + 0.001]} material={BLACK} radius={0.002} shadow={false} />
+      {[-0.028, -0.01, 0.014, 0.032].map((x) => (
+        <Box key={x} size={[0.012, 0.024, 0.002]} position={[0.16 + x, H - 0.085, FRONT + 0.004]} material={time} shadow={false} />
+      ))}
+      {[0, 1, 2].map((i) => (
+        <Ball key={i} r={0.003} position={[0.24 + i * 0.014, H - 0.085, FRONT + 0.003]} material={led} shadow={false} />
+      ))}
+      {/* drum behind the opening */}
+      <group position={[0, 0.4, FRONT]}>
+        <Cyl r={0.165} h={0.006} position={[0, 0, 0.001]} rotation={[Math.PI / 2, 0, 0]} material={DRUM} segments={48} shadow={false} />
+        <Spin speed={on ? 5 : 0}>
+          {[0, 1, 2].map((i) => (
+            <group key={i} rotation-z={(i * 2 * Math.PI) / 3}>
+              <Box size={[0.02, 0.05, 0.02]} position={[0, 0.135, 0.008]} material={DRUM} shadow={false} />
+            </group>
+          ))}
+          <Ball r={0.062} position={[0.06, -0.045, 0.012]} scale={[1.1, 0.8, 0.45]} color="#5f7f94" shadow={false} />
+          <Ball r={0.055} position={[-0.045, -0.07, 0.012]} scale={[1.2, 0.75, 0.45]} color="#e8e4da" shadow={false} />
+          <Ball r={0.045} position={[0.0, -0.02, 0.012]} scale={[1.1, 0.8, 0.45]} color="#c9785a" shadow={false} />
         </Spin>
-        <mesh material={glass} position={[0, 0, 0.004]} renderOrder={3}>
-          <circleGeometry args={[0.155, 36]} />
-        </mesh>
+        {/* round door, hinged on the left */}
+        <group ref={door} position={[-0.2, 0, 0.008]}>
+          <group position={[0.2, 0, 0]}>
+            <Shape g={ring(0.178, 0.017, 56, 14)} color={C.ink} />
+            <Shape g={ring(0.193, 0.006, 56, 8)} position={[0, 0, 0.004]} color={C.steel} shadow={false} />
+            <Ball r={0.165} detail={4} position={[0, 0, 0]} scale={[1, 1, 0.3]} material={PORTHOLE} shadow={false} />
+            <Box size={[0.012, 0.07, 0.014]} position={[0.186, 0, 0.018]} color={C.steel} radius={0.004} shadow={false} />
+          </group>
+        </group>
       </group>
+      {/* filter flap */}
+      <Box size={[0.12, 0.05, 0.003]} position={[0.2, 0.06, FRONT + 0.0005]} color="#d5d6d8" radius={0.001} shadow={false} />
+      {on && v.night && <Glow position={[0.185, H - 0.085, FRONT + 0.05]} color="#dfeeff" opacity={0.25} size={0.25} />}
     </group>
   )
 }
 
 export function Washer({ v }: P) {
-  return <DrumMachine v={v} ring={C.steel} tint="#2a3a6a" panel={C.offWhite} />
+  return <DrumMachine v={v} />
 }
 
 export function Dryer({ v }: P) {
-  return <DrumMachine v={v} ring={C.white} tint="#59627e" panel={C.brandPale} />
+  return <DrumMachine v={v} dry />
 }
 
-/** Dishwasher: full height door, horizontal handle and LED strip at the top. */
+/** Dishwasher: a flush front under a dark glass strip with its lights, a long handle; while it runs a dot of light on the floor */
 export function Dishwasher({ v }: P) {
-  const led = useLitMaterial('#9aa0b8', v.on, C.cool, 1, 2.2)
+  const on = working(v)
+  const open = contactOpen(v)
+  const led = useLitMaterial('#3f444c', on, '#8fd0ff', 1, 2.2)
+  const door = useEased(open ? 1.5 : 0, 5, 'x')
+  const front = bodyMat(v, '#a9adb2')
   return (
     <group>
-      <Box size={[W, H, D]} position={[0, H / 2, 0]} color={C.white} radius={0.02} />
-      <Box size={[W - 0.03, H - 0.14, 0.014]} position={[0, (H - 0.14) / 2 + 0.03, FRONT + 0.005]} color={C.offWhite} shadow={false} />
-      <Box size={[W - 0.03, 0.08, 0.014]} position={[0, H - 0.06, FRONT + 0.005]} color={C.steel} shadow={false} />
-      <Box size={[0.36, 0.02, 0.03]} position={[0, H - 0.17, FRONT + 0.022]} color={C.steel} />
-      <Box size={[0.2, 0.012, 0.008]} position={[0.12, H - 0.06, FRONT + 0.014]} material={led} shadow={false} />
-      {v.on && <Glow position={[0, 0.05, FRONT + 0.15]} color={C.cool} opacity={v.night ? 0.5 : 0.2} size={0.7} />}
+      <Box size={[W, H, 0.01]} position={[0, H / 2, -FRONT + 0.005]} material={front} shadow={false} />
+      <Box size={[0.015, H, D - 0.02]} position={[-W / 2 + 0.0075, H / 2, -0.005]} material={front} />
+      <Box size={[0.015, H, D - 0.02]} position={[W / 2 - 0.0075, H / 2, -0.005]} material={front} />
+      <Box size={[W, 0.03, D]} position={[0, H - 0.015, 0]} material={front} radius={0.006} />
+      <Box size={[W - 0.02, 0.1, D - 0.06]} position={[0, 0.05, -0.03]} color={C.ink} shadow={false} />
+      {/* steel tub with its two racks */}
+      <Box size={[W - 0.03, H - 0.13, 0.008]} position={[0, 0.46, -FRONT + 0.014]} color="#aeb2b6" shadow={false} />
+      {open &&
+        [0.24, 0.52].map((y, r) => (
+          <group key={y} position={[0, y, 0.02]}>
+            <Box size={[W - 0.06, 0.006, D - 0.1]} color="#8d9197" shadow={false} />
+            {Array.from({ length: 7 }, (_, i) => (
+              <Cyl key={i} r={r ? 0.035 : 0.1} h={r ? 0.09 : 0.008} position={[-0.21 + i * 0.07, r ? 0.05 : 0.1, 0.04]} rotation={r ? [0, 0, 0] : [0, 0, Math.PI / 2 - 0.15]} color={i % 3 === 1 && r ? '#9fc3d3' : C.white} segments={20} shadow={false} />
+            ))}
+          </group>
+        ))}
+      <group ref={door} position={[0, 0.1, FRONT - 0.025]}>
+        <Box size={[W - 0.006, H - 0.215, 0.045]} position={[0, (H - 0.215) / 2, 0]} material={front} radius={0.006} />
+        <Box size={[W - 0.006, 0.075, 0.045]} position={[0, H - 0.175, 0]} material={BLACK} radius={0.006} />
+        <Box size={[0.44, 0.014, 0.014]} position={[0, H - 0.27, 0.05]} color={C.steel} radius={0.005} shadow={false} />
+        {[-0.19, 0.19].map((x) => (
+          <Box key={x} size={[0.012, 0.012, 0.03]} position={[x, H - 0.27, 0.035]} color={C.steel} shadow={false} />
+        ))}
+        {[0, 1, 2, 3].map((i) => (
+          <Ball key={i} r={0.004} position={[0.12 + i * 0.03, H - 0.175, 0.022]} material={led} shadow={false} />
+        ))}
+        <Box size={[0.06, 0.016, 0.002]} position={[-0.17, H - 0.175, 0.0235]} material={led} shadow={false} />
+      </group>
+      {on && <Glow position={[0.18, 0.02, FRONT + 0.1]} color="#8fd0ff" opacity={v.night ? 0.6 : 0.35} size={0.16} />}
     </group>
   )
 }
 
 /**
- * Oven: "Under counter" (85 cm body, counter on top) or "Tall unit" (210 cm cabinet, oven at eye level).
- * The glass glows orange while the bound entity is on.
+ * Oven: "Under counter" (85 cm body, counter on top) or "Tall unit" (210 cm cabinet, oven at eye level): a flush black
+ * glass front with a steel handle. The window glows orange while it heats; a bound door contact lowers the door.
  */
 export function Oven({ v }: P) {
   const tall = v.opts.variant === 'tall'
-  const glass = useLitMaterial('#1b2036', v.on, '#ff9a4a', 0.9, 1.6)
+  const on = working(v)
+  const open = contactOpen(v)
+  const glass = useLitMaterial('#22262d', on, '#ff9a4a', 0.9, 1.3)
+  const door = useEased(open ? 1.5 : 0, 5, 'x')
   const y0 = tall ? 0.9 : 0.12
   const oven = (
     <group position={[0, y0, 0]}>
-      <Box size={[W - 0.03, 0.58, 0.014]} position={[0, 0.29, FRONT + 0.005]} color={C.ink} shadow={false} />
-      <Box size={[0.46, 0.3, 0.008]} position={[0, 0.25, FRONT + 0.014]} material={glass} shadow={false} />
-      <Box size={[0.4, 0.02, 0.03]} position={[0, 0.48, FRONT + 0.03]} color={C.steel} />
-      <Box size={[W - 0.03, 0.08, 0.014]} position={[0, 0.62, FRONT + 0.005]} color={C.steel} shadow={false} />
-      {[-0.18, -0.06, 0.06, 0.18].map((x) => (
-        <Cyl key={x} r={0.02} h={0.02} position={[x, 0.62, FRONT + 0.016]} rotation={[Math.PI / 2, 0, 0]} color={C.ink} segments={14} shadow={false} />
-      ))}
-      {v.on && <Glow position={[0, 0.25, FRONT + 0.15]} color="#ff9a4a" opacity={v.night ? 0.6 : 0.3} size={0.8} />}
+      <Box size={[W - 0.03, 0.6, 0.02]} position={[0, 0.3, FRONT - 0.008]} color="#2a2d33" shadow={false} />
+      {open && [0.16, 0.3].map((y) => <Box key={y} size={[0.46, 0.006, 0.3]} position={[0, y, FRONT - 0.05]} color="#8d9197" shadow={false} />)}
+      <group ref={door} position={[0, 0.012, FRONT + 0.004]}>
+        <Box size={[W - 0.02, 0.55, 0.03]} position={[0, 0.275, 0.005]} material={BLACK} radius={0.005} />
+        <Box size={[0.42, 0.27, 0.004]} position={[0, 0.235, 0.0205]} material={glass} shadow={false} />
+        <Box size={[0.46, 0.014, 0.016]} position={[0, 0.48, 0.05]} color={C.steel} radius={0.005} />
+        {[-0.2, 0.2].map((x) => (
+          <Box key={x} size={[0.012, 0.012, 0.034]} position={[x, 0.48, 0.032]} color={C.steel} shadow={false} />
+        ))}
+      </group>
+      <Box size={[W - 0.02, 0.1, 0.03]} position={[0, 0.62, FRONT + 0.009]} material={BLACK} radius={0.005} shadow={false} />
+      <OvenPanel y={0.62} z={FRONT + 0.0255} on={on || !v.bound} />
+      {on && <Glow position={[0, 0.25, FRONT + 0.12]} color="#ff9a4a" opacity={v.night ? 0.55 : 0.22} size={0.8} />}
     </group>
   )
   if (!tall)
     return (
       <group>
-        <Box size={[W, 0.87, D]} position={[0, 0.435, 0]} color={C.white} />
-        <Box size={[W + 0.02, 0.04, D + 0.02]} position={[0, 0.89, 0]} color={C.offWhite} />
+        <Box size={[W - 0.02, 0.1, D - 0.06]} position={[0, 0.05, -0.03]} color={C.ink} shadow={false} />
+        <Box size={[W, 0.77, D - 0.02]} position={[0, 0.485, -0.01]} material={mat(C.front)} />
+        <Box size={[W + 0.02, 0.035, D + 0.03]} position={[0, 0.8925, 0.005]} color={C.worktop} />
         {oven}
       </group>
     )
   return (
     <group>
-      <Box size={[W, 2.1, D]} position={[0, 1.05, 0]} color={C.white} radius={0.015} />
-      {/* bottom drawer and top door */}
-      <Box size={[W - 0.03, 0.8, 0.012]} position={[0, 0.44, FRONT + 0.004]} color={C.sunPale} shadow={false} />
-      <Box size={[0.2, 0.02, 0.025]} position={[0, 0.78, FRONT + 0.02]} color={C.steel} shadow={false} />
-      <Box size={[W - 0.03, 0.48, 0.012]} position={[0, 1.8, FRONT + 0.004]} color={C.sunPale} shadow={false} />
+      <Box size={[W - 0.02, 0.08, D - 0.06]} position={[0, 0.04, -0.03]} color={C.ink} shadow={false} />
+      <Box size={[W, 2.02, D - 0.02]} position={[0, 1.09, -0.01]} color={C.front} />
+      {/* bottom drawers and top door */}
+      {[0.285, 0.685].map((y) => (
+        <group key={y}>
+          <Box size={[W - 0.006, 0.394, 0.02]} position={[0, y, FRONT - 0.008]} color={C.front} shadow={false} />
+          <Box size={[0.16, 0.01, 0.018]} position={[0, y + 0.155, FRONT + 0.01]} color={C.ink} shadow={false} />
+        </group>
+      ))}
+      <Box size={[W - 0.006, 0.515, 0.02]} position={[0, 1.84, FRONT - 0.008]} color={C.front} shadow={false} />
+      <Box size={[0.01, 0.16, 0.018]} position={[0.25, 1.7, FRONT + 0.01]} color={C.ink} shadow={false} />
       {oven}
     </group>
   )
 }
+
+const BOTTLE = pane('#8fc3e8', 0.28)
+const WATER = pane('#4f9fd8', 0.4)
 
 /**
  * Water dispenser: 34 × 36 cm body, tap nook at the front (red hot tap, blue cold tap, drip tray).
@@ -128,55 +200,49 @@ export function WaterDispenser({ v }: P) {
   const SD = 0.34
   const SF = SD / 2
   const H2 = bottom ? 1.02 : 0.92
-  const bottle = useMemo(() => new THREE.MeshStandardMaterial({ color: '#a9d2ff', transparent: true, opacity: 0.32, roughness: 0.08, metalness: 0.1, depthWrite: false }), [])
-  const water = useMemo(() => new THREE.MeshStandardMaterial({ color: '#4f9dff', transparent: true, opacity: 0.42, roughness: 0.15, depthWrite: false }), [])
-  useEffect(
-    () => () => {
-      bottle.dispose()
-      water.dispose()
-    },
-    [bottle, water],
-  )
-  const hot = useLitMaterial('#9aa0b8', v.on, C.alarm, 1, 2)
-  const cold = useLitMaterial('#9aa0b8', v.on, '#4f9dff', 1, 2)
-  const power = useLitMaterial('#9aa0b8', v.on, C.ok, 1, 2)
+  const hot = useLitMaterial('#6d7178', v.on, '#ff6a5c', 1, 2)
+  const cold = useLitMaterial('#6d7178', v.on, '#5fb0ff', 1, 2)
+  const power = useLitMaterial('#6d7178', v.on, C.ok, 1, 2)
   const nook = H2 - 0.36
   return (
     <group>
       <Box size={[SW, H2, SD]} position={[0, H2 / 2, 0]} color={C.white} radius={0.02} />
-      {/* tap nook, drip tray grille, taps */}
-      <Box size={[0.22, 0.24, 0.012]} position={[0, nook, SF + 0.002]} color="#dfe2f0" shadow={false} />
+      {/* dark glass front with the tap nook, drip tray and taps */}
+      <Box size={[0.27, 0.44, 0.006]} position={[0, nook + 0.05, SF + 0.001]} material={BLACK} radius={0.003} shadow={false} />
       <Box size={[0.2, 0.012, 0.07]} position={[0, nook - 0.115, SF + 0.03]} color={C.steel} />
-      <Box size={[0.034, 0.05, 0.04]} position={[-0.055, nook + 0.07, SF + 0.025]} color={C.alarm} />
-      <Box size={[0.034, 0.05, 0.04]} position={[0.055, nook + 0.07, SF + 0.025]} color="#4f9dff" />
-      {[-0.05, 0, 0.05].map((x, i) => (
-        <Box key={x} size={[0.022, 0.012, 0.006]} position={[x, nook + 0.16, SF + 0.004]} material={[hot, power, cold][i]} shadow={false} />
+      {[-0.055, 0.055].map((x, i) => (
+        <group key={x} position={[x, nook + 0.07, SF]}>
+          <Cyl r={0.013} h={0.045} position={[0, -0.012, 0.03]} color={C.steel} segments={20} />
+          <Box size={[0.022, 0.012, 0.035]} position={[0, 0.014, 0.018]} color={C.steel} shadow={false} />
+          <Box size={[0.026, 0.026, 0.006]} position={[0, 0.045, 0.006]} material={i ? cold : hot} radius={0.003} shadow={false} />
+        </group>
       ))}
+      <Box size={[0.05, 0.004, 0.003]} position={[0, nook + 0.18, SF + 0.005]} material={power} shadow={false} />
       {/* lower part: vents or the bottle cabinet door */}
       {bottom ? (
         <>
-          <Box size={[SW - 0.03, 0.46, 0.01]} position={[0, 0.27, SF + 0.003]} color={C.offWhite} shadow={false} />
-          <Box size={[0.012, 0.12, 0.02]} position={[0.12, 0.34, SF + 0.014]} color={C.steel} shadow={false} />
+          <Box size={[SW - 0.03, 0.42, 0.006]} position={[0, 0.25, SF + 0.002]} color={C.offWhite} shadow={false} />
+          <Box size={[0.01, 0.12, 0.018]} position={[0.12, 0.34, SF + 0.012]} color={C.ink} shadow={false} />
         </>
       ) : (
-        [0.14, 0.18, 0.22, 0.26].map((y) => <Box key={y} size={[0.2, 0.008, 0.004]} position={[0, y, SF + 0.002]} color={C.steel} shadow={false} />)
+        [0.14, 0.17, 0.2, 0.23].map((y) => <Box key={y} size={[0.2, 0.005, 0.003]} position={[0, y, SF + 0.001]} color="#9da1a7" shadow={false} />)
       )}
       {/* cup holder on the side */}
-      <Cyl r={0.035} h={0.2} position={[SW / 2 + 0.036, nook - 0.02, 0.06]} color={C.offWhite} segments={16} />
-      <Cyl r={0.038} h={0.012} position={[SW / 2 + 0.036, nook + 0.085, 0.06]} color={C.white} segments={16} shadow={false} />
+      <Cyl r={0.035} h={0.2} position={[SW / 2 + 0.036, nook - 0.02, 0.06]} color="#d9dbde" segments={24} />
+      <Cyl r={0.038} h={0.012} position={[SW / 2 + 0.036, nook + 0.085, 0.06]} color={C.white} segments={24} shadow={false} />
       {!bottom && (
         <group position={[0, H2, 0]}>
-          <Cyl r={0.06} h={0.03} position={[0, 0.015, 0]} color={C.steel} segments={18} />
-          <Cyl r={0.03} h={0.05} position={[0, 0.045, 0]} material={bottle} segments={14} shadow={false} />
-          <Cyl r={0.135} rTop={0.135} h={0.36} position={[0, 0.27, 0]} material={bottle} segments={28} shadow={false} />
-          <Cyl r={0.04} rTop={0.135} h={0.06} position={[0, 0.06, 0]} material={bottle} segments={28} shadow={false} />
-          <Cyl r={0.124} h={0.25} position={[0, 0.215, 0]} material={water} segments={24} shadow={false} />
+          <Cyl r={0.06} h={0.03} position={[0, 0.015, 0]} color={C.steel} segments={28} />
+          <Cyl r={0.03} h={0.05} position={[0, 0.045, 0]} material={BOTTLE} segments={20} shadow={false} />
+          <Cyl r={0.135} rTop={0.135} h={0.36} position={[0, 0.27, 0]} material={BOTTLE} segments={36} shadow={false} />
+          <Cyl r={0.04} rTop={0.135} h={0.06} position={[0, 0.06, 0]} material={BOTTLE} segments={36} shadow={false} />
+          <Cyl r={0.124} h={0.25} position={[0, 0.215, 0]} material={WATER} segments={36} shadow={false} />
           {[0.18, 0.34].map((y) => (
-            <Cyl key={y} r={0.138} h={0.012} position={[0, y, 0]} material={bottle} segments={28} shadow={false} />
+            <Cyl key={y} r={0.138} h={0.012} position={[0, y, 0]} material={BOTTLE} segments={36} shadow={false} />
           ))}
         </group>
       )}
-      {v.on && v.night && <Glow position={[0, nook, SF + 0.12]} color={C.cool} opacity={0.35} size={0.45} />}
+      {v.on && v.night && <Glow position={[0, nook, SF + 0.12]} color="#dfeeff" opacity={0.3} size={0.45} />}
     </group>
   )
 }

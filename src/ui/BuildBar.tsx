@@ -1,5 +1,5 @@
 import { Bath, Car, DoorOpen, Keyboard, Lightbulb, PawPrint, Plug, Radar, Search, ShieldCheck, Sofa, SquareDashed, SquarePlus, Thermometer, Trees, Tv, WashingMachine, X } from 'lucide-react'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { CATALOG, GROUP_LABEL, ITEM_PRESETS, KINDS_BY_GROUP, OPTIONS, type KindGroup } from '@/model/catalog'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { rectBounds } from '@/model/geometry'
@@ -115,7 +115,7 @@ function Card({ active, img, Icon, label, sub, onPointerDown, onClick }: {
         {img ? <img src={img} alt="" draggable={false} className="h-[66px] w-[66px] object-contain drop-shadow-sm [@media(max-height:820px)]:h-[46px] [@media(max-height:820px)]:w-[46px] transition-transform group-hover:scale-105" /> : <Icon size={26} className="text-brand" />}
       </span>
       <span className="text-center text-[12px] font-semibold leading-tight text-ink">{label}</span>
-      <span className="font-mono text-[10px] leading-tight text-ink-3">{sub}</span>
+      <span className="text-[10.5px] leading-tight tabular-nums text-ink-3">{sub}</span>
     </button>
   )
 }
@@ -151,8 +151,21 @@ export default function BuildBar() {
       }
     : null
 
+  // What stands above the bar (the card, the selection bar) follows its height: --build (px)
+  const bar = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const el = bar.current
+    if (!el) return
+    const watch = new ResizeObserver(() => document.body.style.setProperty('--build', `${Math.round(el.offsetHeight)}px`))
+    watch.observe(el)
+    return () => {
+      watch.disconnect()
+      document.body.style.removeProperty('--build')
+    }
+  }, [])
+
   return (
-    <nav className="glass pointer-events-auto absolute inset-x-3 bottom-3 z-30 rounded-2xl lg:inset-x-4 lg:bottom-4" aria-label={t('Build bar')}>
+    <nav ref={bar} className="glass pointer-events-auto absolute inset-x-3 bottom-3 z-30 rounded-2xl lg:inset-x-4 lg:bottom-4" aria-label={t('Build bar')}>
       <Suspense fallback={null}>
         <ThumbnailFactory />
       </Suspense>

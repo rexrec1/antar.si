@@ -1,6 +1,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  CalendarDays,
   Camera,
   Check,
   ChevronDown,
@@ -25,28 +26,50 @@ import {
   Sparkles,
   Square,
   Star,
+  Sun,
   Thermometer,
+  Timer,
   Users,
   Zap,
   type LucideIcon,
 } from 'lucide-react'
 import { createContext, Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { canToggle, coverCommand, MOMENTARY, mediaPlayPause, setBrightness, setTemperature, toggle, turnOffAll } from '@/ha/actions'
-import { deviceClass, domainOf, friendlyName, isActive, isReading, isUnavailable, num, stateLabel, supportsBrightness } from '@/ha/derive'
+import { useTodoLists } from '@/ha/agenda'
+import { canToggle, coverCommand, MOMENTARY, mediaPlayPause, setBrightness, setTemperature, switchLights, toggle } from '@/ha/actions'
+import { deviceClass, domainOf, friendlyName, isActive, isReading, isUnavailable, num, roleLabel, stateLabel, supportsBrightness } from '@/ha/derive'
+import { needsHold } from '@/ha/guard'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { t, tc, tn } from '@/i18n'
+import { averageTemp } from '@/model/air'
 import { bindingsOf, itemLightIds } from '@/model/bindings'
 import { arrange, isHidden, isPinned, isRowHidden, place, roomKey, rowOrder, step, stepPin, stepRow, toggleHidden, togglePin, toggleRow } from '@/model/dashboardLayout'
-import { inRoom, isOutdoor, isStreetSurface, ownsItem } from '@/model/geometry'
+import { energyNow } from '@/model/energy'
+import { inRoom, isOutdoor, isStreetSurface } from '@/model/geometry'
 import { activeHomeId, homesOf, levelName, useLayout } from '@/model/layoutStore'
+import { isAway } from '@/model/persons'
 import type { DashboardLayout, Item, Level, Room } from '@/model/types'
 import { useView } from '@/scene/camera'
+import { Agenda, listIcon, TodoList } from './Agenda'
 import { AlarmControl, alarmTone } from './AlarmControl'
+import { BigSlider } from './BigSlider'
 import { itemName } from './Bindings'
-import { CameraSnapshot } from './Controls'
+import { CameraPreview } from './CameraPreview'
+import { useCameras } from './cameraState'
+import { EnergyList, mainPower, powerText } from './Energy'
+import { tick } from './haptics'
+import { HoldButton } from './HoldButton'
 import { KIND_ICON } from './kindIcons'
-import { fmt } from './useHome'
+import PeopleRows from './PeopleRows'
+import { RoomIcon } from './RoomIcon'
+import { nameIn } from './shortName'
+import { guarded } from './pin'
+import { Switch } from './Switch'
+import { TimerList } from './Timers'
+import { inkOn, lightFill, tintIn, tintOf } from './tints'
+import { clockText, dayText, useClock } from './useClock'
+import { useCameraList } from './useCameraList'
+import { areaEntities, fmt, itemsOf, roomAir, useHomeLists, useRoles } from './useHome'
 
 /*
  * Dashboard: the "Dashboard" tab of the top bar. The rooms of every floor as cards, with a direct control on each device
@@ -71,7 +94,7 @@ interface DashEditState {
 const DashEdit = createContext<DashEditState>({ editing: false, dash: undefined, drag: null, setDrag: () => {} })
 const update = (fn: (d: DashboardLayout) => DashboardLayout) => useLayout.getState().updateDashboard(fn)
 
-const toolBtn = 'grid size-8 shrink-0 touch-manipulation place-items-center rounded-lg bg-surface text-ink-2 shadow-sm ring-1 ring-line hover:text-ink pointer-coarse:size-10'
+const toolBtn = 'grid size-9 shrink-0 touch-manipulation place-items-center rounded-full bg-surface text-ink-2 shadow-sm ring-1 ring-line hover:text-ink pointer-coarse:size-11'
 function Tool({ label, onClick, children, data }: { label: string; onClick: () => void; children: ReactNode; data?: string }) {
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick} className={toolBtn} {...(data ? { [data]: '' } : {})}>
@@ -98,7 +121,7 @@ function CardFrame({ k, section, keys, children }: { k: string; section: string;
       data-dash-card={k}
       data-dash-section={section}
       data-dash-hidden={hidden ? '1' : undefined}
-      className={`grid gap-1.5 rounded-2xl transition-opacity ${drag?.over === k ? 'ring-2 ring-brand ring-offset-2 ring-offset-transparent' : ''} ${drag?.key === k ? 'opacity-40' : hidden ? 'opacity-55' : ''}`}
+      className={`grid gap-1.5 rounded-3xl transition-opacity ${drag?.over === k ? 'ring-2 ring-brand ring-offset-2 ring-offset-transparent' : ''} ${drag?.key === k ? 'opacity-40' : hidden ? 'opacity-55' : ''}`}
     >
       <div className="flex items-center justify-end gap-1">
         {hidden && <span className="mr-auto pl-1 text-[11.5px] font-semibold text-ink-3">{t('Hidden')}</span>}
@@ -154,32 +177,28 @@ interface RowTools {
   hidden?: boolean
 }
 
-const cardCls = 'glass rounded-2xl p-4'
-const h2 = 'mb-3 flex items-center gap-2 text-[13px] font-semibold text-ink'
+const cardCls = 'glass rounded-3xl p-4'
+const h2 = 'mb-2.5 flex items-center gap-2 px-1 text-[15px] font-semibold text-ink'
 
-/** iOS-like on/off switch. */
-function Switch({ on, onChange, label }: { on: boolean; onChange: () => void; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      onClick={onChange}
-      className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${on ? 'bg-sun' : 'bg-line'}`}
-    >
-      <span className={`absolute top-0.5 size-6 rounded-full bg-white shadow transition-[left] ${on ? 'left-[22px]' : 'left-0.5'}`} />
-    </button>
-  )
-}
+const round = 'grid size-10 shrink-0 touch-manipulation place-items-center rounded-full bg-surface-2 text-ink-2 transition-colors hover:text-ink pointer-coarse:size-11'
+const word = 'flex h-10 shrink-0 touch-manipulation items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold pointer-coarse:h-11'
 
-const small = 'grid size-8 shrink-0 place-items-center rounded-lg bg-surface-2 text-ink-2 hover:text-ink'
+/** What a stray touch must not do (ha/guard.ts): a small held button at the end of the row */
+const Hold = ({ label, Icon, tint, onHold }: { label: string; Icon: LucideIcon; tint: string; onHold: () => void }) => (
+  <span className="w-fit max-w-44 shrink-0">
+    <HoldButton label={label} Icon={Icon} tint={tint} onHold={onHold} className="h-10 rounded-full !px-3.5 !text-[13px] pointer-coarse:h-11" />
+  </span>
+)
 
 /** Control at the end of a row, by entity domain. */
-function RowControl({ e }: { e: HassEntity }) {
+function RowControl({ e, tint }: { e: HassEntity; tint: string }) {
   const d = domainOf(e.entity_id)
   const on = isActive(e)
-  if (isUnavailable(e)) return <span className="text-[12px] text-ink-3">{t('Unavailable')}</span>
+  const run = () => {
+    tick()
+    void toggle(e)
+  }
+  if (isUnavailable(e)) return <span className="text-[12.5px] text-ink-3">{t('Unavailable')}</span>
   if (d === 'climate') {
     const target = num(e.attributes.temperature)
     const step = num(e.attributes.target_temp_step) ?? 0.5
@@ -187,136 +206,137 @@ function RowControl({ e }: { e: HassEntity }) {
       <div className="flex items-center gap-1">
         {target != null && (
           <>
-            <button type="button" className={small} aria-label={t('Lower target')} onClick={() => setTemperature(e, target - step)}>
-              <Minus size={14} />
+            <button type="button" className={round} aria-label={t('Lower target')} onClick={() => (tick(), setTemperature(e, target - step))}>
+              <Minus size={17} />
             </button>
-            <span className="w-11 text-center font-mono text-[13px] font-semibold tabular-nums">{fmt(target)}°</span>
-            <button type="button" className={small} aria-label={t('Raise target')} onClick={() => setTemperature(e, target + step)}>
-              <Plus size={14} />
+            <span className="w-12 text-center text-[15px] font-semibold tabular-nums">{fmt(target)}°</span>
+            <button type="button" className={round} aria-label={t('Raise target')} onClick={() => (tick(), setTemperature(e, target + step))}>
+              <Plus size={17} />
             </button>
           </>
         )}
-        <Switch on={on} onChange={() => void toggle(e)} label={t('Turn climate on or off')} />
+        <span className="ml-1.5">
+          <Switch on={on} tint={tint} onChange={run} label={t('Turn climate on or off')} />
+        </span>
       </div>
     )
   }
   if (d === 'cover') {
+    if (needsHold(e)) return <Hold label={t('Hold to open')} Icon={ArrowUp} tint="var(--cover)" onHold={() => coverCommand(e, 'open_cover')} />
     return (
       <div className="flex items-center gap-1">
-        <button type="button" className={small} aria-label={tc('action', 'Open')} onClick={() => coverCommand(e, 'open_cover')}>
-          <ArrowUp size={14} />
+        <button type="button" className={round} aria-label={tc('action', 'Open')} onClick={() => (tick(), coverCommand(e, 'open_cover'))}>
+          <ArrowUp size={17} />
         </button>
-        <button type="button" className={small} aria-label={t('Stop')} onClick={() => coverCommand(e, 'stop_cover')}>
-          <Square size={11} />
+        <button type="button" className={round} aria-label={t('Stop')} onClick={() => (tick(), coverCommand(e, 'stop_cover'))}>
+          <Square size={13} />
         </button>
-        <button type="button" className={small} aria-label={t('Close')} onClick={() => coverCommand(e, 'close_cover')}>
-          <ArrowDown size={14} />
+        <button type="button" className={round} aria-label={t('Close')} onClick={() => (tick(), coverCommand(e, 'close_cover'))}>
+          <ArrowDown size={17} />
         </button>
       </div>
     )
   }
   if (d === 'lock') {
-    const locked = e.state === 'locked'
+    if (needsHold(e)) return <Hold label={t('Hold to unlock')} Icon={LockOpen} tint="var(--miss)" onHold={() => void toggle(e)} />
     return (
-      <button type="button" onClick={() => void toggle(e)} className={`flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold ${locked ? 'bg-ok-50 text-ok' : 'bg-warn-50 text-warn'}`}>
-        {locked ? <Lock size={13} /> : <LockOpen size={13} />}
-        {locked ? t('Locked') : tc('action', 'Lock')}
+      <button type="button" onClick={run} className={`${word} bg-ok-50 text-ok`}>
+        <Lock size={15} />
+        {tc('action', 'Lock')}
       </button>
     )
   }
   if (d === 'media_player') {
     return (
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-2.5">
         {on && (
-          <button type="button" className={small} aria-label={e.state === 'playing' ? t('Pause') : t('Play')} onClick={() => mediaPlayPause(e)}>
-            {e.state === 'playing' ? <Pause size={14} /> : <Play size={14} />}
+          <button type="button" className={round} aria-label={e.state === 'playing' ? t('Pause') : t('Play')} onClick={() => (tick(), mediaPlayPause(e))}>
+            {e.state === 'playing' ? <Pause size={17} /> : <Play size={17} />}
           </button>
         )}
-        <Switch on={on} onChange={() => void toggle(e)} label={t('Turn on or off')} />
+        <Switch on={on} tint={tint} onChange={run} label={t('Turn on or off')} />
       </div>
     )
   }
   if (MOMENTARY.includes(d)) {
     return (
-      <button type="button" onClick={() => void toggle(e)} className="h-8 rounded-lg bg-brand px-3 text-[12px] font-semibold text-white hover:bg-brand-600">
+      <button type="button" onClick={run} className={`${word} bg-surface-2 text-ink hover:bg-brand hover:text-on-brand`}>
         {t('Run')}
       </button>
     )
   }
   if (d === 'vacuum' || d === 'lawn_mower') {
     return (
-      <button type="button" onClick={() => void toggle(e)} className={`h-8 rounded-lg px-3 text-[12px] font-semibold ${on ? 'bg-sun-50 text-ink' : 'bg-brand text-white hover:bg-brand-600'}`}>
+      <button type="button" onClick={run} className={`${word} bg-surface-2 text-ink hover:bg-brand hover:text-on-brand`}>
         {on ? t('To dock') : t('Start')}
       </button>
     )
   }
-  if (canToggle(e)) return <Switch on={on} onChange={() => void toggle(e)} label={t('Turn on or off')} />
-  return <span className="max-w-32 truncate text-right font-mono text-[12.5px] tabular-nums text-ink-2">{stateLabel(e)}</span>
+  if (canToggle(e)) {
+    if (needsHold(e)) return <Hold label={d === 'siren' ? t('Hold to turn on') : t('Hold to open')} Icon={Power} tint={tint} onHold={() => void toggle(e)} />
+    return <Switch on={on} tint={tint} onChange={run} label={t('Turn on or off')} />
+  }
+  return <span className="max-w-32 truncate text-right text-[15px] font-semibold tabular-nums">{stateLabel(e)}</span>
 }
 
 /** A device row: icon, name, state, control; a brightness slider below a light that is on. */
-function DeviceRow({ e, item, Icon, onOpen, tools }: { e: HassEntity; item?: Item; Icon: LucideIcon; onOpen?: () => void; tools?: RowTools }) {
+function DeviceRow({ e, item, room, Icon, onOpen, tools }: { e: HassEntity; item?: Item; room?: Room; Icon: LucideIcon; onOpen?: () => void; tools?: RowTools }) {
   const { editing, dash } = useContext(DashEdit)
   const pinned = isPinned(dash, e.entity_id)
   const on = isActive(e)
-  const [draft, setDraft] = useState<number | null>(null)
+  const reading = isReading(e)
   const light = domainOf(e.entity_id) === 'light' && on && supportsBrightness(e)
-  const b = ((num(e.attributes.brightness) ?? 255) / 255) * 100
   // The item's main entity shows the item's name, extras (like the light behind a TV) their own name
-  const name = item && item.entityId === e.entity_id ? itemName(item, e) : friendlyName(e)
+  const name = nameIn(item && item.entityId === e.entity_id ? itemName(item, e) : friendlyName(e), room)
+  const tint = tintIn(item, e)
   return (
-    <div className={`grid grid-cols-1 gap-1.5 rounded-xl px-1.5 py-1.5 hover:bg-surface-2/60 ${tools?.hidden ? 'opacity-50' : ''}`} data-dash-row={e.entity_id} data-dash-row-hidden={tools?.hidden ? '1' : undefined}>
-      <div className="flex min-h-9 items-center gap-2.5">
-        <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${on && !isReading(e) ? 'bg-sun-50 text-sun' : 'bg-surface-2 text-ink-3'}`}>
-          <Icon size={16} />
-        </span>
-        <button type="button" onClick={onOpen} disabled={!onOpen || editing} className="min-w-0 flex-1 text-left disabled:cursor-default">
-          <p className="truncate text-[13px] font-medium text-ink">{name}</p>
-          <p className="truncate text-[11.5px] text-ink-3">{stateLabel(e)}</p>
+    <div className={`grid grid-cols-1 gap-1 rounded-2xl p-1 ${tools?.hidden ? 'opacity-50' : ''}`} data-dash-row={e.entity_id} data-dash-row-hidden={tools?.hidden ? '1' : undefined}>
+      <div className="flex min-h-12 items-center gap-2.5">
+        <button type="button" onClick={onOpen} disabled={!onOpen || editing} className="flex min-w-0 flex-1 touch-manipulation items-center gap-3 text-left disabled:cursor-default">
+          <span className={`grid size-10 shrink-0 place-items-center rounded-full ${on && !reading ? 'tinted' : 'bg-surface-2 text-ink-3'}`} style={{ '--tint': tint } as CSSProperties}>
+            <Icon size={18} strokeWidth={2.1} />
+          </span>
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block truncate text-[13.5px] font-semibold text-ink">{name}</span>
+            <span className="block truncate text-[12.5px] text-ink-3">{reading ? roleLabel(e) : stateLabel(e)}</span>
+          </span>
         </button>
         {editing ? (
           // While customizing the controls step aside: no device is switched by accident
           <div className="flex items-center gap-1" data-dash-row-tools>
             <Tool label={pinned ? t('Remove from favorites') : t('Pin to favorites')} onClick={() => update((d) => togglePin(d, e.entity_id))} data="data-dash-pin">
-              <Star size={14} className={pinned ? 'fill-sun text-sun' : ''} />
+              <Star size={15} className={pinned ? 'fill-sun text-sun' : ''} />
             </Tool>
             {tools?.up && (
               <Tool label={t('Move earlier')} onClick={tools.up}>
-                <ArrowUp size={14} />
+                <ArrowUp size={15} />
               </Tool>
             )}
             {tools?.down && (
               <Tool label={t('Move later')} onClick={tools.down}>
-                <ArrowDown size={14} />
+                <ArrowDown size={15} />
               </Tool>
             )}
             {tools?.hide && (
               <Tool label={tools.hidden ? t('Show') : t('Hide')} onClick={tools.hide} data="data-dash-row-hide">
-                {tools.hidden ? <Eye size={14} /> : <EyeOff size={14} />}
+                {tools.hidden ? <Eye size={15} /> : <EyeOff size={15} />}
               </Tool>
             )}
           </div>
         ) : (
-          <RowControl e={e} />
+          <RowControl e={e} tint={tint} />
         )}
       </div>
       {light && !editing && (
-        <input
-          type="range"
+        <BigSlider
+          size="sm"
+          label={t('Brightness')}
+          Icon={Sun}
+          value={((num(e.attributes.brightness) ?? 255) / 255) * 100}
           min={1}
-          max={100}
-          aria-label={t('Brightness')}
-          value={draft ?? b}
-          onChange={(ev) => setDraft(Number(ev.target.value))}
-          onPointerUp={() => {
-            if (draft != null) void setBrightness(e, draft)
-            setDraft(null)
-          }}
-          onKeyUp={() => {
-            if (draft != null) void setBrightness(e, draft)
-            setDraft(null)
-          }}
-          className="ml-[42px] w-[calc(100%-42px)]"
+          color={lightFill(e)}
+          ink={inkOn(lightFill(e))}
+          onSet={(v) => void setBrightness(e, v)}
         />
       )}
     </div>
@@ -325,7 +345,7 @@ function DeviceRow({ e, item, Icon, onOpen, tools }: { e: HassEntity; item?: Ite
 
 /** Main entities of the room's items (controllable ones first) and the room's lights. */
 function roomDevices(room: Room, level: Level, entities: Record<string, HassEntity>) {
-  const items = level.items.filter((it) => ownsItem(room, it, level.rooms))
+  const items = itemsOf(level, room.id)
   const seen = new Set<string>()
   const rows: { e: HassEntity; item: Item }[] = []
   for (const it of items) {
@@ -353,51 +373,48 @@ function RoomCard({ room, level, entities, areaEnts, onOpen }: { room: Room; lev
   const rows = arrange(keys, rowOrder(dash, card))
     .filter((k) => editing || !isRowHidden(dash, card, k))
     .map((k) => at.get(k)!)
-  const pool = [...areaEnts, ...rows.map((r) => r.e)]
-  const reading = (dc: string) => {
-    const xs = pool.filter((e) => e.entity_id.startsWith('sensor.') && deviceClass(e) === dc).map((e) => num(e.state)).filter((n): n is number => n != null)
-    return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null
-  }
-  const temp = reading('temperature')
-  const hum = reading('humidity')
+  const { temp, humidity: hum } = useMemo(() => roomAir(room, level, entities, areaEnts), [room, level, entities, areaEnts])
   const lightsOn = lights.filter(isActive)
   return (
     <section className={cardCls} data-dash-room={room.name}>
-      <div className="mb-2 flex items-center gap-2">
-        <p className="min-w-0 flex-1 truncate text-[14px] font-semibold">{room.name}</p>
+      <div className="mb-2 flex items-center gap-3 px-1">
+        <span className={`grid size-10 shrink-0 place-items-center rounded-full ${lightsOn.length ? 'bg-sun text-on-sun' : 'bg-surface-2 text-ink-2'}`}>
+          <RoomIcon room={room} size={19} strokeWidth={2.1} />
+        </span>
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block truncate text-[16px] font-semibold">{room.name}</span>
+          {hum != null && (
+            <span className="flex items-center gap-1 text-[12.5px] tabular-nums text-ink-3" title={t('Humidity')}>
+              <Droplets size={13} />
+              {t('{value}%', { value: fmt(hum, 0) })}
+            </span>
+          )}
+        </span>
         {temp != null && (
-          <span className="flex items-center gap-1 font-mono text-[12px] tabular-nums text-ink-2">
-            <Thermometer size={13} />
+          <span className="shrink-0 text-[20px] font-semibold tabular-nums" title={t('Temperature')}>
             {fmt(temp)}°
-          </span>
-        )}
-        {hum != null && (
-          <span className="flex items-center gap-1 font-mono text-[12px] tabular-nums text-ink-2">
-            <Droplets size={13} />
-            {t('{value}%', { value: fmt(hum, 0) })}
           </span>
         )}
       </div>
       {lights.length > 0 && (
-        <div className="mb-2 flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2">
-          <Lightbulb size={15} className={lightsOn.length ? 'text-sun' : 'text-ink-3'} />
-          <span className="flex-1 text-[12.5px] text-ink-2">
-            {tn(lights.length, '{on}/{count} light on', '{on}/{count} lights on', { on: lightsOn.length })}
-          </span>
-          <button
-            type="button"
-            className="rounded-lg px-2 py-1 text-[12px] font-semibold text-brand hover:bg-surface"
-            onClick={() => {
-              if (lightsOn.length) turnOffAll(lightsOn)
-              else for (const l of lights) void toggle(l)
-            }}
-          >
-            {lightsOn.length ? t('Turn all off') : t('Turn all on')}
-          </button>
+        <div className="mb-1 flex min-h-12 items-center gap-3 rounded-2xl bg-surface-2 py-2 pl-4 pr-3">
+          <Lightbulb size={18} className={lightsOn.length ? 'text-sun' : 'text-ink-3'} />
+          <span className="flex-1 text-[13px] font-medium text-ink-2">{tn(lights.length, '{on}/{count} light on', '{on}/{count} lights on', { on: lightsOn.length })}</span>
+          {!editing && (
+            <Switch
+              on={lightsOn.length > 0}
+              tint="var(--sun)"
+              label={lightsOn.length ? t('Turn all off') : t('Turn all on')}
+              onChange={() => {
+                tick()
+                switchLights((lightsOn.length ? lightsOn : lights).map((l) => l.entity_id), !lightsOn.length)
+              }}
+            />
+          )}
         </div>
       )}
       {rows.length === 0 ? (
-        <p className="py-2 text-[12.5px] text-ink-3">{t('No bound devices in this room.')}</p>
+        <p className="px-1 py-2 text-[13px] text-ink-3">{t('No bound devices in this room.')}</p>
       ) : (
         <div className="grid grid-cols-1 gap-0.5">
           {rows.map((r) => {
@@ -408,7 +425,7 @@ function RoomCard({ room, level, entities, areaEnts, onOpen }: { room: Room; lev
               hide: () => update((d) => toggleRow(d, card, k)),
               hidden: isRowHidden(dash, card, k),
             }
-            return <DeviceRow key={`${r.item.id}-${r.e.entity_id}`} e={r.e} item={r.item} Icon={KIND_ICON[r.item.kind]} onOpen={() => onOpen(r.item)} tools={tools} />
+            return <DeviceRow key={`${r.item.id}-${r.e.entity_id}`} e={r.e} item={r.item} room={room} Icon={KIND_ICON[r.item.kind]} onOpen={() => onOpen(r.item)} tools={tools} />
           })}
         </div>
       )}
@@ -460,7 +477,7 @@ function Masonry({ items }: { items: { key: string; weight: number; node: ReactN
 function roomWeight(room: Room, level: Level, entities: Record<string, HassEntity>) {
   const { rows, lights } = roomDevices(room, level, entities)
   const dim = rows.filter((r) => domainOf(r.e.entity_id) === 'light' && supportsBrightness(r.e)).length
-  return 64 + (lights.length ? 50 : 0) + Math.max(1, rows.length) * 51 + dim * 12
+  return 82 + (lights.length ? 52 : 0) + Math.max(1, rows.length) * 58 + dim * 24
 }
 
 /** Side card: title and rows */
@@ -468,7 +485,7 @@ function SideCard({ title, Icon, children }: { title: string; Icon: LucideIcon; 
   return (
     <section className={cardCls}>
       <p className={h2}>
-        <Icon size={15} className="text-brand" />
+        <Icon size={17} className="text-ink-3" />
         {title}
       </p>
       <div className="grid grid-cols-1 gap-1">{children}</div>
@@ -524,6 +541,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
   const entities = useHa((s) => s.entities)
   const registry = useHa((s) => s.registry)
   const [others, setOthers] = useState(false)
+  const clock = useClock()
   const dash = useLayout((s) => s.layout?.dashboard)
   const [editing, setEditing] = useState(false)
   const [resetAsk, setResetAsk] = useState(false)
@@ -533,34 +551,34 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
   const levels = useMemo(() => [...(layout?.levels ?? [])].sort((a, b) => (a.elevation ?? 0) - (b.elevation ?? 0)), [layout])
   const all = useMemo(() => Object.values(entities), [entities])
 
-  const byArea = useMemo(() => {
-    const m = new Map<string, HassEntity[]>()
-    for (const [id, area] of Object.entries(registry?.entityArea ?? {})) {
-      if (!area || !entities[id]) continue
-      if (!m.has(area)) m.set(area, [])
-      m.get(area)!.push(entities[id])
-    }
-    return m
-  }, [registry, entities])
+  const byArea = useMemo(() => areaEntities(registry, entities), [registry, entities])
+  // The lock of a charging cable or the door of a dishwasher is none of the home's (model/deviceParts.ts)
+  const roles = useRoles()
+  const isSetting = (e: HassEntity) => roles.get(e.entity_id)?.as === 'setting'
 
   const bound = useMemo(() => new Set(levels.flatMap((l) => l.items.flatMap(bindingsOf))), [levels])
   const planLights = useMemo(() => [...new Set(levels.flatMap((l) => l.items.flatMap(itemLightIds)))].map((id) => entities[id]).filter((e): e is HassEntity => Boolean(e)), [levels, entities])
   const lightsOn = planLights.filter(isActive)
   const alarm = all.find((e) => e.entity_id.startsWith('alarm_control_panel.'))
   const scenes = all.filter((e) => e.entity_id.startsWith('scene.') || e.entity_id.startsWith('script.')).slice(0, 16)
-  const locks = all.filter((e) => e.entity_id.startsWith('lock.'))
-  const cameras = all.filter((e) => e.entity_id.startsWith('camera.'))
-  const safety = all.filter((e) => e.entity_id.startsWith('binary_sensor.') && ['smoke', 'gas', 'carbon_monoxide', 'moisture', 'safety', 'problem'].includes(deviceClass(e)))
-  const openings = all.filter((e) => e.entity_id.startsWith('binary_sensor.') && ['door', 'window', 'opening', 'garage_door'].includes(deviceClass(e)) && e.state === 'on')
-  const power = all.filter((e) => e.entity_id.startsWith('sensor.') && deviceClass(e) === 'power' && num(e.state) != null)
-  const totalW = power.reduce((a, e) => a + (String(e.attributes.unit_of_measurement) === 'kW' ? (num(e.state) ?? 0) * 1000 : (num(e.state) ?? 0)), 0)
-  const media = all.filter((e) => e.entity_id.startsWith('media_player.') && isActive(e))
+  const locks = all.filter((e) => e.entity_id.startsWith('lock.') && !isSetting(e))
+  const cameras = useCameraList()
+  const safety = all.filter((e) => e.entity_id.startsWith('binary_sensor.') && ['smoke', 'gas', 'carbon_monoxide', 'moisture', 'safety', 'problem'].includes(deviceClass(e)) && !isSetting(e))
+  // Doors and windows of the plan (their sensors, garage doors and gates), and open ones that are not in it
+  const lists = useHomeLists()
+  const openings = [...lists.open.map((p) => p.e), ...all.filter((e) => e.entity_id.startsWith('binary_sensor.') && ['door', 'window', 'opening', 'garage_door'].includes(deviceClass(e)) && e.state === 'on' && !bound.has(e.entity_id) && (roles.get(e.entity_id)?.as ?? 'thing') === 'thing')]
+  const power = useMemo(() => energyNow(all.filter((e) => !roles.get(e.entity_id)?.carried)), [all, roles])
+  // Without a meter for the whole home: the devices that are measured
+  const watts = mainPower(power) ?? (power.devices.length ? power.devices.reduce((a, d) => a + d.watts, 0) : null)
+  const media = all.filter((e) => e.entity_id.startsWith('media_player.') && isActive(e) && !isSetting(e))
+  const todos = useTodoLists().filter((e) => !isUnavailable(e))
+  const timers = all.some((e) => e.entity_id.startsWith('timer.') && !isUnavailable(e))
+  const calendars = all.some((e) => e.entity_id.startsWith('calendar.') && !isUnavailable(e))
   const people = all.filter((e) => e.entity_id.startsWith('person.'))
   // Average temperature of the indoor rooms (a terrace or garden sensor reads the weather, not the home)
-  const temps = levels.flatMap((l) => l.rooms).filter((r) => !isOutdoor(r)).flatMap((r) => (r.areaId ? (byArea.get(r.areaId) ?? []) : [])).filter((e) => e.entity_id.startsWith('sensor.') && deviceClass(e) === 'temperature').map((e) => num(e.state)).filter((n): n is number => n != null)
-  const avgTemp = temps.length ? temps.reduce((a, b) => a + b, 0) / temps.length : null
+  const avgTemp = useMemo(() => averageTemp(levels.flatMap((l) => l.rooms.filter((r) => !isOutdoor(r)).map((r) => roomAir(r, l, entities, (r.areaId && byArea.get(r.areaId)) || []).temp))), [levels, entities, byArea])
   const CONTROL = ['light', 'switch', 'fan', 'cover', 'climate', 'media_player', 'lock', 'humidifier', 'vacuum', 'lawn_mower', 'valve', 'water_heater', 'siren']
-  const unplaced = all.filter((e) => CONTROL.includes(domainOf(e.entity_id)) && !bound.has(e.entity_id) && !registry?.skip.includes(e.entity_id))
+  const unplaced = all.filter((e) => CONTROL.includes(domainOf(e.entity_id)) && !bound.has(e.entity_id) && !registry?.skip.includes(e.entity_id) && (roles.get(e.entity_id)?.as ?? 'thing') === 'thing')
 
   const open = (item: Item, level: Level) => {
     const L = useLayout.getState()
@@ -571,17 +589,18 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
     if (room) useView.getState().request({ kind: 'room', id: room.id })
   }
 
-  const chip = (k: string, Icon: LucideIcon, label: string, value: string, hot = false) => {
+  const chip = (k: string, Icon: LucideIcon, label: string, value: string, tint?: string | false | null) => {
     const hidden = isHidden(dash, k)
     if (hidden && !editing) return null
     return (
-      <div key={k} data-dash-chip={k} className={`glass relative flex min-w-0 items-center gap-3 rounded-2xl py-2.5 pl-2.5 ${editing ? 'pr-11 pointer-coarse:pr-13' : 'pr-4'} ${hidden ? 'opacity-50' : ''}`}>
-        <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${hot ? 'bg-sun-50 text-sun' : 'icon-tile'}`}>
-          <Icon size={18} />
+      <div key={k} data-dash-chip={k} className={`glass relative flex min-w-0 items-center gap-3 rounded-3xl py-3 pl-3 ${editing ? 'pr-12 pointer-coarse:pr-14' : 'pr-4'} ${hidden ? 'opacity-50' : ''}`}>
+        <span className={`grid size-11 shrink-0 place-items-center rounded-full ${tint ? 'tinted' : 'bg-surface-2 text-ink-2'}`} style={tint ? ({ '--tint': tint } as CSSProperties) : undefined}>
+          <Icon size={20} strokeWidth={2.1} />
         </span>
         <span className="min-w-0 leading-tight">
-          <span className="block truncate text-[11.5px] text-ink-2">{label}</span>
-          <span className="block truncate font-mono text-[17px] font-semibold tabular-nums">{value}</span>
+          <span className="line-clamp-2 text-[12.5px] text-ink-2">{label}</span>
+          {/* Words are longer than numbers: on a phone two tiles share the width */}
+          <span className={`block truncate font-semibold tabular-nums ${/\d/.test(value) ? 'text-[19px]' : 'text-[16px]'}`}>{value}</span>
         </span>
         {editing && (
           <span className="absolute right-1.5 top-1.5">
@@ -604,7 +623,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
       node: (
         <section className={cardCls} id="dash-favorites">
           <p className={h2}>
-            <Star size={15} className="fill-sun text-sun" />
+            <Star size={17} className="fill-sun text-sun" />
             {t('Favorites')}
           </p>
           {favorites.length === 0 ? (
@@ -630,7 +649,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
       node: (
         <section className={cardCls}>
           <p className={h2}>
-            <Sparkles size={15} className="text-brand" />
+            <Sparkles size={17} className="text-ink-3" />
             {t('Scenes and scripts')}
           </p>
           <div className="flex flex-wrap gap-2">
@@ -643,14 +662,14 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
                   data-dash-scene={e.entity_id}
                   aria-pressed={!off}
                   onClick={() => update((d) => toggleRow(d, 'scenes', e.entity_id))}
-                  className={`flex h-10 items-center gap-2 rounded-xl px-3 text-[13px] font-semibold ${off ? 'bg-surface-2 text-ink-3 line-through' : 'bg-surface-2 text-ink'}`}
+                  className={`flex h-12 items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold ${off ? 'bg-surface-2 text-ink-3 line-through' : 'bg-surface-2 text-ink'}`}
                 >
                   {off ? <EyeOff size={14} /> : <Eye size={14} />}
                   {friendlyName(e)}
                 </button>
               ) : (
-                <button key={e.entity_id} type="button" onClick={() => void toggle(e)} className="flex h-10 items-center gap-2 rounded-xl bg-surface-2 px-3 text-[13px] font-semibold text-ink hover:bg-brand-50 hover:text-brand">
-                  <Sparkles size={14} />
+                <button key={e.entity_id} type="button" onClick={() => (tick(), void toggle(e))} className="flex h-12 touch-manipulation items-center gap-2 rounded-full bg-surface-2 pl-3.5 pr-4 text-[13.5px] font-semibold text-ink transition-colors active:bg-brand active:text-on-brand">
+                  <Sparkles size={16} className="text-brand" />
                   {friendlyName(e)}
                 </button>
               )
@@ -670,12 +689,39 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
       node: (
         <section className={cardCls}>
           <p className={h2}>
-            <Shield size={15} className="text-brand" />
+            <Shield size={17} className="text-ink-3" />
             {t('Security')}
-            <span className={`ml-auto rounded-lg px-2 py-0.5 text-[11.5px] ${alarmTone(alarm.state)}`}>{stateLabel(alarm)}</span>
+            <span className={`ml-auto rounded-full px-3 py-1 text-[12.5px] ${alarmTone(alarm.state)}`}>{stateLabel(alarm)}</span>
           </p>
           <AlarmControl e={alarm} />
         </section>
+      ),
+    })
+  if (timers)
+    side.push({
+      key: 'side:timers',
+      node: (
+        <SideCard title={t('Timers')} Icon={Timer}>
+          <TimerList />
+        </SideCard>
+      ),
+    })
+  if (calendars)
+    side.push({
+      key: 'side:agenda',
+      node: (
+        <SideCard title={t('Calendar')} Icon={CalendarDays}>
+          <Agenda max={8} />
+        </SideCard>
+      ),
+    })
+  for (const e of todos)
+    side.push({
+      key: `side:${e.entity_id}`,
+      node: (
+        <SideCard title={friendlyName(e)} Icon={listIcon(e)}>
+          <TodoList e={e} />
+        </SideCard>
       ),
     })
   if (locks.length)
@@ -706,13 +752,16 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
       node: (
         <SideCard title={t('Cameras')} Icon={Camera}>
           <div className="grid grid-cols-2 gap-2">
-            {cameras.slice(0, 6).map((e) => (
-              <figure key={e.entity_id} className="grid gap-1">
-                <CameraSnapshot e={e} />
-                <figcaption className="truncate text-[11.5px] text-ink-2">{friendlyName(e)}</figcaption>
-              </figure>
+            {cameras.slice(0, 6).map((c) => (
+              <CameraPreview key={c.key} e={c.e} itemId={c.item?.id} name={c.name} className={cameras.length === 1 ? 'col-span-2' : ''} />
             ))}
           </div>
+          {cameras.length > 1 && (
+            <button type="button" id="dash-cameras" onClick={() => useCameras.getState().showAll()} className="mt-1.5 flex min-h-12 touch-manipulation items-center justify-center gap-2 rounded-full bg-surface-2 text-[13.5px] font-semibold text-ink-2 hover:text-ink">
+              <Camera size={17} />
+              {t('All cameras')}
+            </button>
+          )}
         </SideCard>
       ),
     })
@@ -727,17 +776,12 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
         </SideCard>
       ),
     })
-  if (power.length)
+  if (watts != null)
     side.push({
       key: 'side:energy',
       node: (
         <SideCard title={t('Energy')} Icon={Zap}>
-          {[...power]
-            .sort((a, b) => (num(b.state) ?? 0) - (num(a.state) ?? 0))
-            .slice(0, 8)
-            .map((e) => (
-              <DeviceRow key={e.entity_id} e={e} Icon={Zap} />
-            ))}
+          <EnergyList now={power} />
         </SideCard>
       ),
     })
@@ -746,9 +790,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
       key: 'side:people',
       node: (
         <SideCard title={t('People')} Icon={Users}>
-          {people.map((e) => (
-            <DeviceRow key={e.entity_id} e={e} Icon={Users} />
-          ))}
+          <PeopleRows />
         </SideCard>
       ),
     })
@@ -758,7 +800,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
       node: (
         <section className={cardCls}>
           <button type="button" onClick={() => setOthers((o) => !o)} className={`${h2} mb-0 w-full`} aria-expanded={others}>
-            <Plug size={15} className="text-brand" />
+            <Plug size={17} className="text-ink-3" />
             {t('Devices not in the plan')}
             <span className="ml-auto flex items-center gap-1 text-[12px] font-normal text-ink-3">
               {unplaced.length}
@@ -780,12 +822,16 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
 
   return (
     <DashEdit.Provider value={ctx}>
-      <div id="dashboard" data-dash-editing={editing ? '1' : undefined} className={`pointer-events-auto absolute inset-0 z-30 overflow-y-auto bg-ground/80 backdrop-blur-md [scrollbar-gutter:stable] ${leaving ? 'dash-out' : 'dash-in'}`}>
-        <div className="mx-auto grid max-w-[1500px] grid-cols-1 gap-4 p-4 pb-10 lg:p-6">
-          <div className="dash-rise flex flex-wrap items-end gap-3" style={rise(0)}>
-            <div className="min-w-0 flex-1">
-              <p className="font-mono text-[10.5px] font-medium uppercase tracking-wider text-brand">{t('Dashboard')}</p>
-              <h1 className="truncate text-[22px] font-bold tracking-tight">{home?.name ?? t('My home')}</h1>
+      {/* The backdrop reaches behind the floating header; only the part below it scrolls */}
+      <div className={`dash-back pointer-events-auto absolute inset-x-0 -top-16 bottom-0 z-30 ${leaving ? 'dash-out' : 'dash-in'}`} />
+      <div id="dashboard" data-dash-editing={editing ? '1' : undefined} className={`pointer-events-auto absolute inset-0 z-30 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] ${leaving ? 'dash-out' : 'dash-in'}`}>
+        <div className="mx-auto grid max-w-[1560px] grid-cols-1 gap-4 p-3 pb-10 sm:p-4 lg:px-6">
+          <div className="dash-rise flex flex-wrap items-center gap-2.5 px-1" style={rise(0)}>
+            <div className="min-w-0 flex-1 basis-full sm:basis-0">
+              <h1 className="truncate text-[26px] font-semibold leading-tight tracking-[-0.02em]">{home?.name ?? t('My home')}</h1>
+              <p className="truncate text-[13px] text-ink-2 first-letter:uppercase">
+                {dayText(clock)} · <span className="tabular-nums">{clockText(clock)}</span>
+              </p>
             </div>
             {editing && (
               <button
@@ -796,10 +842,16 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
                   setResetAsk(false)
                   useLayout.getState().updateDashboard(() => null)
                 }}
-                className={`flex h-10 items-center gap-2 rounded-xl px-3 text-[13px] font-semibold ${resetAsk ? 'bg-miss text-white' : 'text-ink-2 hover:bg-surface-2 hover:text-ink'}`}
+                className={`flex h-11 touch-manipulation items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold ${resetAsk ? 'bg-miss text-white' : 'text-ink-2 hover:bg-surface-2 hover:text-ink'}`}
               >
-                <RotateCcw size={15} />
+                <RotateCcw size={16} />
                 {resetAsk ? t('Click again to reset') : t('Reset layout')}
+              </button>
+            )}
+            {lightsOn.length > 0 && !editing && (
+              <button type="button" id="dash-lights-off" onClick={() => (tick(), switchLights(lightsOn.map((l) => l.entity_id), false))} className="glass flex h-11 touch-manipulation items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold">
+                <Power size={16} className="text-sun" />
+                {t('Turn off all lights ({count})', { count: lightsOn.length })}
               </button>
             )}
             <button
@@ -807,34 +859,29 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
               id="dash-customize"
               aria-pressed={editing}
               onClick={() => {
-                setEditing((v) => !v)
                 setResetAsk(false)
+                if (editing) setEditing(false)
+                else guarded(() => setEditing(true))
               }}
               title={t('Customize the dashboard')}
-              className={`flex h-10 items-center gap-2 rounded-xl px-3 text-[13px] font-semibold ${editing ? 'bg-brand text-white hover:bg-brand-600' : 'bg-surface text-ink ring-1 ring-line hover:bg-surface-2'}`}
+              className={`flex h-11 touch-manipulation items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold ${editing ? 'bg-brand text-on-brand hover:bg-brand-600' : 'glass text-ink'}`}
             >
-              {editing ? <Check size={15} /> : <SlidersHorizontal size={15} />}
+              {editing ? <Check size={16} /> : <SlidersHorizontal size={16} />}
               {editing ? t('Done') : t('Customize')}
             </button>
-            {lightsOn.length > 0 && !editing && (
-              <button type="button" id="dash-lights-off" onClick={() => turnOffAll(lightsOn)} className="flex h-10 items-center gap-2 rounded-xl bg-sun-50 px-3 text-[13px] font-semibold text-ink ring-1 ring-sun/40">
-                <Power size={15} />
-                {t('Turn off all lights ({count})', { count: lightsOn.length })}
-              </button>
-            )}
           </div>
 
           {editing && (
-            <p id="dash-edit-hint" className="glass rounded-2xl px-4 py-3 text-[12.5px] leading-relaxed text-ink-2">
+            <p id="dash-edit-hint" className="glass rounded-3xl px-5 py-3.5 text-[13px] leading-relaxed text-ink-2">
               {t('Drag cards by the handle to change their order, hide what you do not need and pin devices with the star. The layout is saved with this home.')}
             </p>
           )}
           <div className="dash-rise grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5" style={rise(1)}>
-            {chip('chip:lights', Lightbulb, t('Lights on'), `${lightsOn.length}/${planLights.length}`, lightsOn.length > 0)}
+            {chip('chip:lights', Lightbulb, t('Lights on'), `${lightsOn.length}/${planLights.length}`, lightsOn.length > 0 && 'var(--sun)')}
             {chip('chip:temperature', Thermometer, t('Average temperature'), avgTemp == null ? '-' : `${fmt(avgTemp)}°`)}
-            {chip('chip:openings', House, t('Open doors / windows'), openings.length ? String(openings.length) : t('None'), openings.length > 0)}
-            {chip('chip:power', Zap, t('Power now'), power.length ? (totalW >= 1000 ? `${fmt(totalW / 1000, 2)} kW` : `${fmt(totalW, 0)} W`) : '-')}
-            {alarm ? chip('chip:security', Shield, t('Security'), stateLabel(alarm), alarm.state === 'triggered') : chip('chip:people', Users, t('People at home'), people.length ? `${people.filter((p) => p.state === 'home').length}/${people.length}` : '-')}
+            {chip('chip:openings', House, t('Open doors / windows'), openings.length ? String(openings.length) : t('None'), openings.length > 0 && 'var(--warn)')}
+            {chip('chip:power', Zap, t('Power now'), watts == null ? '-' : powerText(watts), Boolean(power.solar && power.solar > 50) && 'var(--ok)')}
+            {alarm ? chip('chip:security', Shield, t('Security'), stateLabel(alarm), alarm.state !== 'disarmed' && tintOf(alarm)) : chip('chip:people', Users, t('People at home'), people.length ? `${people.filter((p) => !isAway(p)).length}/${people.length}` : '-')}
           </div>
 
           {arrange(topKeys, dash?.order).map((k) => (
@@ -849,7 +896,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
             <div className="grid grid-cols-1 gap-5">
               {levels.map((l) => (
                 <div key={l.id} className="grid grid-cols-1 gap-3">
-                  {levels.length > 1 && <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-3">{levelName(l)}</p>}
+                  {levels.length > 1 && <p className="px-2 text-[14px] font-semibold text-ink-2">{levelName(l)}</p>}
                   {l.rooms.length === 0 ? (
                     <p className={`${cardCls} text-[13px] text-ink-3`}>{t('No rooms on this floor. Draw rooms in edit mode.')}</p>
                   ) : (
@@ -865,7 +912,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
                   {sideAt.get(k)!.node}
                 </CardFrame>
               ))}
-              <p className="px-1 text-[11.5px] leading-relaxed text-ink-3">
+              <p className="px-2 text-[12.5px] leading-relaxed text-ink-3">
                 {t('Click a device name to select it in the 3D view. Switch to the Edit tab to place devices in the plan.')}
               </p>
             </div>

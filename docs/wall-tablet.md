@@ -1,0 +1,114 @@
+# Homescape on a wall tablet
+
+An Android tablet on the wall can run the whole home: the screen stays on, a clock takes over while nobody touches it, open
+cards close by themselves, and a PIN keeps children and guests out of the settings. All of it is one switch, and every
+part can be changed.
+
+- [Which app to open it in](#which-app-to-open-it-in)
+- [Turning the wall tablet on](#turning-the-wall-tablet-on)
+- [Keeping the screen on](#keeping-the-screen-on)
+- [The clock](#the-clock)
+- [The PIN](#the-pin)
+- [What helps in daily use](#what-helps-in-daily-use)
+- [If the tablet is slow](#if-the-tablet-is-slow)
+
+First [install Homescape in Home Assistant](home-assistant.md) and draw your home once on a computer: the plan is stored in
+Home Assistant, so the tablet has it as soon as it signs in with **the same Home Assistant user**. (Another user starts with
+an empty plan. To give the tablet its own user, use **Plan history > Download all homes** and open that file on the tablet in
+**Edit**.)
+
+## Which app to open it in
+
+| | Good for | Know that |
+| --- | --- | --- |
+| **Home Assistant app** (Play Store) | The simplest way: already signed in, Homescape is in the sidebar | Turn on **Settings > Companion app > Other settings > Keep screen on**, and hide the sidebar in your Home Assistant profile. Assist can be typed to, not spoken to. |
+| **Fully Kiosk Browser** | A tablet that shows nothing else: starts by itself, no bars, wakes when its camera sees motion | Some functions belong to its paid Plus license, among them **Advanced Web Settings > Enable JavaScript Interface**, which lets Homescape dim the real screen at night and use the tablet's own motion detection. |
+| **Chrome** | Trying it out | Choose **Add to Home screen** in the menu: from that icon Homescape opens without the address bar. |
+
+Address for Fully Kiosk and Chrome:
+
+- with the files in `/config/www` ([option 2](home-assistant.md#option-2-files-in-configwww-and-a-webpage-dashboard)):
+  `http://homeassistant.local:8123/local/homescape/index.html`. Only Homescape shows, without Home Assistant around it.
+- with the Homescape app ([option 1](home-assistant.md#option-1-app)): open Homescape from Home Assistant's sidebar once and
+  use the address you see then.
+
+The first time, Home Assistant's own login page asks for the user and password; Homescape never sees them.
+
+## Turning the wall tablet on
+
+**Settings** (the gear at the top right; on a phone in the "More" menu) **> Wall tablet > This tablet hangs on the wall**.
+
+| Setting | With the switch on | What it does |
+| --- | --- | --- |
+| Keep the screen on | on | See [below](#keeping-the-screen-on). |
+| Clock while nobody touches it | 5 min | A large clock covers the home. |
+| What it shows | Large clock | Or **Living home**: the camera walks slowly around your home. |
+| Darker at night | on | The clock goes dark after sunset; in Fully Kiosk the screen does too. |
+| Wake it by motion | only by a touch | Pick a motion or presence sensor near the tablet: when it sees someone, the home comes back. |
+| Back to the whole home | 2 min | Open cards close and the whole home shows again. |
+| It opens with | 3D home | Or the Dashboard, and on which floor. |
+| PIN for changes | none | See [below](#the-pin). |
+
+The settings belong to the device: your phone and your computer keep their own. While someone draws the plan or watches a
+camera, the clock and the way back wait at least 15 minutes.
+
+## Keeping the screen on
+
+How it works depends on where Homescape runs; the setting says which of these it is:
+
+- **https address:** the browser is asked to keep the screen on. This is the reliable way.
+- **http address** (usual at home): browsers do not offer that call there, so a tiny silent video plays instead. This works
+  in most browsers, but not in all: if the tablet still goes dark, set the screen timeout in Android's display settings to
+  the longest value, or use one of the next two.
+- **Home Assistant app:** use its own **Keep screen on** as well.
+- **Fully Kiosk Browser:** its own settings decide.
+
+Keep the tablet plugged in. If it offers a battery protection (charging up to 80 %), turn it on: a battery that is always
+full ages quickly.
+
+## The clock
+
+It shows the time, the weather with the coming days, and up to six lines that are worth knowing right now: what needs a look,
+running timers, the newest message of Home Assistant, the next event, music, open doors and windows, lights, the alarm, who
+is home. The text moves a little every minute, so nothing burns into the screen, and the 3D home rests to save power.
+
+It goes away
+
+- on a touch: that touch does nothing else, no light is switched by accident,
+- when the chosen sensor sees someone,
+- when someone rings the doorbell (the live picture opens),
+- when the alarm goes off or a timer rings.
+
+## The PIN
+
+With a PIN, editing the plan, the settings, the connection and the homes ask for it. Lights and devices stay free for
+everyone. A second switch also asks for it before a lock is opened, the garage or a gate is raised and the alarm is turned
+off. Once entered, it is not asked again until nobody has touched the tablet for a few minutes.
+
+It is a child lock of this one browser, **not** a protection of your home: whoever can open Home Assistant in another way does
+not need it. Locks and alarms that ask for a code in Home Assistant still ask for it. If you want a tablet that cannot open
+the front door at all, give it a Home Assistant user of its own and leave the lock out of its plan.
+
+If you forget it, clear the site data of the browser: the plan comes back from Home Assistant.
+
+## What helps in daily use
+
+- **Hold for what matters:** locks, garage doors, gates and turning the alarm off need a press of about a second, so a touch
+  in passing opens nothing.
+- **Cameras:** a press on a camera shows its live picture; it can be made small and stay beside the home.
+- **What needs a look:** a chip at the top left when a window is open while the heating runs, the garage has been open for a
+  while, a battery is low, a plant wants water or water runs where it should not.
+- **Timers** of Home Assistant start with one touch (1 to 30 minutes) and ring on the tablet. Create one under **Settings >
+  Devices & services > Helpers > Timer**.
+- **Lists and calendars:** the shopping list and the family calendar of Home Assistant have a chip and a card on the Dashboard.
+- **Assist:** write to it in the search (the magnifier). The microphone shows only in Chrome on an https address.
+- **Messages:** persistent notifications of your automations ("The washing machine is done") appear on the screen and on the
+  clock until someone dismisses them.
+- **Updates:** a wall tablet loads a new version by itself while nobody uses it.
+
+## If the tablet is slow
+
+Homescape measures how fast the tablet draws and lowers the picture quality by itself (**Settings > Appearance > Picture
+quality > Auto**). **Lite** draws no shadows and no constant animation. **Large clock** instead of **Living home** lets the
+tablet rest and stay cool. A tablet with Android 10 or newer and an up-to-date Chrome (or Android System WebView) is a good
+start; very old ones may not draw 3D at all: the app then says so, with what to try.

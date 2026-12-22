@@ -4,10 +4,13 @@ import { AMERICAN_NAME, americanLayout } from '@/demo/american'
 import { findAmericanHome, openAmericanHome } from '@/demo/demoHomes'
 import { homeDir, homeLayout, switchHomeAnimated } from './homeSwitch'
 import { blockText, useSync } from '@/ha/planSync'
+import { guarded } from './pin'
 import { usePlanHistory } from './planHistoryState'
 import { useHa } from '@/ha/store'
 import { activeHomeId, activeLevel, homesOf, levelName, useLayout } from '@/model/layoutStore'
-import { type RoofMode, type RoofStyle, useView } from '@/scene/camera'
+import { ROOF_STYLES } from '@/model/houseLook'
+import { type RoofMode, useView } from '@/scene/camera'
+import { useHouseLook } from './useHouseLook'
 import { floorNumber, t, tn } from '@/i18n'
 import { buildingBase, isApartment } from '@/model/apartment'
 
@@ -16,11 +19,6 @@ const ROOF_MODES: [RoofMode, string][] = [
   ['auto', t('Auto')],
   ['on', t('Always')],
   ['off', t('Hidden')],
-]
-/** Roof styles: tiled hip roof, flat concrete roof (with parapet) */
-const ROOF_STYLES: [RoofStyle, string][] = [
-  ['tile', t('Tiled')],
-  ['concrete', t('Concrete')],
 ]
 
 /*
@@ -51,8 +49,8 @@ function useDismiss(open: boolean, close: () => void) {
 }
 
 // Below 1280 px the top bar is full: long home and floor names are cut with an ellipsis
-const trigger = 'flex h-9 max-w-[116px] xl:max-w-[180px] items-center gap-1.5 rounded-xl border border-line bg-surface px-2 text-[12.5px] font-semibold text-ink-2 hover:text-ink sm:px-2.5'
-const menu = 'glass absolute left-0 top-[calc(100%+8px)] z-50 grid w-[290px] gap-1 rounded-2xl p-2'
+const trigger = 'flex h-10 max-w-[124px] xl:max-w-[190px] touch-manipulation items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold text-ink hover:bg-surface-2 sm:px-3'
+const menu = 'pop-in glass absolute left-0 top-[calc(100%+8px)] z-50 grid w-[290px] gap-1 rounded-2xl p-2'
 const row = (on: boolean) => `group flex min-h-10 items-center gap-2 rounded-xl px-2.5 text-left text-[13px] ${on ? 'bg-brand-50 font-semibold text-brand' : 'text-ink hover:bg-surface-2'}`
 const iconBtn = 'grid size-7 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface hover:text-ink'
 /** Button waiting for confirmation (deletes on the second click): red. A separate class because the hover colors of iconBtn overrode the red and left a white icon on white. */
@@ -98,13 +96,13 @@ export function HomeSwitcher() {
   return (
     <div ref={ref} className="relative">
       <button type="button" id="home-switcher" className={trigger} onClick={() => setOpen((o) => !o)} aria-expanded={open} title={t('Homes: switch or add a new home')}>
-        <House size={15} className="shrink-0 text-brand" />
+        <House size={17} className="shrink-0 text-ink-2 sm:hidden" />
         <span className="hidden truncate sm:inline">{current.name}</span>
         <ChevronDown size={14} className="hidden shrink-0 text-ink-3 sm:block" />
       </button>
       {open && (
         <div className={menu} role="menu" aria-label={t('Homes')}>
-          <p className="px-2 pb-1 pt-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-ink-3">{t('Homes')}</p>
+          <p className="px-2 pb-1 pt-0.5 text-[12px] font-semibold text-ink-3">{t('Homes')}</p>
           {homes.map((h) =>
             editing === h.id ? (
               <div key={h.id} className="flex items-center gap-1 px-1">
@@ -131,7 +129,7 @@ export function HomeSwitcher() {
                   {h.id === homeId ? <Check size={15} className="shrink-0" /> : <House size={15} className="shrink-0 text-ink-3" />}
                   <span className="truncate">{h.name}</span>
                 </button>
-                <button type="button" className={iconBtn} title={t('Rename')} onClick={() => setEditing(h.id)}>
+                <button type="button" className={iconBtn} title={t('Rename')} onClick={() => guarded(() => setEditing(h.id))}>
                   <Pencil size={13} />
                 </button>
                 {homes.length > 1 && (
@@ -140,7 +138,7 @@ export function HomeSwitcher() {
                     className={confirm === h.id ? confirmBtn : iconBtn}
                     title={confirm === h.id ? t('Click again to delete') : t('Delete home')}
                     onClick={() => {
-                      if (confirm !== h.id) return setConfirm(h.id)
+                      if (confirm !== h.id) return guarded(() => setConfirm(h.id))
                       L().deleteHome(h.id)
                       setConfirm(null)
                       useHa.setState({ notice: t('"{name}" deleted.', { name: h.name }) })
@@ -168,7 +166,7 @@ export function HomeSwitcher() {
               />
             </div>
           ) : (
-            <button type="button" id="home-add" className={row(false)} onClick={() => setAdding(true)}>
+            <button type="button" id="home-add" className={row(false)} onClick={() => guarded(() => setAdding(true))}>
               <Plus size={15} className="text-brand" />
               {t('Add a new home')}
             </button>
@@ -192,7 +190,7 @@ export function HomeSwitcher() {
             id="plan-history-open"
             onClick={() => {
               setOpen(false)
-              usePlanHistory.setState({ open: true })
+              guarded(() => usePlanHistory.setState({ open: true }))
             }}
             className="mx-1 mt-1 flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[12px] font-semibold text-brand hover:bg-surface-2"
           >
@@ -232,7 +230,7 @@ function ExampleHomes({ resetAsk, setResetAsk, close }: { resetAsk: boolean; set
   }
   return (
     <>
-      <p className="px-2 pb-1 pt-2 font-mono text-[10px] font-medium uppercase tracking-wider text-ink-3">{t('Example homes')}</p>
+      <p className="px-2 pb-1 pt-2 text-[12px] font-semibold text-ink-3">{t('Example homes')}</p>
       <div className={row(false)}>
         <button type="button" id="home-demo-american" className="flex min-h-10 min-w-0 flex-1 items-center gap-2" onClick={() => open(false)} title={t('Example home that uses every item: for testing and trying things out')}>
           <Sparkles size={15} className="shrink-0 text-brand" />
@@ -267,8 +265,7 @@ export function FloorSwitcher() {
   const mode = useLayout((s) => s.mode)
   const lower = useView((s) => s.lowerFloors)
   const roof = useView((s) => s.roof)
-  const homeId = useLayout((s) => activeHomeId(s))
-  const roofStyle = useView((s) => s.roofStyle[homeId] ?? 'tile')
+  const { roof: roofStyle } = useHouseLook()
   // A flat (apartment mode) has no roof: no roof settings; its floors count from the building's ground floor
   const flat = useLayout((s) => isApartment(s.layout))
   const base = useLayout((s) => buildingBase(s.layout))
@@ -294,14 +291,14 @@ export function FloorSwitcher() {
   return (
     <div ref={ref} className="relative">
       <button type="button" id="floor-switcher" className={trigger} onClick={() => setOpen((o) => !o)} aria-expanded={open} title={t('Floors: switch or add a floor')}>
-        <Layers size={15} className="shrink-0 text-brand" />
+        <Layers size={16} className="shrink-0 text-ink-3" />
         <span className="hidden truncate sm:inline">{levelName(active)}</span>
-        {levels.length > 1 && <span className="rounded-md bg-surface-2 px-1 font-mono text-[10.5px] text-ink-3">{levels.length}</span>}
+        {levels.length > 1 && <span className="rounded-md bg-surface-2 px-1 text-[10.5px] text-ink-3">{levels.length}</span>}
         <ChevronDown size={14} className="hidden shrink-0 text-ink-3 sm:block" />
       </button>
       {open && (
         <div className={menu} role="menu" aria-label={t('Floors')}>
-          <p className="px-2 pb-1 pt-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-ink-3">{t('Floors')}</p>
+          <p className="px-2 pb-1 pt-0.5 text-[12px] font-semibold text-ink-3">{t('Floors')}</p>
           {sorted.map((l) =>
             editing === l.id ? (
               <div key={l.id} className="flex items-center gap-1 px-1">
@@ -324,7 +321,7 @@ export function FloorSwitcher() {
                     setOpen(false)
                   }}
                 >
-                  <span className="grid size-6 shrink-0 place-items-center rounded-md bg-surface-2 font-mono text-[11px] font-semibold">{(l.elevation ?? 0) + base === 0 ? t('G') : (l.elevation ?? 0) + base < 0 ? t('B{number}', { number: -((l.elevation ?? 0) + base) }) : floorNumber((l.elevation ?? 0) + base)}</span>
+                  <span className="grid size-6 shrink-0 place-items-center rounded-md bg-surface-2 text-[11px] font-semibold">{(l.elevation ?? 0) + base === 0 ? t('G') : (l.elevation ?? 0) + base < 0 ? t('B{number}', { number: -((l.elevation ?? 0) + base) }) : floorNumber((l.elevation ?? 0) + base)}</span>
                   <span className="truncate">{levelName(l)}</span>
                   <span className="ml-auto shrink-0 text-[11px] font-normal text-ink-3">{tn(l.rooms.length, '{count} room', '{count} rooms')}</span>
                 </button>
@@ -380,7 +377,7 @@ export function FloorSwitcher() {
                     role="radio"
                     aria-checked={roof === m}
                     onClick={() => useView.getState().setRoof(m)}
-                    className={`min-h-8 flex-1 rounded-lg text-[12px] font-semibold ${roof === m ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
+                    className={`min-h-8 flex-1 rounded-lg text-[12px] font-semibold ${roof === m ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
                   >
                     {label}
                   </button>
@@ -396,10 +393,10 @@ export function FloorSwitcher() {
                     id={`roof-style-${m}`}
                     role="radio"
                     aria-checked={roofStyle === m}
-                    onClick={() => useView.getState().setRoofStyle(activeHomeId(useLayout.getState()), m)}
-                    className={`min-h-8 flex-1 rounded-lg text-[12px] font-semibold ${roofStyle === m ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
+                    onClick={() => useLayout.getState().setLook({ roof: m })}
+                    className={`min-h-8 flex-1 rounded-lg text-[12px] font-semibold ${roofStyle === m ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
                   >
-                    {label}
+                    {t(label)}
                   </button>
                 ))}
               </div>

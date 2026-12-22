@@ -3,10 +3,11 @@ import { isStreetSurface } from '@/model/geometry'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { useView } from '@/scene/camera'
 import { t } from '@/i18n'
+import { RoomIcon } from './RoomIcon'
 import { fmt, type RoomStats } from './useHome'
 import { useWheelScrollX } from './useWheelScrollX'
 
-/** Bottom bar: rooms; a click selects the room and moves the camera there */
+/** Bottom bar: rooms; a click selects the room and moves the camera there. A room's icon glows while a light is on in it. */
 export default function RoomBar({ stats }: { stats: Record<string, RoomStats> }) {
   const level = useLayout((s) => activeLevel(s))
   const selection = useLayout((s) => s.selection)
@@ -16,40 +17,44 @@ export default function RoomBar({ stats }: { stats: Record<string, RoomStats> })
   const rooms = (level?.rooms ?? []).filter((r) => !isStreetSurface(r))
   // The room list is a horizontal row: a plain mouse wheel scrolls it sideways (ui/useWheelScrollX.ts)
   const row = useWheelScrollX<HTMLDivElement>()
+  const whole = selection === null
 
   return (
-    <nav className="glass pointer-events-auto absolute inset-x-3 bottom-3 z-30 flex items-center gap-2 rounded-2xl px-2.5 py-2 lg:inset-x-4 lg:bottom-4">
+    <nav aria-label={t('Rooms')} className="glass pointer-events-auto absolute inset-x-2 bottom-2 z-30 flex items-center gap-1 rounded-[28px] p-1 sm:inset-x-4 sm:bottom-4">
       <button
         type="button"
         onClick={() => {
           select(null)
           request({ kind: 'house' })
         }}
-        className="flex h-10 shrink-0 items-center gap-2 rounded-xl bg-brand px-3 text-[13px] font-semibold text-white hover:bg-brand-600"
+        className={`flex h-12 shrink-0 touch-manipulation items-center gap-2 rounded-full px-3.5 text-[13.5px] font-semibold transition-colors ${whole ? 'bg-ink text-surface' : 'text-ink-2 hover:bg-surface-2 hover:text-ink'}`}
         title={t('Whole home')}
       >
-        <House size={16} />
+        <House size={18} />
         <span className="hidden sm:inline">{t('Whole home')}</span>
       </button>
-      <div ref={row} data-wheel-row="rooms" className="flex min-w-0 flex-1 gap-2 overflow-x-auto [scrollbar-width:none]">
+      <div ref={row} data-wheel-row="rooms" className="flex min-w-0 flex-1 gap-1 overflow-x-auto rounded-full [scrollbar-width:none]">
         {rooms.map((r) => {
           const s = stats[r.id]
           const active = selection?.type === 'room' && selection.id === r.id
+          const lit = Boolean(s?.lightsOn)
           return (
             <button
               key={r.id}
               type="button"
+              data-room-button={r.id}
+              data-lit={lit || undefined}
               onClick={() => {
                 select({ type: 'room', id: r.id })
                 request({ kind: 'room', id: r.id })
               }}
-              className={`flex h-10 shrink-0 items-center gap-2 rounded-xl border px-3 text-[13px] transition-colors ${
-                active ? 'border-brand bg-brand-50 text-brand' : 'border-line bg-surface text-ink-2 hover:text-ink'
-              }`}
+              className={`flex h-12 shrink-0 touch-manipulation items-center gap-2.5 rounded-full pl-1.5 pr-4 text-[13.5px] transition-colors ${active ? 'bg-ink text-surface' : 'text-ink hover:bg-surface-2'}`}
             >
-              <span className={`size-2 rounded-full ${s?.lightsOn ? 'bg-sun shadow-[0_0_8px] shadow-sun' : 'bg-line'}`} />
+              <span className={`grid size-9 shrink-0 place-items-center rounded-full ${lit ? 'bg-sun text-on-sun' : active ? 'bg-surface/15' : 'bg-surface-2 text-ink-2'}`}>
+                <RoomIcon room={r} size={18} />
+              </span>
               <span className="font-semibold">{r.name}</span>
-              {s?.temp != null && <span className="font-mono text-[12px] tabular-nums text-ink-3">{fmt(s.temp)}°</span>}
+              {s?.temp != null && <span className={`text-[13px] tabular-nums ${active ? 'opacity-75' : 'text-ink-2'}`}>{fmt(s.temp)}°</span>}
             </button>
           )
         })}

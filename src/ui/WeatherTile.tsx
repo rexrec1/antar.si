@@ -1,9 +1,14 @@
-import { Check, Cloud, CloudFog, CloudHail, CloudLightning, CloudMoon, CloudRain, CloudRainWind, CloudSnow, CloudSun, type LucideIcon, type LucideProps, Moon, Snowflake, Sun, Wind, Zap } from 'lucide-react'
-import { createElement, useEffect, useRef, useState } from 'react'
+import { Check } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { useHa } from '@/ha/store'
-import { currentWeather, SKIES, skyLabel, type Sky, useWeather, useWeatherPref, weatherEntities, weatherEntity } from '@/ha/weather'
+import { currentWeather, SKIES, skyLabel, useWeather, useWeatherPref, weatherEntities, weatherEntity } from '@/ha/weather'
 import { t } from '@/i18n'
 import { useNight } from '@/scene/useNight'
+import { chipClass } from './chip'
+import { tick } from './haptics'
+import { Forecast } from './Forecast'
+import { Popover } from './Popover'
+import { SkyIcon } from './SkyIcon'
 
 /*
  * The "Weather" tile in the top row (ha/weather.ts, scene/Weather.tsx): the state and temperature of the Home Assistant
@@ -12,23 +17,6 @@ import { useNight } from '@/scene/useNight'
  * in the "More" menu of the top bar.
  */
 
-const ICON: Record<Sky, LucideIcon> = {
-  clear: Sun,
-  partly: CloudSun,
-  cloudy: Cloud,
-  rain: CloudRain,
-  pour: CloudRainWind,
-  thunder: Zap,
-  storm: CloudLightning,
-  snow: Snowflake,
-  sleet: CloudSnow,
-  hail: CloudHail,
-  fog: CloudFog,
-  wind: Wind,
-}
-const skyIcon = (sky: Sky, night: boolean) => (night && sky === 'clear' ? Moon : night && sky === 'partly' ? CloudMoon : ICON[sky])
-/** Icon of a weather (the moon instead of the sun at night) */
-const SkyIcon = ({ sky, night, ...props }: { sky: Sky; night: boolean } & LucideProps) => createElement(skyIcon(sky, night), props)
 
 /** Entity choice and preview list (the tile's popover, and the menu on narrow screens) */
 export function WeatherPicker({ onPick }: { onPick?: () => void }) {
@@ -46,12 +34,12 @@ export function WeatherPicker({ onPick }: { onPick?: () => void }) {
   )
   const all = list ? list.split('\n').map((l) => l.split('\t') as [string, string]) : []
   const chip = (on: boolean) =>
-    `flex min-h-10 items-center gap-2 rounded-xl px-2.5 text-left text-[12.5px] touch-manipulation pointer-coarse:min-h-11 ${on ? 'bg-brand text-white' : 'bg-surface-2 text-ink hover:bg-line'}`
+    `flex min-h-10 items-center gap-2 rounded-xl px-2.5 text-left text-[12.5px] touch-manipulation pointer-coarse:min-h-11 ${on ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink hover:bg-line'}`
   return (
     <div className="grid gap-3" data-weather-picker>
       {all.length > 1 && (
         <div className="grid gap-1">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">{t('Weather entity')}</p>
+          <p className="text-[12px] font-semibold text-ink-2">{t('Weather entity')}</p>
           {all.map(([id, name]) => {
             const on = (w.entity?.entity_id ?? null) === id
             return (
@@ -71,7 +59,7 @@ export function WeatherPicker({ onPick }: { onPick?: () => void }) {
         </div>
       )}
       <div className="grid gap-1.5">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">{t('Weather in the scene')}</p>
+        <p className="text-[12px] font-semibold text-ink-2">{t('Weather in the scene')}</p>
         <button
           type="button"
           data-weather-sky="auto"
@@ -114,43 +102,38 @@ export function WeatherTile() {
   const w = useWeather()
   const night = useNight()
   const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    window.addEventListener('pointerdown', onDown, true)
-    return () => window.removeEventListener('pointerdown', onDown, true)
-  }, [open])
+  const ref = useRef<HTMLButtonElement>(null)
   const label = skyLabel(w.sky)
-  // Without a weather entity in Home Assistant (and no preview) the scene stays clear
-  const value = w.preview ? label : !w.entity ? '-' : w.temperature != null ? `${Math.round(w.temperature)}${w.unit}` : label
-  const sub = w.preview ? t('preview') : !w.entity ? t('no entity in HA, preview') : w.temperature != null ? label : 'Home Assistant'
+  // Without a weather entity in Home Assistant (and no preview) the scene stays clear and the chip is just its icon
+  const value = w.preview ? label : !w.entity ? null : w.temperature != null ? `${Math.round(w.temperature)}${w.unit}` : label
+  const sub = w.preview ? t('preview') : w.entity && w.temperature != null ? label : null
   return (
-    <div ref={ref} className="relative">
+    <>
       <button
+        ref={ref}
         type="button"
         id="kpi-weather"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          tick()
+          setOpen((o) => !o)
+        }}
         aria-expanded={open}
         title={t('Weather: the scene follows the weather in Home Assistant')}
-        className="glass flex items-center gap-2.5 rounded-2xl py-2 pl-2 pr-3 text-left xl:gap-3 xl:py-2.5 xl:pl-2.5 xl:pr-4"
+        className={`${chipClass} ${value ? '' : '!pr-2'}`}
       >
-        <div className={`grid size-9 place-items-center rounded-xl xl:size-11 ${w.preview ? 'bg-brand text-white' : 'icon-tile'}`}>
-          <SkyIcon sky={w.sky} night={night} className="size-[18px] xl:size-5" strokeWidth={2.2} />
-        </div>
-        <div className="leading-tight">
-          <p className="text-[12px] font-medium text-ink-2">{t('Weather')}</p>
-          <p className="font-mono text-[16px] font-semibold tabular-nums xl:text-[19px]">{value}</p>
-          <p className="hidden text-[11px] text-ink-3 xl:block">{sub}</p>
-        </div>
+        <span className={`grid size-9 shrink-0 place-items-center rounded-full ${w.preview ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2'}`}>
+          <SkyIcon sky={w.sky} night={night} size={18} strokeWidth={2.2} />
+        </span>
+        <span className="sr-only">{t('Weather')} </span>
+        {value && <span className="text-[15px] font-semibold tabular-nums">{value}</span>}
+        {sub && <span className="hidden max-w-28 truncate text-[13px] text-ink-2 sm:inline">{sub}</span>}
       </button>
       {open && (
-        <div className="glass absolute left-0 top-[calc(100%+8px)] w-[340px] max-w-[calc(100vw-32px)] rounded-2xl p-3" role="dialog" aria-label={t('Weather')}>
+        <Popover anchor={ref} onClose={() => setOpen(false)} label={t('Weather')} width={380}>
+          <Forecast />
           <WeatherPicker />
-        </div>
+        </Popover>
       )}
-    </div>
+    </>
   )
 }

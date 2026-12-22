@@ -2,60 +2,96 @@
 
 /*
  * Homescape UI tokens. The single source of truth is DESIGN.md.
- * Day: pastel isometric. Night: the dark counterpart of the same language (main[data-night]).
+ * Neutral glass over the 3D home: white frosted cards by day, graphite at night (main[data-night]); color belongs to the
+ * devices (warm light, blue cold, green safe, red alarm).
  */
 :root {
   /* Right panel (written by ui/panelState.ts > applyPanelVars): space it takes on the right, its width, height of the bottom card on narrow screens */
   --panel: 408px;
   --panel-w: 380px;
   --sheet: 50%;
-  --ground: #e9ebf8;
-  --surface: rgb(255 255 255 / 0.9);
+  --ground: #e6e8ea;
+  --surface: rgb(255 255 255 / 0.76);
   --surface-solid: #ffffff;
-  --surface-2: #f5f6fd;
-  --ink: #1b2042;
-  --ink-2: #555c7e;
-  --ink-3: #8d93ae;
-  --line: #e3e6f3;
-  --brand: #3f56e0;
-  --brand-600: #3346c4;
-  --brand-50: #eef0ff;
-  --brand-100: #dfe3ff;
-  --sun: #f5c04a;
-  --sun-50: #fff6df;
-  --ok: #1f9d63;
-  --ok-50: #e3f6ec;
-  --warn: #c77700;
-  --warn-50: #fdf0dc;
-  --miss: #e2564b;
-  --miss-50: #fde9e7;
-  --glass-border: rgb(255 255 255 / 0.95);
-  --shadow: 0 1px 2px rgb(27 32 66 / 0.06), 0 12px 32px rgb(27 32 66 / 0.08);
+  --surface-2: #f0f1f4;
+  --ink: #15171c;
+  --ink-2: #50555f;
+  --ink-3: #737883;
+  --line: #e2e4e9;
+  --brand: #3d5afe;
+  --brand-600: #2c46dc;
+  --brand-50: #edf0ff;
+  --brand-100: #dce2ff;
+  --on-brand: #ffffff;
+  --sun: #f7b52c;
+  --sun-50: #fff2d4;
+  --on-sun: #2b1d00;
+  --ok: #16915a;
+  --ok-50: #dff5ea;
+  --warn: #b96a00;
+  --warn-50: #fdeed6;
+  --miss: #dc4437;
+  --miss-50: #fde7e4;
+  /* Device colors (ui/tints.ts): heating, cooling, covers, media, moving air, cameras */
+  --heat: #f4642e;
+  --cool: #2f80ff;
+  --cover: #0f9f8f;
+  --media: #8451f0;
+  --air: #1098b8;
+  /* Lines and bars of the history charts (ui/HistoryChart.tsx): the same hues, in steps that read well as thin marks */
+  --chart: #3d5afe;
+  --chart-heat: #f4642e;
+  --chart-cool: #2f80ff;
+  /* Where power comes from (ui/EnergyFlow.tsx): sun, wind, battery, grid; told apart with every kind of color vision */
+  --from-sun: #e08c00;
+  --from-wind: #0a93b8;
+  --from-battery: #5a9216;
+  --from-grid: #5b62e8;
+  --glass-border: rgb(255 255 255 / 0.7);
+  --glass-blur: 22px;
+  --shadow: 0 1px 1px rgb(17 20 28 / 0.05), 0 10px 34px rgb(17 20 28 / 0.12);
+  --knob: #ffffff;
 }
 
-[data-night="true"] {
-  --ground: #10142b;
-  --surface: rgb(27 33 66 / 0.86);
-  --surface-solid: #1b2142;
-  --surface-2: #232a52;
-  --ink: #eef0ff;
-  --ink-2: #b4bae0;
-  --ink-3: #8088b4;
-  --line: #2e3663;
-  --brand: #8a97ff;
-  --brand-600: #a4aeff;
-  --brand-50: #262e60;
-  --brand-100: #313a78;
-  --sun: #ffc94d;
-  --sun-50: #3a3016;
-  --ok: #4fd08a;
-  --ok-50: #143524;
-  --warn: #ffb648;
-  --warn-50: #3a2a10;
-  --miss: #ff7d72;
-  --miss-50: #3d1c1c;
-  --glass-border: rgb(255 255 255 / 0.08);
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.35);
+[data-night='true'],
+body[data-night='1'] {
+  --ground: #11141a;
+  --surface: rgb(25 27 33 / 0.74);
+  --surface-solid: #1b1d23;
+  --surface-2: #282b33;
+  --ink: #f4f5f7;
+  --ink-2: #b7bbc5;
+  --ink-3: #8b909c;
+  --line: #32353f;
+  --brand: #93a5ff;
+  --brand-600: #aebbff;
+  --brand-50: #272d49;
+  --brand-100: #333c66;
+  --on-brand: #0f1430;
+  --sun: #ffc650;
+  --sun-50: #3b2f14;
+  --on-sun: #2b1d00;
+  --ok: #4fd394;
+  --ok-50: #15362a;
+  --warn: #ffb74a;
+  --warn-50: #3b2a11;
+  --miss: #ff7a6d;
+  --miss-50: #42201d;
+  --heat: #ff8a58;
+  --cool: #62a5ff;
+  --cover: #3ccfbe;
+  --media: #ae8bff;
+  --air: #4ac7e4;
+  --chart: #6b82ff;
+  --chart-heat: #e8703c;
+  --chart-cool: #3f8ef5;
+  --from-sun: #d08a10;
+  --from-wind: #1597b5;
+  --from-battery: #5f9a1f;
+  --from-grid: #6f74ef;
+  --glass-border: rgb(255 255 255 / 0.09);
+  --shadow: 0 1px 1px rgb(0 0 0 / 0.35), 0 12px 36px rgb(0 0 0 / 0.42);
+  --knob: #f4f5f7;
   color-scheme: dark;
 }
 
@@ -72,8 +108,10 @@
   --color-brand-600: var(--brand-600);
   --color-brand-50: var(--brand-50);
   --color-brand-100: var(--brand-100);
+  --color-on-brand: var(--on-brand);
   --color-sun: var(--sun);
   --color-sun-50: var(--sun-50);
+  --color-on-sun: var(--on-sun);
   --color-ok: var(--ok);
   --color-ok-50: var(--ok-50);
   --color-warn: var(--warn);
@@ -82,6 +120,11 @@
   --color-miss-50: var(--miss-50);
   --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Softer corners: cards 22 px, tiles and buttons 14 px, small buttons 10 px */
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 22px;
+  --radius-3xl: 28px;
 }
 
 html,
@@ -110,16 +153,16 @@ body {
 }
 /*
  * App opened from the home screen (iPad): the status bar is transparent (index.html > black-translucent, white text) and
- * the page starts under it. The body color fills the gap of the bar's height (safe-area-inset-top): at night the same dark
- * navy as the top bar, by day the dark blue of the logo (the white clock stays readable). The app has full height below.
+ * the page starts under it. The body color fills the gap of the bar's height (safe-area-inset-top): the night sky at night,
+ * graphite by day (the white clock stays readable). The app has full height below.
  */
 body[data-standalone='1'] {
   box-sizing: border-box;
   padding-top: env(safe-area-inset-top);
-  background: #3346c4;
+  background: #2b2f38;
 }
 body[data-standalone='1'][data-night='1'] {
-  background: #151b38;
+  background: #11141a;
 }
 body[data-standalone='1'] main.h-dvh {
   height: 100%;
@@ -137,13 +180,21 @@ canvas {
 
 .glass {
   background: var(--surface);
-  backdrop-filter: blur(14px);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.5);
   border: 1px solid var(--glass-border);
   box-shadow: var(--shadow);
   color: var(--ink);
 }
 
-/* Lite mode: the frosted glass blur is recomputed on every 3D frame; use a flat surface instead. */
+/*
+ * The frosted glass blur is recomputed on every 3D frame, which costs a tablet more than the scene saves: only High picture
+ * quality has it (body[data-glass], App.tsx). Otherwise the cards are nearly solid, in lite mode solid.
+ */
+body[data-glass='0'] .glass,
+body[data-glass='0'] .backdrop-blur {
+  backdrop-filter: none;
+  background: color-mix(in srgb, var(--surface-solid) 94%, transparent);
+}
 body[data-lite='1'] .glass,
 body[data-lite='1'] .backdrop-blur {
   backdrop-filter: none;
@@ -151,8 +202,14 @@ body[data-lite='1'] .backdrop-blur {
 }
 
 .icon-tile {
-  background: linear-gradient(160deg, var(--brand-50), var(--brand-100));
-  color: var(--brand);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+/* An icon in the color of what its device does (ui/tints.ts): a soft disc of the same color behind it */
+.tinted {
+  background: color-mix(in srgb, var(--tint) 18%, transparent);
+  color: color-mix(in srgb, var(--tint) 86%, var(--ink));
 }
 
 /* ⌥ / ⇧ held: rotate cursor */
@@ -168,8 +225,59 @@ body[data-pan='1'][data-grabbing='1'] canvas {
   cursor: grabbing !important;
 }
 
+/* Fine sliders (sizes in edit mode, sound levels): a thin track with a round knob; big device sliders are ui/BigSlider.tsx */
 input[type='range'] {
-  accent-color: var(--brand);
+  -webkit-appearance: none;
+  appearance: none;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+}
+input[type='range']::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line);
+}
+input[type='range']::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line);
+}
+input[type='range']::-moz-range-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--brand);
+}
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+  border-radius: 999px;
+  border: 5px solid var(--brand);
+  background: var(--knob);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+}
+input[type='range']::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 5px solid var(--brand);
+  background: var(--knob);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+}
+input[type='range']:disabled {
+  opacity: 0.5;
+}
+
+/* Big sliders: the filled part follows changes smoothly, except under the finger */
+.fill-slide {
+  transition: clip-path 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+[data-dragging='1'] .fill-slide {
+  transition: none;
 }
 
 :focus-visible {
@@ -218,6 +326,32 @@ textarea.field-bare:focus-visible {
   from {
     opacity: 0;
     transform: translateY(14px) scale(0.985);
+  }
+}
+.dash-back {
+  background: color-mix(in srgb, var(--ground) 84%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(1.3);
+  backdrop-filter: blur(28px) saturate(1.3);
+}
+/* Without the frosted glass (weaker graphics chips) the backdrop is nearly solid */
+body[data-glass='0'] .dash-back,
+body[data-lite] .dash-back {
+  background: color-mix(in srgb, var(--ground) 97%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* Small windows (chip lists, the tool list, help) open growing slightly from their button */
+/* A card over other cards: without the blur nothing may shine through its text */
+body[data-glass='0'] .pop-in {
+  background: var(--surface-solid);
+}
+.pop-in {
+  animation: pop-in 170ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
   }
 }
 .dash-in {
@@ -278,5 +412,139 @@ textarea.field-bare:focus-visible {
   .panel-body,
   .panel-body :where(.grid) {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Live cameras (ui/CameraViewer.tsx): the window grows out of the camera that was clicked; the live dot breathes */
+@keyframes cam-in {
+  from {
+    opacity: 0;
+    transform: scale(0.25);
+  }
+}
+.cam-in {
+  animation: cam-in 320ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+.cam-shade {
+  animation: dash-fade-in 220ms ease-out both;
+}
+@keyframes live-dot {
+  50% {
+    opacity: 0.35;
+  }
+}
+.live-dot {
+  animation: live-dot 1.6s ease-in-out infinite;
+}
+@keyframes ring-shake {
+  0%,
+  60%,
+  100% {
+    transform: rotate(0);
+  }
+  10%,
+  30%,
+  50% {
+    transform: rotate(16deg);
+  }
+  20%,
+  40% {
+    transform: rotate(-16deg);
+  }
+}
+.ring-shake {
+  animation: ring-shake 1.2s ease-in-out infinite;
+  transform-origin: 50% 10%;
+}
+
+/*
+ * The clock of a wall tablet (ui/Saver.tsx): dark by day too, so the digits are bright and the screen glares at nobody;
+ * nearly black at night. Over the living home there is no background: only the interface fades away.
+ */
+@keyframes saver-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes saver-out {
+  to {
+    opacity: 0;
+  }
+}
+.saver-in {
+  animation: saver-in 800ms ease both;
+}
+.saver-out {
+  animation: saver-out 420ms ease both;
+}
+.saver-day {
+  background: radial-gradient(120% 90% at 78% 8%, #3b4660 0%, #242b3b 42%, #151922 100%);
+}
+.saver-night {
+  background: radial-gradient(120% 90% at 78% 8%, #141823 0%, #0a0c12 45%, #050609 100%);
+}
+#saver .tinted {
+  background: color-mix(in oklab, var(--tint) 30%, transparent);
+  color: color-mix(in oklab, var(--tint) 55%, #fff);
+}
+main > :not([data-scene]) {
+  transition: opacity 600ms ease;
+}
+body[data-saver='home'] main > :not([data-scene]) {
+  opacity: 0;
+}
+
+/* A wrong PIN (ui/PinPad.tsx): the dots shake their head */
+@keyframes pin-wrong {
+  20% {
+    transform: translateX(-9px);
+  }
+  40% {
+    transform: translateX(8px);
+  }
+  60% {
+    transform: translateX(-5px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+.pin-wrong {
+  animation: pin-wrong 340ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cam-in,
+  .cam-shade,
+  .live-dot,
+  .ring-shake,
+  .pin-wrong {
+    animation: none;
+  }
+}
+
+/* Power on its way (ui/EnergyFlow.tsx): a dot travels from --fx, --fy to --tx, --ty */
+@keyframes power-dot {
+  0% {
+    transform: translate(var(--fx), var(--fy));
+    opacity: 0;
+  }
+  18%,
+  82% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--tx), var(--ty));
+    opacity: 0;
+  }
+}
+.power-dot {
+  animation: power-dot linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Standing dots, closer together toward the side the power goes to */
+  .power-dot {
+    animation: none;
+    transform: translate(var(--sx), var(--sy));
   }
 }

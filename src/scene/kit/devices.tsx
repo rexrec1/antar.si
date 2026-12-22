@@ -1,11 +1,11 @@
 import { Billboard } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { deviceClass, domainOf, friendlyName, isActive, lightColor, lightLevel, num } from '@/ha/derive'
+import { deviceClass, domainOf, isActive, lightColor, lightLevel, num } from '@/ha/derive'
 import { isSocketEntity, SOCKET_DOMAINS, socketCount } from '@/model/bindings'
-import { isSashSensor, sashesOpen } from '@/model/sashes'
-import { BEAM, consoleModel, hingedDoorWidth, OPENING_DOOR_H, OPENING_FULL_H, STRIP_PITCH, STRIP_WALL_Y, stripWidth, WALL_OPENING, WINDOW_BOTTOM, windowSize } from '@/model/catalog'
+import { isSashMotor, isSashSensor, sashesOpen } from '@/model/sashes'
+import { BEAM, consoleModel, hingedDoorWidth, OPENING_DOOR_H, OPENING_FULL_H, OUTER_SHADE_COLOR, STRIP_PITCH, STRIP_WALL_Y, stripWidth, WALL_OPENING, WINDOW_BOTTOM, windowSize } from '@/model/catalog'
 import { APERTURE_INSET, inRoom, roomAt, WALL_CUT_H, WALL_H, WALL_IN, WALL_INNER_H, wallRuns, HALF_WALL_H, type Side } from '@/model/geometry'
 import { roofView } from '../camera'
 import { activeLevel, useLayout } from '@/model/layoutStore'
@@ -13,10 +13,14 @@ import type { Room } from '@/model/types'
 import { useView } from '../camera'
 import { doorKey, useDoorTraffic } from '../doorTraffic'
 import { markShadows } from '../frame'
-import { Airflow, Glow, Mist, MusicNotes, Ripple, Spin, StripGlow, useAmbient, useEased, useLitMaterial, Wash } from './effects'
+import { entitiesOf, useRecent } from './common'
+import { Airflow, Glow, Mist, MusicNotes, Spin, StripGlow, useAmbient, useEased, useLitMaterial, useWhole, Wash } from './effects'
 import { C } from './palette'
 import { bandGlowTexture, glowTexture, siriTexture, softRectTexture, woodGrainTexture } from './textures'
-import { Ball, Box, Cyl, mat } from './primitives'
+import { Sconce } from './lamps'
+import { Ball, Box, Cyl, mat, ring, Shape, shape } from './primitives'
+import { OuterShade } from './shutters'
+import { pane } from './surface'
 import { gainOf, monitorOn, type Visual } from './visual'
 import { useFilm } from './film'
 import { useScreen } from './screens'
@@ -32,57 +36,17 @@ const DIM = '#9aa0b8'
 
 /* ---------- lights ---------- */
 
-export function Pendant({ v }: P) {
-  const bulb = useLitMaterial(C.offWhite, v.on, v.color, v.level)
-  return (
-    <group>
-      <Cyl r={0.08} h={0.04} position={[0, 2.58, 0]} color={C.white} shadow={false} />
-      <Cyl r={0.008} h={0.5} position={[0, 2.33, 0]} color={C.ink} shadow={false} />
-      <Cyl r={0.34} rTop={0.12} h={0.24} position={[0, 2.0, 0]} color={v.unavailable ? DIM : C.white} />
-      <Ball r={0.09} position={[0, 1.88, 0]} material={bulb} shadow={false} />
-    </group>
-  )
-}
-
-export function FloorLamp({ v }: P) {
-  const shade = useLitMaterial(C.sunPale, v.on, v.color, v.level, 0.9)
-  return (
-    <group>
-      <Cyl r={0.17} h={0.04} position={[0, 0.02, 0]} color={C.ink} />
-      <Cyl r={0.02} h={1.48} position={[0, 0.76, 0]} color={C.ink} />
-      <Cyl r={0.26} rTop={0.16} h={0.3} position={[0, 1.6, 0]} material={shade} />
-    </group>
-  )
-}
-
-export function DeskLamp({ v }: P) {
-  const head = useLitMaterial(C.sun, v.on, v.color, v.level, 1)
-  return (
-    <group>
-      <Cyl r={0.08} h={0.025} position={[0, 0.012, 0]} color={C.ink} />
-      <Cyl r={0.012} h={0.32} position={[0, 0.17, -0.02]} rotation={[0.25, 0, 0]} color={C.ink} shadow={false} />
-      <Cyl r={0.09} rTop={0.04} h={0.12} position={[0, 0.33, 0.06]} rotation={[0.6, 0, 0]} material={head} />
-    </group>
-  )
-}
-
+/** Wall light: an indoor sconce (kit/lamps.tsx) or a lantern, gooseneck, up/down light or bulkhead for an outside wall (Item.variant) */
 export function WallLight({ v }: P) {
-  const shade = useLitMaterial(C.white, v.on, v.color, v.level, 1.2)
-  // Lanterns and sconces for an outside wall (Item.variant); the indoor light is the original one
-  if ((v.opts.variant ?? 'indoor') !== 'indoor') return <OutdoorWallLight v={v} bulb={shade} />
-  return (
-    <group>
-      <Box size={[0.14, 0.2, 0.03]} position={[0, 1.95, -0.08]} color={v.opts.body ?? C.steel} shadow={false} />
-      <Cyl r={0.13} rTop={0.08} h={0.18} position={[0, 2.0, 0.02]} material={shade} />
-    </group>
-  )
+  return (v.opts.variant ?? 'indoor') === 'indoor' ? <Sconce v={v} /> : <OutdoorWallLight v={v} />
 }
 
 /** Outdoor wall light: a traditional, modern or farmhouse lantern, a gooseneck, an up/down sconce or a bulkhead. */
-function OutdoorWallLight({ v, bulb }: P & { bulb: THREE.Material }) {
+function OutdoorWallLight({ v }: P) {
+  const bulb = useLitMaterial(C.white, v.on, v.color, v.level, 1.2)
   const variant = v.opts.variant ?? 'traditional'
   const frame = v.opts.body ?? '#26282c'
-  const glass = mat('#dce8ed', { opacity: 0.15, roughness: 0.15 })
+  const glass = pane('#dce8ed', 0.12)
   const lantern = variant === 'traditional' || variant === 'modern' || variant === 'farmhouse'
   return (
     <group position={[0, 2.0, 0]}>
@@ -282,7 +246,7 @@ function stripSegments(room: Room, rooms: Room[]) {
  * In the placement ghost and in thumbnails the room is unknown, so a len × len2 rectangle is drawn.
  */
 export function CeilingStrip({ v }: P) {
-  const rooms = useLayout((s) => activeLevel(s)?.rooms)
+  const rooms = useLayout((s) => (s.layout?.levels.find((l) => l.id === v.at?.level) ?? activeLevel(s))?.rooms)
   const at = v.at
   const room = at && rooms ? roomAt(rooms, at.x, at.z) : undefined
   const segs = useMemo(() => (room && rooms ? stripSegments(room, rooms) : null), [room, rooms])
@@ -368,17 +332,6 @@ export function CeilingStrip({ v }: P) {
   )
 }
 
-export function MirrorLight({ v }: P) {
-  const bar = useLitMaterial(C.white, v.on, v.color, v.level, 1.8)
-  return (
-    <group>
-      <Box size={[0.62, 0.82, 0.03]} position={[0, 1.45, -0.07]} material={mat(C.glass, { roughness: 0.1, metalness: 0.3 })} shadow={false} />
-      <Box size={[0.66, 0.86, 0.02]} position={[0, 1.45, -0.085]} color={C.steel} shadow={false} />
-      <Box size={[0.5, 0.04, 0.06]} position={[0, 1.92, -0.04]} material={bar} />
-    </group>
-  )
-}
-
 /* ---------- devices ---------- */
 
 /** Panel center height (m): above the stand base for a TV on a stand, above the floor for a wall TV. */
@@ -395,7 +348,7 @@ export function Tv({ v }: P) {
   const py = wall ? TV_WALL_Y : TV_STAND_Y
   const tv = tvScreenOf(v)
   // A film plays on the screen when on (kit/film.ts); the frame freezes when paused
-  const screen = useFilm(tv.on, tv.paused, mat(C.screenOff, { roughness: 0.25 }), Math.abs((v.at?.x ?? 0) * 3.1 + (v.at?.z ?? 0) * 1.7))
+  const screen = useFilm(tv.on, tv.paused, mat(C.screenOff, { roughness: 0.1 }), Math.abs((v.at?.x ?? 0) * 3.1 + (v.at?.z ?? 0) * 1.7))
   const back = backlightOf(v, tv.on)
   return (
     <group>
@@ -403,12 +356,14 @@ export function Tv({ v }: P) {
         <Box size={[0.36, 0.26, 0.03]} position={[0, py, -0.12]} color={C.inkSoft} shadow={false} />
       ) : (
         <>
-          <Box size={[0.26, 0.04, 0.16]} position={[0, 0.02, -0.06]} color={C.ink} />
-          <Box size={[0.06, 0.14, 0.04]} position={[0, 0.11, -0.08]} color={C.ink} />
+          <Box size={[0.42, 0.01, 0.2]} position={[0, 0.005, -0.05]} color={C.ink} radius={0.004} />
+          <Box size={[0.09, 0.18, 0.018]} position={[0, 0.09, -0.1]} color={C.ink} radius={0.004} />
         </>
       )}
-      <Box size={[1.42, 0.82, 0.05]} position={[0, py, -0.08]} color={C.ink} radius={0.015} />
-      <Box size={[1.34, 0.74, 0.01]} position={[0, py, -0.05]} material={screen} shadow={false} />
+      {/* a thin panel with the electronics in a flat box behind it */}
+      <Box size={[0.8, 0.34, 0.03]} position={[0, py - 0.14, -0.1]} color={C.inkSoft} radius={0.012} shadow={false} />
+      <Box size={[1.42, 0.82, 0.024]} position={[0, py, -0.073]} color={C.ink} radius={0.008} />
+      <Box size={[1.4, 0.788, 0.004]} position={[0, py + 0.006, -0.0605]} material={screen} shadow={false} />
       {back && <TvBacklight {...back} night={v.night} y={py} />}
     </group>
   )
@@ -559,42 +514,67 @@ export function Console({ v }: P) {
 
 export function Monitor({ v }: P) {
   // When on, a blurry desktop: editor and browser windows, scrolling lines (kit/screens.ts)
-  const screen = useScreen(monitorOn(v), 1, mat(C.screenOff, { roughness: 0.25 }), Math.abs((v.at?.x ?? 0) * 3.1 + (v.at?.z ?? 0) * 1.7))
+  const screen = useScreen(monitorOn(v), 1, mat(C.screenOff, { roughness: 0.1 }), Math.abs((v.at?.x ?? 0) * 3.1 + (v.at?.z ?? 0) * 1.7))
+  const alu = mat('#c9cbce', { metalness: 0.45, roughness: 0.35 })
   return (
     <group>
-      <Box size={[0.22, 0.02, 0.16]} position={[0, 0.01, 0]} color={C.ink} />
-      <Box size={[0.04, 0.22, 0.04]} position={[0, 0.12, -0.03]} color={C.ink} />
-      <Box size={[0.66, 0.38, 0.03]} position={[0, 0.38, -0.02]} color={C.ink} radius={0.01} />
-      <Box size={[0.62, 0.34, 0.01]} position={[0, 0.38, 0.0]} material={screen} shadow={false} />
+      <Box size={[0.24, 0.008, 0.17]} position={[0, 0.004, -0.01]} material={alu} radius={0.003} />
+      <Box size={[0.045, 0.3, 0.012]} position={[0, 0.155, -0.055]} material={alu} radius={0.004} />
+      <Box size={[0.3, 0.16, 0.024]} position={[0, 0.38, -0.035]} material={alu} radius={0.01} shadow={false} />
+      <Box size={[0.66, 0.385, 0.018]} position={[0, 0.38, -0.014]} color={C.ink} radius={0.006} />
+      <Box size={[0.645, 0.368, 0.004]} position={[0, 0.381, -0.0045]} material={screen} shadow={false} />
     </group>
   )
 }
 
+/** Wall-mounted air conditioner: the flap opens while it runs, air streams out, the light shows heating or cooling */
 export function AcUnit({ v }: P) {
   const heating = v.state === 'heat' || v.attrs.hvac_action === 'heating'
-  const body = v.unavailable ? mat(DIM) : mat(C.white)
-  const led = useLitMaterial(C.steel, v.on, heating ? C.heat : C.cool, 1, 2)
+  const body = mat(v.unavailable ? DIM : C.white, { roughness: 0.42 })
+  const led = useLitMaterial('#d9dade', v.on, heating ? C.heat : C.cool, 1, 2)
+  const flap = useRef<THREE.Group>(null)
+  useFollow(
+    v.on ? 1 : 0,
+    (f) => {
+      if (flap.current) flap.current.rotation.x = 0.25 + f * 0.85
+    },
+    'ac',
+  )
   return (
     <group>
-      <Box size={[1, 0.3, 0.22]} position={[0, 2.18, -0.04]} material={body} radius={0.06} />
-      <Box size={[0.86, 0.025, 0.02]} position={[0, 2.06, 0.075]} color={C.steel} shadow={false} />
-      <Box size={[0.08, 0.02, 0.01]} position={[0.38, 2.24, 0.075]} material={led} shadow={false} />
+      <Box size={[1, 0.29, 0.2]} position={[0, 2.18, -0.04]} material={body} radius={0.045} />
+      {/* front panel seam, outlet and its flap */}
+      <Box size={[0.9, 0.003, 0.012]} position={[0, 2.108, 0.056]} color="#c9cacc" shadow={false} />
+      <Box size={[0.84, 0.045, 0.05]} position={[0, 2.055, 0.03]} color="#3a3d43" radius={0.012} shadow={false} />
+      <group ref={flap} position={[0, 2.075, 0.058]}>
+        <Box size={[0.84, 0.007, 0.055]} position={[0, -0.022, 0]} rotation={[Math.PI / 2, 0, 0]} material={body} shadow={false} />
+      </group>
+      <Box size={[0.05, 0.008, 0.006]} position={[0.4, 2.16, 0.059]} material={led} shadow={false} />
       <Airflow active={v.on} color={heating ? C.heat : C.cool} y={2.02} />
     </group>
   )
 }
 
+/** Panel radiator: a flat ribbed front, a grille on top and a thermostat valve; warm while it heats */
 export function Radiator({ v }: P) {
   const heating = v.on && (v.attrs.hvac_action === 'heating' || v.domain === 'switch' || v.attrs.hvac_action == null)
-  const fins = useLitMaterial(C.white, heating, C.heat, 0.5, 0.6)
+  const front = useLitMaterial(v.unavailable ? DIM : C.white, heating, '#ffb48c', 0.35, 0.45)
+  const led = useLitMaterial('#c9cacc', v.bound && !v.unavailable, heating ? C.heat : '#cfe0ff', heating ? 1 : 0.3, 2)
   return (
     <group>
-      {Array.from({ length: 8 }, (_, i) => (
-        <Box key={i} size={[0.1, 0.6, 0.08]} position={[-0.42 + i * 0.12, 0.45, 0]} material={fins} radius={0.02} />
+      <Box size={[0.94, 0.6, 0.05]} position={[0, 0.45, 0.005]} material={front} radius={0.012} />
+      {Array.from({ length: 13 }, (_, i) => (
+        <Box key={i} size={[0.03, 0.54, 0.008]} position={[-0.42 + i * 0.07, 0.45, 0.032]} material={front} radius={0.003} shadow={false} />
       ))}
-      <Box size={[0.98, 0.04, 0.05]} position={[0, 0.77, 0]} color={C.steel} shadow={false} />
-      <Box size={[0.98, 0.04, 0.05]} position={[0, 0.13, 0]} color={C.steel} shadow={false} />
-      {heating && <Glow position={[0, 0.5, 0.25]} color={C.heat} opacity={v.night ? 0.6 : 0.3} size={1.3} />}
+      {Array.from({ length: 19 }, (_, i) => (
+        <Box key={i} size={[0.03, 0.006, 0.07]} position={[-0.432 + i * 0.048, 0.756, -0.002]} color="#d3d4d6" shadow={false} />
+      ))}
+      {/* valve with its thermostat head, pipes down to the floor */}
+      <Cyl r={0.009} h={0.14} position={[0.45, 0.09, 0]} color="#c9cacc" segments={12} shadow={false} />
+      <Cyl r={0.009} h={0.14} position={[0.41, 0.09, 0]} color="#c9cacc" segments={12} shadow={false} />
+      <Cyl r={0.024} h={0.07} position={[0.49, 0.68, 0.01]} rotation={[0, 0, Math.PI / 2]} color={C.white} segments={24} shadow={false} />
+      <Cyl r={0.0245} h={0.006} position={[0.505, 0.68, 0.01]} rotation={[0, 0, Math.PI / 2]} material={led} segments={24} shadow={false} />
+      {heating && <Glow position={[0, 0.5, 0.25]} color={C.heat} opacity={v.night ? 0.5 : 0.2} size={1.3} />}
     </group>
   )
 }
@@ -706,103 +686,30 @@ export function Diffuser({ v }: P) {
   )
 }
 
-/** Privacy mode switch of a desk camera (when on, the lens turns down). Matches entity ids and names in several languages. */
-const PRIVACY = new RegExp(
-  ['privacy', 'privat', 'gizlilik', 'mahremiyet', 'privacidad', 'confidentialit', 'privé', 'riservatezza', 'prywatno', 'приватн', 'конфиденц', 'プライバシー', '프라이버시', '개인정보', '隐私', '隱私', 'गोपनीयता'].join('|'),
-  'i',
-)
-
-/**
- * Desk camera (indoor pan/tilt camera like the Tapo C200): base, body, ball head, dark face, lens, status light. Live
- * when the bound camera entity is available or its plug is on: green light; while recording or streaming the light is red
- * and the head pans slowly left and right. With the privacy switch on, the head turns the lens down. At night while live,
- * infrared dots around the lens.
- */
-export function DeskCamera({ v }: P) {
-  const color = v.opts.body ?? '#f4f4f6'
-  // The main entity may be the camera (on when available), a plug (when on) or the privacy switch; related entities count too.
-  const mainPrivacy = v.domain === 'switch' && PRIVACY.test(String(v.attrs.friendly_name ?? ''))
-  const priv = v.related.find((e) => domainOf(e.entity_id) === 'switch' && PRIVACY.test(`${e.entity_id} ${friendlyName(e)}`))
-  const privacy = priv ? isActive(priv) : mainPrivacy && v.on
-  const camEnt = v.related.find((e) => domainOf(e.entity_id) === 'camera')
-  const camUp = (state: string) => !['unavailable', 'unknown', 'off'].includes(state)
-  const power = v.domain === 'camera' ? camUp(v.state) : v.domain === 'switch' && !mainPrivacy ? v.on : Boolean(camEnt && camUp(camEnt.state))
-  const live = v.bound && power && !privacy
-  const camState = v.domain === 'camera' ? v.state : (camEnt?.state ?? '')
-  const recording = live && (camState === 'recording' || camState === 'streaming')
-  const tiltTarget = privacy ? 1.4 : 0.12
-  const [tilt0] = useState(tiltTarget)
-  const pan = useRef<THREE.Group>(null)
-  const head = useRef<THREE.Group>(null)
-  const invalidate = useThree((s) => s.invalidate)
-  useAmbient(recording)
-  useEffect(() => invalidate(), [tiltTarget, recording, invalidate])
-  useFrame((state, dt) => {
-    const p = pan.current
-    const h = head.current
-    if (!p || !h) return
-    let moving = false
-    if (recording) {
-      p.rotation.y = 0.75 * Math.sin(state.clock.elapsedTime * 0.4)
-      moving = true
-    } else if (Math.abs(p.rotation.y) > 0.0005) {
-      p.rotation.y -= p.rotation.y * Math.min(1, dt * 4)
-      moving = true
-    }
-    const d = tiltTarget - h.rotation.x
-    if (Math.abs(d) > 0.0005) {
-      h.rotation.x += d * Math.min(1, dt * 5)
-      moving = true
-    }
-    if (moving) {
-      markShadows(1)
-      if (!recording) state.invalidate()
-    }
-  })
-  const ledMat = useLitMaterial('#8d93ae', live, recording ? C.alarm : C.ok, 1, 2.5)
-  const face = mat('#16171d', { roughness: 0.35 })
-  const lens = mat('#05060a', { roughness: 0.08, metalness: 0.4 })
-  return (
-    <group>
-      <Cyl r={0.043} rTop={0.041} h={0.014} position={[0, 0.007, 0]} color={color} segments={32} />
-      <group ref={pan} position={[0, 0.014, 0]}>
-        <Cyl r={0.036} rTop={0.033} h={0.05} position={[0, 0.025, 0]} color={color} segments={32} />
-        <group ref={head} position={[0, 0.078, 0]} rotation-x={tilt0}>
-          <Ball r={0.043} detail={3} color={color} />
-          <Cyl r={0.03} h={0.012} position={[0, 0, 0.033]} rotation={[Math.PI / 2, 0, 0]} material={face} segments={32} shadow={false} />
-          <Cyl r={0.011} h={0.004} position={[0, 0.002, 0.0395]} rotation={[Math.PI / 2, 0, 0]} material={lens} segments={24} shadow={false} />
-          <Ball r={0.0045} position={[0.002, 0.004, 0.0405]} color="#33457a" shadow={false} />
-          <Ball r={0.0026} position={[0.018, -0.017, 0.0392]} material={ledMat} shadow={false} />
-          {live &&
-            v.night &&
-            [0, 1, 2, 3].map((i) => (
-              <mesh key={i} position={[Math.cos((i * Math.PI) / 2 + 0.78) * 0.019, 0.002 + Math.sin((i * Math.PI) / 2 + 0.78) * 0.019, 0.0394]} userData={{ selectionAid: true }}>
-                <circleGeometry args={[0.0018, 10]} />
-                <meshBasicMaterial color="#c4303a" toneMapped={false} />
-              </mesh>
-            ))}
-        </group>
-      </group>
-    </group>
-  )
-}
-
 const fanSpeed = (v: Visual) => (v.on ? 6 + (Number(v.attrs.percentage ?? 60) / 100) * 14 : 0)
 
-/** Fan head: motor, three blades (spinning when on), guard ring. Front at +z. */
+/** Fan head: motor, blades (spinning when on), a wire guard. Front at +z. */
 function FanHead({ speed, scale = 1 }: { speed: number; scale?: number }) {
   return (
     <group scale={scale}>
-      <Cyl r={0.06} h={0.14} rotation={[Math.PI / 2, 0, 0]} color={C.white} />
+      <Cyl r={0.055} rTop={0.045} h={0.13} position={[0, 0, -0.01]} rotation={[Math.PI / 2, 0, 0]} color={C.white} segments={32} />
       <Spin speed={speed}>
-        {[0, 1, 2].map((i) => (
-          <Box key={i} size={[0.07, 0.32, 0.01]} position={[Math.sin((i * 2 * Math.PI) / 3) * 0.16, Math.cos((i * 2 * Math.PI) / 3) * 0.16, 0.08]} rotation={[0, 0, (-i * 2 * Math.PI) / 3]} color={C.brandLight} shadow={false} />
+        {[0, 1, 2, 3, 4].map((i) => (
+          <group key={i} rotation-z={(i * 2 * Math.PI) / 5}>
+            <Box size={[0.11, 0.24, 0.006]} position={[0.02, 0.17, 0.08]} rotation={[0, 0.42, -0.12]} color="#d4d6d9" radius={0.003} shadow={false} />
+          </group>
         ))}
+        <Cyl r={0.05} h={0.05} position={[0, 0, 0.09]} rotation={[Math.PI / 2, 0, 0]} color={C.white} segments={32} shadow={false} />
       </Spin>
-      <mesh position={[0, 0, 0.1]}>
-        <torusGeometry args={[0.34, 0.01, 6, 32]} />
-        <meshStandardMaterial color={C.steel} />
-      </mesh>
+      <Shape g={ring(0.33, 0.008, 56)} position={[0, 0, 0.08]} color={C.ink} />
+      {[0.12, 0.2, 0.27].map((r) => (
+        <Shape key={r} g={ring(r, 0.0025, 48, 5)} position={[0, 0, 0.135]} color={C.ink} shadow={false} />
+      ))}
+      {Array.from({ length: 8 }, (_, i) => (
+        <group key={i} rotation-z={(i / 8) * Math.PI}>
+          <Box size={[0.004, 0.62, 0.004]} position={[0, 0, 0.133]} color={C.ink} shadow={false} />
+        </group>
+      ))}
     </group>
   )
 }
@@ -1046,14 +953,15 @@ export function HomePod({ v }: P) {
   )
 }
 
+/** Smart plug in its socket; a ring of light while on */
 export function Plug({ v }: P) {
-  const led = useLitMaterial('#8d93ae', v.on, C.ok, 1, 2.5)
+  const led = useLitMaterial('#c9cacc', v.on, C.ok, 1, 2.2)
   return (
     <group>
-      <Box size={[0.13, 0.13, 0.025]} position={[0, 0.32, -0.05]} color={C.white} radius={0.015} />
-      <Box size={[0.08, 0.08, 0.06]} position={[0, 0.32, -0.01]} color={C.offWhite} radius={0.02} />
-      <Ball r={0.012} position={[0.035, 0.355, 0.025]} material={led} shadow={false} />
-      {v.on && <Glow position={[0.035, 0.355, 0.05]} color={C.ok} opacity={v.night ? 0.8 : 0.4} size={0.18} />}
+      <Box size={[0.13, 0.13, 0.012]} position={[0, 0.32, -0.054]} color={C.white} radius={0.005} />
+      <Cyl r={0.044} rTop={0.04} h={0.055} position={[0, 0.32, -0.022]} rotation={[Math.PI / 2, 0, 0]} color={C.white} segments={40} />
+      <Shape g={ring(0.036, 0.003, 44)} position={[0, 0.32, 0.006]} material={led} shadow={false} />
+      {v.on && <Glow position={[0, 0.32, 0.03]} color={C.ok} opacity={v.night ? 0.6 : 0.25} size={0.22} />}
     </group>
   )
 }
@@ -1131,67 +1039,17 @@ export function PowerStrip({ v }: P) {
   )
 }
 
+/** Glass touch switch: a line of light, warm while on; the remote of a dimmer lights for a moment after a press */
 export function WallSwitch({ v }: P) {
-  const led = useLitMaterial('#8d93ae', v.on, C.sun, 1, 2.5)
+  const event = entitiesOf(v).find((e) => domainOf(e.entity_id) === 'event')
+  const pressed = useRecent(event?.state, 5000)
+  const on = v.on || pressed
+  const led = useLitMaterial('#9da3ad', on, C.sun, 1, 2.2)
   return (
     <group>
-      <Box size={[0.1, 0.1, 0.02]} position={[0, 1.2, -0.06]} color={C.white} radius={0.01} />
-      <Box size={[0.05, 0.06, 0.015]} position={[0, 1.2, -0.045]} rotation={[v.on ? -0.18 : 0.18, 0, 0]} color={C.offWhite} shadow={false} />
-      <Ball r={0.008} position={[0, 1.24, -0.04]} material={led} shadow={false} />
-    </group>
-  )
-}
-
-export function Camera({ v }: P) {
-  const ledRef = useRef<THREE.Mesh>(null)
-  useAmbient(v.on)
-  useFrame(({ clock }) => {
-    if (ledRef.current) ledRef.current.visible = v.on && Math.sin(clock.elapsedTime * 4) > -0.2
-  })
-  return (
-    <group position={[0, 2.3, 0]}>
-      <Box size={[0.06, 0.06, 0.08]} position={[0, 0, -0.06]} color={C.white} shadow={false} />
-      <group rotation={[0.45, 0, 0]}>
-        <Box size={[0.13, 0.11, 0.18]} position={[0, -0.03, 0.04]} color={C.white} radius={0.03} />
-        <Cyl r={0.035} h={0.02} position={[0, -0.03, 0.135]} rotation={[Math.PI / 2, 0, 0]} color={C.ink} shadow={false} />
-        <mesh ref={ledRef} position={[0.045, 0.005, 0.135]}>
-          <sphereGeometry args={[0.009, 8, 8]} />
-          <meshBasicMaterial color={C.alarm} toneMapped={false} />
-        </mesh>
-      </group>
-    </group>
-  )
-}
-
-const DOCK = new THREE.Vector3(0, 0, 0.22)
-
-export function RobotVacuum({ v }: P) {
-  const body = useRef<THREE.Group>(null)
-  const invalidate = useThree((s) => s.invalidate)
-  useAmbient(v.on)
-  useEffect(() => invalidate(), [v.on, invalidate])
-  useFrame((state) => {
-    const g = body.current
-    if (!g) return
-    if (v.on) {
-      const t = state.clock.elapsedTime * 0.5
-      g.position.set(Math.sin(t) * 0.8, 0, Math.cos(t * 0.7) * 0.6 + 0.6)
-      g.rotation.y = t
-      markShadows(1)
-    } else if (g.position.distanceToSquared(DOCK) > 1e-5) {
-      // Returning to the dock: request frames until it arrives.
-      g.position.lerp(DOCK, 0.1)
-      markShadows(1)
-      state.invalidate()
-    }
-  })
-  return (
-    <group>
-      <Box size={[0.36, 0.12, 0.12]} position={[0, 0.06, -0.06]} color={C.ink} radius={0.03} />
-      <group ref={body} position={[0, 0, 0.22]}>
-        <Cyl r={0.17} h={0.08} position={[0, 0.04, 0]} color={C.white} />
-        <Cyl r={0.06} h={0.02} position={[0, 0.09, 0.02]} color={v.on ? C.ok : C.steel} shadow={false} />
-      </group>
+      <Box size={[0.088, 0.088, 0.012]} position={[0, 1.2, -0.063]} material={mat(C.white, { roughness: 0.12 })} radius={0.006} />
+      <Box size={[0.036, 0.004, 0.003]} position={[0, 1.18, -0.0565]} material={led} shadow={false} />
+      {on && v.night && <Glow position={[0, 1.18, -0.04]} color={C.sun} opacity={0.4} size={0.14} />}
     </group>
   )
 }
@@ -1280,41 +1138,38 @@ export function StickVacuum({ v }: P) {
   )
 }
 
+/** Alarm panel: a black glass keypad on the wall; the ring shows the state (green disarmed, red armed, amber in between) */
 export function AlarmPanel({ v }: P) {
   const color = v.state === 'disarmed' ? C.ok : v.state === 'triggered' ? C.alarm : v.state.startsWith('armed') ? C.alarm : C.warn
-  const screen = useLitMaterial(C.screenOff, v.bound && !v.unavailable, color, 0.8, 1.5)
+  const live = v.bound && !v.unavailable
+  const light = useLitMaterial('#5a5d64', live, color, 0.8, 1.8)
+  const key = useLitMaterial('#3b3e46', live, '#e9ecf5', 0.4, 0.5)
+  const triggered = v.state === 'triggered'
+  const halo = useRef<THREE.Group>(null)
+  useAmbient(triggered)
+  useFrame(({ clock }) => {
+    if (triggered && halo.current) halo.current.scale.setScalar(0.8 + 0.3 * Math.sin(clock.elapsedTime * 6))
+  })
   return (
     <group>
-      <Box size={[0.2, 0.28, 0.03]} position={[0, 1.45, -0.06]} color={C.white} radius={0.02} />
-      <Box size={[0.15, 0.07, 0.01]} position={[0, 1.53, -0.04]} material={screen} shadow={false} />
-      {[0, 1, 2].map((r) => [0, 1, 2].map((c) => <Box key={`${r}${c}`} size={[0.03, 0.025, 0.01]} position={[-0.045 + c * 0.045, 1.44 - r * 0.04, -0.04]} color={C.steel} shadow={false} />))}
-      {v.state === 'triggered' && <Glow position={[0, 1.5, 0.1]} color={C.alarm} opacity={0.8} size={0.9} />}
+      <Box size={[0.2, 0.28, 0.016]} position={[0, 1.45, -0.066]} color={C.white} radius={0.008} />
+      <Box size={[0.188, 0.268, 0.004]} position={[0, 1.45, -0.0565]} material={mat('#101116', { roughness: 0.08 })} radius={0.002} shadow={false} />
+      <Shape g={ring(0.034, 0.0035, 44)} position={[0, 1.52, -0.054]} material={light} shadow={false} />
+      <Box size={[0.016, 0.014, 0.002]} position={[0, 1.516, -0.054]} material={light} radius={0.001} shadow={false} />
+      <Shape g={ring(0.0055, 0.0015, 20, 6)} position={[0, 1.525, -0.054]} material={light} shadow={false} />
+      {[0, 1, 2, 3].map((r) =>
+        [0, 1, 2].map((c) => <Cyl key={`${r}${c}`} r={0.006} h={0.002} position={[-0.045 + c * 0.045, 1.455 - r * 0.034, -0.054]} rotation={[Math.PI / 2, 0, 0]} material={key} segments={16} shadow={false} />),
+      )}
+      {triggered && (
+        <group ref={halo} position={[0, 1.5, 0.1]}>
+          <Glow position={[0, 0, 0]} color={C.alarm} opacity={0.8} size={0.9} />
+        </group>
+      )}
     </group>
   )
 }
 
-/* ---------- sensors ---------- */
-
-export function MotionSensor({ v }: P) {
-  const lens = useLitMaterial(C.white, v.on, C.alarm, 0.6, 1.5)
-  return (
-    <group>
-      <Box size={[0.08, 0.08, 0.05]} position={[0, 2.25, -0.06]} color={C.white} radius={0.02} />
-      <Ball r={0.03} position={[0, 2.24, -0.02]} material={lens} shadow={false} />
-      <Ripple active={v.on} color={C.brand} at={[0, 0.03, 1.1]} />
-    </group>
-  )
-}
-
-export function TempSensor({ v }: P) {
-  const screen = useLitMaterial(C.screenOff, v.bound && !v.unavailable, '#b8c4ff', 0.4, 1)
-  return (
-    <group>
-      <Box size={[0.09, 0.09, 0.025]} position={[0, 1.4, -0.065]} color={C.white} radius={0.015} />
-      <Box size={[0.06, 0.04, 0.005]} position={[0, 1.41, -0.05]} material={screen} shadow={false} />
-    </group>
-  )
-}
+/* ---------- sensors (more in kit/sensors.tsx) ---------- */
 
 export function VibrationSensor({ v }: P) {
   const g = useRef<THREE.Group>(null)
@@ -1348,6 +1203,7 @@ function useWallHeight(ref: React.RefObject<THREE.Group | null>, interior: boole
   const invalidate = useThree((s) => s.invalidate)
   const innerFull = useView((s) => s.innerWalls === 'full')
   useEffect(() => invalidate(), [interior, innerFull, invalidate])
+  useWhole(h, FULL_H, apply)
   useFrame((state, dt) => {
     const { camera } = state
     const g = ref.current
@@ -1458,9 +1314,9 @@ function WallOpening({ v }: P) {
   return (
     <group ref={root}>
       <group ref={tall}>
-        <Box size={[0.06, H, 0.24]} position={[-W / 2, H / 2, EDGE_Z]} color={C.white} />
-        <Box size={[0.06, H, 0.24]} position={[W / 2, H / 2, EDGE_Z]} color={C.white} />
-        {!full && <Box size={[W + 0.06, 0.06, 0.24]} position={[0, H - 0.03, EDGE_Z]} color={C.white} />}
+        <Box size={[0.04, H, 0.13]} position={[-W / 2, H / 2, EDGE_Z]} color={C.white} />
+        <Box size={[0.04, H, 0.13]} position={[W / 2, H / 2, EDGE_Z]} color={C.white} />
+        {!full && <Box size={[W + 0.04, 0.04, 0.13]} position={[0, H - 0.02, EDGE_Z]} color={C.white} />}
         {v.edit && (
           <mesh geometry={unitCube} material={openingHit} position={[0, H / 2, EDGE_Z]} scale={[W - 0.06, H, 0.1]} userData={{ selectionAid: true }} />
         )}
@@ -1473,14 +1329,16 @@ function WallOpening({ v }: P) {
   )
 }
 
-/** Aluminium of a sliding glass door's frame and panels */
-const ALU = '#3a4150'
+/** Anthracite aluminium of window frames, sliding doors and the front door */
+const ALU = C.entry
+/** Glass of windows and glass doors */
+const GLASS = pane()
 
 /** One panel of a sliding glass door: glass in a thin aluminium frame, w wide and h high, standing on the floor. */
-function SlidePane({ w, h, glass, alu }: { w: number; h: number; glass: THREE.Material; alu: THREE.Material }) {
+function SlidePane({ w, h, alu }: { w: number; h: number; alu: THREE.Material }) {
   return (
     <group>
-      <Box size={[w - 0.06, h - 0.06, 0.012]} position={[0, h / 2, 0]} material={glass} shadow={false} />
+      <Box size={[w - 0.06, h - 0.06, 0.012]} position={[0, h / 2, 0]} material={GLASS} shadow={false} />
       <Box size={[w, 0.05, 0.03]} position={[0, 0.025, 0]} material={alu} />
       <Box size={[w, 0.05, 0.03]} position={[0, h - 0.025, 0]} material={alu} />
       <Box size={[0.05, h, 0.03]} position={[-w / 2 + 0.025, h / 2, 0]} material={alu} />
@@ -1496,7 +1354,6 @@ function SlidePane({ w, h, glass, alu }: { w: number; h: number; glass: THREE.Ma
  * No swing arc. Cut with its wall like any door (useWallHeight).
  */
 function SlidingDoor({ v }: P) {
-  const fps = useView((s) => s.fps)
   const root = useRef<THREE.Group>(null)
   const tall = useRef<THREE.Group>(null)
   const moving = useRef<THREE.Group>(null)
@@ -1516,33 +1373,41 @@ function SlidingDoor({ v }: P) {
   useWallHeight(root, v.interior, (h) => {
     if (tall.current) tall.current.scale.y = Math.max(0.02, h / FULL_H)
   })
-  // Glass is see-through in walk mode (the garden shows), light blue from above (same as Window)
-  const glass = fps ? mat(C.glass, { opacity: 0.12, roughness: 0.05 }) : mat(C.glass, { emissive: '#9fc8ff', emissiveIntensity: 0.25, roughness: 0.2 })
-  const alu = mat(ALU, { roughness: 0.4, metalness: 0.2 })
+  const alu = mat(ALU)
   return (
     <group ref={root}>
       <group ref={tall}>
-        <Box size={[0.06, H + 0.06, 0.2]} position={[-W / 2, (H + 0.06) / 2, EDGE_Z]} material={alu} />
-        <Box size={[0.06, H + 0.06, 0.2]} position={[W / 2, (H + 0.06) / 2, EDGE_Z]} material={alu} />
-        <Box size={[W + 0.06, 0.06, 0.2]} position={[0, H + 0.03, EDGE_Z]} material={alu} />
+        <Box size={[0.05, H + 0.05, 0.15]} position={[-W / 2, (H + 0.05) / 2, EDGE_Z]} material={alu} />
+        <Box size={[0.05, H + 0.05, 0.15]} position={[W / 2, (H + 0.05) / 2, EDGE_Z]} material={alu} />
+        <Box size={[W + 0.05, 0.05, 0.15]} position={[0, H + 0.025, EDGE_Z]} material={alu} />
         <Mirror x={v.hingeRight} z={false}>
           {/* fixed panel on the far side (outer track), the moving one on the opening side (inner track, toward the room) */}
-          <group position={[W / 4, 0, EDGE_Z - 0.035]}>
-            <SlidePane w={pw} h={H} glass={glass} alu={alu} />
+          <group position={[W / 4, 0, EDGE_Z - 0.03]}>
+            <SlidePane w={pw} h={H} alu={alu} />
           </group>
-          <group ref={moving} position={[-W / 4, 0, EDGE_Z + 0.035]}>
-            <SlidePane w={pw} h={H} glass={glass} alu={alu} />
-            <Box size={[0.025, 0.3, 0.03]} position={[-pw / 2 + 0.09, 1.05, 0.03]} material={alu} />
+          <group ref={moving} position={[-W / 4, 0, EDGE_Z + 0.03]}>
+            <SlidePane w={pw} h={H} alu={alu} />
+            <Box size={[0.016, 0.42, 0.022]} position={[-pw / 2 + 0.03, 1.05, 0.026]} color={C.ink} radius={0.004} shadow={false} />
           </group>
         </Mirror>
       </group>
       {/* track in the floor between the two rooms (or in front of the house) */}
-      <Box size={[W, 0.012, v.interior ? 0.42 : 0.22]} position={[0, 0.006, EDGE_Z]} material={alu} shadow={false} />
-      {sensedOpen && <Box size={[W - 0.1, 0.01, 0.9]} position={[0, 0.008, 0.4]} material={mat(C.sun, { opacity: 0.25 })} shadow={false} />}
+      <Box size={[W, 0.01, v.interior ? 0.14 : 0.18]} position={[0, 0.005, EDGE_Z]} material={alu} shadow={false} />
+      {sensedOpen && <OpenLight w={W - 0.1} />}
     </group>
   )
 }
 
+/** Amber light on the floor in front of a door its sensor reports open */
+function OpenLight({ w }: { w: number }) {
+  return <Wash length={w} depth={1} position={[0, 0.012, EDGE_Z + WALL_IN + 0.5]} rotation={[-Math.PI / 2, 0, 0]} color={C.sun} opacity={0.55} />
+}
+
+/**
+ * Hinged door: inside the home a flush leaf (oak unless Item.body says otherwise) with a slim black lever on both sides,
+ * in a white casing; the front door anthracite with a strip of glass and a long bar outside. A bound lock shows as a round
+ * smart lock above the lever, its ring in the color of the lock's state.
+ */
 function HingedDoor({ v }: P) {
   // The cutout and collision rules use the same rough opening width; keep jamb thickness fixed.
   const width = hingedDoorWidth(v.opts.len), leafWidth = width - 0.08, half = leafWidth / 2
@@ -1554,49 +1419,97 @@ function HingedDoor({ v }: P) {
   // A person, pet or the walk mode player passing by opens the door (scene/doorTraffic.ts; does not touch HA)
   const passing = useDoorTraffic((s) => (v.at ? Boolean(s.open[doorKey(v.at.x, v.at.z)]) : false))
   const leaf = useEased(open || passing ? -Math.PI / 2 + 0.08 : 0)
-  const lockColor = lock ? (lock === 'locked' ? C.alarm : C.ok) : C.sun
+  const lockLight = useLitMaterial('#8d8f93', Boolean(lock), lock === 'locked' ? C.alarm : lock === 'jammed' ? C.warn : C.ok, 1, 2)
   useWallHeight(root, v.interior, (h) => {
     if (tall.current) tall.current.scale.y = Math.max(0.02, h / FULL_H)
   })
+  const front = !v.interior
+  const color = v.opts.body ?? (front ? ALU : '#dcb98c')
+  const frame = front ? color : C.white
+  // Outside in the leaf's own frame (Mirror turns it around when the door opens outward)
+  const out = v.swingOut ? 1 : -1
+  const hx = leafWidth - 0.065
   return (
     <group ref={root}>
       <group ref={tall}>
-        <Box size={[0.08, 2.19, 0.24]} position={[-width / 2, 1.095, EDGE_Z]} color={C.white} />
-        <Box size={[0.08, 2.19, 0.24]} position={[width / 2, 1.095, EDGE_Z]} color={C.white} />
-        <Box size={[width + 0.08, 0.08, 0.24]} position={[0, 2.19, EDGE_Z]} color={C.white} />
+        <Box size={[0.07, 2.2, 0.13]} position={[-width / 2 - 0.005, 1.1, EDGE_Z]} color={frame} />
+        <Box size={[0.07, 2.2, 0.13]} position={[width / 2 + 0.005, 1.1, EDGE_Z]} color={frame} />
+        <Box size={[width + 0.08, 0.07, 0.13]} position={[0, 2.185, EDGE_Z]} color={frame} />
         <Mirror x={v.hingeRight} z={v.swingOut}>
-          <group ref={leaf} position={[-half, 0, -0.12]}>
-            <Box size={[leafWidth, 2.12, 0.045]} position={[half, 1.06, 0]} color={C.brand} radius={0.015} />
-            <Box size={[leafWidth - 0.26, 0.78, 0.01]} position={[half, 1.5, 0.026]} color={C.brandDark} shadow={false} />
-            <Ball r={0.035} position={[leafWidth - 0.1, 1.02, 0.05]} color={lockColor} />
+          <group ref={leaf} position={[-half, 0, LEAF_Z]}>
+            {front ? (
+              <>
+                {/* two solid parts with the glass strip between them */}
+                <Box size={[leafWidth - 0.33, 2.13, 0.055]} position={[(leafWidth - 0.33) / 2, 1.07, 0]} color={color} />
+                <Box size={[0.21, 2.13, 0.055]} position={[leafWidth - 0.105, 1.07, 0]} color={color} />
+                <Box size={[0.12, 0.3, 0.055]} position={[leafWidth - 0.27, 0.155, 0]} color={color} />
+                <Box size={[0.12, 0.25, 0.055]} position={[leafWidth - 0.27, 2.01, 0]} color={color} />
+                <Box size={[0.12, 1.58, 0.014]} position={[leafWidth - 0.27, 1.095, 0]} material={FROSTED} shadow={false} />
+                <Cyl r={0.013} h={1.1} position={[hx - 0.035, 1.1, out * 0.075]} color={C.steel} segments={18} />
+                {[0.68, 1.52].map((y) => (
+                  <Cyl key={y} r={0.008} h={0.05} position={[hx - 0.035, y, out * 0.05]} rotation={[Math.PI / 2, 0, 0]} color={C.steel} segments={12} shadow={false} />
+                ))}
+                <Lever x={hx} side={-out} />
+              </>
+            ) : (
+              <>
+                <Box size={[leafWidth, 2.13, 0.04]} position={[half, 1.07, 0]} color={color} />
+                <Lever x={hx} side={1} />
+                <Lever x={hx} side={-1} />
+              </>
+            )}
+            {lock &&
+              [-1, 1].map((s) => (
+                <group key={s} position={[hx, 1.18, s * 0.034]}>
+                  <Cyl r={0.032} h={0.022} rotation={[Math.PI / 2, 0, 0]} color={C.ink} segments={32} shadow={false} />
+                  <Shape g={ring(0.024, 0.0028, 32)} position={[0, 0, s * 0.012]} material={lockLight} shadow={false} />
+                </group>
+              ))}
           </group>
         </Mirror>
       </group>
       {/* threshold: between the floors of the two rooms */}
-      <Box size={[leafWidth, 0.012, v.interior ? 0.42 : 0.22]} position={[0, 0.006, EDGE_Z]} color={C.woodFloor} shadow={false} />
+      <Box size={[leafWidth, 0.008, v.interior ? 0.1 : 0.16]} position={[0, 0.004, EDGE_Z]} color={front ? C.steel : C.inkSoft} shadow={false} />
       <Mirror x={v.hingeRight} z={v.swingOut}>
         {/* Swing arc (floor plan mark): always on interior doors, on all doors in edit mode. */}
-        {(v.interior || v.edit) && !fps && <SwingArc at={[-half, 0.012, -0.12]} r={leafWidth - 0.02} strong={v.edit} />}
-        {sensedOpen && <Box size={[leafWidth - 0.02, 0.01, leafWidth - 0.02]} position={[0, 0.008, 0.4]} material={mat(C.sun, { opacity: 0.25 })} shadow={false} />}
+        {(v.interior || v.edit) && !fps && <SwingArc at={[-half, 0.012, LEAF_Z]} r={leafWidth - 0.02} strong={v.edit} />}
+        {sensedOpen && <OpenLight w={leafWidth - 0.02} />}
       </Mirror>
+    </group>
+  )
+}
+
+/** The leaf hangs flush with the inner face of its frame */
+const LEAF_Z = -APERTURE_INSET + 0.04
+const FROSTED = pane('#e2ebef', 0.62, 0.35)
+
+/** Lever handle at x on one side of a leaf (side 1 or -1 along z), pointing back to the hinge */
+function Lever({ x, side }: { x: number; side: number }) {
+  return (
+    <group position={[x, 1.03, side * 0.024]}>
+      <Cyl r={0.024} h={0.008} rotation={[Math.PI / 2, 0, 0]} color={C.ink} segments={28} shadow={false} />
+      <Cyl r={0.008} h={0.045} position={[0, 0, side * 0.022]} rotation={[Math.PI / 2, 0, 0]} color={C.ink} segments={14} shadow={false} />
+      <Box size={[0.125, 0.017, 0.012]} position={[-0.054, 0, side * 0.044]} color={C.ink} radius={0.005} shadow={false} />
     </group>
   )
 }
 
 /** Window covering motor bound to the window (cover; main or related): opening % (current_position) and slat tilt % (current_tilt_position). */
 function coverOf(v: Visual) {
-  const e = v.domain === 'cover' ? { state: v.state, attributes: v.attrs } : v.related.find((x) => domainOf(x.entity_id) === 'cover')
+  const e = v.domain === 'cover' && !isSashMotor(v.main ?? undefined) ? { state: v.state, attributes: v.attrs } : v.related.find((x) => domainOf(x.entity_id) === 'cover' && !isSashMotor(x))
   if (!e) return null
   const st = e.state
   const pos = num(e.attributes.current_position) ?? (st === 'open' || st === 'opening' ? 100 : st === 'closing' ? 50 : 0)
   return { pos: Math.min(100, Math.max(0, pos)), tilt: num(e.attributes.current_tilt_position) }
 }
 
-/** Whether the window sash is open: from a bound window/opening sensor (a cover motor does not open the sash). */
+/** How far the window sash is open (0-1): from a bound window/opening sensor or the window's own motor (the motor of a shade does not open it). */
 function sashOpen(v: Visual) {
   const contact = (dc: string) => dc === '' || ['window', 'opening', 'door'].includes(dc)
-  if (v.domain === 'binary_sensor' && v.on && contact(String(v.attrs.device_class ?? ''))) return true
-  return v.related.some((e) => domainOf(e.entity_id) === 'binary_sensor' && contact(deviceClass(e)) && isActive(e))
+  if (v.domain === 'binary_sensor' && v.on && contact(String(v.attrs.device_class ?? ''))) return 1
+  const e = [v.main, ...v.related].find((x) => x && isSashSensor(x) && isActive(x))
+  if (!e) return 0
+  return isSashMotor(e) ? (num(e.attributes.current_position) ?? 100) / 100 : 1
 }
 
 /** Open states of a window's sash sensors in binding order (main entity first), for a double window's two sashes */
@@ -1640,16 +1553,28 @@ function useFollow(target: number, apply: (v: number) => void, reset: unknown) {
 const ZEBRA_PITCH = 0.1
 const SLAT_PITCH = 0.07
 
-/** Curtain panel: drawn 1 m wide and h tall; narrows and widens with the group scale; vertical folds as dark stripes. */
-function CurtainPanel({ fabric, fold, h }: { fabric: string; fold: string; h: number }) {
-  return (
-    <>
-      <Box size={[1, h, 0.04]} position={[0, 0, 0]} color={fabric} radius={0.015} />
-      {[-0.3, 0, 0.3].map((x) => (
-        <Box key={x} size={[0.06, h - 0.02, 0.045]} position={[x, 0, 0.002]} color={fold} shadow={false} />
-      ))}
-    </>
-  )
+/** Curtain cloth, 1 x 1 m: soft folds, a little uneven, deeper toward the hem; scaled to its size (gathered: narrower and deeper) */
+const curtain = () =>
+  shape('curtain', () => {
+    const FOLDS = 7
+    const N = FOLDS * 8
+    const ROWS = 5
+    const g = new THREE.PlaneGeometry(1, 1, N, ROWS)
+    const p = g.attributes.position as THREE.BufferAttribute
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) + 0.5
+      const t = 0.5 - p.getY(i)
+      const phase = u * FOLDS * Math.PI * 2 + 0.7 * Math.sin(u * 9.1 + 1.3)
+      const depth = (0.022 + 0.014 * t) * (1 + 0.28 * Math.sin(u * 23 + 0.5))
+      p.setZ(i, Math.sin(phase + 0.35 * t * Math.sin(u * 13)) * depth)
+    }
+    g.deleteAttribute('uv')
+    g.computeVertexNormals()
+    return g
+  })
+
+function CurtainPanel({ fabric, h }: { fabric: string; h: number }) {
+  return <Shape g={curtain()} scale={[1, h, 1]} material={mat(fabric, { double: true, roughness: 0.95, finish: 'fabric' })} />
 }
 const darker = (hex: string, k = 0.82) => `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`
 
@@ -1659,21 +1584,22 @@ const darker = (hex: string, k = 0.82) => `#${new THREE.Color(hex).multiplyScala
  * fully open); without one, the type's default. Color from Item.body.
  * 'zebra' zebra blind: comes down like a roller; opaque bands on a sheer base, current_tilt_position sets the band alignment
  * (100 aligned: bands half covered, the outside shows through the sheer gaps; 0: the bands cover the sheer).
+ * 'shutter', 'louver', 'hinged': on the outside of the wall (kit/shutters.tsx).
  * Sizes from the window: width W, bottom edge B, top edge T; curtains do not touch the floor (height offset yoff).
  */
 function Shade({ v, W, B, T, yoff }: P & { W: number; B: number; T: number; yoff: number }) {
   const type = v.opts.variant ?? 'curtain'
   const cover = coverOf(v)
-  const fabric = v.opts.body ?? C.brandLight
+  const fabric = v.opts.body ?? C.linen
   const fold = useMemo(() => darker(fabric), [fabric])
   const open = cover ? cover.pos / 100 : type === 'curtain' ? 0.9 : type === 'roller' ? 0.75 : 0
   const tilt = cover?.tilt != null ? cover.tilt / 100 : 1
   const left = useRef<THREE.Group>(null)
   const right = useRef<THREE.Group>(null)
   const roll = useRef<THREE.Group>(null)
-  const bar = useRef<THREE.Mesh>(null)
-  const slats = useRef<(THREE.Mesh | null)[]>([])
-  const bands = useRef<(THREE.Mesh | null)[]>([])
+  const bar = useRef<THREE.Group>(null)
+  const slats = useRef<(THREE.Group | null)[]>([])
+  const bands = useRef<(THREE.Group | null)[]>([])
   const IH = T - B - 0.07
   const nZebra = Math.max(1, Math.floor(IH / ZEBRA_PITCH))
   const nSlats = Math.max(4, Math.round(IH / SLAT_PITCH))
@@ -1687,13 +1613,13 @@ function Shade({ v, W, B, T, yoff }: P & { W: number; B: number; T: number; yoff
         // Closed, the two panels meet in the middle; open, they gather at the sides (attached to the rod ends).
         const ow = 0.12 + 0.035 * W
         const w = ow + (1 - f) * (W / 2 + 0.12 - ow)
-        if (left.current) {
-          left.current.scale.x = w
-          left.current.position.x = -anchor + w / 2
-        }
-        if (right.current) {
-          right.current.scale.x = w
-          right.current.position.x = anchor - w / 2
+        for (const [g, x] of [
+          [left.current, -anchor + w / 2],
+          [right.current, anchor - w / 2],
+        ] as const) {
+          if (!g) continue
+          g.scale.set(w, 1, 0.75 + 0.5 * f)
+          g.position.x = x
         }
       } else if (type === 'roller' || type === 'zebra') {
         const h = 0.05 + (1 - f) * (IH - 0.05)
@@ -1736,31 +1662,45 @@ function Shade({ v, W, B, T, yoff }: P & { W: number; B: number; T: number; yoff
   )
 
   if (type === 'none') return null
+  // On the outside of the wall (kit/shutters.tsx); up while nothing drives it
+  if (type === 'shutter' || type === 'louver' || type === 'hinged')
+    return <OuterShade type={type} pos={cover ? open : 1} tilt={tilt} W={W} B={B} T={T} color={v.opts.body ?? OUTER_SHADE_COLOR[type]} />
   if (type === 'curtain') {
     // Rod 10 cm above the top edge; panels from below the rod to 23 cm below the sill (2 cm above the floor for a floor-to-ceiling window)
-    const top = T + 0.07
+    const top = T + 0.095
     const bottom = Math.max(B - 0.23, 0.02 - yoff)
     const ph = top - bottom
     const cy = (top + bottom) / 2
     return (
       <group>
-        <Box size={[W + 0.5, 0.03, 0.03]} position={[0, T + 0.1, 0.02]} color={C.kraftDark} shadow={false} />
+        <Cyl r={0.008} h={W + 0.42} position={[0, T + 0.1, 0.0]} rotation={[0, 0, Math.PI / 2]} color={C.ink} segments={12} shadow={false} />
+        {[-1, 1].map((s) => (
+          <group key={s} position={[s * (W / 2 + 0.21), T + 0.1, 0]}>
+            <Ball r={0.015} color={C.ink} shadow={false} />
+            <Box size={[0.01, 0.01, 0.14]} position={[-s * 0.03, 0, -0.07]} color={C.ink} shadow={false} />
+          </group>
+        ))}
         <group ref={left} position={[-anchor + 0.3, cy, 0]}>
-          <CurtainPanel fabric={fabric} fold={fold} h={ph} />
+          <CurtainPanel fabric={fabric} h={ph} />
         </group>
         <group ref={right} position={[anchor - 0.3, cy, 0]}>
-          <CurtainPanel fabric={fabric} fold={fold} h={ph} />
+          <CurtainPanel fabric={fabric} h={ph} />
         </group>
       </group>
     )
   }
-  // Roller and blinds sit on the inner side of the glass, near the inner wall face (from above the glass is opaque, so outside they would not show).
+  // Roller and blinds sit on the inner side of the glass, near the inner wall face.
   // They cast shadows: a closed roller blocks the sun, blind slats throw striped sunlight (walk mode).
   const z = EDGE_Z + WALL_IN + 0.025
+  const hem = (
+    <group ref={bar} position={[0, B + 0.05, z]}>
+      <Box size={[W - 0.02, 0.02, 0.016]} color={fold} radius={0.004} />
+    </group>
+  )
   if (type === 'zebra')
     return (
       <group>
-        <Cyl r={0.032} h={W + 0.04} position={[0, T + 0.02, z]} rotation={[0, 0, Math.PI / 2]} color={C.white} segments={14} shadow={false} />
+        <Box size={[W + 0.03, 0.07, 0.07]} position={[0, T + 0.02, z]} color={C.white} radius={0.012} shadow={false} />
         <group ref={roll} position={[0, T - 0.5, z]}>
           <mesh renderOrder={2}>
             <boxGeometry args={[W - 0.04, 1, 0.004]} />
@@ -1768,53 +1708,63 @@ function Shade({ v, W, B, T, yoff }: P & { W: number; B: number; T: number; yoff
           </mesh>
         </group>
         {Array.from({ length: nZebra }, (_, i) => (
-          <mesh
+          <group
             key={i}
             ref={(m) => {
               bands.current[i] = m
             }}
             position={[0, T - (i + 0.5) * ZEBRA_PITCH, z + 0.004]}
-            castShadow
           >
-            <boxGeometry args={[W - 0.04, ZEBRA_PITCH, 0.004]} />
-            <meshStandardMaterial color={fabric} roughness={0.7} />
-          </mesh>
+            <Box size={[W - 0.04, ZEBRA_PITCH, 0.004]} color={fabric} />
+          </group>
         ))}
-        <mesh ref={bar} position={[0, B + 0.05, z]}>
-          <boxGeometry args={[W - 0.02, 0.025, 0.02]} />
-          <meshStandardMaterial color={fold} roughness={0.5} />
-        </mesh>
+        {hem}
       </group>
     )
   if (type === 'roller')
     return (
       <group>
-        <Cyl r={0.03} h={W + 0.02} position={[0, T + 0.02, z]} rotation={[0, 0, Math.PI / 2]} color={C.white} segments={14} shadow={false} />
+        <Box size={[W + 0.03, 0.07, 0.07]} position={[0, T + 0.02, z]} color={C.white} radius={0.012} shadow={false} />
         <group ref={roll} position={[0, T - 0.5, z]}>
-          <Box size={[W - 0.04, 1, 0.006]} position={[0, 0, 0]} color={fabric} />
+          <Box size={[W - 0.04, 1, 0.005]} position={[0, 0, 0]} color={fabric} />
         </group>
-        <mesh ref={bar} position={[0, B + 0.05, z]}>
-          <boxGeometry args={[W - 0.02, 0.025, 0.02]} />
-          <meshStandardMaterial color={fold} roughness={0.5} />
-        </mesh>
+        {hem}
       </group>
     )
   return (
     <group>
-      <Box size={[W - 0.02, 0.035, 0.04]} position={[0, T - 0.01, z]} color={C.white} shadow={false} />
+      <Box size={[W - 0.02, 0.04, 0.045]} position={[0, T - 0.01, z]} color={C.white} radius={0.006} shadow={false} />
       {Array.from({ length: nSlats }, (_, i) => (
-        <mesh
+        <group
           key={i}
           ref={(m) => {
             slats.current[i] = m
           }}
           position={[0, T - 0.1, z]}
-          castShadow
         >
-          <boxGeometry args={[W - 0.08, 0.004, 0.05]} />
-          <meshStandardMaterial color={fabric} roughness={0.45} />
-        </mesh>
+          <Box size={[W - 0.08, 0.004, 0.05]} material={mat(fabric, { roughness: 0.45, finish: 'plain' })} />
+        </group>
       ))}
+    </group>
+  )
+}
+
+/** One sash: glass in a slim frame, w wide, hung at its left edge (x 0); handle at the other */
+function Sash({ w, h, y, color, handle = true }: { w: number; h: number; y: number; color: string; handle?: boolean }) {
+  const F = 0.042
+  return (
+    <group position={[0, y, 0]}>
+      <Box size={[w - F, h - F, 0.02]} position={[w / 2, 0, 0]} material={GLASS} shadow={false} />
+      <Box size={[w, F, 0.045]} position={[w / 2, h / 2 - F / 2, 0]} color={color} shadow={false} />
+      <Box size={[w, F, 0.045]} position={[w / 2, -h / 2 + F / 2, 0]} color={color} shadow={false} />
+      <Box size={[F, h, 0.045]} position={[F / 2, 0, 0]} color={color} shadow={false} />
+      <Box size={[F, h, 0.045]} position={[w - F / 2, 0, 0]} color={color} shadow={false} />
+      {handle && (
+        <group position={[w - F / 2, -h * 0.06, 0.03]}>
+          <Box size={[0.022, 0.05, 0.012]} color={C.steel} radius={0.004} shadow={false} />
+          <Box size={[0.016, 0.11, 0.012]} position={[0, -0.045, 0.016]} color={C.steel} radius={0.004} shadow={false} />
+        </group>
+      )}
     </group>
   )
 }
@@ -1822,7 +1772,8 @@ function Shade({ v, W, B, T, yoff }: P & { W: number; B: number; T: number; yoff
 /**
  * Window with adjustable size: width W (Item.len, default 1.2), height H (Item.len2, 1.2), bottom edge 0.9 m (moved up or
  * down by Item.y; 8 cm above the floor for a floor-to-ceiling window). The wall opening has the same size (geometry.ts >
- * apertureOf). A sill only when the bottom edge is more than 30 cm above the floor.
+ * apertureOf). Slim frames (Item.top, anthracite by default) around clear glass; a sill only when the bottom edge is more
+ * than 30 cm above the floor.
  */
 export function Window({ v }: P) {
   const root = useRef<THREE.Group>(null)
@@ -1834,17 +1785,18 @@ export function Window({ v }: P) {
   const yoff = v.at?.y ?? 0
   const gw = W - 0.06
   const gh = H - 0.06
+  const frame = v.opts.top ?? ALU
   // The sash opens into the room by default (negative rotation toward local +z, into the room); only with a window sensor.
-  // A fixed window (Item.fixed) never opens: one pane in the frame, no sash bar, no swing arc.
+  // A fixed window (Item.fixed) never opens: one pane in the frame, no sash, no swing arc.
   // A double window (Item.double) has two sashes hinged at the outer edges, each following its own sensor (model/sashes.ts).
   const dbl = !v.fixed && Boolean(v.double)
   const [openL, openR] = dbl ? sashesOpen(sashStates(v)) : [false, false]
-  const sash = useEased(!v.fixed && !dbl && sashOpen(v) ? -0.5 : 0)
+  const sash = useEased(v.fixed || dbl ? 0 : -0.5 * sashOpen(v))
   const sashL = useEased(openL ? -0.5 : 0)
   const sashR = useEased(openR ? -0.5 : 0)
-  // Each sash of a double window: half the glass, less the post in the middle
-  const hw = gw / 2 - 0.015
-  // With a low wall the window is hidden; a thin glass line on top of the low wall stands in for it (floor plan mark).
+  // Each sash of a double window: half the glass, less the gap in the middle
+  const hw = gw / 2 - 0.002
+  // With a low wall the window is hidden; a thin line on top of the low wall stands in for it (floor plan mark).
   useWallHeight(root, v.interior, (h) => {
     const low = h < 1.2
     if (full.current) full.current.visible = !low
@@ -1853,41 +1805,33 @@ export function Window({ v }: P) {
       glyph.current.position.y = h + 0.012 - yoff
     }
   })
-  // Glass is transparent in walk mode: garden and sky show from inside (opaque light blue from above)
-  const fps = useView((s) => s.fps)
-  const glass = fps ? mat(C.glass, { opacity: 0.12, roughness: 0.05 }) : mat(C.glass, { emissive: '#9fc8ff', emissiveIntensity: 0.25, roughness: 0.2 })
   return (
     <group ref={root}>
       <group ref={full}>
         {/* frame: around the opening, inside the wall */}
-        <Box size={[W + 0.04, 0.06, 0.22]} position={[0, B, EDGE_Z]} color={C.white} />
-        <Box size={[W + 0.04, 0.06, 0.22]} position={[0, T, EDGE_Z]} color={C.white} />
-        <Box size={[0.06, H, 0.22]} position={[-W / 2, B + H / 2, EDGE_Z]} color={C.white} />
-        <Box size={[0.06, H, 0.22]} position={[W / 2, B + H / 2, EDGE_Z]} color={C.white} />
+        <Box size={[W + 0.03, 0.045, 0.13]} position={[0, B + 0.008, EDGE_Z]} color={frame} />
+        <Box size={[W + 0.03, 0.045, 0.13]} position={[0, T - 0.008, EDGE_Z]} color={frame} />
+        <Box size={[0.045, H, 0.13]} position={[-W / 2 + 0.008, B + H / 2, EDGE_Z]} color={frame} />
+        <Box size={[0.045, H, 0.13]} position={[W / 2 - 0.008, B + H / 2, EDGE_Z]} color={frame} />
         {v.fixed ? (
-          <Box size={[gw, gh, 0.025]} position={[0, B + H / 2, EDGE_Z + 0.04]} material={glass} shadow={false} />
+          <Box size={[gw, gh, 0.02]} position={[0, B + H / 2, EDGE_Z + 0.02]} material={GLASS} shadow={false} />
         ) : dbl ? (
-          <>
-            {/* left sash (local -x) and its mirror image on the right, both hinged at the frame and meeting at the post */}
-            {[false, true].map((right) => (
-              <Mirror key={String(right)} x={right} z={v.swingOut}>
-                <group ref={right ? sashR : sashL} position={[-gw / 2, 0, EDGE_Z + 0.04]}>
-                  <Box size={[hw, gh, 0.025]} position={[hw / 2, B + H / 2, 0]} material={glass} shadow={false} />
-                  <Box size={[0.025, gh, 0.035]} position={[hw - 0.0125, B + H / 2, 0]} color={C.white} shadow={false} />
-                </group>
-              </Mirror>
-            ))}
-            <Box size={[0.03, H, 0.22]} position={[0, B + H / 2, EDGE_Z]} color={C.white} />
-          </>
+          /* left sash (local -x) and its mirror image on the right, both hinged at the frame and meeting in the middle */
+          [false, true].map((right) => (
+            <Mirror key={String(right)} x={right} z={v.swingOut}>
+              <group ref={right ? sashR : sashL} position={[-gw / 2, 0, EDGE_Z + 0.03]}>
+                <Sash w={hw} h={gh} y={B + H / 2} color={frame} handle={right} />
+              </group>
+            </Mirror>
+          ))
         ) : (
           <Mirror x={v.hingeRight} z={v.swingOut}>
-            <group ref={sash} position={[-gw / 2, 0, EDGE_Z + 0.04]}>
-              <Box size={[gw, gh, 0.025]} position={[gw / 2, B + H / 2, 0]} material={glass} shadow={false} />
-              <Box size={[0.03, gh, 0.035]} position={[gw / 2, B + H / 2, 0]} color={C.white} shadow={false} />
+            <group ref={sash} position={[-gw / 2, 0, EDGE_Z + 0.03]}>
+              <Sash w={gw} h={gh} y={B + H / 2} color={frame} />
             </group>
           </Mirror>
         )}
-        {B + yoff > 0.3 && <Box size={[W + 0.3, 0.04, 0.2]} position={[0, B - 0.03, EDGE_Z + WALL_IN + 0.1]} color={C.white} />}
+        {B + yoff > 0.3 && <Box size={[W + 0.12, 0.03, 0.17]} position={[0, B - 0.03, EDGE_Z + WALL_IN + 0.065]} color={C.worktop} radius={0.004} />}
         <Shade v={v} W={W} B={B} T={T} yoff={yoff} />
       </group>
       {/* Sash swing direction in edit mode: outline arc on the floor (visible when the wall is low too); none on a fixed
@@ -1904,9 +1848,11 @@ export function Window({ v }: P) {
             <SwingArc at={[-gw / 2, 0.014 - yoff, EDGE_Z + 0.04]} r={hw - 0.02} strong outline />
           </Mirror>
         ))}
-      <mesh ref={glyph} position={[0, WALL_INNER_H + 0.012 - yoff, EDGE_Z]} visible={false} material={glass}>
-        <boxGeometry args={[W - 0.04, 0.024, 0.12]} />
+      <mesh ref={glyph} position={[0, WALL_INNER_H + 0.012 - yoff, EDGE_Z]} visible={false} material={GLYPH}>
+        <boxGeometry args={[W - 0.04, 0.024, 0.05]} />
       </mesh>
     </group>
   )
 }
+/** The window line on top of a low wall */
+const GLYPH = mat('#a9cbdc', { emissive: '#7fb2cc', emissiveIntensity: 0.25, roughness: 0.3 })

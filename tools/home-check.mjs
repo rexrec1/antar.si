@@ -2,13 +2,15 @@
 // `npm run dev` must be running first. Run: npm run check:home  (both at once: npm run check)
 // Intermediate screenshots: shots/home-*.png
 import { chromium } from 'playwright'
+import { roofOff } from './roof-off.mjs'
+import { openSettings } from './settings.mjs'
 import { mkdirSync } from 'node:fs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 
 mkdirSync('shots', { recursive: true })
 let failures = 0
-const b = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
 const p = await b.newPage({ viewport: { width: 1600, height: 900 }, locale: 'en-US' })
 // The checks type and read metres; a US browser would use feet
 await p.addInitScript(() => localStorage.setItem('homescape-units', 'metric'))
@@ -327,7 +329,8 @@ await p.evaluate(() => window.__homescape.select(null))
   await p.click('aside button:has-text("Delete the room with everything in it")')
   await p.waitForTimeout(200)
   ok((await level()).rooms.some((r) => r.id === bath.id) && (await p.isVisible('aside button:has-text("Are you sure")')), 'The first click does not delete, it asks for confirmation')
-  await p.click('aside button:has-text("Are you sure")')
+  // Pressed at once: the question goes away by itself after four seconds, which a slow machine can need for a mouse click
+  await p.evaluate(() => [...document.querySelectorAll('aside button')].find((b) => b.textContent.includes('Are you sure'))?.click())
   await p.waitForTimeout(300)
   ok(!(await level()).rooms.some((r) => r.id === bath.id), 'The second click deletes the room with everything in it')
   await p.keyboard.press('Meta+z')
@@ -716,7 +719,7 @@ await p.evaluate(() => window.__homescape.select(null))
     const h = window.__homescape
     const s = h.getState().layout
     const id = s.addRoom({ name: 'Test terrace', floor: 'deck', x: 40, z: 40, w: 4, d: 3, type: 'terrace' })
-    h.setEntity({ entity_id: 'sensor.test_terrace_temp', state: '45', attributes: { friendly_name: 'Terrace temperature', device_class: 'temperature', unit_of_measurement: '°C' } })
+    h.setEntity({ entity_id: 'sensor.test_terrace_temp', state: '40', attributes: { friendly_name: 'Terrace temperature', device_class: 'temperature', unit_of_measurement: '°C' } })
     s.addItem('tempSensor', 42, 41.5, 0, 'sensor.test_terrace_temp')
     s.select(null)
     return id
@@ -726,7 +729,7 @@ await p.evaluate(() => window.__homescape.select(null))
   await p.evaluate((id) => window.__homescape.getState().layout.updateRoom(id, { type: 'room' }), rid)
   await p.waitForTimeout(500)
   const indoor = await avgTemp()
-  ok(before != null && outdoor === before && indoor > before, `The average temperature leaves out terraces and gardens (${before}°; with a 45° terrace ${outdoor}°; the same room indoors ${indoor}°)`)
+  ok(before != null && outdoor === before && indoor > before, `The average temperature leaves out terraces and gardens (${before}°; with a 40° terrace ${outdoor}°; the same room indoors ${indoor}°)`)
   await p.evaluate(({ id, m }) => {
     window.__homescape.getState().layout.deleteRoom(id)
     window.__homescape.setMode(m)
@@ -994,7 +997,7 @@ await p.evaluate(() => window.__homescape.select(null))
   await p.waitForTimeout(400)
   await p.click('aside button:has-text("Test curtain")')
   await p.waitForTimeout(200)
-  ok((await p.isVisible('aside >> text=Position')) && (await p.isVisible('aside >> text=Slat tilt')), 'The position and slat tilt of the curtain motor bound to the window can be set on the card')
+  ok((await p.isVisible('aside [role="slider"][aria-label="Position"]')) && (await p.isVisible('aside >> text=Slat tilt')), 'The position and slat tilt of the curtain motor bound to the window can be set on the card')
   const kpi = await p.locator('text=Doors / windows').locator('..').innerText()
   await p.evaluate(() => window.__homescape.setMode('edit'))
   await p.evaluate((id) => {
@@ -1123,7 +1126,7 @@ await p.evaluate(() => window.__homescape.select(null))
   await p.evaluate(() => window.__homescape.setMode('view'))
   await p.waitForTimeout(300)
   const row = await p.locator(`aside button:has-text("${bedRoom.name}")`).first().innerText()
-  ok(/[1-9]\/[1-9]\s*light/.test(row.replace(/\n/g, ' ')), `The headboard light counts in the room's light counter (${row.replace(/\n/g, ' ')})`)
+  ok(/\b[1-9] lights? on\b/.test(row.replace(/\n/g, ' ')), `The headboard light counts in the room's light counter (${row.replace(/\n/g, ' ')})`)
   await p.evaluate(() => window.__homescape.setMode('edit'))
   await p.evaluate(({ id, prev }) => window.__homescape.getState().layout.updateItem(id, prev), { id: bedB.id, prev })
 }
@@ -1633,7 +1636,7 @@ await p.evaluate(() => window.__homescape.select(null))
     await p.click('[aria-label="Security mode"] [data-alarm="armed_away"]')
     await p.waitForTimeout(250)
     const away = await p.isVisible('#kpi-security >> text=Away')
-    await p.click('[aria-label="Security mode"] [data-alarm="triggered"]')
+    await p.click('[aria-label="Security mode"] [data-alarm="triggered"]', { delay: 900 }) // held: a stray touch must not start the siren
     await p.waitForTimeout(400)
     const banner = await p.isVisible('[role="alert"] >> text=Alarm is sounding')
     const alarmLights = (await p.evaluate(() => window.__homescape.roomLights())).filter((l) => l.alarm).length
@@ -2096,7 +2099,7 @@ await p.evaluate(() => window.__homescape.select(null))
   await p.evaluate(() => window.__homescape.setMode('view'))
   await p.evaluate((id) => window.__homescape.select({ type: 'item', id }), lamp.id)
   await p.waitForTimeout(300)
-  if (await p.isVisible('aside button:text-is("Turn on")')) await p.click('aside button:text-is("Turn on")')
+  if (await p.isVisible('aside button[aria-label="Turn on"]')) await p.click('aside button[aria-label="Turn on"]')
   await p.waitForTimeout(400)
   const near = (a, b) => Math.abs(a - b) < 1e-6
   const lights = await p.evaluate(() => window.__homescape.roomLights())
@@ -2520,8 +2523,8 @@ ok(components(L) === 1, `Inner doors are added when an old plan (without inner d
   const texts = () => q.evaluate(() => [...document.querySelectorAll('[data-room-tag], nav[aria-label="Build bar"]')].map((n) => n.textContent).join(' '))
   const plan = () => q.evaluate(() => JSON.stringify(window.__homescape.getState().layout.layout))
   const choose = async (value) => {
-    if (!(await q.locator('#language-menu').isVisible().catch(() => false))) await q.click('#language-toggle')
-    await q.locator(`#language-menu [data-unit-choice="${value}"]`).click()
+    await openSettings(q, 'look')
+    await q.locator(`#settings [data-unit-choice="${value}"]`).click()
     await q.waitForTimeout(150)
   }
   const metres = /\d × [\d.]+ m/, feet = /\d' \d/
@@ -2533,7 +2536,7 @@ ok(components(L) === 1, `Inner doors are added when an old plan (without inner d
   await choose('imperial')
   const inFeet = await texts()
   ok(feet.test(automatic) && metres.test(inMetres) && !metres.test(inFeet) && feet.test(inFeet) && before === (await plan()), 'Room labels and the build bar follow the units (feet by default in the US), and the plan does not change')
-  // Escape closes the menu and the selection with it
+  // Escape closes the settings
   await q.keyboard.press('Escape')
   await q.evaluate((id) => window.__homescape.select({ type: 'room', id }), room.id)
   await q.waitForTimeout(200)

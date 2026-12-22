@@ -9,13 +9,14 @@
 // `npm run dev` must be running first. Run: node tools/demo-check.mjs
 // Screenshots: shots/us-*.png
 import { chromium } from 'playwright'
+import { roofOff } from './roof-off.mjs'
 import { mkdirSync } from 'node:fs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 
 mkdirSync('shots', { recursive: true })
 let failures = 0
-const b = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
 const p = await b.newPage({ viewport: { width: 1600, height: 900 }, locale: 'en-US' })
 const errors = []
 p.on('pageerror', (e) => errors.push(`${e.message} ${(e.stack ?? '').split('\n').slice(1, 3).join(' ')}`))
@@ -87,7 +88,7 @@ ok(
 ok(before.us.length === 0 && st.us.length === usCount, `The entities of the sample home are in the demo source only while that home is open (before ${before.us.length}, now ${st.us.length}/${usCount})`)
 await shot('overview')
 
-// --- Fog: scales with the distance of the camera to the target (the overview is from ~87 m), absent in plan view (Scene > FogRange) ---
+// --- Fog: scales with the distance of the camera to the target (the overview is from ~60 m), absent in plan view (Scene > FogRange) ---
 const fogNow = () => p.evaluate(async () => ({ d: window.__homescape.camera().distance, fog: (await window.__homescape.lighting()).fog }))
 const fogView = await fogNow()
 await p.evaluate(() => window.__homescape.planView(true))

@@ -22,6 +22,7 @@ export const LANGUAGES = [
   { code: 'pl', name: 'Polski' },
   { code: 'pt', name: 'Português' },
   { code: 'ru', name: 'Русский' },
+  { code: 'sl', name: 'Slovenščina' },
   { code: 'tr', name: 'Türkçe' },
   { code: 'hi', name: 'हिन्दी' },
   { code: 'ja', name: '日本語' },

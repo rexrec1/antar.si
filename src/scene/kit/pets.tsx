@@ -1,11 +1,14 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
+import { domainOf, num } from '@/ha/derive'
 import { PetBody } from '../PetBody'
 import { restState } from '../petAnim'
 import { petKey, usePetLive } from '../petLive'
 import { petLook, type Species } from '../petModel'
+import { entitiesOf } from './common'
+import { Glow, Spin, useLitMaterial } from './effects'
 import { C } from './palette'
-import { Ball, Box, Cyl, mat } from './primitives'
+import { Ball, Box, Cyl, lathe, mat, Shape, shape, tube } from './primitives'
 import type { Visual } from './visual'
 
 /*
@@ -43,38 +46,60 @@ const bedColor = (v: Visual, def: string) => v.opts.body ?? def
 const soft = (hex: string, k: number) => `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`
 const lighter = (hex: string, t: number) => `#${new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), t).getHexString()}`
 
-let donut: THREE.TorusGeometry | null = null
-const donutGeo = () => (donut ??= new THREE.TorusGeometry(0.205, 0.075, 12, 32))
+/** Upholstery of the pet beds; plush: a lighter, fluffy cushion */
+const cover = (c: string) => mat(c, { roughness: 0.96, finish: 'fabric' })
+/** A cushion of revolution with a dimple where the pet lies */
+const cushion = (r: number) => lathe(`pet-cushion-${r}`, [[0, 0.03], [r * 0.4, 0.034], [r * 0.75, 0.052], [r * 0.93, 0.05], [r, 0.03], [r * 0.97, 0.005], [0, 0]], 36)
+/** Puffy rim of a round bed, drawn in by its seams */
+const puffy = () =>
+  shape('cat-bed-rim', () => {
+    const g = new THREE.TorusGeometry(0.205, 0.075, 16, 96)
+    const p = g.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      const a = Math.atan2(p.getY(i), p.getX(i))
+      const k = 1 - 0.13 * Math.exp(-(((((a / Math.PI) * 6 + 12) % 1) - 0.5) ** 2) / 0.006)
+      const [cx, cy] = [Math.cos(a) * 0.205, Math.sin(a) * 0.205]
+      p.setXYZ(i, cx + (p.getX(i) - cx) * k, cy + (p.getY(i) - cy) * k, p.getZ(i) * k)
+    }
+    g.computeVertexNormals()
+    return g
+  })
 
 /** Cat bed (Ø 55 cm): round puffy rim with a soft cushion inside. Color from Item.body. */
 export function CatBed({ v }: P) {
-  const c = bedColor(v, '#c9c2ee')
+  const c = bedColor(v, '#c9c2b7')
   return (
     <group>
-      <Cyl r={0.26} h={0.05} position={[0, 0.025, 0]} color={soft(c, 0.92)} segments={32} />
-      <mesh geometry={donutGeo()} material={mat(c)} position={[0, 0.085, 0]} rotation-x={-Math.PI / 2} castShadow receiveShadow />
-      <Cyl r={0.17} h={0.05} position={[0, 0.06, 0]} color={lighter(c, 0.55)} segments={28} />
+      <Cyl r={0.255} h={0.05} position={[0, 0.03, 0]} material={cover(soft(c, 0.86))} segments={36} />
+      <Shape g={puffy()} material={cover(c)} position={[0, 0.085, 0]} rotation-x={-Math.PI / 2} />
+      <Shape g={cushion(0.19)} material={cover(lighter(c, 0.5))} position={[0, 0.05, 0]} />
     </group>
   )
 }
 
 /** Dog bed (95 × 70 cm): low base, puffy rim on three sides, low front, cushion inside. Color from Item.body. */
 export function DogBed({ v }: P) {
-  const c = bedColor(v, '#9fb0e8')
+  const c = bedColor(v, '#93a195')
+  const rim = cover(c)
   return (
     <group>
-      <Box size={[0.95, 0.07, 0.7]} position={[0, 0.035, 0]} color={soft(c, 0.9)} radius={0.035} />
-      <Box size={[0.95, 0.2, 0.16]} position={[0, 0.12, -0.27]} color={c} radius={0.07} />
-      <Box size={[0.15, 0.17, 0.6]} position={[-0.4, 0.105, 0.02]} color={c} radius={0.065} />
-      <Box size={[0.15, 0.17, 0.6]} position={[0.4, 0.105, 0.02]} color={c} radius={0.065} />
-      <Box size={[0.66, 0.09, 0.12]} position={[0, 0.075, 0.285]} color={c} radius={0.04} />
-      <Box size={[0.66, 0.05, 0.46]} position={[0, 0.08, 0.0]} color={lighter(c, 0.6)} radius={0.025} />
+      <Box size={[0.95, 0.07, 0.7]} position={[0, 0.035, 0]} material={cover(soft(c, 0.82))} radius={0.03} />
+      <Box size={[0.95, 0.2, 0.15]} position={[0, 0.12, -0.27]} material={rim} radius={0.07} />
+      <Box size={[0.14, 0.17, 0.62]} position={[-0.405, 0.105, 0.02]} material={rim} radius={0.065} />
+      <Box size={[0.14, 0.17, 0.62]} position={[0.405, 0.105, 0.02]} material={rim} radius={0.065} />
+      <Box size={[0.68, 0.09, 0.12]} position={[0, 0.075, 0.285]} material={rim} radius={0.04} />
+      <Box size={[0.68, 0.06, 0.46]} position={[0, 0.08, 0.0]} material={cover(lighter(c, 0.55))} radius={0.028} />
+      {/* bone-shaped pillow at the back */}
+      <group position={[0, 0.15, -0.14]} rotation-x={-0.5}>
+        <Box size={[0.2, 0.06, 0.075]} material={cover('#ece5d8')} radius={0.028} />
+        {[-1, 1].flatMap((x) => [-1, 1].map((y) => <Ball key={`${x}${y}`} r={0.04} position={[x * 0.105, 0, y * 0.028]} scale={[1, 0.75, 1]} material={cover('#ece5d8')} shadow={false} />))}
+      </group>
     </group>
   )
 }
 
 const steel = () => mat('#cdd1da', { metalness: 0.55, roughness: 0.3 })
-const water = () => mat('#7cc7ff', { roughness: 0.1, opacity: 0.75 })
+const water = () => mat('#9fd0dc', { roughness: 0.06, opacity: 0.75 })
 
 /** Single bowl: stainless steel with a colored base ring; food or water inside. */
 function Bowl({ x, kind, ring, s = 1 }: { x: number; kind: 'food' | 'water'; ring: string; s?: number }) {
@@ -98,7 +123,7 @@ function Bowl({ x, kind, ring, s = 1 }: { x: number; kind: 'food' | 'water'; rin
 
 /** Food and water bowl: double (food and water on a tray), food only or water only (Item.variant). Base color from Item.body. */
 export function PetBowl({ v }: P) {
-  const ring = bedColor(v, C.coral)
+  const ring = bedColor(v, '#3b4148')
   const kind = v.opts.variant ?? 'double'
   if (kind === 'double')
     return (
@@ -115,7 +140,8 @@ export function PetBowl({ v }: P) {
 
 /** Litter box: open (rimmed tray, litter, scoop) or covered (domed, flap at the front). Color from Item.body. */
 export function LitterBox({ v }: P) {
-  const c = bedColor(v, '#bfe3d4')
+  const c = bedColor(v, '#c9c5bc')
+  if (v.opts.variant === 'robot') return <LitterRobot v={v} />
   if (v.opts.variant === 'covered')
     return (
       <group>
@@ -135,6 +161,52 @@ export function LitterBox({ v }: P) {
   )
 }
 
+/** A globe with a round opening towards +z and four ribs, so its turning can be seen */
+const DRUM_R = 0.245
+const drum = () => {
+  const open = 0.62
+  const at = (a: number, r = DRUM_R): [number, number] => [Math.sin(a) * r, Math.cos(a) * r]
+  const out = Array.from({ length: 19 }, (_, i) => at(open + ((Math.PI - open) * i) / 18))
+  return lathe('litter-drum', [...out, ...[...out].reverse().map(([r, y]): [number, number] => [r * 0.93, y * 0.93])], 40)
+}
+const CLEANING = /^(cleaning|ccp|emptying|in[ _]progress|on)$/i
+const NEEDS_YOU = /^(error|problem|paused|dfs|df[12]|.*full.*|.*jam.*)$/i
+
+/**
+ * Self-cleaning litter box (56 x 48 cm, 72 cm tall): a globe on a base with the waste drawer. While it cleans, the globe
+ * turns and the light in front is amber; blue when it is ready, red when it waits for someone (drawer full, stuck).
+ */
+function LitterRobot({ v }: P) {
+  const c = bedColor(v, '#c9c5bc')
+  const all = entitiesOf(v)
+  const cleaning = v.bound ? all.some((e) => CLEANING.test(e.state) && domainOf(e.entity_id) !== 'switch') : v.on
+  const full = all.some((e) => NEEDS_YOU.test(e.state) || (domainOf(e.entity_id) === 'sensor' && /waste|drawer/.test(e.entity_id) && (num(e.state) ?? 0) >= 90))
+  const led = useLitMaterial('#9aa0ab', v.bound && !v.unavailable, cleaning ? C.sun : full ? C.alarm : C.cool, 1, 2)
+  const shell = lighter(c, 0.45)
+  return (
+    <group>
+      <Box size={[0.52, 0.2, 0.44]} position={[0, 0.1, 0]} color={c} radius={0.05} />
+      <Box size={[0.36, 0.11, 0.012]} position={[0, 0.095, 0.219]} color={soft(c, 0.9)} radius={0.01} shadow={false} />
+      <Box size={[0.1, 0.012, 0.012]} position={[0, 0.13, 0.228]} color={soft(c, 0.7)} radius={0.005} shadow={false} />
+      <Box size={[0.14, 0.008, 0.004]} position={[0, 0.176, 0.221]} material={led} shadow={false} />
+      <group position={[0, 0.45, 0]} scale={[1, 1, 0.9]}>
+        <Spin speed={cleaning ? 0.9 : 0}>
+          <Shape g={drum()} rotation-x={Math.PI / 2} color={shell} />
+          {[0, 1, 2, 3].map((i) => (
+            <group key={i} rotation-z={(i * Math.PI) / 2}>
+              <Box size={[0.035, 0.012, 0.26]} position={[0, DRUM_R - 0.004, -0.02]} color={soft(shell, 0.86)} radius={0.005} shadow={false} />
+            </group>
+          ))}
+          <mesh position={[0, 0, Math.cos(0.62) * DRUM_R]} geometry={shape('litter-rim', () => new THREE.TorusGeometry(Math.sin(0.62) * DRUM_R, 0.011, 10, 48))} material={mat(soft(c, 0.62))} />
+        </Spin>
+        <Cyl r={0.19} rTop={0.205} h={0.07} position={[0, -0.12, 0]} color="#e2d3b2" segments={32} shadow={false} />
+      </group>
+      <Box size={[0.3, 0.05, 0.05]} position={[0, 0.215, 0.2]} color={soft(c, 0.82)} radius={0.02} shadow={false} />
+      {v.bound && !v.unavailable && v.night && <Glow position={[0, 0.176, 0.25]} color={cleaning ? C.sun : full ? C.alarm : C.cool} opacity={0.35} size={0.2} />}
+    </group>
+  )
+}
+
 /** Cat tree (1.25 m): carpeted base, sisal posts, a platform and a little house in the middle, a rimmed bed on top, a dangling ball. */
 export function CatTree({ v }: P) {
   const c = bedColor(v, '#efe4cf')
@@ -144,7 +216,7 @@ export function CatTree({ v }: P) {
       <Box size={[0.55, 0.05, 0.55]} position={[0, 0.025, 0]} color={c} radius={0.02} />
       <Cyl r={0.05} h={0.68} position={[0.12, 0.39, -0.1]} material={sisal} segments={16} />
       <Box size={[0.32, 0.26, 0.3]} position={[-0.1, 0.18, 0.08]} color={soft(c, 0.94)} radius={0.04} />
-      <Cyl r={0.07} h={0.012} position={[-0.1, 0.18, 0.231]} rotation-x={Math.PI / 2} color="#5b5470" segments={20} shadow={false} />
+      <Cyl r={0.07} h={0.012} position={[-0.1, 0.18, 0.231]} rotation-x={Math.PI / 2} color="#2b2926" segments={20} shadow={false} />
       <Cyl r={0.2} h={0.04} position={[0.04, 0.72, 0.06]} color={c} segments={28} />
       <Cyl r={0.045} h={0.48} position={[0, 0.97, -0.02]} material={sisal} segments={16} />
       <Cyl r={0.24} h={0.05} position={[0, 1.215, 0]} color={c} segments={28} />
@@ -152,40 +224,60 @@ export function CatTree({ v }: P) {
         <torusGeometry args={[0.2, 0.04, 8, 28]} />
       </mesh>
       <Cyl r={0.003} h={0.18} position={[0.2, 0.61, 0.16]} color="#8d93ae" segments={4} shadow={false} />
-      <Ball r={0.03} position={[0.2, 0.5, 0.16]} color={C.coral} detail={1} />
+      <Ball r={0.03} position={[0.2, 0.5, 0.16]} color={C.terracotta} detail={2} />
     </group>
   )
 }
 
-/** Dog house (90 × 100 cm): wooden body, gable roof (brand blue), arched door at the front, bone plaque above the door. */
+/** Dog house (90 × 100 cm): boarded wooden body on a dark base, low pitched dark roof, a round-topped door, a bone plaque beside it. */
 export function DogHouse({ v }: P) {
   const wood = bedColor(v, '#dcb98c')
-  const roof = C.brand
+  const body = mat(wood, { roughness: 0.62, finish: 'wood' })
+  const dark = '#33373b'
+  const cream = '#ece5d8'
   return (
     <group>
-      <Box size={[0.8, 0.6, 0.86]} position={[0, 0.32, 0]} color={wood} radius={0.02} />
-      <Box size={[0.84, 0.04, 0.9]} position={[0, 0.02, 0]} color={soft(wood, 0.85)} radius={0.01} />
-      {/* gable roof: a box rotated 45° gives the triangular gables (lower half inside the body), two roof panels on top */}
-      <Box size={[0.565, 0.565, 0.84]} position={[0, 0.62, 0]} rotation={[0, 0, Math.PI / 4]} color={wood} />
-      {[-1, 1].map((s) => (
-        <Box key={s} size={[0.66, 0.05, 1.0]} position={[s * 0.253, 0.803, 0]} rotation={[0, 0, -s * (Math.PI / 4)]} color={roof} radius={0.02} />
+      <Box size={[0.84, 0.06, 0.92]} position={[0, 0.03, 0]} color={dark} radius={0.01} />
+      {/* walls of boards */}
+      {[0, 1, 2, 3, 4].map((i) => (
+        <group key={i} position={[0, 0.115 + i * 0.112, 0]}>
+          {[-1, 1].map((x) => (
+            <Box key={x} size={[0.03, 0.104, 0.84]} position={[x * 0.385, 0, 0]} material={body} radius={0.004} />
+          ))}
+          <Box size={[0.76, 0.104, 0.03]} position={[0, 0, -0.405]} material={body} radius={0.004} />
+          <Box size={[0.76, 0.104, 0.03]} position={[0, 0, 0.405]} material={body} radius={0.004} />
+        </group>
       ))}
-      <Box size={[0.32, 0.36, 0.02]} position={[0, 0.2, 0.431]} color="#3b3550" radius={0.02} shadow={false} />
-      <Cyl r={0.16} h={0.02} position={[0, 0.38, 0.431]} rotation-x={Math.PI / 2} color="#3b3550" segments={24} shadow={false} />
-      <group position={[0, 0.62, 0.45]}>
-        <Box size={[0.12, 0.025, 0.012]} color={C.white} radius={0.008} />
-        {[-1, 1].map((s) => (
-          <Ball key={s} r={0.017} position={[s * 0.06, 0, 0]} color={C.white} detail={1} shadow={false} />
-        ))}
+      <Box size={[0.3, 0.32, 0.02]} position={[-0.1, 0.22, 0.416]} color="#171513" shadow={false} />
+      <Cyl r={0.15} h={0.02} position={[-0.1, 0.38, 0.416]} rotation-x={Math.PI / 2} color="#171513" segments={36} shadow={false} />
+      <Box size={[0.34, 0.03, 0.05]} position={[-0.1, 0.075, 0.43]} color={dark} shadow={false} />
+      {/* shed roof: high at the front */}
+      <Box size={[0.76, 0.12, 0.02]} position={[0, 0.7, 0.405]} material={body} shadow={false} />
+      {[-1, 1].map((x) => (
+        <Shape key={x} g={shedSide()} position={[x * 0.385, 0.62, 0]} material={body} />
+      ))}
+      <Box size={[0.94, 0.045, 1.06]} position={[0, 0.735, 0.01]} rotation-x={-0.17} color={dark} radius={0.01} />
+      <group position={[0.23, 0.42, 0.428]}>
+        <Box size={[0.11, 0.024, 0.012]} color={cream} radius={0.006} shadow={false} />
+        {[-1, 1].flatMap((x) => [-1, 1].map((y) => <Ball key={`${x}${y}`} r={0.016} position={[x * 0.056, y * 0.011, 0]} scale={[1, 1, 0.5]} color={cream} detail={2} shadow={false} />))}
       </group>
     </group>
   )
 }
+/** Wedge under the dog house's sloped roof */
+const shedSide = () =>
+  shape('doghouse-side', () => {
+    const s = new THREE.Shape([new THREE.Vector2(-0.42, 0), new THREE.Vector2(0.42, 0), new THREE.Vector2(0.42, 0.145), new THREE.Vector2(-0.42, 0)])
+    const g = new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false })
+    g.translate(0, 0, -0.015)
+    g.rotateY(-Math.PI / 2)
+    return g
+  })
 
-/** Toy: ball (red and yellow), bone or plush mouse (Item.variant). */
+/** Toy: tennis ball, bone or plush mouse (Item.variant). */
 export function PetToy({ v }: P) {
   const kind = v.opts.variant ?? 'ball'
-  const toy = useMemo(() => mat(kind === 'ball' ? '#e2564b' : kind === 'bone' ? '#f4ecdc' : '#a6a9b8'), [kind])
+  const toy = useMemo(() => mat(kind === 'ball' ? '#b9cf5a' : kind === 'bone' ? '#efe4cf' : '#a5a39e', { roughness: 0.95, finish: kind === 'bone' ? 'plain' : 'fabric' }), [kind])
   if (kind === 'bone')
     return (
       <group position={[0, 0.025, 0]} rotation-y={0.4}>
@@ -205,10 +297,24 @@ export function PetToy({ v }: P) {
     )
   return (
     <group position={[0, 0.045, 0]}>
-      <Ball r={0.045} material={toy} detail={2} />
-      <mesh rotation-x={Math.PI / 2} material={mat(C.sun)}>
-        <torusGeometry args={[0.045, 0.009, 6, 24]} />
-      </mesh>
+      <Ball r={0.045} material={toy} detail={3} />
+      {/* the seam of a tennis ball */}
+      <Shape
+        g={tube(
+          'tennis-seam',
+          Array.from({ length: 33 }, (_, i) => {
+            const a = (i / 32) * Math.PI * 2
+            const y = 0.62 * Math.sin(2 * a)
+            const r = Math.sqrt(1 - y * y)
+            return [0.0445 * r * Math.cos(a), 0.0445 * y, 0.0445 * r * Math.sin(a)] as [number, number, number]
+          }),
+          0.0022,
+          96,
+          5,
+        )}
+        color="#f1efe6"
+        shadow={false}
+      />
     </group>
   )
 }

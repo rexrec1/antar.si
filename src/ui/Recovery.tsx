@@ -69,7 +69,7 @@ function Screen({ retry, error }: { retry: () => void; error: Error }) {
           {error.message}
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" id="recovery-reload" onClick={() => location.reload()} className={`${btn} bg-brand text-white hover:bg-brand-600`}>
+          <button type="button" id="recovery-reload" onClick={() => location.reload()} className={`${btn} bg-brand text-on-brand hover:bg-brand-600`}>
             <RotateCw size={15} />
             {t('Reload')}
           </button>

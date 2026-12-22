@@ -2,13 +2,14 @@
 // `npm run dev` must be running first. Run: npm run check:controls
 // Intermediate screenshots: shots/controls-*.png
 import { chromium } from 'playwright'
+import { roofOff } from './roof-off.mjs'
 import { mkdirSync } from 'node:fs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 
 mkdirSync('shots', { recursive: true })
 let failures = 0
-const b = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
 const p = await b.newPage({ viewport: { width: 1600, height: 900 }, locale: 'en-US' })
 const errors = []
 p.on('pageerror', (e) => errors.push(e.message))
@@ -60,12 +61,23 @@ const emptyPoint = async () => {
   }
   return { x: 700, y: 300 }
 }
+/** Waits until the camera has come to rest: its soft ending takes longer where a frame does (at most 12 s) */
+const still = async () => {
+  let was = await cam()
+  for (const end = Date.now() + 12000; Date.now() < end; ) {
+    await p.waitForTimeout(250)
+    const now = await cam()
+    if (Math.abs(now.azimuth - was.azimuth) + Math.hypot(now.target[0] - was.target[0], now.target[2] - was.target[2]) < 1e-4) return
+    was = now
+  }
+}
 const drag = async (from, dx, dy, button = 'left') => {
   await p.mouse.move(from.x, from.y)
   await p.mouse.down({ button })
   for (let i = 1; i <= 10; i++) await p.mouse.move(from.x + (dx * i) / 10, from.y + (dy * i) / 10)
   await p.mouse.up({ button })
   await p.waitForTimeout(1200)
+  await still()
 }
 const bar = (text) => p.locator(`nav[aria-label="Build bar"] button:has-text("${text}")`).first()
 /** Drags from a card to a point in the scene; `during` runs before the drop (screenshot, R key). */

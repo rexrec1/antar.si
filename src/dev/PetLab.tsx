@@ -7,6 +7,7 @@ import { OFF_VISUAL } from '@/scene/kit/visual'
 import { PetBody } from '@/scene/PetBody'
 import { animatePet, restState, type PetAnimState, type PetRefs } from '@/scene/petAnim'
 import { birdParts, butterflyParts, CAT_LOOKS, DOG_LOOKS, petMaterial, squirrelParts, type PetLook } from '@/scene/petModel'
+import '@/scene/tone'
 
 /*
  * Pet lab (developer tool; #pets in the address bar): every cat and dog look on a bright floor, in the chosen pose or

@@ -32,7 +32,7 @@ export default function ResetDialog({ onClose }: { onClose: () => void }) {
       <div className="glass w-full max-w-[440px] rounded-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('Start from scratch')}>
         <div className="flex items-start justify-between border-b border-line px-5 pb-3 pt-4">
           <div>
-            <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-miss">{t('Clear the plan')}</p>
+            <p className="text-[12px] font-semibold text-miss">{t('Clear the plan')}</p>
             <h2 className="text-[17px] font-semibold">{t('Draw the home from scratch')}</h2>
           </div>
           <button type="button" onClick={onClose} className="grid size-8 place-items-center rounded-lg border border-line text-ink-2" title={t('Close')}>

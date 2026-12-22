@@ -22,6 +22,8 @@ export function localDomain(item: Item): string | null {
   if (isBound(item)) return null
   // These turn on by themselves at night (roomLights.ts)
   if (item.kind === 'streetLamp' || (item.kind === 'gardenLight' && item.powerSource === 'solar')) return null
+  // Stairs have a light only when one is bound
+  if (item.kind === 'stairs') return null
   const domain = CATALOG[item.kind]?.domains[0]
   return domain && domain in ON_STATE ? domain : null
 }

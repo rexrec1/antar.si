@@ -330,7 +330,7 @@ export function ScaleCalibration({ sessionKey, plan, image, onApply, onCancel }:
             </div>
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={onCancel} className="min-h-10 rounded-lg border border-line px-2">{t('Cancel')}</button>
-              <button type="button" disabled={!fit} onClick={() => { if (fit) onApply({ width: fit.width, measurements: lines }) }} className="min-h-10 rounded-lg bg-brand px-2 font-semibold text-white disabled:opacity-40">{t('Apply scale')}</button>
+              <button type="button" disabled={!fit} onClick={() => { if (fit) onApply({ width: fit.width, measurements: lines }) }} className="min-h-10 rounded-lg bg-brand px-2 font-semibold text-on-brand disabled:opacity-40">{t('Apply scale')}</button>
             </div>
           </footer>
         </aside>

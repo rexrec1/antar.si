@@ -1,4 +1,4 @@
-import { formatNumber, t, tn } from '@/i18n'
+import { currentLang, formatNumber, t, tn } from '@/i18n'
 import type { HassEntity } from './types'
 
 /* Pure helpers that derive visuals and text from an entity state. Used by both the scene and the UI. */
@@ -53,6 +53,81 @@ export function isActive(e?: HassEntity): boolean {
   }
 }
 
+/** Power of a sensor in watts; null when it has no value */
+export function watts(e: HassEntity): number | null {
+  const n = num(e.state)
+  if (n == null) return null
+  const unit = String(e.attributes.unit_of_measurement ?? 'W')
+  return unit === 'kW' ? n * 1000 : unit === 'MW' ? n * 1e6 : unit === 'mW' ? n / 1000 : n
+}
+
+/** Whether a car or a battery is being charged: a charging contact, the state in words, the power that flows, else the switch */
+export function isCharging(all: HassEntity[]) {
+  const contact = all.find((e) => domainOf(e.entity_id) === 'binary_sensor' && deviceClass(e) === 'battery_charging')
+  if (contact) return isActive(contact)
+  const power = all.find((e) => domainOf(e.entity_id) === 'sensor' && deviceClass(e) === 'power' && num(e.state) != null)
+  if (power) return watts(power)! > 50
+  const words = all.filter((e) => domainOf(e.entity_id) === 'sensor' && !isUnavailable(e) && num(e.state) == null)
+  if (words.length) return words.some((e) => /^(ev |car |vehicle )?charging\b/i.test(e.state.replaceAll('_', ' ')))
+  return all.some((e) => domainOf(e.entity_id) !== 'sensor' && isActive(e))
+}
+
+/**
+ * Whether a device is running: isActive always counts sensors as on (so the card shows a value); here a power sensor
+ * above 8 W or a current above 0.05 A means running, other sensors (battery, temperature) do not count. A binary sensor
+ * of class "running", "power", "plug" or "moving" means running when on.
+ */
+export function isRunning(e?: HassEntity) {
+  if (!e) return false
+  const d = domainOf(e.entity_id)
+  if (d === 'sensor') {
+    const v = Number(e.state)
+    const dc = deviceClass(e)
+    if (!Number.isFinite(v)) return false
+    return dc === 'power' ? watts(e)! > 8 : dc === 'current' ? v > 0.05 : false
+  }
+  if (d === 'binary_sensor') return RUN_CLASSES.includes(deviceClass(e) ?? '') && e.state === 'on'
+  return isActive(e)
+}
+const RUN_CLASSES = ['running', 'power', 'plug', 'moving', 'heat', 'sound', 'vibration']
+const AT_WORK = /^(run|running|washing|drying|rinsing|spinning|active|heating|preheating|cooking|baking|on)$/i
+
+/**
+ * A plugged-in machine at work (washer, dryer, dishwasher, stick vacuum): a plug that is on does not mean it runs (for a
+ * vacuum it is the charger). With a power sensor, above 8 W; else the machine's own state ("run", "washing" as in Home
+ * Connect; "cleaning" for a vacuum).
+ */
+export function isBusy(all: HassEntity[]) {
+  const power = all.find((e) => domainOf(e.entity_id) === 'sensor' && deviceClass(e) === 'power' && Number.isFinite(Number(e.state)))
+  if (power) return isRunning(power)
+  return all.some((e) => {
+    const d = domainOf(e.entity_id)
+    if (d === 'vacuum') return e.state === 'cleaning'
+    if (d === 'sensor' || d === 'binary_sensor' || d === 'select') return isRunning(e) || (d !== 'binary_sensor' && AT_WORK.test(e.state))
+    return false
+  })
+}
+
+/** Whether one of the entities tells if the machine runs (a power sensor, a state in words, a "running" contact), not only its plug */
+export const tellsWork = (all: HassEntity[]) =>
+  all.some((e) => {
+    const d = domainOf(e.entity_id)
+    if (d === 'binary_sensor') return RUN_CLASSES.includes(deviceClass(e) ?? '')
+    if (d === 'vacuum' || d === 'select') return true
+    return d === 'sensor' && !isUnavailable(e) && (deviceClass(e) === 'power' || !Number.isFinite(Number(e.state)))
+  })
+
+/**
+ * Whether a heating, cooling or pumping device works at the moment: its power sensor if one is bound, else what the climate
+ * device says it does (hvac_action; a thermostat that is on but idle does not work), else whether anything bound to it is on.
+ */
+export function isWorking(all: HassEntity[]) {
+  const power = all.find((e) => domainOf(e.entity_id) === 'sensor' && deviceClass(e) === 'power')
+  if (power) return isRunning(power)
+  const action = all.map((e) => e.attributes.hvac_action ?? e.attributes.action).find((a) => typeof a === 'string')
+  return action ? !['idle', 'off'].includes(action as string) : all.some(isRunning)
+}
+
 /** Light intensity 0-1 (0 when off). 1 when on without brightness info. */
 export function lightLevel(e?: HassEntity) {
   if (!isActive(e)) return 0
@@ -103,6 +178,7 @@ const LABELS: Record<string, Record<string, string>> = {
     triggered: t('Alarm triggered'),
   },
   vacuum: { cleaning: t('Cleaning'), docked: t('Docked'), returning: t('Returning to dock'), idle: t('Idle'), paused: t('Paused'), error: t('Error') },
+  timer: { active: t('Running'), idle: t('Ready'), paused: t('Paused') },
   lawn_mower: { mowing: t('Mowing'), docked: t('Docked'), returning: t('Returning to dock'), paused: t('Paused'), error: t('Error') },
   valve: { open: t('Open'), closed: t('Closed'), opening: t('Opening'), closing: t('Closing') },
   water_heater: { off: t('Off'), eco: t('Eco'), electric: t('Electric'), gas: t('Gas'), heat_pump: t('Heat pump'), high_demand: t('High demand'), performance: t('Performance') },
@@ -112,6 +188,7 @@ const LABELS: Record<string, Record<string, string>> = {
   person: { home: t('At home'), not_home: t('Away') },
   update: { on: t('Update available'), off: t('Up to date') },
   calendar: { on: t('Event now'), off: t('No event') },
+  plant: { ok: t('Healthy'), problem: t('Needs care') },
 }
 
 const OPEN_CLOSED: [string, string] = [t('Open'), t('Closed')]
@@ -141,12 +218,22 @@ const BINARY: Record<string, [string, string]> = {
   running: [t('Running'), t('Stopped')],
 }
 
+/** Buttons, scenes, events and some sensors have a moment as their state: how long ago it was, or when it will be */
+function momentLabel(iso: string) {
+  const at = new Date(iso)
+  const ahead = at.getTime() - Date.now()
+  if (ahead <= 0) return relativeTime(iso)
+  const near = at.toDateString() === new Date().toDateString()
+  return at.toLocaleString(currentLang(), near ? { hour: 'numeric', minute: '2-digit' } : ahead < 6 * 86_400_000 ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { day: 'numeric', month: 'short' })
+}
+
 /** State shown to the user, in the current language */
 export function stateLabel(e?: HassEntity) {
   if (!e) return t('Not connected')
   if (e.state === 'unavailable') return t('Unavailable')
   if (e.state === 'unknown') return t('Unknown')
   const d = domainOf(e.entity_id)
+  if (/^\d{4}-\d\d-\d\dT\d/.test(e.state)) return momentLabel(e.state)
   if (d === 'sensor') {
     const unit = typeof e.attributes.unit_of_measurement === 'string' ? e.attributes.unit_of_measurement : ''
     const n = num(e.state)
@@ -210,6 +297,9 @@ const DC_LABEL: Record<string, string> = {
   gas: t('Gas'),
   plug: t('Plug'),
   connectivity: t('Connectivity'),
+  conductivity: t('Soil nutrients'),
+  doorbell: t('Doorbell'),
+  timestamp: t('Time'),
 }
 
 const DOMAIN_LABEL: Record<string, string> = {
@@ -246,19 +336,25 @@ const DOMAIN_LABEL: Record<string, string> = {
   siren: t('Siren'),
   valve: t('Valve'),
   water_heater: t('Water heater'),
+  plant: t('Plant'),
+  lawn_mower: t('Lawn mower'),
+  event: t('Last event'),
+  timer: t('Timer'),
 }
 
 /** Name of the entity's kind: the device_class first (Temperature, Humidity, Power...), else the domain */
 export function roleLabel(e?: HassEntity) {
   if (!e) return ''
   const dc = String(e.attributes.device_class ?? '')
+  // A binary sensor of this class reports water where none should be, a sensor how wet the soil is
+  if (dc === 'moisture' && domainOf(e.entity_id) === 'sensor') return t('Soil moisture')
   return DC_LABEL[dc] ?? DOMAIN_LABEL[domainOf(e.entity_id)] ?? domainOf(e.entity_id)
 }
 
 /** Is it a read-only value (sensor, binary sensor, weather, person...)? */
 export function isReading(e?: HassEntity) {
   if (!e) return false
-  return ['sensor', 'binary_sensor', 'weather', 'person', 'device_tracker', 'sun', 'number', 'select', 'input_number', 'input_select', 'input_text', 'update', 'event', 'assist_satellite', 'todo', 'calendar', 'image'].includes(domainOf(e.entity_id))
+  return ['sensor', 'binary_sensor', 'weather', 'person', 'device_tracker', 'sun', 'number', 'select', 'input_number', 'input_select', 'input_text', 'update', 'event', 'assist_satellite', 'todo', 'calendar', 'image', 'plant'].includes(domainOf(e.entity_id))
 }
 
 export const deviceClass = (e?: HassEntity) => String(e?.attributes.device_class ?? '')

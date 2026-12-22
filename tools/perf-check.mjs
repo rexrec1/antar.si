@@ -2,6 +2,7 @@
 // `npm run dev` must be running first. Run: npm run perf
 // Note: headless Chrome uses software WebGL (SwiftShader); the absolute values mean little, the before/after comparison matters.
 import { chromium } from 'playwright'
+import { pickQuality } from './settings.mjs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 
@@ -60,7 +61,7 @@ const rotate = async () => {
   await p.mouse.up()
 }
 await p.evaluate(() => window.__homescape.setTheme('day'))
-await p.click('button[title^="Lite mode"]')
+await pickQuality(p, 'lite')
 await p.waitForSelector('body[data-ready="1"]')
 await p.waitForTimeout(2500)
 rows.push(await measure('lite mode: camera rotating', 4000, rotate))

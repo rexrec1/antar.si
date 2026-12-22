@@ -27,7 +27,7 @@ export default function ConnectDialog({ onClose, welcome = false }: { onClose: (
       <div className="glass w-full max-w-[460px] rounded-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('Home Assistant connection')}>
         <div className="flex items-start justify-between border-b border-line px-5 pb-3 pt-4">
           <div>
-            <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-brand">{t('Connection')}</p>
+            <p className="text-[12px] font-semibold text-brand">{t('Connection')}</p>
             <h2 className="text-[17px] font-semibold">{t('Connect to Home Assistant')}</h2>
           </div>
           <button type="button" onClick={onClose} className="grid size-8 place-items-center rounded-lg border border-line text-ink-2" title={t('Close')}>
@@ -66,7 +66,7 @@ export default function ConnectDialog({ onClose, welcome = false }: { onClose: (
             type="button"
             disabled={!url || status === 'connecting'}
             onClick={() => connectLive(url)}
-            className="flex items-center justify-center gap-2 rounded-xl bg-brand py-2.5 text-[14px] font-semibold text-white hover:bg-brand-600 disabled:opacity-50"
+            className="flex items-center justify-center gap-2 rounded-xl bg-brand py-2.5 text-[14px] font-semibold text-on-brand hover:bg-brand-600 disabled:opacity-50"
           >
             <LogIn size={16} />
             {t('Sign in with Home Assistant')}

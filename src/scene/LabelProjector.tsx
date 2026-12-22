@@ -2,12 +2,13 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { labelYOf } from '@/model/catalog'
-import { labelPoint, rectBounds } from '@/model/geometry'
+import { labelPoint, rectBounds, roomArea } from '@/model/geometry'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { dropFloors } from '@/model/apartment'
 import { presetRects, usePlacement } from '@/model/placement'
+import type { Room } from '@/model/types'
 import { DEFAULT_Y } from './kit/registry'
-import { labelEntries } from './labels'
+import { labelEntries, labelSize } from './labels'
 
 /**
  * Label id → 3D point; read from the current plan every frame (the label follows a moved room or item). On a flat's street
@@ -52,9 +53,46 @@ function anchorFor(id: string, out: THREE.Vector3) {
   return false
 }
 
+interface Tag {
+  el: HTMLElement
+  x: number
+  y: number
+  w: number
+  h: number
+  rank: number
+}
+
+const areas = new WeakMap<Room, number>()
+/** Which room's name stays when two lie on top of each other: the selected room's, else the larger room's */
+function rankOf(id: string) {
+  const s = useLayout.getState()
+  const room = activeLevel(s)?.rooms.find((r) => `room-${r.id}` === id)
+  if (!room) return 0
+  if (s.selection?.type === 'room' && s.selection.id === room.id) return Number.POSITIVE_INFINITY
+  let a = areas.get(room)
+  if (a === undefined) areas.set(room, (a = roomArea(room)))
+  return a
+}
+
+/** Room names never lie on top of each other: the lower ranked one fades out until there is room again (a little more than it needs, so it does not flicker at the edge) */
+function settle(tags: Tag[]) {
+  tags.sort((a, b) => b.rank - a.rank)
+  const kept: Tag[] = []
+  for (const tag of tags) {
+    const under = tag.el.dataset.under === '1'
+    const m = under ? 8 : 1
+    const hide = kept.some((k) => Math.abs(k.x - tag.x) < (k.w + tag.w) / 2 + m && Math.abs(k.y - tag.y) < (k.h + tag.h) / 2 + m)
+    if (!hide) kept.push(tag)
+    if (hide === under) continue
+    tag.el.dataset.under = hide ? '1' : '0'
+    tag.el.style.opacity = hide ? '0' : ''
+  }
+}
+
 export function LabelProjector() {
   const v = useMemo(() => new THREE.Vector3(), [])
   useFrame(({ camera, size }) => {
+    const tags: Tag[] = []
     for (const [id, el] of labelEntries()) {
       if (!anchorFor(id, v)) {
         if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'
@@ -72,7 +110,9 @@ export function LabelProjector() {
       }
       const vis = off ? 'hidden' : 'visible'
       if (el.style.visibility !== vis) el.style.visibility = vis
+      if (!off && id.startsWith('room-')) tags.push({ el, x, y, ...labelSize(el), rank: rankOf(id) })
     }
+    settle(tags)
   })
   return null
 }

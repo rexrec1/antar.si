@@ -1,5 +1,5 @@
 import { useFrame, useThree, type ThreeElements, type ThreeEvent } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useContext, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { HALF_WALL_H, inRoom, isOutdoor, rectBounds, rectsOf, runOpenings, shiftRoom, snap, WALL_CUT_H, WALL_H, WALL_IN, WALL_INNER_H, WALL_T, wallKey, wallRuns, type Opening, type Side, type WallRun } from '@/model/geometry'
@@ -10,12 +10,17 @@ import { usePlacement } from '@/model/placement'
 import { magnetRoom, overlapsRoom } from '@/model/rules'
 import type { FloorMaterial, Layout, Level, Rect, Room } from '@/model/types'
 import { isApartment, isStreetRoom } from '@/model/apartment'
+import { accentRooms } from '@/model/houseLook'
 import { cameraApi, cameraKey, DRAG_PX, roofView, useView } from './camera'
+import { enterRoom, houseClosed } from './enterRoom'
+import { addWhole } from './cameraFeed'
 import { markShadows } from './frame'
 import { useAmbient } from './kit/effects'
+import { asUnit, BatchCtx, type Unit } from './kit/batch'
 import { C } from './kit/palette'
 import { mat, rng } from './kit/primitives'
-import { floorTexture, waterGlintTexture } from './kit/textures'
+import { floorMaterial, floorSlab, outerSeed } from './kit/surface'
+import { markedFloor } from './kit/textures'
 import { roadSub, roadTexture, type NetPiece, type RoadTexture } from './kit/roads'
 import { StairwellRail } from './kit/outdoor'
 import { ceilingHoles, railEdges, stairwellsOf, subtractRects, type Stairwell } from '@/model/stairwell'
@@ -27,6 +32,38 @@ import { ceilingHoles, railEdges, stairwellsOf, subtractRects, type Stairwell } 
  */
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1)
+// Walls and railings are drawn through the batch (kit/batch.ts)
+unitBox.userData.unit = { shape: 'box', dim: [0.5, 0.5, 0.5, 0] } satisfies Unit
+/**
+ * Wall box along x or z: its two end faces are a little smaller than its cross section. Walls overlap where they meet, and
+ * an end face as large as the wall showed as a thin line on the wall next to it, whose face lies in the same plane.
+ */
+const wallBox = (axis: 0 | 2) => {
+  const g = new THREE.BoxGeometry(1, 1, 1)
+  const pos = g.attributes.position as THREE.BufferAttribute
+  const normal = g.attributes.normal as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) {
+    if (Math.abs(normal.getComponent(i, axis)) < 0.5) continue
+    pos.setY(i, pos.getY(i) * 0.999)
+    pos.setComponent(i, 2 - axis, pos.getComponent(i, 2 - axis) * 0.94)
+  }
+  return asUnit(`wall${axis}`, g)
+}
+const wallX = wallBox(0)
+const wallZ = wallBox(2)
+/**
+ * One room's half of a wall between two rooms, along x with the other half behind it (-z). It has no face there: nobody sees
+ * it, and its upper edge showed as a dotted light line along the middle of the wall top.
+ */
+const wallHalfBox = (() => {
+  const g = new THREE.BufferGeometry()
+  for (const [name, a] of Object.entries(wallX.attributes)) g.setAttribute(name, a)
+  const normal = wallX.attributes.normal as THREE.BufferAttribute
+  g.setIndex(Array.from(wallX.index!.array).filter((v) => normal.getZ(v) > -0.5))
+  return asUnit('wallHalf', g)
+})()
+/** Turn of the half wall for the room's side the wall is on: its local +z faces the room */
+const HALF_TURN: Record<Side, number> = { back: 0, front: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 }
 const NORMAL: Record<Side, [number, number]> = { back: [0, -1], front: [0, 1], left: [-1, 0], right: [1, 0] }
 const OUT: Record<Side, number> = { back: -1, front: 1, left: -1, right: 1 }
 const UP = new THREE.Vector3(0, 1, 0)
@@ -41,6 +78,13 @@ interface Piece {
   y1: number
 }
 
+/** Height of the base under the exterior walls on the ground floor: down to the ground under the floor slab */
+const BASE_H = 0.14
+/** The pieces above and below an opening reach this far into the wall beside it: edges that only touch let single pixels of the background through */
+const LAP = 0.004
+/** The two halves of a wall between rooms reach this far over its middle (m): halves that only touch let a dotted light line through along the top */
+const SEAM = 0.002
+
 function pieces(s0: number, s1: number, openings: Opening[]): Piece[] {
   const out: Piece[] = []
   let cursor = s0
@@ -49,16 +93,35 @@ function pieces(s0: number, s1: number, openings: Opening[]): Piece[] {
     const o1 = Math.min(op.a1, s1)
     if (o1 - o0 < 0.01) continue
     if (o0 > cursor) out.push({ a0: cursor, a1: o0, y0: 0, y1: WALL_H })
-    if (op.y0 > 0) out.push({ a0: o0, a1: o1, y0: 0, y1: op.y0 })
-    if (op.y1 < WALL_H) out.push({ a0: o0, a1: o1, y0: op.y1, y1: WALL_H })
+    const l0 = Math.max(s0, o0 - LAP)
+    const l1 = Math.min(s1, o1 + LAP)
+    if (op.y0 > 0) out.push({ a0: l0, a1: l1, y0: 0, y1: op.y0 })
+    if (op.y1 < WALL_H) out.push({ a0: l0, a1: l1, y0: op.y1, y1: WALL_H })
     cursor = Math.max(cursor, o1)
   }
   if (s1 - cursor > 0.001) out.push({ a0: cursor, a1: s1, y0: 0, y1: WALL_H })
   return out
 }
 
-/** A wall run and the openings in it (passed to RoomMesh as a text signature). */
-type RunData = WallRun & { openings: Opening[] }
+/** A wall run and the openings in it (passed to RoomMesh as a text signature); ext0, ext1: how far it is drawn beyond its ends */
+type RunData = WallRun & { openings: Opening[]; ext0?: number; ext1?: number }
+
+/** How far the end of a wall that reaches the outer face of another one stays behind it (m): in one plane they would flicker */
+const BEHIND = 0.005
+/**
+ * How far a wall is drawn beyond its end. Where it goes on in a straight line, or ends at another room's wall, the two only
+ * have to touch (LAP). At an outer corner and at a corner that points into the room it fills the corner, out to just behind
+ * the outer face of the wall it meets.
+ */
+function beyond(run: WallRun, end: 0 | 1, me: Room, indoor: Room[]) {
+  const a = end ? run.a1 + 0.08 : run.a0 - 0.08
+  const at = (o: number) => indoor.find((r) => (run.horizontal ? inRoom(r, a, run.line + o) : inRoom(r, run.line + o, a)))
+  const p = at(-0.06)
+  const q = at(0.06)
+  if (p !== q) return LAP
+  if (p ? p.id === me.id : !run.interior) return WALL_IN - BEHIND
+  return LAP
+}
 
 /**
  * A wall stops clicks and hover: objects behind a visible wall cannot be selected. R3F only dispatches the ray among
@@ -78,25 +141,42 @@ const WALL_EVENTS = { onPointerDown: stopAtWall, onPointerMove: stopAtWall, onPo
 const pickWall = (e: ThreeEvent<MouseEvent>, roomId: string, key: string) => {
   const s = useLayout.getState()
   if (s.tool === 'select') e.stopPropagation()
+  if (houseClosed()) return enterRoom(e)
   if (s.mode !== 'edit' || s.tool !== 'select' || e.delta > DRAG_PX || cameraKey() || usePlacement.getState().target) return
   s.select({ type: 'wall', id: roomId, wall: key })
 }
 const pickedWallMat = mat(C.brandLight)
 
+/** Cuts the wall pieces at height h */
+function raise(parts: Piece[], meshes: (THREE.Mesh | null)[], h: number) {
+  parts.forEach((p, i) => {
+    const m = meshes[i]
+    if (!m) return
+    const top = Math.min(p.y1, h)
+    m.visible = top - p.y0 > 0.005
+    m.scale.y = Math.max(0.001, top - p.y0)
+    m.position.y = (p.y0 + top) / 2
+  })
+}
+
 /**
  * Wall height: all low in the plan view; an interior wall, depending on the setting, full height (not cut while the camera
  * turns, hides what is behind; default) or low (floor plan); an exterior wall is cut when facing the camera, else full.
  */
-function Wall({ run, interior, plan, innerFull, still, fps, roomId, picked }: { run: RunData; interior: boolean; plan: boolean; innerFull: boolean; still?: boolean; fps?: boolean; roomId: string; picked: boolean }) {
+function Wall({ run, interior, plan, innerFull, still, fps, roomId, picked, accent }: { run: RunData; interior: boolean; plan: boolean; innerFull: boolean; still?: boolean; fps?: boolean; roomId: string; picked: boolean; accent: boolean }) {
   const refs = useRef<(THREE.Mesh | null)[]>([])
+  const batch = useContext(BatchCtx)
   const h = useRef(WALL_H)
   const { horizontal, side, line, a0, a1, cx, cz, openings } = run
   // The wall is centered on the room boundary: an exterior wall has full thickness (half of it outside), a shared interior
-  // wall only this room's half (the neighbor draws the other half, together one wall). The ends extend by WALL_IN: outer
-  // corners and the inner corner of an L close, and it overlaps a straight neighboring run (same material, invisible).
-  const thick = interior ? WALL_IN : WALL_T
-  const fixed = interior ? line - OUT[side] * (WALL_IN / 2) : line
-  const parts = useMemo(() => pieces(a0 - WALL_IN, a1 + WALL_IN, openings), [a0, a1, openings])
+  // wall only this room's half (the neighbor draws the other half, together one wall). The ends reach a little further, so
+  // corners close (beyond).
+  const thick = interior ? WALL_IN + SEAM : WALL_T
+  const fixed = interior ? line - OUT[side] * ((WALL_IN - SEAM) / 2) : line
+  const { ext0 = LAP, ext1 = LAP } = run
+  const parts = useMemo(() => pieces(a0 - ext0, a1 + ext1, openings), [a0, a1, ext0, ext1, openings])
+  // The outer face of an exterior wall is the facade (kit/surface.ts)
+  const look = useMemo(() => (interior ? {} : { seed: outerSeed(side, accent) }), [interior, side, accent])
   const invalidate = useThree((s) => s.invalidate)
   const settled = useRef(false)
   // Re-layout when the pieces, the interior/exterior state or the height (half wall) change (on-demand rendering does not
@@ -106,6 +186,14 @@ function Wall({ run, interior, plan, innerFull, still, fps, roomId, picked }: { 
     settled.current = false
     invalidate()
   }, [parts, interior, half, plan, innerFull, invalidate])
+  // A camera in the home sees the wall whole, also while it is cut here (scene/CameraFeeds.tsx)
+  useEffect(() => {
+    const back = () => raise(parts, refs.current, h.current)
+    return addWhole(() => {
+      raise(parts, refs.current, half ? HALF_WALL_H : WALL_H)
+      return back
+    })
+  }, [parts, half])
 
   useFrame((state, dt) => {
     const { camera } = state
@@ -130,14 +218,7 @@ function Wall({ run, interior, plan, innerFull, still, fps, roomId, picked }: { 
     // Update the shadows too while the height changes; request frames until done.
     markShadows(1)
     if (!settled.current) state.invalidate()
-    parts.forEach((p, i) => {
-      const m = refs.current[i]
-      if (!m) return
-      const top = Math.min(p.y1, h.current)
-      m.visible = top - p.y0 > 0.005
-      m.scale.y = Math.max(0.001, top - p.y0)
-      m.position.y = (p.y0 + top) / 2
-    })
+    raise(parts, refs.current, h.current)
   })
 
   return (
@@ -150,11 +231,14 @@ function Wall({ run, interior, plan, innerFull, still, fps, roomId, picked }: { 
             key={`${p.a0.toFixed(3)}-${p.y0}`}
             ref={(m) => {
               refs.current[i] = m
+              return batch?.add(m)
             }}
-            geometry={unitBox}
+            userData={look}
+            geometry={interior ? wallHalfBox : horizontal ? wallX : wallZ}
             material={picked ? pickedWallMat : fps ? wallFpsMat : mat(C.wall)}
             position={horizontal ? [mid, (p.y0 + p.y1) / 2, fixed] : [fixed, (p.y0 + p.y1) / 2, mid]}
-            scale={horizontal ? [len, p.y1 - p.y0, thick] : [thick, p.y1 - p.y0, len]}
+            rotation-y={interior ? HALF_TURN[side] : 0}
+            scale={interior || horizontal ? [len, p.y1 - p.y0, thick] : [thick, p.y1 - p.y0, len]}
             castShadow
             receiveShadow
             {...(still ? {} : { ...WALL_EVENTS, onClick: (e: ThreeEvent<MouseEvent>) => pickWall(e, roomId, wallKey(run)) })}
@@ -335,35 +419,10 @@ export function GroundEdging({ runs, floor }: { runs: WallRun[]; floor: FloorMat
   )
 }
 
-/** Glint drifting over the pond water (slow ambient animation; stops on statically drawn lower floors and in lite mode). */
-function WaterGlint({ rect, y, still }: { rect: Rect; y: number; still: boolean }) {
-  const ref = useRef<THREE.Mesh>(null)
-  const m = useMemo(() => {
-    const t = waterGlintTexture().clone()
-    t.needsUpdate = true
-    t.repeat.set(rect.w / 2.4, rect.d / 2.4)
-    return new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.6, depthWrite: false })
-  }, [rect.w, rect.d])
-  useEffect(
-    () => () => {
-      m.map?.dispose()
-      m.dispose()
-    },
-    [m],
-  )
+/** Keeps the water's ripples moving (kit/surface.ts > water) while a pond is on the active floor */
+function WaterMotion({ still }: { still: boolean }) {
   useAmbient(!still, true)
-  useFrame((_, dt) => {
-    const map = (ref.current?.material as THREE.MeshBasicMaterial | undefined)?.map
-    if (still || !map) return
-    const s = Math.min(dt, 0.1)
-    map.offset.x = (map.offset.x + s * 0.03) % 1
-    map.offset.y = (map.offset.y + s * 0.017) % 1
-  })
-  return (
-    <mesh ref={ref} position={[rect.x + rect.w / 2, y, rect.z + rect.d / 2]} rotation-x={-Math.PI / 2} material={m} renderOrder={2} raycast={noRaycast}>
-      <planeGeometry args={[rect.w, rect.d]} />
-    </mesh>
-  )
+  return null
 }
 
 /** Road grounds whose traffic flow connects: road and crosswalk. */
@@ -396,27 +455,40 @@ function subTex(t: THREE.Texture, full: Rect, r: Rect) {
 }
 
 /** Floor slab of a part. Overlapping parts are raised a millimeter each so they do not z-fight. full: the whole part when split by a hole */
-function Floor({ rect, full, floor, index, handlers, still, flow, road }: { rect: Rect; full?: Rect; floor: Room['floor']; index: number; handlers: ThreeElements['mesh']; still: boolean; flow?: 'x' | 'z' | null; road?: RoadTexture | null }) {
-  // On a road the texture comes from the room's road network canvas (kit/roads.ts): the part samples its own region
+function Floor({ rect, full, origin, floor, index, handlers, still, flow, road }: { rect: Rect; full?: Rect; origin: Rect; floor: Room['floor']; index: number; handlers: ThreeElements['mesh']; still: boolean; flow?: 'x' | 'z' | null; road?: RoadTexture | null }) {
+  // Road, crosswalk and parking: a canvas texture with the markings; on a road it comes from the room's road network canvas
+  // (kit/roads.ts), of which the part samples its own region. Every other floor is drawn by a shader (kit/surface.ts)
+  const surface = floorMaterial(floor)
   const tex = useMemo(
-    () => (road ? roadSub(road, rect) : full ? subTex(floorTexture(floor, full.w, full.d, flow), full, rect) : floorTexture(floor, rect.w, rect.d, flow)),
-    [road, floor, rect, full, flow],
+    () => {
+      if (surface) return null
+      if (road) return roadSub(road, rect)
+      const whole = markedFloor(floor, (full ?? rect).w, (full ?? rect).d, flow ?? null)
+      return whole && full ? subTex(whole, full, rect) : whole
+    },
+    [surface, road, floor, rect, full, flow],
   )
-  useEffect(() => () => tex.dispose(), [tex])
+  useEffect(() => () => tex?.dispose(), [tex])
+  const { x, z, w, d } = rect
+  const ox = x - origin.x
+  const oz = z - origin.z
+  // By size and place in the room: moving the room does not rebuild it
+  const slab = useMemo(() => floorSlab({ x: ox, z: oz, w, d }, 0, 0), [ox, oz, w, d])
+  useEffect(() => () => slab.dispose(), [slab])
   const water = floor === 'water'
   const top = (water ? WATER_Y : 0) + index * 0.001
+  const side = mat(C.concrete)
   return (
     <>
-      <mesh position={[rect.x + rect.w / 2, top - 0.06, rect.z + rect.d / 2]} receiveShadow {...handlers}>
-        <boxGeometry args={[rect.w, 0.12, rect.d]} />
-        <meshStandardMaterial attach="material-0" color={C.white} />
-        <meshStandardMaterial attach="material-1" color={C.white} />
-        <meshStandardMaterial attach="material-2" map={tex} roughness={water ? 0.12 : 0.85} metalness={water ? 0.08 : 0} />
-        <meshStandardMaterial attach="material-3" color={C.white} />
-        <meshStandardMaterial attach="material-4" color={C.white} />
-        <meshStandardMaterial attach="material-5" color={C.white} />
+      <mesh position={[x + w / 2, top - 0.06, z + d / 2]} geometry={slab} receiveShadow {...handlers}>
+        <primitive object={side} attach="material-0" />
+        <primitive object={side} attach="material-1" />
+        {surface ? <primitive object={surface} attach="material-2" /> : <meshStandardMaterial attach="material-2" map={tex} roughness={0.85} />}
+        <primitive object={side} attach="material-3" />
+        <primitive object={side} attach="material-4" />
+        <primitive object={side} attach="material-5" />
       </mesh>
-      {water && <WaterGlint rect={rect} y={top + 0.004} still={still} />}
+      {water && index === 0 && <WaterMotion still={still} />}
     </>
   )
 }
@@ -455,6 +527,8 @@ export function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { r
     const e = l?.elevation ?? 0
     return e > 0 && Boolean(s.layout?.levels.some((o) => (o.elevation ?? 0) === e - 1))
   })
+  // A flat stands on the building below it (scene/Apartment.tsx), not on the ground
+  const flat = useLayout((s) => isApartment(s.layout))
   const ceilSig = useLayout((s) => (stairwell ? JSON.stringify(ceilingHoles(fixed ?? activeLevel(s)!)) : '[]'))
   const ceilHoles = useMemo(() => JSON.parse(ceilSig) as Rect[], [ceilSig])
   // Wall runs and openings are selected by text signature: walls are not rebuilt while other items are dragged.
@@ -462,9 +536,15 @@ export function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { r
     const l = fixed ?? activeLevel(s)
     if (!l) return '[]'
     const me = l.rooms.find((r) => r.id === room.id) ?? room
-    return JSON.stringify(wallRuns(me, wallNeighbors(l, me, s.layout), 'walls', true).map((r) => ({ ...r, openings: runOpenings(r, l.items) })))
+    const indoor = l.rooms.filter((r) => !isOutdoor(r))
+    return JSON.stringify(wallRuns(me, wallNeighbors(l, me, s.layout), 'walls', true).map((r) => ({ ...r, openings: runOpenings(r, l.items), ext0: beyond(r, 0, me, indoor), ext1: beyond(r, 1, me, indoor) })))
   })
   const runs = useMemo(() => JSON.parse(sig) as RunData[], [sig])
+  // Cladding on the outside (model/houseLook.ts): around the front door and on a garage
+  const accent = useLayout((s) => {
+    const l = fixed ?? activeLevel(s)
+    return l ? accentRooms(l).includes(room.id) : false
+  })
   // The selected wall (Inspector > WallEdit) as this room's key of it: the wall between two rooms lights up on both sides
   const picked = useLayout((s) => {
     const w = s.selection
@@ -528,6 +608,7 @@ export function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { r
   // (an indoor room with walls left out too: the outline does not break at the open walls)
   const edges = useMemo(() => (outdoor || room.open?.length ? wallRuns(room, [], 'edges').map((r) => ({ ...r, openings: [] })) : null), [outdoor, room])
   const drag = useRef<{ x: number; z: number; bx: number; bz: number; sx: number; sy: number; started: boolean; blocked: boolean } | null>(null)
+  const batch = useContext(BatchCtx)
 
   /*
    * A room can be dragged (with all its parts) only when it is ALREADY SELECTED and in edit mode.
@@ -596,8 +677,8 @@ export function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { r
       {rects.map((r, i) => {
         const pieces = wells.length && !road ? subtractRects(r, wells.map((w) => w.r)) : null
         if (!pieces || (pieces.length === 1 && pieces[0].w === r.w && pieces[0].d === r.d))
-          return <Floor key={i} rect={road?.rects[i] ?? r} floor={room.floor} index={i} handlers={handlers} still={still} flow={flows[i]} road={road} />
-        return pieces.map((p, k) => <Floor key={`${i}-${k}`} rect={p} full={r} floor={room.floor} index={i} handlers={handlers} still={still} flow={flows[i]} road={null} />)
+          return <Floor key={i} rect={road?.rects[i] ?? r} origin={rects[0]} floor={room.floor} index={i} handlers={handlers} still={still} flow={flows[i]} road={road} />
+        return pieces.map((p, k) => <Floor key={`${i}-${k}`} rect={p} full={r} origin={rects[0]} floor={room.floor} index={i} handlers={handlers} still={still} flow={flows[i]} road={null} />)
       })}
       {/* Stairwell railing (except the arrival end and edges along a wall) */}
       {wells
@@ -608,24 +689,28 @@ export function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { r
       {edging && edgeRuns.length > 0 && <GroundEdging runs={edgeRuns} floor={edging} />}
       {!outdoor &&
         runs.map((r) => (
-          <Wall key={`${r.side}${r.line.toFixed(3)}${r.a0.toFixed(3)}`} run={r} interior={r.interior} plan={plan} innerFull={innerFull} still={still} fps={fps && !still} roomId={room.id} picked={Boolean(picked) && wallKey(r) === picked} />
+          // Its own key as an interior or exterior wall and with or without cladding: the batch reads the look once
+          <Wall key={`${r.side}${r.line.toFixed(3)}${r.a0.toFixed(3)}${r.interior ? 'i' : accent ? 'a' : ''}`} run={r} interior={r.interior} plan={plan} innerFull={innerFull} still={still} fps={fps && !still} roomId={room.id} picked={Boolean(picked) && wallKey(r) === picked} accent={accent} />
         ))}
       {openRuns.map((r) => (
         <OpenGuide key={`o${r.side}${r.line.toFixed(3)}${r.a0.toFixed(3)}`} run={r} roomId={room.id} picked={Boolean(picked) && wallKey(r) === picked} />
       ))}
-      {stacked &&
+      {/* Upper floors: the wall between the floors. On the ground: the base of the house under the exterior walls */}
+      {(stacked || !flat) &&
         !outdoor &&
         runs
-          .filter((r) => !r.interior && !r.half)
+          .filter((r) => !r.interior && !(stacked && r.half))
           .map((r) => {
-            const a0 = r.a0 - WALL_IN
-            const a1 = r.a1 + WALL_IN
+            const a0 = r.a0 - (r.ext0 ?? LAP)
+            const a1 = r.a1 + (r.ext1 ?? LAP)
             const mid = (a0 + a1) / 2
-            const band = FLOOR_H - WALL_H + 0.01
+            const band = stacked ? FLOOR_H - WALL_H + 0.01 : BASE_H
             return (
               <mesh
                 key={`b${r.side}${r.line.toFixed(3)}${r.a0.toFixed(3)}`}
-                geometry={unitBox}
+                ref={batch?.add}
+                userData={{ seed: outerSeed(r.side, false) }}
+                geometry={r.horizontal ? wallX : wallZ}
                 material={mat(C.wall)}
                 position={r.horizontal ? [mid, -band / 2 + 0.005, r.line] : [r.line, -band / 2 + 0.005, mid]}
                 scale={r.horizontal ? [a1 - a0, band, WALL_T] : [WALL_T, band, a1 - a0]}

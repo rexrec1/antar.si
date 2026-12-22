@@ -36,7 +36,7 @@ function Anchor({ id, children }: { id: string; children: React.ReactNode }) {
         registerLabel(id, el)
         return () => registerLabel(id, null)
       }}
-      className="absolute left-0 top-0 will-change-transform"
+      className="absolute left-0 top-0 transition-opacity duration-200 will-change-transform"
       style={{ transform: 'translate3d(-9999px, -9999px, 0)' }}
     >
       {children}
@@ -51,13 +51,13 @@ function RoomTag({ room, stats, edit }: { room: Room; stats?: RoomStats; edit: b
       <div data-room-tag={room.id} className="flex items-center gap-2 whitespace-nowrap rounded-full border border-[var(--glass-border)] bg-[var(--surface)] py-1 pl-3 pr-3 shadow-sm backdrop-blur">
         <span className="text-[12px] font-semibold text-ink">{room.name}</span>
         {edit ? (
-          <span className="hidden font-mono text-[11px] tabular-nums text-ink-3 sm:inline">
+          <span className="hidden text-[11px] tabular-nums text-ink-3 sm:inline">
             {room.parts?.length ? formatArea(roomArea(room), units, 1) : formatSize(room.w, room.d, units, 2, 2)}
           </span>
         ) : (
           <>
-            {stats?.temp != null && <span className="font-mono text-[11px] tabular-nums text-ink-2">{fmt(stats.temp)}°</span>}
-            {stats?.humidity != null && <span className="font-mono text-[11px] tabular-nums text-ink-3">{t('{percent}%', { percent: fmt(stats.humidity, 0) })}</span>}
+            {stats?.temp != null && <span className="text-[11px] tabular-nums text-ink-2">{fmt(stats.temp)}°</span>}
+            {stats?.humidity != null && <span className="text-[11px] tabular-nums text-ink-3">{t('{percent}%', { percent: fmt(stats.humidity, 0) })}</span>}
             {!!stats?.lightsOn && <span className="size-2 rounded-full bg-sun shadow-[0_0_8px] shadow-sun" title={tn(stats.lightsOn, '{count} light on', '{count} lights on')} />}
           </>
         )}
@@ -123,7 +123,7 @@ function SelectedTag() {
           <span className={`size-5 rounded-full ${entity ? (isActive(entity) ? 'bg-sun' : 'bg-ink-3') : 'bg-line'}`} />
           <span className="text-[12px] font-semibold text-ink">{name}</span>
           {entity && <span className="text-[11px] text-ink-2">· {itemStateLabel(item, entity)}</span>}
-          {readings.length > 0 && <span className="font-mono text-[11px] tabular-nums text-ink-2">· {readings.join(' · ')}</span>}
+          {readings.length > 0 && <span className="text-[11px] tabular-nums text-ink-2">· {readings.join(' · ')}</span>}
         </div>
       </div>
     </Anchor>
@@ -146,7 +146,7 @@ function GhostTag() {
           }`}
         >
           {label} · {result.ok ? (via === 'drag' ? t('drop to place') : t('click to place')) : result.reason}
-          {result.ok && (target.type === 'item' || target.preset.parts) && <span className="ml-2 font-mono text-[10.5px] font-medium text-ink-3">{t('R to rotate')}</span>}
+          {result.ok && (target.type === 'item' || target.preset.parts) && <span className="ml-2 text-[10.5px] font-medium text-ink-3">{t('R to rotate')}</span>}
         </div>
       )}
     </Anchor>

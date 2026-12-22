@@ -8,7 +8,7 @@
  * sidewalk (paving stones, a curb on the edge facing the road and the grass), crosswalk, parking (bay lines), gravel,
  * water (a pond: below the ground, stone rim, drifting glints).
  */
-export type FloorMaterial = 'wood' | 'tile' | 'carpet' | 'concrete' | 'grass' | 'deck' | 'paving' | 'road' | 'sidewalk' | 'crosswalk' | 'parking' | 'gravel' | 'water'
+export type FloorMaterial = 'wood' | 'tile' | 'carpet' | 'concrete' | 'grass' | 'deck' | 'paving' | 'road' | 'sidewalk' | 'crosswalk' | 'parking' | 'gravel' | 'water' | 'herringbone' | 'walnut' | 'marble' | 'terrazzo' | 'slate'
 
 /**
  * Room type, for homes with a garden, a balcony or several floors: room (default) and garage have walls; balcony and
@@ -314,6 +314,52 @@ export type ItemKind =
   | 'ladder'
   | 'skylight'
   | 'column'
+  // technical side of the house (kit/utility.tsx)
+  | 'heatPump'
+  | 'ventilation'
+  | 'bufferTank'
+  | 'infraredPanel'
+  | 'manifold'
+  | 'ceilingAc'
+  | 'flowMeter'
+  | 'waterSoftener'
+  | 'waterPump'
+  | 'fuseBox'
+  | 'accessPoint'
+  | 'irrigation'
+  | 'rangeHood'
+  // the way in (kit/entrance.tsx)
+  | 'keypad'
+  | 'intercom'
+  | 'parcelBox'
+  | 'drivewayGate'
+  | 'barrier'
+  | 'carport'
+  // sound, games, small helpers (kit/leisure.tsx)
+  | 'avReceiver'
+  | 'subwoofer'
+  | 'ceilingSpeaker'
+  | 'arcade'
+  | 'vrHeadset'
+  | 'pixelClock'
+  | 'guitar'
+  | 'gameTable'
+  | 'weightBench'
+  | 'irBlaster'
+  | 'smartGarden'
+  | 'standMixer'
+  // around the house (kit/yard.tsx)
+  | 'windTurbine'
+  | 'pizzaOven'
+  | 'beehive'
+  | 'well'
+  | 'flagpole'
+  | 'satelliteDish'
+  | 'basketballHoop'
+  | 'snowman'
+  | 'tractor'
+  | 'caravan'
+  | 'eScooter'
 
 export interface Item {
   id: string
@@ -378,7 +424,7 @@ export interface Item {
    * TV: backlight ('back'); bed: strip on the headboard ('strip') or from behind onto the wall ('back'); ceiling fan: light
    * kit under the blades ('under'). When not given it counts as on if a suitable light is bound (bindings.ts > ledOf).
    */
-  led?: 'none' | 'under' | 'plinth' | 'back' | 'strip'
+  led?: 'none' | 'under' | 'plinth' | 'back' | 'strip' | 'floor'
   /**
    * Entity driving the LED feature (TV backlight, headboard, counter LED): chosen separately on the card and also bound as
    * an extra entity. Automatic when not given (bindings.ts > ledSource).
@@ -466,6 +512,23 @@ export interface Layout {
    * size chosen in the People panel (useView.residents) with the default looks and any free bed.
    */
   household?: Household
+  /** How the house looks from outside; missing fields: model/houseLook.ts > DEFAULT_LOOK */
+  look?: HouseLook
+}
+
+/** Roof: tiled hip roof, the same shape in standing seam metal, flat roof with a parapet ('concrete') */
+export type RoofStyle = 'tile' | 'metal' | 'concrete'
+
+/** Outside of the house (Layout.look, model/houseLook.ts) */
+export interface HouseLook {
+  roof?: RoofStyle
+  /** Colors as hex */
+  roofColor?: string
+  facade?: string
+  /** Cladding of the walls around the front door and of a garage */
+  accent?: 'none' | 'wood' | 'stone' | 'panel'
+  /** Solar panels on the roof: on the side that looks at the sun or on every side; missing: model/houseLook.ts > solarOf */
+  solar?: 'none' | 'sun' | 'all'
 }
 
 /** Gender of a household member: picks their look (hair, clothes) in scene/humanModel.ts > residentLooks */
@@ -478,10 +541,14 @@ export interface Resident {
   gender: Gender
   /** Id of the bed (a `bed` item on any floor) they sleep in; any free bed when not set or when that bed is gone */
   bed?: string
+  /** Their person entity in Home Assistant (person.*): they are drawn only while it says they are home */
+  entity?: string
 }
 
 export interface Household {
   people: Resident[]
+  /** Person entities the user removed from the household: not added by themselves again (model/residents.ts > householdOf) */
+  ignored?: string[]
 }
 
 /** wall: a wall of room id (wall: its Room.open key, the neighbor room's id or the side facing open space) */

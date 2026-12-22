@@ -4,17 +4,19 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { t } from '@/i18n'
-import { Glow, useAmbient, useEased, useLitMaterial } from './effects'
-import { C, STREET_LAMP_AUTO } from './palette'
-import { Ball, Box, Cyl, mat, rng } from './primitives'
+import { Glow, useAmbient, useEased, useLitMaterial, useWaterClock } from './effects'
+import { C, shadeOf, STREET_LAMP_AUTO } from './palette'
+import { PergolaVine } from './plants'
+import { Ball, Box, Cyl, mat, rng, Shape, shape } from './primitives'
+import { waterMaterial } from './surface'
 import { artTexture } from './textures'
 import type { Visual } from './visual'
 
 /*
  * Front yard and street furniture, so the outside of a home can be modeled too: street lamp, park bench, street litter bin,
- * wheelie bin, recycling bins, fire hydrant, traffic sign, bollard, bike rack, bus stop, stepping stones, rock, large
- * planter, pergola / gazebo, fountain, bird bath, slide, trampoline, sandbox, street tree, utility pole, outdoor shower,
- * manhole cover, speed bump, traffic cone, garden shed, picnic table (the dog house is with the pet items). Local
+ * wheelie bin, recycling bins, fire hydrant, traffic sign, bollard, bike rack, bus stop, stepping stones, rock, pergola /
+ * gazebo, fountain, bird bath, slide, trampoline, sandbox, utility pole, outdoor shower (planters and street trees are in
+ * plants.tsx), manhole cover, speed bump, traffic cone, garden shed, picnic table (the dog house is with the pet items). Local
  * convention: origin at the center of the base on the floor, front faces +z. Multi-part bodies are one cached merged
  * geometry (vertex colored); water drops are a single InstancedMesh excluded from selection that requests frames only
  * while on (useAmbient).
@@ -52,7 +54,7 @@ function merge(parts: Part[]) {
     else _s.set(...s)
     x.applyMatrix4(_m.compose(_p.set(...p), q ?? _q.setFromEuler(_e.set(...r)), _s))
     if (colored && (c || !x.attributes.color)) {
-      _col.set(c ?? '#ffffff')
+      _col.set(shadeOf(c ?? '#ffffff'))
       const n = x.attributes.position.count
       const arr = new Float32Array(n * 3)
       for (let i = 0; i < n; i++) arr.set([_col.r, _col.g, _col.b], i * 3)
@@ -282,14 +284,23 @@ export function Bench({ v }: P) {
 
 /** Post-mounted street litter bin (~1.1 m): post on a concrete base, green cylindrical bin in front, open top with a steel band. */
 export function StreetBin() {
+  const body = mat('#33373b', { roughness: 0.5, metalness: 0.15 })
   return (
     <group>
-      <Box size={[0.22, 0.04, 0.22]} position={[0, 0.02, -0.14]} color="#d4d5dc" radius={0.01} />
-      <Cyl r={0.035} h={1.08} position={[0, 0.54, -0.14]} color={IRON} segments={12} />
-      <Cyl r={0.2} rTop={0.21} h={0.5} position={[0, 0.72, 0.05]} color="#3f7d5e" segments={24} />
-      <Cyl r={0.215} h={0.04} position={[0, 0.97, 0.05]} color={C.steel} segments={24} />
-      <Cyl r={0.18} h={0.006} position={[0, 0.992, 0.05]} color="#20242f" segments={24} shadow={false} />
-      <Box size={[0.08, 0.1, 0.03]} position={[0, 0.78, -0.12]} color={IRON} />
+      <Box size={[0.36, 0.05, 0.36]} position={[0, 0.025, 0]} color="#26282b" />
+      <Box size={[0.36, 0.78, 0.36]} position={[0, 0.44, 0]} material={body} radius={0.012} />
+      {[0, 1, 2, 3].flatMap((k) => [-1.5, -0.5, 0.5, 1.5].map((i) => (
+        <group key={`${k}${i}`} rotation-y={(k * Math.PI) / 2}>
+          <Box size={[0.084, 0.7, 0.02]} position={[i * 0.091, 0.45, 0.19]} color={C.walnut} radius={0.004} shadow={false} />
+        </group>
+      )))}
+      {/* roof over the opening */}
+      {[-1, 1].map((x) => (
+        <Box key={x} size={[0.03, 0.17, 0.36]} position={[x * 0.165, 0.9, 0]} material={body} />
+      ))}
+      <Box size={[0.3, 0.02, 0.3]} position={[0, 0.835, 0]} color="#141517" shadow={false} />
+      <Box size={[0.42, 0.035, 0.42]} position={[0, 0.995, 0]} material={body} radius={0.012} />
+      <Cyl r={0.05} h={0.012} position={[0.11, 1.016, 0.11]} color={C.steel} segments={20} shadow={false} />
     </group>
   )
 }
@@ -671,94 +682,54 @@ export function SteppingStones({ v }: P) {
 
 /* ---------- rock ---------- */
 
-/** Irregular rock: an icosahedron with welded vertices displaced by a seeded random (no cracks in the surface). */
-function rockGeometry(r: number, seed: number) {
-  const g = mergeVertices(new THREE.IcosahedronGeometry(r, 1).deleteAttribute('uv').deleteAttribute('normal'))
-  const rnd = rng(seed)
-  const pos = g.attributes.position
-  for (let i = 0; i < pos.count; i++) {
-    const k = 0.82 + rnd() * 0.3
-    pos.setXYZ(i, pos.getX(i) * k, pos.getY(i) * k, pos.getZ(i) * k)
-  }
-  g.computeVertexNormals()
-  return g
-}
+/** Boulder of radius 1: a ball cut by a dozen soft facets, a little rough (once per seed) */
+export const rockShape = (seed: number) =>
+  shape(`rock-${seed}`, () => {
+    const g = mergeVertices(new THREE.IcosahedronGeometry(1, 7).deleteAttribute('uv').deleteAttribute('normal'))
+    const r = rng(seed * 97)
+    const cuts = Array.from({ length: 13 }, () => ({ n: new THREE.Vector3(r() - 0.5, r() - 0.42, r() - 0.5).normalize(), h: 0.72 + r() * 0.2 }))
+    const waves = Array.from({ length: 5 }, () => ({ n: new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(), f: 5 + r() * 9, p: r() * 6 }))
+    const pos = g.attributes.position
+    const d = new THREE.Vector3()
+    for (let i = 0; i < pos.count; i++) {
+      d.fromBufferAttribute(pos, i).normalize()
+      // Soft minimum over the cut planes: flat faces, worn edges
+      let sum = Math.exp(-24)
+      for (const c of cuts) {
+        const k = d.dot(c.n)
+        if (k > 0.05) sum += Math.exp((-24 * c.h) / k)
+      }
+      let len = -Math.log(sum) / 24
+      for (const w of waves) len += 0.006 * Math.sin(d.dot(w.n) * w.f + w.p)
+      pos.setXYZ(i, d.x * len, d.y * len, d.z * len)
+    }
+    g.computeVertexNormals()
+    return g
+  })
 
 /** Rock. Item.variant 'cluster' (default): a group of three rocks; 'boulder' one large rock with a pebble at its foot. */
 export function Rock({ v }: P) {
-  const boulder = v.opts.variant === 'boulder'
-  const g = cached(`rock-${boulder}`, () =>
-    merge(
-      boulder
-        ? [
-            { g: rockGeometry(0.5, 3), p: [0, 0.26, 0], s: [1.05, 0.72, 0.85], c: '#aeb2bd' },
-            { g: rockGeometry(0.13, 8), p: [0.42, 0.06, 0.24], s: [1, 0.7, 1], c: '#c2c5ce' },
-          ]
-        : [
-            { g: rockGeometry(0.36, 5), p: [-0.15, 0.18, -0.05], s: [1.1, 0.75, 0.9], c: '#aeb2bd' },
-            { g: rockGeometry(0.25, 6), p: [0.27, 0.12, 0.12], s: [1, 0.7, 1], c: '#c2c5ce' },
-            { g: rockGeometry(0.15, 7), p: [0.08, 0.07, -0.26], s: [1, 0.65, 1.1], c: '#9ea3af' },
-          ],
-    ),
-  )
-  return <M g={g} m={vcMat(0.95, true)} />
-}
-
-/* ---------- large planter ---------- */
-
-const PLANTER_BODY: Record<string, string> = { wood: WOOD_DARK, concrete: '#d6d7de', corten: '#9b5a37' }
-const BLOSSOMS = ['#ff6fae', C.coral, C.sun, '#b58cff', '#ffffff']
-
-/** Planter plants: a row of round shrubs with flowers in between (once per length). */
-function planterPlants(L: number) {
-  return cached(`planter-plants-${L.toFixed(2)}`, () => {
-    const r = rng(Math.round(L * 100) + 4)
-    const n = Math.max(2, Math.round(L / 0.32))
-    const greens = [C.leaf, C.leafDark, '#4fae80', '#45a173']
-    const parts: Part[] = []
-    for (let i = 0; i < n; i++) {
-      const x = -L / 2 + 0.16 + (i * (L - 0.32)) / Math.max(1, n - 1)
-      parts.push({ g: icoG(0.15 + r() * 0.05, 1), p: [x, 0.6 + r() * 0.04, (r() - 0.5) * 0.08], r: [r() * 3, r() * 3, 0], c: greens[Math.floor(r() * greens.length)] })
-      if (i < n - 1) parts.push({ g: icoG(0.04, 1), p: [x + (L - 0.32) / Math.max(1, n - 1) / 2, 0.66 + r() * 0.05, 0.12], c: BLOSSOMS[Math.floor(r() * BLOSSOMS.length)] })
-    }
-    return merge(parts)
-  })
-}
-
-/**
- * Large planter (street / garden type, 50 cm): length Item.len (default 1.2 m, along x). Item.variant 'wood' (horizontal
- * board lines), 'concrete', 'corten' (weathering steel). Filled with soil, a row of shrubs and flowers.
- */
-export function Planter({ v }: P) {
-  const L = v.opts.len ?? 1.2
-  const kind = PLANTER_BODY[v.opts.variant ?? ''] ? v.opts.variant! : 'wood'
-  const c = PLANTER_BODY[kind]
+  const list: [seed: number, r: number, at: V3, scale: V3, color: string][] =
+    v.opts.variant === 'boulder'
+      ? [
+          [3, 0.5, [0, 0.27, 0], [1.02, 0.72, 0.84], '#a6a39d'],
+          [8, 0.13, [0.42, 0.05, 0.24], [1, 0.75, 1], '#b8b4ac'],
+        ]
+      : [
+          [5, 0.36, [-0.15, 0.18, -0.05], [1.05, 0.76, 0.9], '#a6a39d'],
+          [6, 0.25, [0.27, 0.11, 0.12], [1, 0.72, 1], '#b8b4ac'],
+          [7, 0.15, [0.08, 0.06, -0.26], [1, 0.7, 1.1], '#97948f'],
+        ]
   return (
     <group>
-      <Box size={[L, 0.5, 0.5]} position={[0, 0.25, 0]} color={c} radius={kind === 'concrete' ? 0.04 : 0.008} />
-      {kind === 'wood' && [0.13, 0.26, 0.39].map((y) => <Box key={y} size={[L + 0.006, 0.012, 0.506]} position={[0, y, 0]} color="#8a6440" shadow={false} />)}
-      <Box size={[L - 0.08, 0.03, 0.42]} position={[0, 0.49, 0]} color="#6e5038" shadow={false} />
-      <M g={planterPlants(L)} m={vcMat(0.85, true)} />
+      {list.map(([seed, r, at, scale, color]) => (
+        <Shape key={seed} g={rockShape(seed)} position={at} scale={scale.map((k) => k * r) as V3} material={mat(color, { roughness: 0.95, finish: 'stone' })} />
+      ))}
     </group>
   )
 }
 
 /* ---------- pergola / gazebo ---------- */
-
-/** Pergola posts, beams, slats and a climbing plant on one corner (built once). */
-function pergolaGeometry() {
-  return cached('pergola', () => {
-    const parts: Part[] = []
-    for (const x of [-1.4, 1.4]) for (const z of [-1.4, 1.4]) parts.push({ g: boxG(0.12, 2.4, 0.12), p: [x, 1.2, z], c: WOOD })
-    for (const z of [-1.4, 1.4]) parts.push({ g: boxG(3.3, 0.16, 0.08), p: [0, 2.36, z], c: WOOD_DARK })
-    for (let i = 0; i < 10; i++) parts.push({ g: boxG(0.06, 0.12, 3.3), p: [-1.5 + (i * 3) / 9, 2.5, 0], c: WOOD })
-    const r = rng(12)
-    const greens = [C.leaf, C.leafDark, '#4fae80']
-    for (let i = 0; i < 9; i++) parts.push({ g: icoG(0.18 + r() * 0.1, 1), p: [-1.45 + r() * 1.3, 2.6 + r() * 0.08, 1.2 + r() * 0.35], c: greens[i % 3] })
-    for (let i = 0; i < 4; i++) parts.push({ g: icoG(0.13, 1), p: [1.45 + (r() - 0.5) * 0.1, 0.5 + i * 0.5, 1.47], c: greens[i % 3] })
-    return merge(parts)
-  })
-}
 
 /** Gazebo white posts, roof frame and four-sided pitched roof (built once). */
 function gazeboGeometry() {
@@ -766,8 +737,7 @@ function gazeboGeometry() {
     const parts: Part[] = []
     for (const x of [-1.35, 1.35]) for (const z of [-1.35, 1.35]) parts.push({ g: cylG(0.07, 2.3, 12), p: [x, 1.15, z], c: '#f4f2ee' })
     for (const z of [-1.35, 1.35]) parts.push({ g: boxG(2.86, 0.14, 0.1), p: [0, 2.3, z], c: '#f4f2ee' }, { g: boxG(0.1, 0.14, 2.86), p: [z, 2.3, 0], c: '#f4f2ee' })
-    parts.push({ g: new THREE.ConeGeometry(2.25, 1.0, 4, 1), p: [0, 2.87, 0], r: [0, Math.PI / 4, 0], c: '#5f6680' })
-    parts.push({ g: icoG(0.07, 1), p: [0, 3.4, 0], c: C.sun })
+    parts.push({ g: new THREE.ConeGeometry(2.25, 1.0, 4, 1), p: [0, 2.87, 0], r: [0, Math.PI / 4, 0], c: '#4b4e54' })
     // low railing between the posts (back and sides)
     for (const [x0, z0, x1, z1] of [
       [-1.35, -1.35, 1.35, -1.35],
@@ -785,8 +755,17 @@ function gazeboGeometry() {
  * On the ceiling layer (rules.ts > CEILING): garden tables, benches and loungers go underneath.
  */
 export function Pergola({ v }: P) {
-  if (v.opts.variant === 'gazebo') return <M g={gazeboGeometry()} m={vcMat(0.75, true)} />
-  return <M g={pergolaGeometry()} m={vcMat(0.8, true)} />
+  if (v.opts.variant === 'gazebo') return <M g={gazeboGeometry()} m={vcMat(0.75, false)} />
+  return (
+    <group>
+      {[-1.4, 1.4].flatMap((x) => [-1.4, 1.4].map((z) => <Box key={`${x}${z}`} size={[0.12, 2.4, 0.12]} position={[x, 1.2, z]} color={C.walnut} />))}
+      {[-1.4, 1.4].flatMap((z) => [-0.055, 0.055].map((s) => <Box key={`${z}${s}`} size={[3.3, 0.16, 0.045]} position={[0, 2.36, z + s]} color={C.walnut} />))}
+      {Array.from({ length: 12 }, (_, i) => (
+        <Box key={i} size={[0.045, 0.12, 3.3]} position={[-1.54 + i * 0.28, 2.5, 0]} color={C.walnut} />
+      ))}
+      <PergolaVine />
+    </group>
+  )
 }
 
 /* ---------- fountain ---------- */
@@ -830,7 +809,8 @@ export function Fountain({ v }: P) {
   const on = v.on
   const drops = useRef<THREE.InstancedMesh>(null)
   const rings = useRef<THREE.Group>(null)
-  const water = useMemo(() => new THREE.MeshStandardMaterial({ color: '#5fb0e6', roughness: 0.08, metalness: 0.1 }), [])
+  const time = useWaterClock(on)
+  const water = useMemo(() => waterMaterial({ half: [0.73, 0.73], round: true, a: '#2f7f95', b: '#86c6cc', time }), [time])
   const spray = useMemo(() => new THREE.MeshBasicMaterial({ color: '#bfe6ff', transparent: true, opacity: 0.85, depthWrite: false }), [])
   useEffect(
     () => () => {
@@ -872,7 +852,7 @@ export function Fountain({ v }: P) {
       ;((c as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (1 - ph) * 0.5
     })
   })
-  const stone = mat('#e6e1d6', { roughness: 0.85 })
+  const stone = mat('#d3cec4', { roughness: 0.85, finish: 'stone' })
   return (
     <group>
       <M g={fountainRimGeo()} m={stone} />
@@ -903,7 +883,10 @@ export function Fountain({ v }: P) {
 
 /** Bird bath (~0.8 m): stone pedestal and shallow bowl with water, a small blue bird on the rim. */
 export function BirdBath() {
-  const stone = mat('#e2ddd2', { roughness: 0.85 })
+  const stone = mat('#d3cec4', { roughness: 0.85, finish: 'stone' })
+  const time = useWaterClock(false)
+  const water = useMemo(() => waterMaterial({ half: [0.235, 0.235], round: true, a: '#4a93a3', b: '#93cbd0', time }), [time])
+  useEffect(() => () => water.dispose(), [water])
   const bowl = cached('birdbath-bowl', () =>
     latheG([
       [0.0, 0.0],
@@ -920,12 +903,15 @@ export function BirdBath() {
       <Cyl r={0.16} rTop={0.13} h={0.06} position={[0, 0.03, 0]} material={stone} segments={20} />
       <Cyl r={0.09} rTop={0.06} h={0.62} position={[0, 0.37, 0]} material={stone} segments={16} />
       <M g={bowl} m={stone} position={[0, 0.68, 0]} />
-      <Cyl r={0.21} h={0.004} position={[0, 0.77, 0]} color="#6cbbea" segments={28} shadow={false} />
+      <mesh rotation-x={-Math.PI / 2} position-y={0.771} material={water} receiveShadow>
+        <circleGeometry args={[0.235, 36]} />
+      </mesh>
       <group position={[0.21, 0.8, 0.05]} rotation={[0, -0.6, 0]}>
-        <Ball r={0.04} scale={[1.4, 1, 1]} color="#6f8fd0" detail={1} />
-        <Ball r={0.028} position={[0.045, 0.035, 0]} color="#6f8fd0" detail={1} />
+        <Ball r={0.04} scale={[1.4, 1, 1]} color="#75685a" detail={2} />
+        <Ball r={0.031} position={[0.022, -0.004, 0]} color="#c98a5c" detail={2} shadow={false} />
+        <Ball r={0.028} position={[0.045, 0.035, 0]} color="#75685a" detail={2} />
         <Cyl r={0.008} rTop={0.001} h={0.03} position={[0.078, 0.035, 0]} rotation={[0, 0, -Math.PI / 2]} color={C.sun} segments={6} shadow={false} />
-        <Box size={[0.05, 0.012, 0.03]} position={[-0.065, 0.012, 0]} rotation={[0, 0, 0.4]} color="#4f6fb5" shadow={false} />
+        <Box size={[0.05, 0.012, 0.03]} position={[-0.065, 0.012, 0]} rotation={[0, 0, 0.4]} color="#574c41" shadow={false} />
       </group>
     </group>
   )
@@ -939,7 +925,7 @@ export function BirdBath() {
  */
 export function Slide({ v }: P) {
   const chute = mat(v.opts.body ?? '#f0a63a', { roughness: 0.35 })
-  const frame = mat(C.brand, { roughness: 0.5 })
+  const frame = mat('#3b4148', { roughness: 0.5 })
   const ang = Math.atan2(0.95, 1.95)
   const len = Math.hypot(0.95, 1.95)
   return (
@@ -949,7 +935,7 @@ export function Slide({ v }: P) {
       {[-0.33, 0.33].map((x) => (
         <Box key={x} size={[0.04, 0.04, 0.66]} position={[x, 1.55, -0.95]} material={frame} />
       ))}
-      <mesh position={[0, 2.12, -0.95]} rotation={[0, Math.PI / 4, 0]} material={mat(C.coral, { roughness: 0.6 })} castShadow>
+      <mesh position={[0, 2.12, -0.95]} rotation={[0, Math.PI / 4, 0]} material={mat('#c4704f', { roughness: 0.6 })} castShadow>
         <coneGeometry args={[0.6, 0.34, 4]} />
       </mesh>
       {/* ladder */}
@@ -1003,7 +989,7 @@ export function Trampoline() {
       const a = (i / 8) * Math.PI * 2 + 0.2
       parts.push(rod([Math.cos(a) * 1.25, 0.6, Math.sin(a) * 1.25], [Math.cos(a) * 1.25, 2.25, Math.sin(a) * 1.25], 0.022, '#2c3140'))
     }
-    parts.push({ g: new THREE.TorusGeometry(1.2, 0.08, 8, 48), p: [0, 0.66, 0], r: [Math.PI / 2, 0, 0], c: C.brand })
+    parts.push({ g: new THREE.TorusGeometry(1.2, 0.08, 8, 48), p: [0, 0.66, 0], r: [Math.PI / 2, 0, 0], c: '#4c7f6d' })
     parts.push({ g: new THREE.CircleGeometry(1.13, 40), p: [0, 0.655, 0], r: [-Math.PI / 2, 0, 0], c: '#23262f' })
     parts.push({ g: new THREE.TorusGeometry(1.25, 0.018, 6, 48), p: [0, 2.25, 0], r: [Math.PI / 2, 0, 0], c: '#2c3140' })
     return merge(parts)
@@ -1031,53 +1017,10 @@ export function Sandbox() {
     for (const x of [0.06, 0.3]) parts.push({ g: cylG(0.05, 0.16, 10), p: [x, 0.26, -0.25], c: '#e1c98d' }, { g: new THREE.ConeGeometry(0.06, 0.08, 10), p: [x, 0.38, -0.25], c: '#e1c98d' })
     // bucket and shovel
     parts.push({ g: cylG(0.055, 0.12, 14, 0.07), p: [0.42, 0.24, 0.32], c: C.alarm }, { g: cylG(0.06, 0.012, 14), p: [0.42, 0.302, 0.32], c: '#c84438' })
-    parts.push({ g: boxG(0.025, 0.02, 0.26), p: [-0.4, 0.19, -0.35], r: [0, 0.6, 0], c: C.brand }, { g: boxG(0.09, 0.012, 0.1), p: [-0.33, 0.19, -0.25], r: [0, 0.6, 0], c: C.brand })
+    parts.push({ g: boxG(0.025, 0.02, 0.26), p: [-0.4, 0.19, -0.35], r: [0, 0.6, 0], c: '#2f6f9f' }, { g: boxG(0.09, 0.012, 0.1), p: [-0.33, 0.19, -0.25], r: [0, 0.6, 0], c: '#2f6f9f' })
     return merge(parts)
   })
   return <M g={g} m={vcMat(0.85)} />
-}
-
-/* ---------- street tree ---------- */
-
-/** Tree grate, trunk and crown (once per kind). */
-function streetTreeGeometry(kind: string) {
-  return cached(`street-tree-${kind}`, () => {
-    const parts: Part[] = []
-    // cast grate: outer frame, short bars forming an inner ring, soil in the middle
-    for (const s of [-1, 1]) parts.push({ g: boxG(1.2, 0.03, 0.08), p: [0, 0.015, s * 0.56], c: IRON }, { g: boxG(0.08, 0.03, 1.04), p: [s * 0.56, 0.015, 0], c: IRON })
-    for (let i = 0; i < 9; i++) {
-      const x = -0.44 + i * 0.11
-      if (Math.abs(x) < 0.2) continue
-      parts.push({ g: boxG(0.03, 0.025, 1.04), p: [x, 0.0125, 0], c: '#4a4f62' })
-    }
-    for (const z of [-0.44, -0.33, -0.22, 0.22, 0.33, 0.44]) parts.push({ g: boxG(0.36, 0.025, 0.03), p: [0, 0.0125, z], c: '#4a4f62' })
-    parts.push({ g: cylG(0.2, 0.01, 18), p: [0, 0.005, 0], c: '#6e5038' })
-    const r = rng(kind.length * 7 + 3)
-    if (kind === 'columnar') {
-      parts.push({ g: cylG(0.08, 1.2, 9, 0.06), p: [0, 0.6, 0], c: '#8b6545' })
-      const greens = ['#2f7d5b', C.leafDark, '#357f60', '#3a8f68']
-      for (let i = 0; i < 6; i++) parts.push({ g: icoG(0.42 - i * 0.04, 1), p: [(r() - 0.5) * 0.08, 1.35 + i * 0.5, (r() - 0.5) * 0.08], s: [1, 1.25, 1], r: [0, r() * 3, 0], c: greens[i % greens.length] })
-    } else {
-      parts.push({ g: cylG(0.09, 2.3, 10, 0.065), p: [0, 1.15, 0], c: '#8b6545' })
-      parts.push(rod([0, 1.9, 0], [0.32, 2.5, 0.08], 0.04, '#8b6545', 7), rod([0, 2.0, 0], [-0.3, 2.55, -0.12], 0.035, '#8b6545', 7))
-      const greens = [C.leaf, C.leafDark, '#4fae80', C.mint, '#45a173']
-      parts.push({ g: icoG(0.62, 1), p: [0, 2.95, 0], c: greens[0] })
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + r() * 0.4
-        parts.push({ g: icoG(0.4 + r() * 0.1, 1), p: [Math.cos(a) * 0.5, 2.7 + r() * 0.45, Math.sin(a) * 0.5], r: [r() * 3, r() * 3, 0], c: greens[(i + 1) % greens.length] })
-      }
-      parts.push({ g: icoG(0.42, 1), p: [0.08, 3.5, 0.02], c: greens[3] })
-    }
-    return merge(parts)
-  })
-}
-
-/**
- * Street tree (~3.9 m): 1.2 m square cast grate set into the sidewalk, slim trunk. Item.variant 'round' (default): a round
- * crown like a linden; 'columnar' a tall narrow crown like a cypress.
- */
-export function StreetTree({ v }: P) {
-  return <M g={streetTreeGeometry(v.opts.variant === 'columnar' ? 'columnar' : 'round')} m={vcMat(0.85, true)} />
 }
 
 /* ---------- utility pole ---------- */
@@ -1162,9 +1105,9 @@ export function OutdoorShower({ v }: P) {
 /** Manhole cover pattern: dark cast iron, outer ring, inner ring and a diagonal grid. */
 const manholeTexture = () =>
   canvasTexture('manhole', 256, 256, (g) => {
-    g.fillStyle = '#555a6b'
+    g.fillStyle = '#4a4b4d'
     g.fillRect(0, 0, 256, 256)
-    g.strokeStyle = '#6d7284'
+    g.strokeStyle = '#616365'
     g.lineWidth = 6
     for (let i = -256; i < 512; i += 22) {
       g.beginPath()
@@ -1174,7 +1117,7 @@ const manholeTexture = () =>
       g.lineTo(i, 256)
       g.stroke()
     }
-    g.strokeStyle = '#7a7f90'
+    g.strokeStyle = '#6f7173'
     g.lineWidth = 16
     g.beginPath()
     g.arc(128, 128, 116, 0, Math.PI * 2)
