@@ -119,7 +119,7 @@ shows what is still on, open or unlocked:
 | Lights | all inside; the ones outside if you want | all but the bedrooms; those if you want |
 | Music and TV | off | off, not in the bedrooms |
 | Air conditioning, fans | off | stay as they are |
-| Door locks | locked | locked |
+| Door locks | locked | locked, the car too |
 | Garage and gate | if you want | closed |
 | Windows with a motor | closed | closed, not in the bedrooms |
 | Blinds and curtains | if you want | closed |
@@ -131,7 +131,9 @@ aquarium). The tablet remembers both. **Also run** adds a scene or a script of H
 the heating. Open doors and windows that cannot be closed from here, and a stove or an iron that is still on, are named at
 the top.
 
-After the press every line gets a check mark when its devices have followed, and says which one does not answer.
+After the press every line gets a check mark when its devices have followed, and says which one does not answer. A lock, a
+garage door or an alarm gets it only when Home Assistant knows its state. If your alarm system has several panels, the one
+that stands in your plan is used.
 
 On a tablet on the wall, **Leaving** does not lock you in: the lock of the front door, the light in its room, the garage
 and the alarm wait until the door has been opened and closed again (with a door contact bound to the door in **Edit**),

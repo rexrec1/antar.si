@@ -255,8 +255,12 @@ async function clickPet(id, room, spots, y) {
       continue
     }
     await p.mouse.move(pt.x, pt.y, { steps: 3 })
-    await p.waitForTimeout(150)
-    const cursor = await p.evaluate(() => document.body.style.cursor)
+    // The hand comes with the next frame, on a slow computer that takes a moment
+    let cursor = ''
+    for (const end = Date.now() + 3000; cursor !== 'pointer' && Date.now() < end; ) {
+      await p.waitForTimeout(150)
+      cursor = await p.evaluate(() => document.body.style.cursor)
+    }
     if (cursor !== 'pointer') {
       skipped.push(`cursor ${cursor || 'none'} (${q.x.toFixed(2)},${q.z.toFixed(2)} ${q.action})`)
       await p.mouse.move(5, 450)
@@ -289,6 +293,7 @@ async function clickPet(id, room, spots, y) {
   ], 0.2)
   const sel = (await p.evaluate(() => window.__homescape.getState().layout.selection)) ?? null
   await shot('cat-reaction')
+  if (!c?.react) console.log('cat attempts:', JSON.stringify(skipped))
   ok(Boolean(c?.react) && /Meow|Purr|Mrrr|Hiss/.test(c?.bubble ?? ''), `Clicking the cat (cursor ${c?.cursor ?? '-'}) gives a reaction: ${c?.react} "${c?.bubble}"`)
   ok(sel === null, `Clicking a pet does not select an item or a room (selection ${JSON.stringify(sel)})`)
 
