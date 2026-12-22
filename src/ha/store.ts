@@ -4,6 +4,7 @@ import { t } from '@/i18n'
 import { unitsOfHome, useUnitSettings } from '@/model/units'
 import { createDemoSource, hasDemoExtras, isDemoExtra, onDemoExtras } from './demoSource'
 import { servedByHomeAssistant } from './embed'
+import { gather } from './gather'
 import { clearSavedTokens, connectEmbedded, connectLive, hasSavedTokens, isAuthCallback } from './liveSource'
 import type { Entities, HaRegistry, HaSource } from './types'
 import { loadWords } from './words'
@@ -155,10 +156,18 @@ export const useHa = create<HaState>()((set, get) => {
         else if (status === 'lost') set({ offline: get().offline ?? { since: Date.now(), next: null } })
         else set({ status: 'error', error: errorText(2) })
       }) ?? null
-    unsubscribe = source.subscribe((entities) => {
+    const show = (entities: Entities) => {
       mainEntities = entities
       merge()
-    })
+    }
+    if (source.kind === 'live') {
+      const states = gather(show)
+      const off = source.subscribe(states.push)
+      unsubscribe = () => {
+        off()
+        states.stop()
+      }
+    } else unsubscribe = source.subscribe(show)
     syncOverlay()
     // Units follow Home Assistant; the answer of a connection that was replaced meanwhile is ignored
     useUnitSettings.getState().setHome(null)

@@ -609,6 +609,34 @@ const stored = (key) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 
   await p.click('#kpi-energy')
 }
 
+// --- A large home sends many readings a second ---
+{
+  await change('binary_sensor.by_the_tablet', 'off')
+  await idle(6)
+  await seen('#saver')
+  // Sixty readings in about a second; between two of them someone passes the motion sensor for an instant
+  const many = await p.evaluate(async () => {
+    const H = window.__homescape
+    const chip = document.querySelector('#kpi-energy')
+    let drawn = 0
+    const watch = new MutationObserver(() => drawn++)
+    watch.observe(chip, { subtree: true, characterData: true, childList: true })
+    const send = (id, state) => H.fakeEntity({ ...H.entity(id), state, last_changed: new Date().toISOString() })
+    for (let i = 1; i <= 60; i++) {
+      await send('sensor.solar_power', String(3000 + i * 50))
+      if (i === 30) await send('binary_sensor.by_the_tablet', 'on')
+      if (i === 30) await send('binary_sensor.by_the_tablet', 'off')
+      await new Promise((r) => setTimeout(r, 15))
+    }
+    await new Promise((r) => setTimeout(r, 500))
+    watch.disconnect()
+    return { drawn, last: H.entity('sensor.solar_power').state, text: chip.textContent }
+  })
+  ok(many.drawn > 0 && many.drawn <= 25 && many.last === '6000', `Sixty readings in a second are drawn a few times, the last one counts (${many.drawn} times, ${many.last} W, chip ${many.text})`)
+  ok(await gone('#saver'), 'A motion of an instant among them still wakes the tablet')
+  await change('sensor.solar_power', '3000')
+}
+
 // --- Assist in the search ---
 {
   await p.keyboard.press('ControlOrMeta+k')

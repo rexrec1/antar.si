@@ -319,6 +319,8 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
     emit()
     timers.push(
       setTimeout(() => {
+        // Changed meanwhile (a test, someone who set it): it stays as it is
+        if (entities[e.entity_id]?.state !== 'on') return
         patch(e.entity_id, 'off')
         emit()
       }, 5000),

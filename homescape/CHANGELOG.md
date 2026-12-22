@@ -46,6 +46,8 @@
   "Leaving" leaves hidden locks and gates alone. Of more than 16 scenes the others are a press away on the Dashboard.
 - **Plus and minus of a thermostat** add up when you press quickly, everywhere, and the last value goes out even when its card
   closes at once.
+- **Less work for the tablet**: a home with many meters sends dozens of readings a second. They are taken over together now, a
+  few times a second, and a press on the doorbell that lasts an instant still gets through.
 - **Stairs in the walk** hold you: a step to the side of a flight or over the edge of a landing is no longer a fall.
 - **Small tablets**: on an 8 inch tablet on its side the card stands beside the home, no longer over its lower half, in Edit too.
   On an upright tablet and a phone the scene moves up in Edit, so what you picked stays in view above its card.
