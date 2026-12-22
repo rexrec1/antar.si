@@ -1993,7 +1993,7 @@ export function PatioHeater({ v }: P) {
       <Cyl r={0.03} h={1.5} position={[0, 1.3, 0]} material={steel} segments={12} />
       <Cyl r={0.06} h={0.3} position={[0, 2.0, 0]} material={glowing('#ff7a3d', on, 2.2)} segments={16} />
       <Cyl r={0.4} rTop={0.06} h={0.18} position={[0, 2.25, 0]} material={steel} segments={28} />
-      {on && <Glow position={[0, 1.95, 0]} color="#ff8a3d" opacity={v.night ? 0.9 : 0.4} size={1.6} />}
+      {on && <Glow position={[0, 1.95, 0]} color="#ff8a3d" opacity={v.night ? 0.4 : 0.2} size={0.75} />}
     </group>
   )
 }

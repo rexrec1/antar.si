@@ -348,8 +348,12 @@ ok(
   await p.waitForTimeout(300)
   const blending = await spin()
   await set('switch.us_blender', 'off')
-  await p.waitForTimeout(300)
-  const stopped = await spin()
+  // It runs down by frames: on a slow computer that takes a while
+  let stopped = null
+  for (const end = Date.now() + 12_000; Date.now() < end && stopped !== 0; ) {
+    await p.waitForTimeout(300)
+    stopped = await spin()
+  }
   ok(still === 0 && blending > 0.5 && stopped === 0, `The blender's contents spin while its plug is on (turned ${blending?.toFixed(2)} rad in 0.4 s; off: ${still}, ${stopped})`)
   // The home battery in the garage: its charge in numbers, and a light that runs up while it charges and down while it gives
   const cell = async (power) => {

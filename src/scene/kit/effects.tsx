@@ -20,13 +20,27 @@ export function useLitMaterial(base: string, on: boolean, color: string, level =
   return m
 }
 
+/**
+ * A halo counts as lying up to 8 cm closer than it is: a face that leans away from the camera does not cut it in half along
+ * a hard line. Less than the thickness of a wall, so it does not show on the other side of one.
+ */
+const closer: THREE.Material['onBeforeCompile'] = (s) => {
+  s.vertexShader = s.vertexShader.replace(
+    'gl_Position = projectionMatrix * mvPosition;',
+    `gl_Position = projectionMatrix * mvPosition;
+    float bD = length( mvPosition.xyz );
+    vec4 bP = projectionMatrix * vec4( mvPosition.xyz * ( 1.0 - min( 0.08, 0.3 * scale.x ) / max( bD, 0.2 ) ), 1.0 );
+    gl_Position.z = bP.z / bP.w * gl_Position.w;`,
+  )
+}
+
 /** Soft light halo facing the camera. */
 export function Glow({ position, color, opacity, size = 1.4 }: { position: [number, number, number]; color: string; opacity: number; size?: number }) {
   const tex = useMemo(() => glowTexture(), [])
   if (opacity <= 0.01) return null
   return (
     <sprite position={position} scale={[size, size, size]} renderOrder={10}>
-      <spriteMaterial map={tex} color={color} transparent opacity={opacity} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+      <spriteMaterial map={tex} color={color} transparent opacity={opacity} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} onBeforeCompile={closer} />
     </sprite>
   )
 }
