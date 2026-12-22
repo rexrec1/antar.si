@@ -13,10 +13,19 @@ export interface HaArea {
   area_id: string
   name: string
   icon?: string | null
+  floor_id?: string | null
+}
+
+/** A floor of the house in Home Assistant (Settings > Areas); level 0 is the ground floor, many people leave it empty */
+export interface HaFloor {
+  floor_id: string
+  name: string
+  level?: number | null
 }
 
 export interface HaRegistry {
   areas: HaArea[]
+  floors?: HaFloor[]
   /** Area of the entity: the entity's own area first, else its device's area */
   entityArea: Record<string, string | null>
   /** Hidden, disabled, or config/diagnostic category entities: not added to the plan automatically */

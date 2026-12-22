@@ -335,7 +335,8 @@ export const useLayout = create<LayoutState>()(
           const prev = get().layout
           set({
             layout,
-            levelId: layout.levels[0]?.id ?? null,
+            // The ground floor: a house with a basement has it first
+            levelId: (layout.levels.find((l) => (l.elevation ?? 0) === 0) ?? layout.levels[0])?.id ?? null,
             selection: null,
             unplaced,
             past: prev ? [...get().past, prev].slice(-HISTORY) : [],

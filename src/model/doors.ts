@@ -1,5 +1,5 @@
 import { lower } from '@/i18n'
-import { APERTURE_INSET, doorSides, rectsOf, sharedEdge, type Side } from './geometry'
+import { APERTURE_INSET, doorSides, isOutdoor, rectsOf, sharedEdge, type Side } from './geometry'
 import { uid } from './ids'
 import { checkItem } from './rules'
 import type { Item, Level, Rect, Room } from './types'
@@ -9,7 +9,8 @@ import { STANDARD_DOOR_WALL_MIN } from './catalog'
  * Interior doors: puts doors between neighbor rooms so that every room can be reached.
  * The house grows like a tree: it starts at the entrance (else the living room) and every room gets a door from its best
  * neighbor. Bathrooms and bedrooms do not lead on to other rooms (leaves); hallways and living rooms do.
- * Existing doors are kept; only rooms that cannot reach each other are connected.
+ * Existing doors are kept; only rooms that cannot reach each other are connected. Two outdoor rooms next to each other
+ * (terrace and garden) have no wall between them and need no door.
  */
 
 /** A shared wall must be at least this long for a door (frame + corner margins) */
@@ -50,7 +51,7 @@ export const ROOM_WORDS = {
 }
 
 /** Priority for leading on to other rooms: lower is a better "main room". */
-function rank(r: Room) {
+function rankOf(r: Room) {
   const n = nameText(r.name)
   if (ROOM_WORDS.entrance.test(n)) return 0
   if (ROOM_WORDS.living.test(n)) return 1
@@ -61,22 +62,24 @@ function rank(r: Room) {
   return 3
 }
 
+type Edge = { part: Rect; side: Side; lo: number; hi: number }
+
 /**
- * Longest wall room a shares with b: which side of which part of a, and the common range.
+ * Walls room a shares with b, the longest first: which side of which part of a, and the common range.
  * Rooms can have several parts (L, T); every pair of parts is tried.
  */
-function shared(a: Room, b: Room): { part: Rect; side: Side; lo: number; hi: number } | null {
-  let best: { part: Rect; side: Side; lo: number; hi: number } | null = null
+export function sharedWalls(a: Room, b: Room): Edge[] {
+  const walls: Edge[] = []
   for (const pa of rectsOf(a))
     for (const pb of rectsOf(b)) {
       const sh = sharedEdge(pa, pb)
-      if (sh && sh.hi - sh.lo >= MIN_SHARED && (!best || sh.hi - sh.lo > best.hi - best.lo)) best = { part: pa, ...sh }
+      if (sh && sh.hi - sh.lo >= MIN_SHARED) walls.push({ part: pa, ...sh })
     }
-  return best
+  return walls.sort((p, q) => q.hi - q.lo - (p.hi - p.lo))
 }
 
 /** Door on the given wall of the part at position `u` along the wall (the leaf opens into the room). */
-function doorAt(room: Rect, side: Side, u: number): Item {
+export function doorAt(room: Rect, side: Side, u: number): Item {
   const id = uid('it')
   switch (side) {
     case 'back':
@@ -106,33 +109,43 @@ function cornerHinge(d: Item, room: Rect, side: Side): 'left' | 'right' {
   return toEnd(0.46) < toEnd(-0.46) ? 'right' : 'left'
 }
 
+/** A door at u along a wall two rooms share, when it is allowed there */
+export function doorOn(level: Level, wall: Edge, u: number): Item | null {
+  const d = doorAt(wall.part, wall.side, Math.round(u * 100) / 100)
+  return checkItem(level, { kind: 'door', x: d.x, z: d.z, rot: d.rot }).ok ? { ...d, hinge: cornerHinge(d, wall.part, wall.side) } : null
+}
+
 /**
  * Looks for a free spot on the shared wall. Like in real homes it starts near a corner (alternating between both ends,
  * moving inward in 5 cm steps); it tries a door opening into the child room first, then the other way.
  */
 function placeDoor(level: Level, child: Room, parent: Room): Item | null {
-  for (const [room, other] of [
+  const both = [
     [child, parent],
     [parent, child],
-  ]) {
-    const sh = shared(room, other)
-    if (!sh) continue
+  ].map(([room, other]) => sharedWalls(room, other))
+  // The longest wall both ways, then the next one
+  for (const sh of both[0].flatMap((_, i) => [both[0][i], both[1][i]])) {
     const lo = sh.lo + STANDARD_DOOR_WALL_MIN / 2
     const hi = sh.hi - STANDARD_DOOR_WALL_MIN / 2
     if (hi < lo) continue
     for (let k = 0; lo + k * 0.05 <= hi - k * 0.05 + 1e-6; k++) {
       // Front/right end first: the templates mostly put furniture along the back and left walls.
       for (const u of [hi - k * 0.05, lo + k * 0.05]) {
-        const d = doorAt(sh.part, sh.side, Math.round(u * 100) / 100)
-        if (checkItem(level, { kind: 'door', x: d.x, z: d.z, rot: d.rot }).ok) return { ...d, hinge: cornerHinge(d, sh.part, sh.side) }
+        const d = doorOn(level, sh, u)
+        if (d) return d
       }
     }
   }
   return null
 }
 
-/** New interior doors connecting rooms that cannot reach each other (returned, not added to the plan). */
-export function connectRooms(level: Level): Item[] {
+/**
+ * New interior doors connecting rooms that cannot reach each other (returned, not added to the plan). halls: rooms that
+ * lead on to others whatever they are called (the automatic plan knows them).
+ */
+export function connectRooms(level: Level, halls: string[] = []): Item[] {
+  const rank = (r: Room) => (halls.includes(r.id) ? 0 : rankOf(r))
   const rooms = level.rooms
   if (rooms.length < 2) return []
   const parent = new Map(rooms.map((r) => [r.id, r.id]))
@@ -156,8 +169,10 @@ export function connectRooms(level: Level): Item[] {
   const edges: { a: Room; b: Room; len: number }[] = []
   for (let i = 0; i < rooms.length; i++)
     for (let j = i + 1; j < rooms.length; j++) {
-      const sh = shared(rooms[i], rooms[j])
-      if (sh) edges.push({ a: rooms[i], b: rooms[j], len: sh.hi - sh.lo })
+      const [sh] = sharedWalls(rooms[i], rooms[j])
+      if (!sh) continue
+      if (isOutdoor(rooms[i]) && isOutdoor(rooms[j])) union(rooms[i].id, rooms[j].id)
+      else edges.push({ a: rooms[i], b: rooms[j], len: sh.hi - sh.lo })
     }
 
   const added: Item[] = []

@@ -10,7 +10,7 @@ import {
 } from 'home-assistant-js-websocket'
 import { t } from '@/i18n'
 import { hostConnection, servedByHomeAssistant } from './embed'
-import type { Entities, HaArea, HaRegistry, HaSource } from './types'
+import type { Entities, HaArea, HaFloor, HaRegistry, HaSource } from './types'
 
 /*
  * Live source: the Home Assistant WebSocket API.
@@ -131,15 +131,18 @@ function sourceFromConnection(conn: Connection, label: string, owned: boolean, h
       await callService(conn, domain, service, data)
     },
     async registry(): Promise<HaRegistry> {
-      const [areas, ents, devices] = await Promise.all([
+      const [areas, ents, devices, floors] = await Promise.all([
         conn.sendMessagePromise<HaArea[]>({ type: 'config/area_registry/list' }),
         conn.sendMessagePromise<RegEntity[]>({ type: 'config/entity_registry/list' }),
         conn.sendMessagePromise<{ id: string; area_id: string | null; manufacturer?: string | null; model?: string | null }[]>({ type: 'config/device_registry/list' }),
+        // Home Assistant has floors since 2024.4
+        conn.sendMessagePromise<HaFloor[]>({ type: 'config/floor_registry/list' }).catch(() => []),
       ])
       const deviceArea = new Map(devices.map((d) => [d.id, d.area_id]))
       const deviceModel = new Map(devices.filter((d) => d.model).map((d) => [d.id, [d.manufacturer, d.model].filter(Boolean).join(' ')]))
       return {
-        areas: areas.map(({ area_id, name, icon }) => ({ area_id, name, icon })),
+        areas: areas.map(({ area_id, name, icon, floor_id }) => ({ area_id, name, icon, floor_id })),
+        floors: floors.map(({ floor_id, name, level }) => ({ floor_id, name, level })),
         entityArea: Object.fromEntries(ents.map((e) => [e.entity_id, e.area_id ?? (e.device_id ? deviceArea.get(e.device_id) ?? null : null)])),
         skip: ents.filter((e) => e.hidden_by || e.disabled_by || e.entity_category).map((e) => e.entity_id),
         entityModel: Object.fromEntries(ents.flatMap((e) => (e.device_id && deviceModel.has(e.device_id) ? [[e.entity_id, deviceModel.get(e.device_id)!]] : []))),
