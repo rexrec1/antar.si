@@ -32,7 +32,6 @@ import { sashSensorIds, swapSashes } from '@/model/sashes'
 import { rotateRoom } from './rotateRoom'
 import { regenerateFromHa } from './regenerate'
 import { KIND_ICON } from './kindIcons'
-import type { RoomStats } from './useHome'
 import { useGroupSize, useHeatingSummary } from './useGroups'
 import { ItemView, Overview, RoomView } from './ViewCards'
 import { CAMERA_BASE_HEIGHT, CAMERA_SUPPORTS, defaultCameraHeight, type CameraMountSurface } from '@/model/cameraMount'
@@ -1893,7 +1892,7 @@ function EditHelp() {
   )
 }
 
-export default function Inspector({ stats }: { stats: Record<string, RoomStats> }) {
+export default function Inspector() {
   // Redraws every card when the units change; the cards read them with currentUnits()
   useUnits()
   // The build bar is hidden under a large floor plan surface: the panel can use its space
@@ -1912,7 +1911,7 @@ export default function Inspector({ stats }: { stats: Record<string, RoomStats> 
     content = item ? mode === 'edit' ? <ItemEdit item={item} room={room} /> : <ItemView item={item} room={room} /> : null
   } else if (selection?.type === 'room') {
     const room = level?.rooms.find((r) => r.id === selection.id)
-    content = room ? mode === 'edit' ? <RoomEdit room={room} /> : <RoomView room={room} stats={stats[room.id]} /> : null
+    content = room ? mode === 'edit' ? <RoomEdit room={room} /> : <RoomView room={room} /> : null
   } else if (selection?.type === 'wall' && mode === 'edit' && level) {
     const room = level.rooms.find((r) => r.id === selection.id)
     const wall = room ? roomWalls(room, level.rooms).find((w) => w.key === selection.wall) : undefined
@@ -1922,7 +1921,7 @@ export default function Inspector({ stats }: { stats: Record<string, RoomStats> 
   const helpOnly = !content && mode === 'edit' && (level?.rooms.length ?? 0) > 0
   // In the first-person walk only the card of the selected device (F) shows; the overview must not cover the screen
   if (!content && fps) return null
-  if (!content) content = mode === 'edit' ? <EditHelp /> : <Overview stats={stats} />
+  if (!content) content = mode === 'edit' ? <EditHelp /> : <Overview />
 
   return (
     <>

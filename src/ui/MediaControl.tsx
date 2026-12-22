@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { joinPlayer, mediaCommand, mediaPlayPause, mediaSeek, selectSource, setVolume, toggle, unjoinPlayer, volumeStep } from '@/ha/actions'
 import { pictureOf } from '@/ha/camera'
 import { friendlyName, isActive, isUnavailable, num, stateLabel } from '@/ha/derive'
+import { ofDomain } from '@/ha/states'
 import { isSimulated, useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { t } from '@/i18n'
@@ -236,11 +237,11 @@ const membersOf = (e: HassEntity) => listOf(e.attributes.group_members)
 
 /** The other speakers that can play the same: a press lets one join in or leave again */
 function Together({ e }: { e: HassEntity }) {
-  const entities = useHa((s) => s.entities)
+  const players = useHa((s) => ofDomain(s.entities, 'media_player'))
   const platform = useHa((s) => s.registry?.playerPlatform)
   const id = e.entity_id
-  const others = Object.values(entities)
-    .filter((o) => o.entity_id !== id && o.entity_id.startsWith('media_player.') && says(o, F.GROUPING) && !isUnavailable(o))
+  const others = players
+    .filter((o) => o.entity_id !== id && says(o, F.GROUPING) && !isUnavailable(o))
     // Only speakers of the same kind play together, and the sample home's only among themselves
     .filter((o) => isSimulated(o.entity_id) === isSimulated(id) && platform?.[o.entity_id] === platform?.[id])
     .sort((a, b) => friendlyName(a).localeCompare(friendlyName(b)))

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { deviceClass, domainOf, isActive, isBusy, isRunning, isWorking, num } from '@/ha/derive'
+import { countOf, ofDomain } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import type { Entities, HassEntity } from '@/ha/types'
 import { currentWeather } from '@/ha/weather'
@@ -421,12 +422,23 @@ function life(level: Level, now: number, out: LoopSpec[]) {
 
 const transient = new Map<string, { voice: VoiceName; until: number; p: number; it: Item }>()
 
+const boundTo = new WeakMap<Level, Map<string, Item>>()
+/** The item of the floor each entity is bound to (the first one) */
+function itemsBy(lv: Level) {
+  let index = boundTo.get(lv)
+  if (!index) {
+    index = new Map()
+    for (const it of lv.items) for (const id of bindingsOf(it)) if (!index.has(id)) index.set(id, it)
+    boundTo.set(lv, index)
+  }
+  return index
+}
+
 function onEntities(prev: Entities, next: Entities) {
-  if (!Object.keys(prev).length) return
+  if (!countOf(prev)) return
   const lv = activeLevel(useLayout.getState())
   if (!lv) return
-  const index = new Map<string, Item[]>()
-  for (const it of lv.items) for (const id of bindingsOf(it)) index.set(id, [...(index.get(id) ?? []), it])
+  const index = itemsBy(lv)
   let clicks = 0
   const now = Date.now()
   for (const id in next) {
@@ -434,7 +446,7 @@ function onEntities(prev: Entities, next: Entities) {
     const b = next[id]
     if (!a || a === b || (a.state === b.state && a.last_changed === b.last_changed)) continue
     const dom = domainOf(id)
-    const it = index.get(id)?.[0]
+    const it = index.get(id)
     if (dom === 'alarm_control_panel' && a.state !== b.state) {
       const at = it ? { x: it.x, y: heightOf(it), z: it.z } : null
       if (b.state.startsWith('armed_')) play('armed', at)
@@ -542,7 +554,7 @@ function tick() {
     else if (!out.some((o) => o.key === id)) out.push({ key: id, voice: tr.voice, x: tr.it.x, y: heightOf(tr.it), z: tr.it.z, gain: 0.7, p: tr.p })
   }
   // Alarm triggered but no panel item: siren from the middle of the house
-  const alarm = Object.values(ents).find((e) => domainOf(e.entity_id) === 'alarm_control_panel' && e.state === 'triggered')
+  const alarm = ofDomain(ents, 'alarm_control_panel').some((e) => e.state === 'triggered')
   if (alarm && !out.some((o) => o.voice === 'siren')) {
     const b = bounds(lv.rooms)
     out.push({ key: 'alarm', voice: 'siren', x: (b.minX + b.maxX) / 2, y: 2.4, z: (b.minZ + b.maxZ) / 2, gain: 1, ref: 5 })

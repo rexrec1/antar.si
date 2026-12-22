@@ -58,7 +58,6 @@ import RoomBar from '@/ui/RoomBar'
 import { TimerDone } from '@/ui/Timers'
 import Toast from '@/ui/Toast'
 import TopBar from '@/ui/TopBar'
-import { useRoomStats } from '@/ui/useHome'
 import { multiCounts, removeMulti, removeRoom, removeWalls } from '@/ui/removal'
 import { usePlacementInput } from '@/ui/usePlacementInput'
 import { machinesLater, startMachines } from '@/ui/machines'
@@ -91,17 +90,17 @@ function useSiteStart() {
 function useAutoLayout() {
   const hasLayout = useLayout((s) => Boolean(s.layout))
   const registry = useHa((s) => s.registry)
-  const entities = useHa((s) => s.entities)
-  const ready = Object.keys(entities).length > 0
+  // Only until there is a plan: the whole interface hangs on this component and must not be drawn again with every state
+  const entities = useHa((s) => (hasLayout ? null : s.entities))
   useEffect(() => {
-    if (hasLayout || !registry || !ready) return
+    if (hasLayout || !registry || !entities || !Object.keys(entities).length) return
     const { layout, unplaced } = generateLayout(registry, entities)
     // Not a hand edit: a generated plan is never written over the plan in Home Assistant
     withoutEdit(() => {
       useLayout.getState().setLayout(layout, unplaced)
       useLayout.setState({ past: [] })
     })
-  }, [hasLayout, registry, ready, entities])
+  }, [hasLayout, registry, entities])
 }
 
 /** What this device shows when the app starts (ui/tablet.ts): its floor, and the Dashboard when that was chosen */
@@ -491,7 +490,6 @@ export default function App() {
     document.body.dataset.night = night ? '1' : '0'
     if (isStandalone()) document.body.dataset.standalone = '1'
   }, [night])
-  const stats = useRoomStats()
 
   useSiteStart()
   useAutoLayout()
@@ -668,14 +666,14 @@ export default function App() {
       <div id="quick-layer" className="pointer-events-none absolute inset-0 z-[40] overflow-hidden">
         <QuickPill />
       </div>
-      {!fps && !floorPlanWorkspace && <PinLayer stats={stats} />}
+      {!fps && !floorPlanWorkspace && <PinLayer />}
       <div className="pointer-events-none absolute inset-0 flex flex-col">
         <TopBar onConnect={connect} />
         <div className="relative flex-1">
           {fps ? (
             <>
               <FpsHud />
-              <Inspector stats={stats} />
+              <Inspector />
             </>
           ) : (
             <>
@@ -683,8 +681,8 @@ export default function App() {
                 <>
                   {!floorPlanWorkspace && (mode === 'view' ? <KpiTiles /> : <EditToolbar />)}
                   {!floorPlanWorkspace && <MapControls />}
-                  <Inspector stats={stats} />
-                  {!floorPlanWorkspace && (mode === 'edit' ? <BuildBar /> : <RoomBar stats={stats} />)}
+                  <Inspector />
+                  {!floorPlanWorkspace && (mode === 'edit' ? <BuildBar /> : <RoomBar />)}
                 </>
               )}
               {/* The dashboard stays briefly while leaving and fades out (index.css > dash-out) */}

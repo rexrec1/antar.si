@@ -42,6 +42,8 @@ export const hasDemoExtras = () => extras.length > 0
 export const isDemoExtra = (id: string) => extraSet.has(id)
 /** Whether it is a thing of the open home: while the sample home is open only its own, never those of the connected Home Assistant */
 export const isOfThisHome = (id: string) => !hasDemoExtras() || isDemoExtra(id)
+/** Another object whenever isOfThisHome answers differently (a part of ha/states.ts > keep) */
+export const homeMark = () => extraSet
 
 /** Notifies when the sample home's entities change (ha/store.ts); returns an unsubscribe function */
 export function onDemoExtras(fn: () => void) {

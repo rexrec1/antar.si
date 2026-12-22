@@ -4,10 +4,11 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 import * as THREE from 'three'
 import { SoundScape } from '@/audio/SoundScape'
 import { useHa } from '@/ha/store'
+import { boundStates, boundThings } from '@/model/bindings'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { localEntity, useLocalDevices } from '@/model/localDevices'
 import { usePlacement } from '@/model/placement'
-import type { HassEntity } from '@/ha/types'
+import type { Entities, HassEntity } from '@/ha/types'
 import type { Item, Layout, Level, Room } from '@/model/types'
 import { rectsOf } from '@/model/geometry'
 import { setGridHoles } from '@/model/pets'
@@ -46,7 +47,7 @@ import { setShadowTaps, softnessFor } from './shadows'
 import { StreetLife } from './StreetLife'
 import { BatchLayer, batchRef } from './BatchLayer'
 import { LitWindows, usePanes } from './LitWindows'
-import { addFloorLights, computeRoomLights, floorLights, litWindows, setLampGloss, setRoomLights, stepRoomLights } from './roomLights'
+import { addFloorLights, alarmTriggered, computeRoomLights, floorLights, litWindows, sameLight, setLampGloss, setRoomLights, stepRoomLights } from './roomLights'
 import { RoomMesh } from './RoomMesh'
 import { Roofs } from './Roofs'
 import { daylight, lightDebug, sunDirection, sunOf, sunStrength, sunWarmth, type RealSun } from './sun'
@@ -105,8 +106,14 @@ function ShadowManager() {
     const offLayout = useLayout.subscribe((s, p) => {
       if (s.layout !== p.layout || s.theme !== p.theme || s.levelId !== p.levelId) markShadows(3)
     })
+    // (a number a sensor measures moves nothing)
+    const things = (entities: Entities) => boundThings(entities, useLayout.getState().layout?.levels)
+    let before = things(useHa.getState().entities)
     const offHa = useHa.subscribe((s, p) => {
-      if (s.entities !== p.entities) markShadows(2)
+      if (s.entities === p.entities) return
+      const now = things(s.entities)
+      if (now !== before) markShadows(2)
+      before = now
     })
     const offView = useView.subscribe((s, p) => {
       if (s.plan !== p.plan) markShadows(3)
@@ -573,20 +580,30 @@ function RoomLightSync({ night, real }: { night: boolean; real: RealSun | null }
   const fps = useView((s) => s.fps)
   // A flat's street lamps and garden lights are down on the street (model/apartment.ts)
   const street = useLayout((s) => streetFloors(s.layout, activeLevel(s)) * FLOOR_H)
-  const entities = useHa((s) => s.entities)
+  // Only what is in the plan shines, or lets light through (and the alarm)
+  const bound = useHa((s) => boundStates(s.entities, layout?.levels))
+  const alarm = useHa((s) => alarmTriggered(s.entities))
   // Unbound items switched on here (model/localDevices.ts)
   const local = useLocalDevices((s) => s.on)
   const invalidate = useThree((s) => s.invalidate)
   useEffect(() => {
+    const { entities } = useHa.getState()
     const sky = real && !night ? { level: real.level, sun: real.dir, strength: real.strength } : undefined
     const main = level ? computeRoomLights(level, entities, night, sky, street, local) : []
     const others = !night || !layout || !level ? [] : [...(closed || fps ? lidOf(layout, level, fps ? 'on' : roof) : []), ...(lower || fps ? floorsBelow(layout, level) : [])]
     const lights = others.map((l) => floorLights(l, entities, floorY(l, level!), streetFloors(layout, l) * FLOOR_H, local))
-    setRoomLights(others.length ? addFloorLights(main, lights.flat()) : main)
+    let fresh = setRoomLights(others.length ? addFloorLights(main, lights.flat()) : main)
     // Seen from outside the windows show where a light is on. A floor that is just lifted off keeps its own until it is gone
-    if (night && level) usePanes.setState((s) => ({ of: Object.assign({ ...s.of }, ...others.map((l, i) => ({ [l.id]: litWindows(l, entities, lights[i]) })), { [level.id]: litWindows(level, entities, main) }) }))
-    invalidate()
-  }, [level, layout, closed, lower, roof, fps, entities, night, real, street, local, invalidate])
+    if (night && level) {
+      const { of } = usePanes.getState()
+      const panes = { ...of, ...Object.fromEntries(others.map((l, i) => [l.id, litWindows(l, entities, lights[i])])), [level.id]: litWindows(level, entities, main) }
+      if (!sameLight(of, panes)) {
+        usePanes.setState({ of: panes })
+        fresh = true
+      }
+    }
+    if (fresh) invalidate()
+  }, [level, layout, closed, lower, roof, fps, bound, alarm, night, real, street, local, invalidate])
   // Lamps fade on and off instead of jumping
   useFrame((state, dt) => {
     if (stepRoomLights(dt)) state.invalidate()
@@ -670,7 +687,9 @@ function Levels({ night }: { night: boolean }) {
   const lower = useView((s) => s.lowerFloors)
   const roof = useView((s) => (s.exterior ? 'on' : s.roof))
   const fps = useView((s) => s.fps)
-  const entities = useHa((s) => s.entities)
+  // Drawn again when something in the plan changes, not with every reading of the home
+  useHa((s) => boundStates(s.entities, layout?.levels))
+  const { entities } = useHa.getState()
   const local = useLocalDevices((s) => s.on)
   if (!layout || !level) return null
   const lid = lidOf(layout, level, roof)

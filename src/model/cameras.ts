@@ -1,3 +1,4 @@
+import { ofDomain } from '@/ha/states'
 import type { Entities } from '@/ha/types'
 import { bindingsOf } from './bindings'
 import type { Item, ItemKind, Layout, Level } from './types'
@@ -46,6 +47,6 @@ export function listCameras(layout: Layout | null, entities: Entities, skip: str
       // One camera on several items (a floodlight with its camera): the item that is the camera itself wins
       if (!had || (had.item && !CAMERA_KINDS.includes(had.item.kind) && CAMERA_KINDS.includes(item.kind))) out.set(key, { key, entityId, item, level })
     }
-  for (const id of Object.keys(entities)) if (isCamera(id) && !out.has(id) && !skip.includes(id)) out.set(id, { key: id, entityId: id, item: null, level: null })
+  for (const { entity_id: id } of ofDomain(entities, 'camera')) if (!out.has(id) && !skip.includes(id)) out.set(id, { key: id, entityId: id, item: null, level: null })
   return [...out.values()]
 }

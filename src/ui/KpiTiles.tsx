@@ -1,12 +1,11 @@
 import { Cctv, DoorOpen, Lightbulb, type LucideIcon, Plug, ShieldHalf, Thermometer, Zap } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { canToggle, switchLights, toggle } from '@/ha/actions'
-import { isOfThisHome } from '@/ha/demoSource'
 import { friendlyName, isActive, stateLabel } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { t, tn } from '@/i18n'
-import { energyNow } from '@/model/energy'
 import { itemLightIds } from '@/model/bindings'
 import { isLightKind } from '@/model/catalog'
 import { levelName, useLayout } from '@/model/layoutStore'
@@ -29,7 +28,7 @@ import { TimerChip } from './Timers'
 import { nameIn } from './shortName'
 import { tintIn } from './tints'
 import { useCameraList } from './useCameraList'
-import { fmt, type HomeLists, type Place, useHomeAlarm, useHomeLists, useRoles } from './useHome'
+import { fmt, type HomeLists, type Place, useEnergyNow, useHomeAlarm, useHomeLists } from './useHome'
 import { useWhereabouts } from './useHousehold'
 import { useWheelScrollX } from './useWheelScrollX'
 import { WeatherTile } from './WeatherTile'
@@ -126,10 +125,10 @@ function PlaceRow({ place, close, state }: { place: Place; close: () => void; st
 function Lights({ lists, close }: { lists: HomeLists; close: () => void }) {
   // Lights switched off here stay in the list (off) until it closes, so a wrong press can be undone
   const [seen, setSeen] = useState<Place[]>(lists.lit)
-  const entities = useHa((s) => s.entities)
+  const now = useHa(useShallow((s) => seen.map((p) => s.entities[p.e.entity_id])))
   const fresh = lists.lit.filter((p) => !seen.some((q) => q.e.entity_id === p.e.entity_id))
   if (fresh.length) setSeen([...seen, ...fresh])
-  const rows = seen.flatMap((p) => (entities[p.e.entity_id] ? [{ ...p, e: entities[p.e.entity_id] }] : []))
+  const rows = seen.flatMap((p, i) => (now[i] ? [{ ...p, e: now[i] }] : []))
   return (
     <>
       <div className={head}>
@@ -195,9 +194,7 @@ function Places({ title, places, close, none, state }: { title: string; places: 
 
 /** Power now (ui/Energy.tsx). Hidden while no sensor measures the home, the grid or the sun. */
 function EnergyChip() {
-  const entities = useHa((s) => s.entities)
-  const roles = useRoles()
-  const now = useMemo(() => energyNow(Object.values(entities).filter((e) => isOfThisHome(e.entity_id) && !roles.get(e.entity_id)?.carried)), [entities, roles])
+  const now = useEnergyNow()
   if (now.home == null && now.solar == null && now.grid == null) return null
   return (
     <Chip id="kpi-energy" icon={Zap} label={t('Power now')} value={powerText(mainPower(now) ?? 0)} tint={now.solar && now.solar > 50 ? 'var(--ok)' : null}>

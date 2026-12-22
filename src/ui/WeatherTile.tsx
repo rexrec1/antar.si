@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useHa } from '@/ha/store'
-import { currentWeather, SKIES, skyLabel, useWeather, useWeatherPref, weatherEntities, weatherEntity } from '@/ha/weather'
+import { SKIES, skyLabel, useWeather, useWeatherPref, weatherEntities, weatherEntity, weatherFrom } from '@/ha/weather'
 import { t } from '@/i18n'
 import { useNight } from '@/scene/useNight'
 import { chipClass } from './chip'
@@ -25,7 +25,7 @@ export function WeatherPicker({ onPick }: { onPick?: () => void }) {
   const w = useWeather()
   // Home Assistant's own weather (shown on the "Automatic" row while a preview is on)
   const haEntity = useHa((s) => weatherEntity(s.entities, pick))
-  const haSky = haEntity ? currentWeather({ [haEntity.entity_id]: haEntity }, { preview: null, entity: haEntity.entity_id }).sky : null
+  const haSky = haEntity ? weatherFrom(haEntity).sky : null
   // Only ids and names of the entities (so the picker does not redraw on every temperature change)
   const list = useHa((s) =>
     weatherEntities(s.entities)

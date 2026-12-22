@@ -1,4 +1,5 @@
 import { deviceClass, domainOf, friendlyName } from '@/ha/derive'
+import { countOf } from '@/ha/states'
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
 import { TV_BACKLIGHT } from './bindings'
 import { plainName } from './doors'
@@ -412,7 +413,7 @@ const known = new WeakMap<HaRegistry, { count: number; roles: Map<string, Device
  */
 export function deviceRoles(registry: HaRegistry | null | undefined, entities: Entities, kindOf: KindOf): Map<string, DeviceRole> {
   if (!registry?.entityDevice) return NONE
-  const count = Object.keys(entities).length
+  const count = countOf(entities)
   const had = known.get(registry)
   if (had?.count === count) return had.roles
   const roles = new Map<string, DeviceRole>()

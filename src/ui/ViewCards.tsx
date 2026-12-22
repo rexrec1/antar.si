@@ -1,12 +1,14 @@
 import { Bot, ChartSpline, Check, ChevronDown, ChevronUp, Droplets, Fish, Group, Link, Pencil, PersonStanding, SlidersHorizontal, Sparkles, Star, Thermometer, TriangleAlert, Wind, type LucideIcon } from 'lucide-react'
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { switchLights, toggle, vacuumCommand } from '@/ha/actions'
 import { cleanerOf, cleanRooms, useCleanJobs } from '@/ha/cleaning'
 import { domainOf, friendlyName, isActive, isReading, isUnavailable, num, relativeTime, supportsBrightness } from '@/ha/derive'
+import { countOf, ofDomain } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { t, tn } from '@/i18n'
-import { bindingsOf, isBound } from '@/model/bindings'
+import { bindingsOf, boundStates, isBound } from '@/model/bindings'
 import { CATALOG } from '@/model/catalog'
 import { isPinned, isRowHidden, roomKey, togglePin } from '@/model/dashboardLayout'
 import { isOutdoor, isStreetSurface } from '@/model/geometry'
@@ -42,7 +44,7 @@ import { tintIn } from './tints'
 import { dayText, useClock } from './useClock'
 import { useGroupSize, useHeatingSummary } from './useGroups'
 import { useHelpers, useScenes } from './useHelpers'
-import { fmt, itemsOf, useItemOf, type RoomStats } from './useHome'
+import { fmt, itemsOf, useBound, useItemOf, useRoomStats, type RoomStats } from './useHome'
 import { useWheelScrollX } from './useWheelScrollX'
 
 /*
@@ -105,6 +107,7 @@ export function ItemView({ item, room }: { item: Item; room?: Room }) {
   const groupSize = useGroupSize(item)
   const heating = useHeatingSummary(item)
   const on = isActive(entity) && !isUnavailable(entity)
+  useClock() // "5 min ago" goes on
 
   return (
     <div className={panel}>
@@ -191,10 +194,8 @@ const FEEDER = /feed|yem|besle|futter|voer|karm|aliment|comida|nourri|mangiat|hr
 
 /** Aquarium: feed the fish (they come up to the surface). Also runs a bound automatic feeder if there is one. */
 function AquariumFeed({ item }: { item: Item }) {
-  const entities = useHa((s) => s.entities)
-  const feeder = bindingsOf(item)
-    .map((id) => entities[id])
-    .find((e) => e && ['button', 'input_button', 'script', 'switch'].includes(e.entity_id.split('.')[0]) && FEEDER.test(`${friendlyName(e)} ${e.entity_id}`))
+  const bound = useBound(item)
+  const feeder = bound.find((e) => e && ['button', 'input_button', 'script', 'switch'].includes(e.entity_id.split('.')[0]) && FEEDER.test(`${friendlyName(e)} ${e.entity_id}`))
   const [, again] = useState(0)
   useEffect(() => {
     const id = setInterval(() => again((n) => n + 1), 30000)
@@ -239,10 +240,10 @@ function Reading({ Icon, value, label }: { Icon: typeof Thermometer; value: stri
 /** Sends the robot vacuum to clean this room only, when one can (ha/cleaning.ts); pressed again it goes home */
 function CleanRoom({ room }: { room: Room }) {
   const layout = useLayout((s) => s.layout)
-  const entities = useHa((s) => s.entities)
   const registry = useHa((s) => s.registry)
+  const robots = useHa((s) => ofDomain(s.entities, 'vacuum'))
   const jobs = useCleanJobs()
-  const found = cleanerOf(room, entities, layout, registry)
+  const found = cleanerOf(room, robots, layout, registry)
   if (!found) return null
   const { robot, spot } = found
   const here = Boolean(jobs[robot.entity_id]?.includes(room.id))
@@ -288,10 +289,13 @@ function RoomHelpers({ room }: { room: Room }) {
   )
 }
 
-export function RoomView({ room, stats }: { room: Room; stats?: RoomStats }) {
+export function RoomView({ room }: { room: Room }) {
+  const stats = useRoomStats()[room.id] as RoomStats | undefined
   const level = useLayout((s) => activeLevel(s))
   const floors = useLayout((s) => s.layout?.levels.length ?? 1)
-  const entities = useHa((s) => s.entities)
+  // Drawn again when something bound on this floor changes, not with every reading of the home
+  useHa((s) => boundStates(s.entities, level))
+  const { entities } = useHa.getState()
   const select = useLayout((s) => s.select)
   const bound = (level ? itemsOf(level, room.id) : []).filter((it) => bindingsOf(it).some((id) => entities[id]))
   // The big readings are up at the top: a plain temperature sensor needs no tile of its own
@@ -382,10 +386,9 @@ function Scenes() {
 
 /** What was pinned with the star, with its controls: on this floor or another, in the plan or not */
 function Favorites() {
-  const entities = useHa((s) => s.entities)
   const ids = useLayout((s) => s.layout?.dashboard?.favorites)
+  const list = useHa(useShallow((s) => (ids ?? []).flatMap((id) => s.entities[id] ?? [])))
   const places = useItemOf()
-  const list = (ids ?? []).flatMap((id) => entities[id] ?? [])
   if (!list.length) return null
   return (
     <div className="grid grid-cols-1 gap-0.5" data-favorites>
@@ -434,13 +437,15 @@ function RoomTile({ room, stats }: { room: Room; stats?: RoomStats }) {
   )
 }
 
-export function Overview({ stats }: { stats: Record<string, RoomStats> }) {
+export function Overview() {
+  const stats = useRoomStats()
   const level = useLayout((s) => activeLevel(s))
-  const entities = useHa((s) => s.entities)
   const now = useClock()
-  const boundIds = (level?.items ?? []).flatMap(bindingsOf)
-  const missing = boundIds.filter((id) => !entities[id]).length
-  const mismatch = boundIds.length > 0 && Object.keys(entities).length > 0 && missing / boundIds.length > 0.5
+  // How much of what is bound on this floor Home Assistant has at all
+  const ids = useMemo(() => (level?.items ?? []).flatMap(bindingsOf), [level])
+  const missing = useHa((s) => ids.filter((id) => !s.entities[id]).length)
+  const connected = useHa((s) => countOf(s.entities) > 0)
+  const mismatch = ids.length > 0 && connected && missing / ids.length > 0.5
   // Collapsible: when collapsed only the header shows; the choice is remembered
   const [small, setSmall] = useState(() => {
     try {
@@ -459,7 +464,7 @@ export function Overview({ stats }: { stats: Record<string, RoomStats> }) {
   }
   const home = useLayout((s) => homesOf(s).find((h) => h.id === activeHomeId(s))?.name ?? t('My home'))
   // Street surfaces are no rooms of the home; an outdoor area shows once something in it is bound
-  const rooms = (level?.rooms ?? []).filter((r) => !isStreetSurface(r) && (!isOutdoor(r) || (level && itemsOf(level, r.id).some((it) => bindingsOf(it).some((id) => entities[id])))))
+  const rooms = useHa(useShallow((s) => (level?.rooms ?? []).filter((r) => !isStreetSurface(r) && (!isOutdoor(r) || (level && itemsOf(level, r.id).some((it) => bindingsOf(it).some((id) => s.entities[id])))))))
 
   return (
     <div className={panel} data-overview>
@@ -505,7 +510,7 @@ export function Overview({ stats }: { stats: Record<string, RoomStats> }) {
             </div>
           )}
           <AttentionTop />
-          {missing < boundIds.length && <RoutineButtons className="grid grid-cols-2 gap-2" />}
+          {missing < ids.length && <RoutineButtons className="grid grid-cols-2 gap-2" />}
           <Scenes />
           <Favorites />
           {rooms.length > 0 && (

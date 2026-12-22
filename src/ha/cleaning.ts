@@ -75,8 +75,8 @@ export async function cleanRooms(e: HassEntity, spots: CleanSpot[]) {
 }
 
 /** The robot that cleans this room, with the room's spot: one that is ready goes before one that does not answer */
-export function cleanerOf(room: Room, entities: Record<string, HassEntity>, layout: Layout | null, registry: HaRegistry | null) {
-  const found = Object.values(entities).flatMap((e) => {
+export function cleanerOf(room: Room, robots: HassEntity[], layout: Layout | null, registry: HaRegistry | null) {
+  const found = robots.flatMap((e) => {
     const spot = cleansRooms(e) ? cleanSpots(e, layout, registry).find((s) => s.rooms.includes(room.id)) : undefined
     return spot ? [{ robot: e, spot }] : []
   })

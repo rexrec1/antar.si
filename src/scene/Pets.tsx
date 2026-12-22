@@ -313,7 +313,6 @@ function reactSound(a: Agent, plan: ReactionPlan) {
 export function Pets() {
   const mode = useLayout((s) => s.mode)
   const active = useLayout((s) => activeLevel(s))
-  const entities = useHa((s) => s.entities)
   const [hour, setHour] = useState<number | null>(null)
   // visitors are decoration: none in light mode or while the dashboard is open, and none at a flat (apartment mode: the
   // street is far below, nothing passes by outside)
@@ -336,13 +335,13 @@ export function Pets() {
     }
   }, [])
   const levels = useLayout((s) => s.layout?.levels)
-  const alarm = useMemo(() => homeAlarm(entities, levels)?.state, [entities, levels])
+  const alarm = useHa((s) => homeAlarm(s.entities, levels)?.state)
   const h = hour ?? new Date(now).getHours()
   const petMd = petMode(alarm, h)
   // daytime: the sun in HA is above the horizon (otherwise 07:00-19:00); for the sunny spot and daytime visitors
-  const sun = entities['sun.sun']?.state
+  const sun = useHa((s) => s.entities['sun.sun']?.state)
   const day = hour == null && sun ? sun === 'above_horizon' : h >= 7 && h < 19
-  const feeding = useMemo(() => (level ? feedingNow(level, entities, now) : false), [level, entities, now])
+  const feeding = useHa((s) => Boolean(level) && feedingNow(level!, s.entities, now))
   const pets = useMemo(() => (level ? level.items.filter((i) => i.kind === 'cat' || i.kind === 'dog').slice(0, MAX_PETS) : []), [level])
   const live = mode === 'view' && Boolean(level) && pets.length > 0
   useEffect(() => {

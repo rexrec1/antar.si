@@ -14,8 +14,7 @@ const VALUES = ['number', 'input_number', 'select', 'input_select', 'text', 'inp
 export const isSettable = (e?: HassEntity) => Boolean(e && VALUES.includes(domainOf(e)))
 
 /** Helpers that belong to no device. Timers have a list of their own (ha/timers.ts). */
-const HELPERS = ['input_boolean', 'input_select', 'input_datetime', 'input_number', 'input_text', 'input_button', 'counter', 'schedule']
-export const isHelper = (e: HassEntity) => HELPERS.includes(domainOf(e))
+export const HELPERS = ['input_boolean', 'input_select', 'input_datetime', 'input_number', 'input_text', 'input_button', 'counter', 'schedule']
 
 /** Helpers in the order people look for them: switches and modes first, then by name */
 export const helperOrder = (a: HassEntity, b: HassEntity) => HELPERS.indexOf(domainOf(a)) - HELPERS.indexOf(domainOf(b)) || String(a.attributes.friendly_name ?? a.entity_id).localeCompare(String(b.attributes.friendly_name ?? b.entity_id))

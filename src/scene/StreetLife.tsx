@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import type { Line2 } from 'three-stdlib'
 import { play } from '@/audio/engine'
 import { stepAt } from '@/audio/floor'
-import { domainOf } from '@/ha/derive'
+import { ofDomain } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { streetFloors, streetPart } from '@/model/apartment'
@@ -248,7 +248,7 @@ export function StreetLife() {
   const street = useLayout((s) => streetFloors(s.layout, activeLevel(s)) * FLOOR_H)
   const level = useMemo(() => (active && street ? streetPart(active) : active), [active, street])
   const night = useNight()
-  const weather = useHa((s) => Object.values(s.entities).find((e) => domainOf(e.entity_id) === 'weather')?.state)
+  const weather = useHa((s) => ofDomain(s.entities, 'weather')[0]?.state)
   const rain = Boolean(weather && /rain|pouring|lightning|hail|snow/.test(weather))
   const net = useMemo(() => (level ? streetNet(level) : null), [level])
   const has = Boolean(net && (net.roads.length || net.walks.length || net.play.length))

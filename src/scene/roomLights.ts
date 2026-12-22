@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { deviceClass, isActive, isWorking, lightColor, lightLevel } from '@/ha/derive'
+import { ofDomain } from '@/ha/states'
 import type { HassEntity } from '@/ha/types'
 import { bindingsOf, ledOf, ledSource } from '@/model/bindings'
 import { BEAM, gardenLightDimensions, gardenLightScale, isSlidingDoor, isWallOpening, SOLAR_LIGHT, treeScale } from '@/model/catalog'
@@ -906,7 +907,7 @@ export function addFloorLights(open: RoomLight[], others: RoomLight[]): RoomLigh
 
 const ALARM_RED = '#ff2a2a'
 /** Whether an alarm in the home is triggered (alarm_control_panel 'triggered'). */
-export const alarmTriggered = (entities: Record<string, HassEntity>) => Object.values(entities).some((e) => e.entity_id.startsWith('alarm_control_panel.') && e.state === 'triggered')
+export const alarmTriggered = (entities: Record<string, HassEntity>) => ofDomain(entities, 'alarm_control_panel').some((e) => e.state === 'triggered')
 
 /** Rows of the light texture: the light, its color now and the color it fades to; gone: switched off, fading out */
 interface Row {
@@ -989,11 +990,23 @@ function writeRows() {
   hsTex.needsUpdate = true
 }
 
+/** Whether two lists of lights or panes shine the same */
+export function sameLight(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  const x = a as Record<string, unknown>
+  const y = b as Record<string, unknown>
+  const keys = Object.keys(x)
+  return keys.length === Object.keys(y).length && keys.every((k) => sameLight(x[k], y[k]))
+}
+
 /**
  * Writes the light list into the shader's texture. A lamp that was just switched on starts dark, one that was switched off
  * stays in the list until it is dark (when there is room for it): stepRoomLights fades them. fade false: at once.
+ * false when the list says the same as the last one: nothing has to be drawn for it.
  */
 export function setRoomLights(list: RoomLight[], fade = true) {
+  if (fade && sameLight(last, list)) return false
   last = list
   const before = new Map(rows.map((r) => [r.key, r]))
   const next: Row[] = list.map((light, i) => {
@@ -1010,6 +1023,7 @@ export function setRoomLights(list: RoomLight[], fade = true) {
     }
   rows = next
   writeRows()
+  return true
 }
 
 /** One frame of the fade; true while a light is still changing (the caller requests the next frame). */

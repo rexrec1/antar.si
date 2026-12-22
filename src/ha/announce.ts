@@ -2,6 +2,7 @@ import { currentLang } from '@/i18n'
 import { say } from './assist'
 import { isOfThisHome } from './demoSource'
 import { deviceClass, friendlyName, num } from './derive'
+import { ofDomain } from './states'
 import { homeSource, useHa } from './store'
 import type { Entities, HaRegistry, HaSource, HassEntity } from './types'
 
@@ -37,9 +38,10 @@ function deviceName(e: HassEntity, mates: HassEntity[]) {
 /** Everything that can speak. A device that can in several ways is there once, with the one it does best. */
 export function speakersOf(entities: Entities, registry: HaRegistry | null): Speaker[] {
   const skip = new Set(registry?.skip)
-  const all = Object.values(entities).filter((e) => isOfThisHome(e.entity_id))
+  const of = (domain: string) => ofDomain(entities, domain).filter((e) => isOfThisHome(e.entity_id))
+  const all = [...of('assist_satellite'), ...of('notify'), ...of('media_player')]
   const deviceOf = registry?.entityDevice ?? {}
-  const voice = all.some((e) => e.entity_id.startsWith('tts.'))
+  const voice = of('tts').length > 0
   const ways: ((e: HassEntity) => boolean)[] = [
     (e) => e.entity_id.startsWith('assist_satellite.') && can(e, ANNOUNCE),
     (e) => e.entity_id.startsWith('notify.') && SPEAKS.includes(registry?.entityWords?.[e.entity_id] ?? ''),
@@ -53,7 +55,7 @@ export function speakersOf(entities: Entities, registry: HaRegistry | null): Spe
       // A notify entity that has not said anything yet is unknown
       if (!way(e) || e.state === 'unavailable' || skip.has(e.entity_id) || (device && taken.has(device))) continue
       if (device) taken.add(device)
-      const name = e.entity_id.startsWith('notify.') && device ? deviceName(e, all.filter((x) => deviceOf[x.entity_id] === device)) : friendlyName(e)
+      const name = e.entity_id.startsWith('notify.') && device ? deviceName(e, Object.values(entities).filter((x) => deviceOf[x.entity_id] === device)) : friendlyName(e)
       out.push({ id: e.entity_id, name, screen: ['tv', 'receiver', 'projector'].includes(deviceClass(e)) })
     }
   return out.sort((a, b) => a.name.localeCompare(b.name))
@@ -87,8 +89,8 @@ async function voiceOf(source: HaSource, entities: Entities): Promise<Voice | nu
   if (picked) return { entity_id: picked.tts_engine!, language: picked.tts_language!, ...(picked.tts_voice ? { options: { voice: picked.tts_voice } } : {}) }
   const speaks = engines?.providers?.find((p) => entities[p.engine_id] && p.supported_languages?.length)
   if (speaks) return { entity_id: speaks.engine_id, language: speaks.supported_languages![0] }
-  const any = Object.keys(entities).find((id) => id.startsWith('tts.') && isOfThisHome(id))
-  return any ? { entity_id: any } : null
+  const any = ofDomain(entities, 'tts').find((e) => isOfThisHome(e.entity_id))
+  return any ? { entity_id: any.entity_id } : null
 }
 
 /** Says it on the given speakers; fails with Home Assistant's own words */

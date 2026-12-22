@@ -1,3 +1,4 @@
+import { ofDomain } from '@/ha/states'
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
 import { currentLang } from '@/i18n'
 import { MAX_RESIDENTS, personName, residentsOf } from './residents'
@@ -24,11 +25,10 @@ const norm = (s: string) =>
     .trim()
 
 /** The person entities, hidden ones left out, in a stable order (their place in the household, and their look, depend on it) */
-export function personEntities(entities: Entities, registry?: HaRegistry | null): HassEntity[] {
-  const out: HassEntity[] = []
-  for (const id in entities) if (id.startsWith('person.') && !registry?.skip.includes(id)) out.push(entities[id])
-  return out.sort((a, b) => (a.entity_id < b.entity_id ? -1 : 1))
-}
+export const personEntities = (entities: Entities, registry?: HaRegistry | null): HassEntity[] =>
+  ofDomain(entities, 'person')
+    .filter((e) => !registry?.skip.includes(e.entity_id))
+    .sort((a, b) => (a.entity_id < b.entity_id ? -1 : 1))
 
 /** Name of a person: the friendly name, else the readable part of the entity id */
 export function nameOfPerson(e: HassEntity) {

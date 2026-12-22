@@ -1,5 +1,5 @@
 import { useFrame, useThree, type ThreeElements, type ThreeEvent } from '@react-three/fiber'
-import { useContext, useEffect, useMemo, useRef } from 'react'
+import { memo, useContext, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { HALF_WALL_H, inRoom, isOutdoor, rectBounds, rectsOf, runOpenings, shiftRoom, snap, WALL_CUT_H, WALL_H, WALL_IN, WALL_INNER_H, WALL_T, wallKey, wallRuns, type Opening, type Side, type WallRun } from '@/model/geometry'
@@ -536,7 +536,7 @@ const wallNeighbors = (l: Level, me: Room, layout: Layout | null) =>
  * With level the room is drawn statically (floors above and below the active floor, Scene > Levels): that floor's walls, no
  * selection, and clicks only as part of the closed house. drop: how far below its floor it is drawn (a flat's street, Scene > Levels), for the drag plane.
  */
-export function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { room: Room; rooms: Room[]; level?: Level; still?: boolean; drop?: number }) {
+export const RoomMesh = memo(function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { room: Room; rooms: Room[]; level?: Level; still?: boolean; drop?: number }) {
   // Inactive floor (Scene > Levels): not clickable or selectable; the component stays the same so a floor change does not rebuild it
   const still = stillProp ?? Boolean(fixed)
   const selected = useLayout((s) => !still && ((s.selection?.type === 'room' && s.selection.id === room.id) || Boolean(s.multi?.rooms.includes(room.id))))
@@ -793,4 +793,4 @@ export function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { r
         ))}
     </group>
   )
-}
+})

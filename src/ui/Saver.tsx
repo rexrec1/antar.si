@@ -5,6 +5,7 @@ import { upcoming, useEvents } from '@/ha/agenda'
 import { friendlyName, stateLabel } from '@/ha/derive'
 import { useForecast } from '@/ha/forecast'
 import { useNotices } from '@/ha/notices'
+import { ofDomain } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import { isAwaited, useTimers } from '@/ha/timers'
 import { spanText } from '@/ha/timerTime'
@@ -61,7 +62,7 @@ function useLines(now: Date) {
   const notices = useNotices((s) => s.list)
   const events = useEvents(3)
   const alarm = useHomeAlarm()
-  const player = useHa((s) => Object.values(s.entities).find((e) => e.entity_id.startsWith('media_player.') && e.state === 'playing' && (e.attributes.media_title || e.attributes.media_channel)))
+  const player = useHa((s) => ofDomain(s.entities, 'media_player').find((e) => e.state === 'playing' && (e.attributes.media_title || e.attributes.media_channel)))
   const people = useWhereabouts()
   const timers = useTimers()
   const next = upcoming(events, now.getTime())[0]
@@ -222,7 +223,7 @@ function PhotoFace({ onEmpty }: { onEmpty: () => void }) {
 /** Bedtime (people in the 3D home go to bed then too), an alarm that is set to night, or "Good night" was pressed here */
 function useAsleep() {
   const now = useClock()
-  const armed = useHa((s) => Object.values(s.entities).some((e) => e.state === 'armed_night' && e.entity_id.startsWith('alarm_control_panel.')))
+  const armed = useHa((s) => ofDomain(s.entities, 'alarm_control_panel').some((e) => e.state === 'armed_night'))
   const slept = useRoutine((s) => s.slept)
   return armed || lateNight(now.getTime()) || saidGoodNight(slept, now.getTime())
 }

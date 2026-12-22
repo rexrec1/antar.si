@@ -3,6 +3,7 @@ import { createElement, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { version } from '../../package.json'
 import { deviceClass, friendlyName } from '@/ha/derive'
+import { countOf } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import { currentLang, LANGUAGES, type Lang, msg, savedLang, setLang, t, tn } from '@/i18n'
 import { levelName, type Theme, useLayout } from '@/model/layoutStore'
@@ -358,7 +359,7 @@ function HomePage({ onConnect }: { onConnect: () => void }) {
   const source = useHa((s) => s.source)
   const offline = useHa((s) => s.offline)
   const live = source?.kind === 'live'
-  const count = useHa((s) => Object.keys(s.entities).length)
+  const count = useHa((s) => countOf(s.entities))
   const button = 'flex h-11 touch-manipulation items-center justify-center gap-2 rounded-xl px-4 text-[13px] font-semibold'
   return (
     <div className={list}>

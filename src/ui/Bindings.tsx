@@ -1,5 +1,6 @@
 import { Check, ChevronDown, Plus, Search, Star, TriangleAlert, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { deviceClass, domainOf, friendlyName, isActive, isReading, isUnavailable, roleLabel, stateLabel } from '@/ha/derive'
 import { needsHold } from '@/ha/guard'
 import { isSettable } from '@/ha/helpers'
@@ -294,12 +295,8 @@ function ExtraRow({ e, item, tag }: { e: HassEntity; item: Item; tag?: string | 
 
 /** Bound entities other than the main one: readings as tiles, controllable ones as expandable rows. */
 export function BindingSummary({ item }: { item: Item }) {
-  const entities = useHa((s) => s.entities)
+  const extras = useHa(useShallow((s) => bindingsOf(item).flatMap((id) => (id !== item.entityId && s.entities[id]) || [])))
   const [shown, setShown] = useState<string | null>(null)
-  const extras = bindingsOf(item)
-    .filter((id) => id !== item.entityId)
-    .map((id) => entities[id])
-    .filter((e): e is HassEntity => Boolean(e))
   if (!extras.length) return null
   // The program or the spin speed of a machine reads like a sensor, but it can be set
   const usable = (e: HassEntity) => !isReading(e) || isSettable(e)

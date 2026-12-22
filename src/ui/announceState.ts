@@ -1,7 +1,10 @@
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import { type Speaker, speakersOf } from '@/ha/announce'
+import { homeMark } from '@/ha/demoSource'
+import { keep, ofDomain, sameRecords } from '@/ha/states'
 import { useHa } from '@/ha/store'
+import type { Entities, HaRegistry } from '@/ha/types'
 import type { ItemKind } from '@/model/types'
 import { useItemOf } from './useHome'
 
@@ -55,20 +58,21 @@ export const rememberSaid = (text: string) => {
 /** Things with a picture or a record: they speak only when they are picked */
 const NO_SPEAKER: ItemKind[] = ['tv', 'projector', 'streamingBox', 'console', 'avReceiver', 'turntable', 'arcade']
 
+/** A player says something new every few seconds while it plays: who can speak stays the same */
+const foundOf = keep((entities: Entities, registry: HaRegistry | null) => [registry, homeMark(), ...['assist_satellite', 'notify', 'media_player', 'tts'].map((d) => ofDomain(entities, d))], speakersOf, sameRecords)
+
 /** Everything that can speak at home, and what of it does */
 export function useSpeakers(): { all: Speaker[]; on: string[] } {
-  const entities = useHa((s) => s.entities)
-  const registry = useHa((s) => s.registry)
+  const found = useHa((s) => foundOf(s.entities, s.registry))
   const picked = useAnnounce((s) => s.picked)
   const places = useItemOf()
   return useMemo(() => {
     const speaks = (s: Speaker) => !s.screen && !NO_SPEAKER.includes(places.get(s.id)?.item.kind ?? 'speaker')
-    const found = speakersOf(entities, registry)
     const speakers = found.filter(speaks).map((s) => s.id)
     const all = [...found.filter(speaks), ...found.filter((s) => !speaks(s))]
     const ids = all.map((s) => s.id)
     const mine = picked?.filter((id) => ids.includes(id))
     // None is a choice too; but when all that were picked are gone, it starts anew
     return { all, on: mine && (mine.length || !picked?.length) ? mine : speakers.length ? speakers : ids }
-  }, [entities, registry, picked, places])
+  }, [found, picked, places])
 }

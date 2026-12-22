@@ -1,16 +1,16 @@
-import { useMemo } from 'react'
 import { create } from 'zustand'
+import { keep, sameRecords } from '@/ha/states'
 import { useHa } from '@/ha/store'
-import type { Entities } from '@/ha/types'
-import { attentionOf, byWeight, type HomeAlert } from '@/model/attention'
-import { bindingsOf } from '@/model/bindings'
+import type { Entities, HaRegistry } from '@/ha/types'
+import { alertStates, attentionOf, byWeight, type HomeAlert } from '@/model/attention'
+import { bindingsOf, boundStates } from '@/model/bindings'
 import { ownsItem } from '@/model/geometry'
+import { rolesOf } from '@/model/generate'
 import { useLayout } from '@/model/layoutStore'
 import type { Level } from '@/model/types'
 import { useMachines } from './machines'
 import { useTablet } from './tablet'
 import { useClock } from './useClock'
-import { useRoles } from './useHome'
 
 /*
  * The alerts of the home for the interface (model/attention.ts), without the ones put off on this device: "Remind me
@@ -57,20 +57,24 @@ function finishedMachines(levels: Level[], entities: Entities, done: Record<stri
   )
 }
 
+const alertsOf = keep(
+  (levels: Level[] | undefined, entities: Entities, registry: HaRegistry | null, now: number, until: Record<string, number>, done: Record<string, number> | null) => [levels, ...alertStates(entities), boundStates(entities, levels), rolesOf(registry, entities), now, until, done],
+  (levels, entities, registry, now, until, done) => {
+    if (!levels) return NONE
+    const roles = rolesOf(registry, entities)
+    const alerts = attentionOf(levels, entities, now, (id) => Boolean(roles.get(id)?.carried)).filter((a) => a.level === 'danger' || !((until[a.id] ?? 0) > now))
+    return done ? [...alerts, ...finishedMachines(levels, entities, done)].sort(byWeight) : alerts
+  },
+  sameRecords,
+)
+
 /** What needs a look: danger first. Dangers cannot be put off. */
 export function useAttention(): HomeAlert[] {
   const levels = useLayout((s) => s.layout?.levels)
-  const entities = useHa((s) => s.entities)
   const until = useLater((s) => s.until)
   const done = useMachines((s) => s.done)
   const tellMachines = useTablet((s) => s.machines)
-  const roles = useRoles()
   // Something becomes "open for too long" without a state change: looked at every minute
-  const now = useClock()
-  return useMemo(() => {
-    if (!levels) return NONE
-    const alerts = attentionOf(levels, entities, now.getTime(), (id) => Boolean(roles.get(id)?.carried)).filter((a) => a.level === 'danger' || !((until[a.id] ?? 0) > now.getTime()))
-    const list = tellMachines ? [...alerts, ...finishedMachines(levels, entities, done)].sort(byWeight) : alerts
-    return list.length ? list : NONE
-  }, [levels, entities, until, now, roles, done, tellMachines])
+  const now = Math.floor(useClock().getTime() / 60_000) * 60_000
+  return useHa((s) => alertsOf(levels, s.entities, s.registry, now, until, tellMachines ? done : null))
 }

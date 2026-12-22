@@ -2,8 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { play } from '@/audio/engine'
-import { currentWeather, useWeatherPref } from '@/ha/weather'
-import { useHa } from '@/ha/store'
+import { useWeather } from '@/ha/weather'
 import { bounds, isOutdoor, rectsOf, WALL_H } from '@/model/geometry'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { isApartment } from '@/model/apartment'
@@ -284,9 +283,7 @@ const step = (cur: number, to: number, rate: number) => (Math.abs(to - cur) < 0.
 /** ground: height of the ground plane (below 0 under an open upper floor and under a flat) */
 export function Weather({ ground: bottom }: { ground: number }) {
   const invalidate = useThree((s) => s.invalidate)
-  const pref = useWeatherPref()
-  const entities = useHa((s) => s.entities)
-  const weather = useMemo(() => currentWeather(entities, pref), [entities, pref])
+  const weather = useWeather()
   const level = useLayout((s) => activeLevel(s))
   const { roof: style } = useHouseLook()
   const lite = useView((s) => s.lite)

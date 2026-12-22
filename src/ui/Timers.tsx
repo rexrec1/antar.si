@@ -1,5 +1,6 @@
 import { BellRing, Pause, Play, Square, Timer } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { play } from '@/audio/engine'
 import { friendlyName } from '@/ha/derive'
 import { useHa } from '@/ha/store'
@@ -174,7 +175,7 @@ const LONGEST = 3 * MIN
 /** A timer that ran out: over everything, with the bell, until it is pressed */
 export function TimerDone() {
   const ids = useRinging((s) => s.ids)
-  const entities = useHa((s) => s.entities)
+  const names = useHa(useShallow((s) => ids.map((id) => (s.entities[id] ? friendlyName(s.entities[id]) : t('Timers')))))
   const rings = ids.length > 0
   useEffect(() => {
     if (!rings) return
@@ -193,13 +194,13 @@ export function TimerDone() {
   if (!rings) return null
   return (
     <div className="pointer-events-none fixed inset-x-0 top-0 z-[95] grid justify-items-center gap-2 p-4" role="alert">
-      {ids.map((id) => (
+      {ids.map((id, i) => (
         <div key={id} data-timer-done={id} className="pop-in pointer-events-auto flex w-full max-w-[460px] items-center gap-3 rounded-3xl bg-surface-solid p-3 shadow-(--shadow) ring-1 ring-line">
           <span className="tinted grid size-13 shrink-0 place-items-center rounded-full" style={{ '--tint': 'var(--brand)' } as React.CSSProperties}>
             <BellRing size={24} className="ring-shake" />
           </span>
           <span className="min-w-0 flex-1 leading-tight">
-            <span className="block truncate text-[16px] font-semibold">{entities[id] ? friendlyName(entities[id]) : t('Timers')}</span>
+            <span className="block truncate text-[16px] font-semibold">{names[i]}</span>
             <span className="block text-[13px] text-ink-2">{t('Time is up')}</span>
           </span>
           <button type="button" data-timer-more title={t('One more minute')} onClick={() => (tick(), startTimer(id, MIN), useRinging.getState().stop(id))} className="h-12 shrink-0 touch-manipulation rounded-full bg-surface-2 px-4 text-[14px] font-semibold">

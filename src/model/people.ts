@@ -1,6 +1,7 @@
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
 import { bindingsOf, itemLightIds } from './bindings'
-import { isActive } from '@/ha/derive'
+import { domainOf, isActive, isBusy, num } from '@/ha/derive'
+import { ofDomain } from '@/ha/states'
 import { CATALOG, sizeOf } from './catalog'
 import { counterSink } from './counter'
 import { APERTURE_INSET, besideDoor, doorSides, exteriorSide, frontDoor, inRoom, isOutdoor, rectsOf, roomAt } from './geometry'
@@ -152,8 +153,8 @@ export function roomSignals(level: Level, entities: Entities, registry: HaRegist
       lights.get(room)!.add(id)
     }
   }
-  for (const e of Object.values(entities)) {
-    if (!e.entity_id.startsWith('light.') || seen.has(e.entity_id)) continue
+  for (const e of ofDomain(entities, 'light')) {
+    if (seen.has(e.entity_id)) continue
     const room = sensorRoom(level, registry, e.entity_id)
     if (!room) continue
     if (!lights.has(room)) lights.set(room, new Set())
@@ -176,8 +177,8 @@ export function roomSignals(level: Level, entities: Entities, registry: HaRegist
       if (it && !['pendant', 'downlight', 'ceilingStrip'].includes(it.kind) && at >= (anchors.get(room)?.at ?? -1)) anchors.set(room, { at, x: it.x, z: it.z })
     }
   }
-  for (const e of Object.values(entities)) {
-    if (!e.entity_id.startsWith('binary_sensor.') || !PRESENCE.includes(String(e.attributes.device_class)) || NOBODY.test(e.entity_id)) continue
+  for (const e of ofDomain(entities, 'binary_sensor')) {
+    if (!PRESENCE.includes(String(e.attributes.device_class)) || NOBODY.test(e.entity_id)) continue
     if (e.state !== 'on' && e.state !== 'off') continue
     const changed = changedAt(e.entity_id)
     if (e.state === 'off' && now - changed > HOLD_MS) continue
@@ -471,7 +472,9 @@ export function touchSpots(level: Level, entities: Entities, now: number): Spot[
     if (!it.entityId || (TOUCH[it.kind] == null && !CEILING_LIGHTS.includes(it.kind))) continue
     const e = entities[it.entityId]
     const at = Date.parse(e?.last_changed ?? '') || 0
-    if (!e || !at || now - at > TOUCH_MS || !isActive(e)) continue
+    if (!e || !at || now - at > TOUCH_MS) continue
+    // What a sensor measures changes all the time: only its words ("run") tell that somebody started the machine
+    if (domainOf(e.entity_id) === 'sensor' ? num(e.state) != null || !isBusy([e]) : !isActive(e)) continue
     events.push({ it, at })
   }
   const out: Spot[] = []
@@ -543,7 +546,7 @@ export function desksInUse(level: Level, entities: Entities, registry: HaRegistr
     const roomId = roomAt(level.rooms, it.x, it.z)?.id
     if (on.length && roomId) out.push({ roomId, at: Math.max(...on.map(changedAt)), anchor: { x: it.x, z: it.z } })
   }
-  for (const e of Object.values(entities)) {
+  for (const e of ofDomain(entities, 'binary_sensor')) {
     if (!isPing(e) || e.state !== 'on' || seen.has(e.entity_id)) continue
     if (!COMPUTER_NAME.test(`${String(e.attributes.friendly_name ?? '')} ${e.entity_id}`)) continue
     const room = level.rooms.find((r) => r.id === sensorRoom(level, registry, e.entity_id))
@@ -812,8 +815,13 @@ function sleepInBeds(level: Level, spots: Spot[], used: Set<string>, here: numbe
   return sleepers
 }
 
-/** Whether the TV is on (player or plug; not off, standby or unavailable) */
-const tvIsOn = (tv: Item, entities: Entities) => bindingsOf(tv).some((id) => entities[id] && !['off', 'standby', 'unavailable', 'unknown'].includes(entities[id].state))
+/** Whether the TV shows a picture (as on its screen, kit/devices.tsx): its player, remote or plug; what it uses or a light behind it tells nothing */
+const TV_DOMAINS = ['media_player', 'remote', 'switch']
+function tvIsOn(tv: Item, entities: Entities) {
+  const bound = bindingsOf(tv).flatMap((id) => entities[id] ?? [])
+  const own = bound.filter((e) => TV_DOMAINS.includes(domainOf(e.entity_id)))
+  return own.length ? own.some(isActive) : bound.slice(0, 1).some((e) => !['light', 'sensor'].includes(domainOf(e.entity_id)) && isActive(e))
+}
 const tvOn = (level: Level, room: Room, entities: Entities) => itemsIn(level, room).some((i) => i.kind === 'tv' && tvIsOn(i, entities))
 
 /**

@@ -1,3 +1,4 @@
+import { ofDomain, sameList } from '@/ha/states'
 import type { Entities, HassEntity } from '@/ha/types'
 import { t } from '@/i18n'
 import { isLightKind } from './catalog'
@@ -16,11 +17,33 @@ export function bindingsOf(item: Item): string[] {
   return out
 }
 
-const isPanel = (id: string) => id.startsWith('alarm_control_panel.')
+type States = readonly (HassEntity | undefined)[]
+const NONE: States = []
+const known = new WeakMap<Level | Level[], { ids: string[]; of: Entities; states: States; things: States }>()
+/** What a sensor counts or measures; words, "unavailable" and the like are no measure */
+const isMeasure = (e: HassEntity | undefined) => Boolean(e?.entity_id.startsWith('sensor.') && e.state !== '' && Number.isFinite(Number(e.state)))
+
+function boundOf(entities: Entities, plan: Level | Level[]) {
+  const had = known.get(plan)
+  if (had?.of === entities) return had
+  const ids = had?.ids ?? [...new Set((Array.isArray(plan) ? plan : [plan]).flatMap((l) => l.items.flatMap(bindingsOf)))]
+  const all = ids.map((id) => entities[id])
+  const states = had && sameList(had.states, all) ? had.states : all
+  const some = had && states === had.states ? had.things : states.map((e) => (isMeasure(e) ? undefined : e))
+  const now = { ids, of: entities, states, things: had && sameList(had.things, some) ? had.things : some }
+  known.set(plan, now)
+  return now
+}
+/** The states of everything bound to an item of a floor or of the whole plan: the same list as long as none of them changes (ha/states.ts) */
+export const boundStates = (entities: Entities, plan: Level | Level[] | null | undefined): States => (plan ? boundOf(entities, plan).states : NONE)
+/** The same without what sensors measure: a plug that tells its watts every second moves nothing in the home */
+export const boundThings = (entities: Entities, plan: Level | Level[] | null | undefined): States => (plan ? boundOf(entities, plan).things : NONE)
+
 /** The alarm of the home: the panel an item of the plan stands for, else the first of Home Assistant (a system with areas has several) */
 export function homeAlarm(entities: Entities, levels: Level[] = []): HassEntity | undefined {
-  for (const l of levels) for (const it of l.items) for (const id of [it.entityId, ...(it.extras ?? [])]) if (id && isPanel(id) && entities[id]) return entities[id]
-  for (const id in entities) if (isPanel(id)) return entities[id]
+  const panels = ofDomain(entities, 'alarm_control_panel')
+  if (panels.length > 1) for (const l of levels) for (const it of l.items) for (const id of bindingsOf(it)) if (id.startsWith('alarm_control_panel.') && entities[id]) return entities[id]
+  return panels[0]
 }
 
 export const isBound = (item: Item) => Boolean(item.entityId) || (item.extras?.length ?? 0) > 0

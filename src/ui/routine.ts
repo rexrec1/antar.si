@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { alarmAction, type AlarmService, lockCommand, moveCovers, playerOff, setHvacMode, switchLights, toggle, vacuumCommand } from '@/ha/actions'
 import { isOfThisHome } from '@/ha/demoSource'
 import { deviceClass, domainOf, friendlyName, isActive, isUnavailable } from '@/ha/derive'
+import { ofDomain } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
 import { t } from '@/i18n'
@@ -309,5 +310,6 @@ export function saidGoodNight(slept: number, now: number) {
 /** Open doors and windows that nothing here can close, also the ones that are not in the plan */
 export const strayOpenings = (entities: Entities, registry: HaRegistry | null, bound: Set<string>) => {
   const roles = rolesOf(registry, entities)
-  return Object.values(entities).filter((e) => domainOf(e.entity_id) === 'binary_sensor' && isOfThisHome(e.entity_id) && ['door', 'window', 'opening', 'garage_door'].includes(deviceClass(e)) && e.state === 'on' && !bound.has(e.entity_id) && (roles.get(e.entity_id)?.as ?? 'thing') === 'thing')
+  const skip = new Set(registry?.skip)
+  return ofDomain(entities, 'binary_sensor').filter((e) => isOfThisHome(e.entity_id) && ['door', 'window', 'opening', 'garage_door'].includes(deviceClass(e)) && e.state === 'on' && !bound.has(e.entity_id) && !skip.has(e.entity_id) && (roles.get(e.entity_id)?.as ?? 'thing') === 'thing')
 }

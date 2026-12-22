@@ -1,5 +1,6 @@
 import { deviceClass, domainOf, friendlyName, num, watts } from '@/ha/derive'
-import type { HassEntity } from '@/ha/types'
+import { ofClass } from '@/ha/states'
+import type { Entities, HassEntity } from '@/ha/types'
 import { plainName } from './doors'
 
 /*
@@ -116,7 +117,10 @@ export function energyNow(entities: Iterable<HassEntity>): EnergyNow {
   for (const e of entities) {
     stored ??= isHomeStore(e) ? num(e.state) : null
     const r = powerRole(e)
-    if (r) by.set(r.role, [...(by.get(r.role) ?? []), { e, r }])
+    if (!r) continue
+    const list = by.get(r.role)
+    if (list) list.push({ e, r })
+    else by.set(r.role, [{ e, r }])
   }
   /** Sum of one direction (or of a sensor that tells both by its sign) */
   const sum = (list: { e: HassEntity; r: Role }[]) => {
@@ -172,11 +176,8 @@ export function batteryFlow(list: HassEntity[]): number | null {
   return contact ? (contact.state === 'on' ? ANY_W : 0) : null
 }
 
+/** Every sensor that may tell something about the power of the home (energyNow) */
+export const powerSensors = (entities: Entities) => [...ofClass(entities, 'sensor', 'battery'), ...ofClass(entities, 'sensor', 'power')]
+
 /** Whether the panels produce right now (more than their standby) */
-export function producing(entities: Record<string, HassEntity>): boolean {
-  for (const id in entities) {
-    const r = powerRole(entities[id])
-    if (r?.role === 'solar' && (watts(entities[id]) ?? 0) > 15) return true
-  }
-  return false
-}
+export const producing = (entities: Entities) => ofClass(entities, 'sensor', 'power').some((e) => powerRole(e)?.role === 'solar' && (watts(e) ?? 0) > 15)

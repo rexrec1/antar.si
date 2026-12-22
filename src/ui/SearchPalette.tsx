@@ -7,7 +7,7 @@ import { domainOf, friendlyName, isActive, isReading, stateLabel } from '@/ha/de
 import { needsHold } from '@/ha/guard'
 import { isSettable } from '@/ha/helpers'
 import { useHa } from '@/ha/store'
-import type { HassEntity } from '@/ha/types'
+import type { Entities, HassEntity } from '@/ha/types'
 import { bindingsOf } from '@/model/bindings'
 import { CATALOG, GROUP_LABEL } from '@/model/catalog'
 import { inRoom } from '@/model/geometry'
@@ -43,6 +43,9 @@ const isFound = (e: HassEntity) => FOUND.includes(domainOf(e.entity_id)) || isSe
 const rank = (h: Hit) => (h.type === 'item' && h.item.entityId ? 0 : h.type !== 'entity' ? 2 : isReading(h.e) && !isSettable(h.e) ? 3 : 1)
 const keyOf = (h: Hit) => (h.type === 'room' ? `r${h.room.id}` : h.type === 'item' ? `i${h.item.id}` : `e${h.e.entity_id}`)
 
+/** Nothing to look at while it is closed */
+const CLOSED: Entities = {}
+
 export default function SearchPalette() {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -52,7 +55,7 @@ export default function SearchPalette() {
   const [hears, setHears] = useState(false)
   const quiet = useRef<(() => void) | null>(null)
   const layout = useLayout((s) => s.layout)
-  const entities = useHa((s) => s.entities)
+  const entities = useHa((s) => (open ? s.entities : CLOSED))
   const registry = useHa((s) => s.registry)
   const roles = useRoles()
   const places = useItemOf()

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { deviceClass, domainOf, friendlyName } from '@/ha/derive'
+import { ofDomain } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import type { Entities, HaRegistry } from '@/ha/types'
 import { bindingsOf } from '@/model/bindings'
@@ -62,7 +63,7 @@ export function ringCamera(id: string, entities: Entities, registry: HaRegistry 
   const here = items.find((i) => bindingsOf(i).includes(id) && cameraIdOf(i))
   if (here) return cameraIdOf(here)
   const device = registry?.entityDevice?.[id]
-  const cams = Object.keys(entities).filter((c) => c.startsWith('camera.'))
+  const cams = ofDomain(entities, 'camera').map((c) => c.entity_id)
   const mate = device ? cams.find((c) => registry?.entityDevice?.[c] === device) : undefined
   if (mate) return mate
   const bell = items.find((i) => (i.kind === 'doorbell' || i.kind === 'intercom') && cameraIdOf(i))
@@ -79,12 +80,12 @@ export function useDoorbell() {
         if (s.entities === p.entities || s.source !== p.source || !useDoorbellSetting.getState().on) return
         const layout = useLayout.getState().layout
         let items: Item[] | null = null
-        for (const id in s.entities) {
-          const b = s.entities[id]
+        for (const b of RING_DOMAINS.flatMap((d) => ofDomain(s.entities, d))) {
+          const id = b.entity_id
           const a = p.entities[id]
           if (!a || a === b || a.state === b.state || ['unavailable', 'unknown'].includes(b.state)) continue
           const d = domainOf(id)
-          if (!RING_DOMAINS.includes(d) || (d === 'binary_sensor' && (b.state !== 'on' || a.state !== 'off'))) continue
+          if (d === 'binary_sensor' && (b.state !== 'on' || a.state !== 'off')) continue
           items ??= allItems(layout)
           if (!isRing(id, s.entities, items)) continue
           if (d !== 'binary_sensor' && Date.now() - Date.parse(b.state) > FRESH_MS) continue

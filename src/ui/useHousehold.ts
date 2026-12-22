@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { pictureOf } from '@/ha/camera'
 import { isOfThisHome } from '@/ha/demoSource'
+import { countOf } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
 import { t } from '@/i18n'
@@ -32,7 +33,7 @@ export function useHousehold() {
 /** Sensors that may name the room of each linked person (by person entity); worked out again only when entities come or go */
 export function useRoomSensors(people: Resident[], persons: HassEntity[]) {
   const registry = useHa((s) => s.registry)
-  const total = useHa((s) => Object.keys(s.entities).length)
+  const total = useHa((s) => countOf(s.entities))
   // Only what the search reads: which people are linked and their trackers (a moving phone changes the person's attributes all the time)
   const key = people.map((p) => (p.entity ? `${p.entity}=${JSON.stringify(persons.find((e) => e.entity_id === p.entity)?.attributes.device_trackers ?? '')}` : '')).join('|')
   return useMemo(() => {

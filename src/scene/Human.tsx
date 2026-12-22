@@ -1,5 +1,5 @@
 import { Billboard } from '@react-three/drei'
-import { useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useDetail } from './bake'
 import { mat } from './kit/primitives'
@@ -52,7 +52,7 @@ const PROP_AT: Record<PropName, { p: [number, number, number]; r: [number, numbe
   glass: { p: [0.03, -0.055, 0.03], r: [0, 0, 0] },
 }
 
-export function Human({ look, register }: { look: Look; register: (r: HumanRefs | null) => void }) {
+export const Human = memo(function Human({ look, register }: { look: Look; register: (r: HumanRefs | null) => void }) {
   const g = humanParts(look)
   const props = propParts()
   const b = look.build
@@ -167,4 +167,4 @@ export function Human({ look, register }: { look: Look; register: (r: HumanRefs 
       </group>
     </group>
   )
-}
+})

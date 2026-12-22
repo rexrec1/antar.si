@@ -1,6 +1,8 @@
+import { useMemo } from 'react'
 import { create } from 'zustand'
 import { msg, t } from '@/i18n'
 import { num } from './derive'
+import { ofDomain } from './states'
 import { useHa } from './store'
 import type { Entities, HassEntity } from './types'
 
@@ -131,7 +133,7 @@ export const useWeatherPref = create<WeatherPref>((set) => ({
 }))
 
 /** Weather entities of the home (listed in the picker) */
-export const weatherEntities = (entities: Entities) => Object.values(entities).filter((e) => e.entity_id.startsWith('weather.'))
+export const weatherEntities = (entities: Entities) => ofDomain(entities, 'weather')
 
 /** Weather entity to use: the picked one, else met.no's forecast_* or one named home, else the first */
 export function weatherEntity(entities: Entities, pick: string | null = useWeatherPref.getState().entity): HassEntity | undefined {
@@ -156,15 +158,17 @@ export interface Weather {
 }
 
 /** Current weather: the preview if any, else the Home Assistant weather entity (else clear, no effects) */
-export function currentWeather(entities: Entities, pref: Pick<WeatherPref, 'preview' | 'entity'> = useWeatherPref.getState()): Weather {
-  const entity = weatherEntity(entities, pref.entity)
+export const currentWeather = (entities: Entities, pref: Pick<WeatherPref, 'preview' | 'entity'> = useWeatherPref.getState()) => weatherFrom(weatherEntity(entities, pref.entity), pref.preview)
+
+/** The weather one entity tells, or a preview */
+export function weatherFrom(entity: HassEntity | undefined, preview: WeatherPref['preview'] = null): Weather {
   const temperature = num(entity?.attributes.temperature)
   const unit = String(entity?.attributes.temperature_unit ?? '°C')
   const wsUnit = String(entity?.attributes.wind_speed_unit ?? 'km/h')
   const ws = num(entity?.attributes.wind_speed)
   const windKmh = ws == null ? null : wsUnit === 'm/s' ? ws * 3.6 : wsUnit === 'mph' ? ws * 1.609 : ws
   const windBearing = num(entity?.attributes.wind_bearing)
-  if (pref.preview) return { entity, state: STATE_OF[pref.preview], sky: pref.preview, fx: FX[pref.preview], preview: true, temperature, unit, windKmh, windBearing }
+  if (preview) return { entity, state: STATE_OF[preview], sky: preview, fx: FX[preview], preview: true, temperature, unit, windKmh, windBearing }
   const sky = (entity && SKY_OF[entity.state]) || 'clear'
   const base = FX[sky]
   // Home Assistant's wind speed tilts the precipitation too (fully from 45 km/h)
@@ -180,6 +184,5 @@ export function currentWeather(entities: Entities, pref: Pick<WeatherPref, 'prev
 export function useWeather(): Weather {
   const pref = useWeatherPref()
   const entity = useHa((s) => weatherEntity(s.entities, pref.entity))
-  const entities = entity ? { [entity.entity_id]: entity } : {}
-  return currentWeather(entities, { preview: pref.preview, entity: entity?.entity_id ?? null })
+  return useMemo(() => weatherFrom(entity, pref.preview), [entity, pref.preview])
 }

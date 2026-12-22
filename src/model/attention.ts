@@ -1,4 +1,5 @@
 import { deviceClass, domainOf, isActive, isUnavailable, num } from '@/ha/derive'
+import { ofClass, ofDomain } from '@/ha/states'
 import type { Entities, HassEntity } from '@/ha/types'
 import { bindingsOf } from './bindings'
 import { CATALOG } from './catalog'
@@ -63,11 +64,19 @@ export function troubleOf(e: HassEntity): { kind: AlertKind; level: AlertLevel }
   return null
 }
 
-/** carried: phones and watches (model/deviceParts.ts), whose batteries are no matter of the home */
-export function attentionOf(levels: Level[], entities: Entities, now = Date.now(), carried: (id: string) => boolean = () => false): HomeAlert[] {
-  const out: HomeAlert[] = []
-  const places = new Map<string, { item: Item; level3d: Level; room?: Room }>()
-  const climates = new Map<string, HassEntity>()
+interface AlertPlace {
+  item: Item
+  level3d: Level
+  room?: Room
+}
+const known = new WeakMap<Level[], { places: Map<string, AlertPlace>; climates: Map<string, string[]>; plants: Item[] }>()
+/** What stands in the plan, kept until the plan changes: where each bound entity is, the climate entities of each room (id), the plants */
+function planOf(levels: Level[]) {
+  const had = known.get(levels)
+  if (had) return had
+  const places = new Map<string, AlertPlace>()
+  const climates = new Map<string, string[]>()
+  const plants: Item[] = []
   for (const level3d of levels) {
     const roomOf = (it: Item) => level3d.rooms.find((r) => ownsItem(r, it, level3d.rooms))
     for (const item of level3d.items) {
@@ -75,27 +84,40 @@ export function attentionOf(levels: Level[], entities: Entities, now = Date.now(
       if (!ids.length) continue
       const room = roomOf(item)
       for (const id of ids) if (!places.has(id)) places.set(id, { item, level3d, room })
-      const climate = ids.map((id) => entities[id]).find((e) => e && domainOf(e.entity_id) === 'climate')
-      if (climate && room) climates.set(room.id, climate)
+      const climate = ids.filter((id) => domainOf(id) === 'climate')
+      if (climate.length && room) climates.set(room.id, [...climate, ...(climates.get(room.id) ?? [])])
+      if (PLANT_KINDS.includes(item.kind)) plants.push(item)
     }
   }
+  const plan = { places, climates, plants }
+  known.set(levels, plan)
+  return plan
+}
+
+/** Everything whose own state can say that something is wrong (troubleOf), what may stand open, and updates */
+export const alertStates = (entities: Entities) => [ofDomain(entities, 'binary_sensor'), ofClass(entities, 'sensor', 'battery'), ...['lock', 'vacuum', 'lawn_mower', 'cover', 'update'].map((d) => ofDomain(entities, d))]
+
+/** carried: phones and watches (model/deviceParts.ts), whose batteries are no matter of the home */
+export function attentionOf(levels: Level[], entities: Entities, now = Date.now(), carried: (id: string) => boolean = () => false): HomeAlert[] {
+  const out: HomeAlert[] = []
+  const { places, climates, plants } = planOf(levels)
   const add = (kind: AlertKind, level: AlertLevel, entity: HassEntity) => out.push({ id: `${kind}:${entity.entity_id}`, kind, level, entity, ...places.get(entity.entity_id) })
 
   const open: HassEntity[] = []
-  for (const id in entities) {
-    const e = entities[id]
-    const d = domainOf(id)
-    if (carried(id)) continue
-    const trouble = troubleOf(e)
-    if (trouble) add(trouble.kind, trouble.level, e)
-    else if ((d === 'cover' || d === 'binary_sensor') && OPEN_CLASS.includes(deviceClass(e)) && isActive(e)) open.push(e)
-    else if (d === 'update' && e.state === 'on' && !e.attributes.skipped_version) add('update', 'info', e)
-  }
+  for (const list of alertStates(entities))
+    for (const e of list) {
+      const d = domainOf(e.entity_id)
+      if (carried(e.entity_id)) continue
+      const trouble = troubleOf(e)
+      if (trouble) add(trouble.kind, trouble.level, e)
+      else if ((d === 'cover' || d === 'binary_sensor') && OPEN_CLASS.includes(deviceClass(e)) && isActive(e)) open.push(e)
+      else if (d === 'update' && e.state === 'on' && !e.attributes.skipped_version) add('update', 'info', e)
+    }
 
   for (const e of open) {
     const place = places.get(e.entity_id)
     const age = now - sinceOf(e)
-    const climate = place?.room && !isOutdoor(place.room) ? climates.get(place.room.id) : undefined
+    const climate = place?.room && !isOutdoor(place.room) ? climates.get(place.room.id)?.map((id) => entities[id]).find(Boolean) : undefined
     const action = String(climate?.attributes.hvac_action ?? '')
     const doing = climate ? (action ? (action === 'heating' ? 'heating' : action === 'cooling' ? 'cooling' : null) : climate.state === 'heat' ? 'heating' : climate.state === 'cool' ? 'cooling' : null) : null
     if (doing && age > WHILE_HEATING) add(doing, 'warn', e)
@@ -104,12 +126,10 @@ export function attentionOf(levels: Level[], entities: Entities, now = Date.now(
   }
 
   // Plants: one alert for a pot, whatever sensors stand in it
-  for (const level3d of levels)
-    for (const item of level3d.items) {
-      if (!PLANT_KINDS.includes(item.kind)) continue
-      const own = bindingsOf(item).map((id) => entities[id]).filter((e): e is HassEntity => Boolean(e))
-      if (own.length && thirstOf(own)?.thirsty) add('thirsty', 'warn', own[0])
-    }
+  for (const item of plants) {
+    const own = bindingsOf(item).map((id) => entities[id]).filter((e): e is HassEntity => Boolean(e))
+    if (own.length && thirstOf(own)?.thirsty) add('thirsty', 'warn', own[0])
+  }
   // Devices of the plan that Home Assistant cannot reach
   for (const [id] of places) {
     const e = entities[id]

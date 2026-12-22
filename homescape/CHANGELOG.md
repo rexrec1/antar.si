@@ -47,7 +47,10 @@
 - **Plus and minus of a thermostat** add up when you press quickly, everywhere, and the last value goes out even when its card
   closes at once.
 - **Less work for the tablet**: a home with many meters sends dozens of readings a second. They are taken over together now, a
-  few times a second, and a press on the doorbell that lasts an instant still gets through.
+  few times a second, only what really changed is drawn again, and a press on the doorbell that lasts an instant still gets
+  through.
+- **People in the 3D home** no longer sit down in front of a television that is off because its power meter says something, nor
+  walk to a washing machine every time its meter counts.
 - **Stairs in the walk** hold you: a step to the side of a flight or over the edge of a landing is no longer a fall.
 - **Small tablets**: on an 8 inch tablet on its side the card stands beside the home, no longer over its lower half, in Edit too.
   On an upright tablet and a phone the scene moves up in Edit, so what you picked stays in view above its card.
