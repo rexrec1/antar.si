@@ -119,7 +119,7 @@ export function EntityControls({ e, item }: { e: HassEntity; item?: Item }) {
               label={t('Target humidity')}
               Icon={Droplets}
               color="var(--air)"
-              ink="#fff"
+              ink="var(--on-tint)"
               live={false}
               disabled={dead}
               value={num(e.attributes.humidity) ?? 50}
@@ -146,7 +146,7 @@ export function EntityControls({ e, item }: { e: HassEntity; item?: Item }) {
             label={t('Water temperature')}
             Icon={Thermometer}
             color="var(--heat)"
-            ink="#fff"
+            ink="var(--on-tint)"
             live={false}
             disabled={dead}
             value={num(e.attributes.temperature) ?? 50}
@@ -169,7 +169,7 @@ export function EntityControls({ e, item }: { e: HassEntity; item?: Item }) {
       <div className="grid gap-3">
         <PowerButton e={e} item={item} />
         {num(e.attributes.current_position) != null && !needsHold(e) && (
-          <BigSlider label={t('Position')} Icon={Gauge} color="var(--cool)" ink="#fff" live={false} disabled={dead} value={on ? (num(e.attributes.current_position) ?? 0) : 0} onSet={(v) => void setValvePosition(e, v)} />
+          <BigSlider label={t('Position')} Icon={Gauge} color="var(--cool)" ink="var(--on-tint)" live={false} disabled={dead} value={on ? (num(e.attributes.current_position) ?? 0) : 0} onSet={(v) => void setValvePosition(e, v)} />
         )}
       </div>
     )

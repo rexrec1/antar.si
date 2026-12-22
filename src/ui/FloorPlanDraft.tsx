@@ -117,7 +117,7 @@ export function OtherDrafts({ planKey, canOpen }: { planKey: string; canOpen: bo
           <span className="min-w-0 flex-1"><span className="block truncate">{draft.name}</span><span className="text-ink-3">{new Date(draft.updatedAt).toLocaleString(currentLang(), { dateStyle: 'medium', timeStyle: 'short' })}</span></span>
           {canOpen && <button type="button" data-draft-open title={t('Open on this floor')} aria-label={t('Open on this floor')} onClick={() => act(openOtherDraft(draft.key, planKey))} className="grid size-10 place-items-center rounded-lg border border-line"><FolderOpen size={15} /></button>}
           <button type="button" data-draft-delete title={t('Delete')} aria-label={t('Delete')} onClick={() => (armed === draft.key ? act(deleteOtherDraft(draft.key)) : setArmed(draft.key))}
-            className={`grid min-h-10 min-w-10 place-items-center rounded-lg border px-1 ${armed === draft.key ? 'border-miss bg-miss text-white' : 'border-line text-ink-3'}`}>{armed === draft.key ? t('Delete?') : <Trash2 size={15} />}</button>
+            className={`grid min-h-10 min-w-10 place-items-center rounded-lg border px-1 ${armed === draft.key ? 'border-miss bg-miss text-on-tint' : 'border-line text-ink-3'}`}>{armed === draft.key ? t('Delete?') : <Trash2 size={15} />}</button>
         </div>)}
         {!canOpen && <p className="text-ink-3">{t('To open one here, remove the current floor plan first. A copy of it is kept.')}</p>}
         {failed && <p role="alert" className="text-miss">{failed}</p>}

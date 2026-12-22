@@ -1260,13 +1260,13 @@ function DeleteRoomButton({ room }: { room: Room }) {
     <button
       type="button"
       onClick={() => (armed ? removeRoom(room.id) : setArmed(true))}
-      className={`flex w-full flex-col items-center justify-center rounded-xl py-2 font-semibold transition-colors ${armed ? 'bg-miss text-white' : 'bg-miss-50 text-miss'}`}
+      className={`flex w-full flex-col items-center justify-center rounded-xl py-2 font-semibold transition-colors ${armed ? 'bg-miss text-on-tint' : 'bg-miss-50 text-miss'}`}
     >
       <span className="flex items-center gap-2 text-[13px]">
         <Trash2 size={15} />
         {armed ? t('Are you sure? Click again') : t('Delete the room with everything in it')}
       </span>
-      <span className={`text-[11px] font-medium ${armed ? 'text-white/85' : 'text-miss/80'}`}>
+      <span className={`text-[11px] font-medium ${armed ? 'text-on-tint/85' : 'text-miss/80'}`}>
         {n ? tn(n, 'The {count} item or door in it is deleted too · ⌘Z undoes', 'The {count} items and doors in it are deleted too · ⌘Z undoes') : t('The room is empty · ⌘Z undoes')}
       </span>
     </button>

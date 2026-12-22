@@ -54,7 +54,7 @@ const menu = 'pop-in glass absolute left-0 top-[calc(100%+8px)] z-50 grid w-[290
 const row = (on: boolean) => `group flex min-h-10 items-center gap-2 rounded-xl px-2.5 text-left text-[13px] ${on ? 'bg-brand-50 font-semibold text-brand' : 'text-ink hover:bg-surface-2'}`
 const iconBtn = 'grid size-7 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface hover:text-ink'
 /** Button waiting for confirmation (deletes on the second click): red. A separate class because the hover colors of iconBtn overrode the red and left a white icon on white. */
-const confirmBtn = 'grid size-7 shrink-0 place-items-center rounded-lg bg-miss text-white'
+const confirmBtn = 'grid size-7 shrink-0 place-items-center rounded-lg bg-miss text-on-tint'
 
 /** Inline name editing: Enter saves, Esc cancels. */
 function NameInput({ initial, onDone }: { initial: string; onDone: (name: string | null) => void }) {

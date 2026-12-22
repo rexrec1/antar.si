@@ -23,6 +23,8 @@
   --brand-50: #edf0ff;
   --brand-100: #dce2ff;
   --on-brand: #ffffff;
+  /* Text and signs on every other filled color: white by day; the colors of the night are light, white would drown in them */
+  --on-tint: #ffffff;
   --sun: #f7b52c;
   --sun-50: #fff2d4;
   --on-sun: #2b1d00;
@@ -68,6 +70,7 @@ body[data-night='1'] {
   --brand-50: #272d49;
   --brand-100: #333c66;
   --on-brand: #0f1430;
+  --on-tint: #12151c;
   --sun: #ffc650;
   --sun-50: #3b2f14;
   --on-sun: #2b1d00;
@@ -109,6 +112,7 @@ body[data-night='1'] {
   --color-brand-50: var(--brand-50);
   --color-brand-100: var(--brand-100);
   --color-on-brand: var(--on-brand);
+  --color-on-tint: var(--on-tint);
   --color-sun: var(--sun);
   --color-sun-50: var(--sun-50);
   --color-on-sun: var(--on-sun);

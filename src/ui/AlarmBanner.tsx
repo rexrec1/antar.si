@@ -20,7 +20,7 @@ export function AlarmBanner() {
     <>
       <div className="alarm-vignette pointer-events-none absolute inset-0 z-[74]" aria-hidden />
       <div className="pointer-events-none absolute inset-x-0 top-[132px] z-[75] flex justify-center px-4 lg:pr-(--panel)">
-        <div role="alert" className="pointer-events-auto flex items-center gap-3 rounded-full bg-miss py-2 pl-5 pr-2 text-white shadow-lg">
+        <div role="alert" className="pointer-events-auto flex items-center gap-3 rounded-full bg-miss py-2 pl-5 pr-2 text-on-tint shadow-lg">
           <Siren size={20} className="animate-pulse" />
           <span className="text-[15px] font-semibold">{t('Alarm is sounding')}</span>
           <span className="hidden text-[13px] opacity-85 sm:inline">{friendlyName(alarm)}</span>
@@ -32,7 +32,7 @@ export function AlarmBanner() {
               onChange={(e) => setCode(e.target.value)}
               placeholder={t('Code')}
               inputMode={alarm.attributes.code_format === 'number' ? 'numeric' : 'text'}
-              className="h-11 w-28 rounded-full bg-white/20 px-4 text-[15px] text-white placeholder:text-white/70 outline-none"
+              className="h-11 w-28 rounded-full bg-on-tint/15 px-4 text-[15px] text-on-tint placeholder:text-on-tint/70 outline-none"
             />
           )}
           <button
@@ -43,7 +43,7 @@ export function AlarmBanner() {
               else guardedHold(disarm)
               setCode('')
             }}
-            className="h-11 touch-manipulation rounded-full bg-white px-5 text-[14px] font-semibold text-miss hover:bg-white/90"
+            className="h-11 touch-manipulation rounded-full bg-on-tint px-5 text-[14px] font-semibold text-miss hover:bg-on-tint/90"
           >
             {t('Disarm alarm')}
           </button>

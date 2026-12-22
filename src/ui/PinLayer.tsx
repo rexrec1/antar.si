@@ -87,7 +87,7 @@ function SelectedTag() {
   if (moving && !moving.ok) {
     return (
       <Anchor id="selected-item">
-        <div className="whitespace-nowrap rounded-full bg-miss px-3 py-1.5 text-[12px] font-semibold text-white shadow-md">
+        <div className="whitespace-nowrap rounded-full bg-miss px-3 py-1.5 text-[12px] font-semibold text-on-tint shadow-md">
           {name} · {moving.reason}
         </div>
       </Anchor>
@@ -142,7 +142,7 @@ function GhostTag() {
       {result && (
         <div
           className={`whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold shadow-md ${
-            result.ok ? 'bg-[var(--surface-solid)] text-ink ring-2 ring-ok' : 'bg-miss text-white'
+            result.ok ? 'bg-[var(--surface-solid)] text-ink ring-2 ring-ok' : 'bg-miss text-on-tint'
           }`}
         >
           {label} · {result.ok ? (via === 'drag' ? t('drop to place') : t('click to place')) : result.reason}

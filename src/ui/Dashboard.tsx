@@ -757,7 +757,7 @@ export default function Dashboard({ leaving = false }: { leaving?: boolean }) {
                   setResetAsk(false)
                   useLayout.getState().updateDashboard(() => null)
                 }}
-                className={`flex h-11 touch-manipulation items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold ${resetAsk ? 'bg-miss text-white' : 'text-ink-2 hover:bg-surface-2 hover:text-ink'}`}
+                className={`flex h-11 touch-manipulation items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold ${resetAsk ? 'bg-miss text-on-tint' : 'text-ink-2 hover:bg-surface-2 hover:text-ink'}`}
               >
                 <RotateCcw size={16} />
                 {resetAsk ? t('Click again to reset') : t('Reset layout')}

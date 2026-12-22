@@ -110,7 +110,7 @@ function RemovePlan({ planKey }: { planKey: string }) {
         console.warn(error)
         setState('no-copy')
       })
-    }} className={`min-h-10 w-full rounded-lg px-2 text-[12px] font-semibold disabled:opacity-40 ${state === 'idle' ? 'bg-miss-50 text-miss' : 'bg-miss text-white'}`}>
+    }} className={`min-h-10 w-full rounded-lg px-2 text-[12px] font-semibold disabled:opacity-40 ${state === 'idle' ? 'bg-miss-50 text-miss' : 'bg-miss text-on-tint'}`}>
       {state === 'idle' ? t('Remove reference') : state === 'no-copy' ? t('Remove without a copy') : t('Remove? A copy is kept. Click again')}
     </button>
   </>

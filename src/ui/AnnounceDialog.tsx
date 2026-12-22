@@ -183,7 +183,7 @@ function Window() {
                     data-speaker={id}
                     aria-pressed={speaks}
                     onClick={() => toggle(id)}
-                    className={`flex h-12 min-w-0 touch-manipulation items-center gap-2.5 rounded-2xl px-3.5 text-[13.5px] font-semibold transition-colors ${speaks ? 'text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
+                    className={`flex h-12 min-w-0 touch-manipulation items-center gap-2.5 rounded-2xl px-3.5 text-[13.5px] font-semibold transition-colors ${speaks ? 'text-on-tint' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
                     style={speaks ? { background: 'var(--media)' } : undefined}
                   >
                     {speaks ? <Check size={17} className="shrink-0" /> : <Plus size={17} className="shrink-0" />}
@@ -206,7 +206,7 @@ function Window() {
             id="announce-go"
             disabled={!text.trim() || !on.length || step === 'busy'}
             onClick={() => (step === 'done' ? close() : void go())}
-            className={`flex h-14 touch-manipulation items-center justify-center gap-2.5 rounded-[20px] px-5 text-[16px] font-semibold transition-colors ${step === 'done' ? 'bg-ok text-white' : 'bg-brand text-on-brand hover:bg-brand-600'} ${!text.trim() ? 'disabled:opacity-45' : ''}`}
+            className={`flex h-14 touch-manipulation items-center justify-center gap-2.5 rounded-[20px] px-5 text-[16px] font-semibold transition-colors ${step === 'done' ? 'bg-ok text-on-tint' : 'bg-brand text-on-brand hover:bg-brand-600'} ${!text.trim() ? 'disabled:opacity-45' : ''}`}
           >
             <Sign size={20} strokeWidth={2.3} className={step === 'busy' ? 'animate-spin' : ''} />
             {step === 'done' ? t('Announced') : t('Announce now')}

@@ -48,6 +48,7 @@ One color per meaning, everywhere (chips, tiles, switches, sliders, Dashboard, c
 
 - A lamp's own color wins over yellow: its bar, its icon and its swatch show the color it really has.
 - A device that is off is gray. Color never stands alone: an icon or a word says the same.
+- Text and signs on a filled device color come from `onTint` (or the class `text-on-tint`), never plain white: by day they are white, at night dark, since the colors of the night are light.
 - Charts have their own steps of these hues (`--chart*`, `--from-*`), checked for contrast on both surfaces and for color blindness.
 
 ### 3D

@@ -103,7 +103,7 @@ export function MediaControl({ e }: { e: HassEntity }) {
             title={on ? t('Turn off') : t('Turn on')}
             aria-label={on ? t('Turn off') : t('Turn on')}
             onClick={press(() => toggle(e))}
-            className={`${round} size-12 self-start ${on ? 'bg-surface text-ink' : 'text-white'}`}
+            className={`${round} size-12 self-start ${on ? 'bg-surface text-ink' : 'text-on-tint'}`}
             style={on ? undefined : { background: 'var(--media)' }}
           >
             <Power size={19} strokeWidth={2.3} />
@@ -116,7 +116,7 @@ export function MediaControl({ e }: { e: HassEntity }) {
             <button type="button" disabled={!can(F.PREVIOUS)} onClick={press(() => mediaCommand(e, 'media_previous_track'))} title={t('Previous')} aria-label={t('Previous')} className={`${round} size-12 text-ink hover:bg-surface`}>
               <SkipBack size={21} fill="currentColor" />
             </button>
-            <button type="button" onClick={press(() => mediaPlayPause(e))} className={`${round} h-14 grid-flow-col gap-2 px-6 text-[14px] font-semibold text-white shadow-md`} style={{ background: 'var(--media)' }}>
+            <button type="button" onClick={press(() => mediaPlayPause(e))} className={`${round} h-14 grid-flow-col gap-2 px-6 text-[14px] font-semibold text-on-tint shadow-md`} style={{ background: 'var(--media)' }}>
               {playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
               {playing ? t('Pause') : t('Play')}
             </button>
@@ -143,7 +143,7 @@ export function MediaControl({ e }: { e: HassEntity }) {
             </button>
           )}
           {volume != null ? (
-            <BigSlider label={t('Volume')} Icon={Volume2} color="var(--media)" ink="#fff" value={muted ? 0 : volume * 100} text={muted ? t('Muted') : undefined} onSet={(v) => void setVolume(e, v)} />
+            <BigSlider label={t('Volume')} Icon={Volume2} color="var(--media)" ink="var(--on-tint)" value={muted ? 0 : volume * 100} text={muted ? t('Muted') : undefined} onSet={(v) => void setVolume(e, v)} />
           ) : (
             <div className="grid flex-1 grid-cols-2 gap-2">
               {[false, true].map((up) => (
@@ -262,7 +262,7 @@ function Together({ e }: { e: HassEntity }) {
                 tick()
                 void (joined ? unjoinPlayer(o.entity_id) : joinPlayer(e, o.entity_id))
               }}
-              className={`flex h-11 min-w-0 touch-manipulation items-center gap-2 rounded-xl px-3 text-[13px] font-semibold transition-colors ${joined ? 'text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
+              className={`flex h-11 min-w-0 touch-manipulation items-center gap-2 rounded-xl px-3 text-[13px] font-semibold transition-colors ${joined ? 'text-on-tint' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
               style={joined ? { background: 'var(--media)' } : undefined}
             >
               {joined ? <Check size={16} className="shrink-0" /> : <Plus size={16} className="shrink-0" />}

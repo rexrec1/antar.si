@@ -42,7 +42,7 @@ export function alarmModes(e: HassEntity): AlarmMode[] {
 
 /** Color of the state: triggered red, arming / pending orange, armed brand color, disarmed gray */
 export function alarmTone(state: string) {
-  if (state === 'triggered') return 'bg-miss text-white'
+  if (state === 'triggered') return 'bg-miss text-on-tint'
   if (state === 'arming' || state === 'pending') return 'bg-warn-50 text-warn'
   if (state.startsWith('armed')) return 'bg-brand-50 text-brand'
   return 'bg-surface-2 text-ink-2'
@@ -115,7 +115,7 @@ function HeldMode({ id, label, title, Icon, tint, filled, disabled, onHold }: { 
       {...handlers}
       title={title}
       className="relative flex min-h-16 min-w-0 touch-manipulation select-none items-center gap-2.5 overflow-hidden rounded-[20px] px-2.5 text-left text-[13.5px] font-semibold disabled:opacity-50"
-      style={filled ? { background: tint, color: '#fff' } : id === 'disarmed' ? { background: 'var(--surface-2)' } : { background: `color-mix(in srgb, ${tint} 12%, transparent)`, color: tint }}
+      style={filled ? { background: tint, color: 'var(--on-tint)' } : id === 'disarmed' ? { background: 'var(--surface-2)' } : { background: `color-mix(in srgb, ${tint} 12%, transparent)`, color: tint }}
     >
       <span className="absolute inset-0 origin-left" style={{ background: `color-mix(in srgb, ${tint} 35%, transparent)`, transform: held ? 'scaleX(1)' : 'scaleX(0)', transition: held ? `transform ${HOLD_MS}ms linear` : 'transform 180ms ease-out' }} />
       <span className={`relative grid size-10 shrink-0 place-items-center rounded-full ${filled ? 'bg-white/25' : id === 'disarmed' ? 'bg-surface text-ink-2' : 'bg-surface'}`}>

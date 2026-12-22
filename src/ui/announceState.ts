@@ -62,9 +62,11 @@ export function useSpeakers(): { all: Speaker[]; on: string[] } {
   const picked = useAnnounce((s) => s.picked)
   const places = useItemOf()
   return useMemo(() => {
-    const all = speakersOf(entities, registry)
+    const speaks = (s: Speaker) => !s.screen && !NO_SPEAKER.includes(places.get(s.id)?.item.kind ?? 'speaker')
+    const found = speakersOf(entities, registry)
+    const speakers = found.filter(speaks).map((s) => s.id)
+    const all = [...found.filter(speaks), ...found.filter((s) => !speaks(s))]
     const ids = all.map((s) => s.id)
-    const speakers = all.filter((s) => !s.screen && !NO_SPEAKER.includes(places.get(s.id)?.item.kind ?? 'speaker')).map((s) => s.id)
     const mine = picked?.filter((id) => ids.includes(id))
     // None is a choice too; but when all that were picked are gone, it starts anew
     return { all, on: mine && (mine.length || !picked?.length) ? mine : speakers.length ? speakers : ids }

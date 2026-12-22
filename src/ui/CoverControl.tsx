@@ -147,7 +147,7 @@ export function CoverControl({ e, item }: { e: HassEntity; item?: Item }) {
         </div>
       </div>
       {num(e.attributes.current_tilt_position) != null && (
-        <BigSlider size="md" label={t('Slat tilt')} color="var(--cover)" ink="#fff" live={false} disabled={dead} value={num(e.attributes.current_tilt_position) ?? 0} onSet={(v) => void setCoverTilt(e, v)} />
+        <BigSlider size="md" label={t('Slat tilt')} color="var(--cover)" ink="var(--on-tint)" live={false} disabled={dead} value={num(e.attributes.current_tilt_position) ?? 0} onSet={(v) => void setCoverTilt(e, v)} />
       )}
     </div>
   )
@@ -162,7 +162,7 @@ function CoverButton({ label, Icon, onRun, active, disabled, hold }: { label: st
       title={label}
       data-hold={hold ? (held ? '1' : '0') : undefined}
       {...(hold ? handlers : { onClick: () => (tick(), onRun()) })}
-      className={`relative grid touch-manipulation select-none place-items-center content-center gap-1 overflow-hidden rounded-[18px] text-[11.5px] font-semibold transition-colors disabled:opacity-40 ${active ? 'text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
+      className={`relative grid touch-manipulation select-none place-items-center content-center gap-1 overflow-hidden rounded-[18px] text-[11.5px] font-semibold transition-colors disabled:opacity-40 ${active ? 'text-on-tint' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
       style={active ? { background: 'var(--cover)' } : undefined}
     >
       {hold && <span className="absolute inset-x-0 bottom-0 bg-brand/30" style={{ height: held ? '100%' : 0, transition: held ? 'height 700ms linear' : 'height 180ms' }} />}

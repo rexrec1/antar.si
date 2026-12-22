@@ -147,7 +147,7 @@ export function MediaBrowser({ e, onClose }: { e: HassEntity; onClose: () => voi
             <span className="block truncate text-[12.5px] text-ink-3">{friendlyName(e)}</span>
           </span>
           {folder?.playable && at && (
-            <button type="button" data-media-play-all onClick={() => playAll({ ...folder, title: at.title })} className="flex h-11 shrink-0 touch-manipulation items-center gap-2 rounded-full px-5 text-[13.5px] font-semibold text-white" style={{ background: 'var(--media)' }}>
+            <button type="button" data-media-play-all onClick={() => playAll({ ...folder, title: at.title })} className="flex h-11 shrink-0 touch-manipulation items-center gap-2 rounded-full px-5 text-[13.5px] font-semibold text-on-tint" style={{ background: 'var(--media)' }}>
               <Play size={17} fill="currentColor" />
               {t('Play all')}
             </button>
@@ -197,7 +197,7 @@ export function MediaBrowser({ e, onClose }: { e: HassEntity; onClose: () => voi
                     onClick={() => playAll(x)}
                     title={t('Play {name}', { name: x.title })}
                     aria-label={t('Play {name}', { name: x.title })}
-                    className={`grid size-11 shrink-0 touch-manipulation place-items-center rounded-full text-white shadow-md ${covers ? 'absolute right-2 top-2' : 'mr-2'}`}
+                    className={`grid size-11 shrink-0 touch-manipulation place-items-center rounded-full text-on-tint shadow-md ${covers ? 'absolute right-2 top-2' : 'mr-2'}`}
                     style={{ background: 'var(--media)' }}
                   >
                     <Play size={18} fill="currentColor" />
