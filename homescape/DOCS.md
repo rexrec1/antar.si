@@ -8,6 +8,10 @@ configure.
 - Your plan is stored in Home Assistant under your user, so every device you sign in with shows the same home.
 - Removing or updating this app does not touch your plan. The app itself stores nothing; Home Assistant backups include
   your plan, and Homescape keeps its own copies under **Plan history** in the home menu.
-- The interface follows your Home Assistant language; another language can be picked in Homescape's language menu.
+- A press on a device switches it, its card has every control; a press on a camera opens the live picture. Locks, garage
+  doors and disarming the alarm want a held button.
+- A tablet on the wall: **Settings** (the gear) **> Wall tablet** keeps the screen on, shows a clock while nobody touches it
+  and can ask for a PIN. Guide: https://github.com/rexrec1/antar.si/blob/HEAD/docs/wall-tablet.md
+- The interface follows your Home Assistant language; another language can be picked in the settings.
 
 More: https://github.com/rexrec1/antar.si

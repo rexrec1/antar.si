@@ -119,8 +119,10 @@ const gaps = await p.evaluate(() => {
 const worst = Math.round(Math.max(...gaps))
 const sorted = [...gaps].sort((x, y) => x - y)
 ok(switched, `Walking up the stairs in the walk mode reaches the upper floor (${Date.now() - t0} ms)`)
-// Even in the test browser that renders in software (SwiftShader) there is no long freeze at the floor change (hundreds of items used to be rebuilt from scratch)
-ok(worst < 1000, `Longest frame at the floor change ${worst} ms (median ${Math.round(sorted[Math.floor(sorted.length / 2)])} ms, ${gaps.length} frames)`)
+// No long freeze at the floor change (hundreds of items used to be rebuilt from scratch). The test browser renders in software: where every frame of the walk takes
+// about a second, a freeze is a frame much longer than the others
+const median = sorted[Math.floor(sorted.length / 2)]
+ok(worst < Math.max(1000, 2.5 * median), `Longest frame at the floor change ${worst} ms (median ${Math.round(median)} ms, ${gaps.length} frames)`)
 ok(sofa0 && sofa1 && sofa0.uuid === sofa1.uuid && bed0.uuid === bed1.uuid, `Items are not rebuilt when the floor changes (the sofa and the bed are the same object; sofa y ${sofa0?.y?.toFixed(2)} -> ${sofa1?.y?.toFixed(2)})`)
 ok(sofa1 && Math.abs(sofa1.y + 2.8) < 0.05 && Math.abs(bed1.y) < 0.05, `The floors moved to their new heights (lower floor -2.8 m, upper floor 0)`)
 await p.waitForTimeout(600)

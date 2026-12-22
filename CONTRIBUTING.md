@@ -17,8 +17,8 @@ later ([LICENSE](LICENSE)).
 You need Node.js 22.13 or newer (CI uses 22) and Google Chrome for the browser tests. A Home Assistant instance is optional.
 
 ```bash
-git clone https://github.com/muratozturkdev/homescape.git
-cd homescape
+git clone https://github.com/rexrec1/antar.si.git
+cd antar.si
 npm install
 npm run dev                  # http://localhost:5190
 ```
@@ -90,10 +90,14 @@ pull request). Then run the browser suites for what you changed, with the dev se
 | Doors and windows | `check:windows`, `check:home` |
 | The Dashboard | `check:dashboard`, `check:world` |
 | Floors, roofs, stairs, the walk | `check:building`, `check:world` |
+| The floor plan import | `check:floor-plan` |
 | Apartment mode | `check:apartment`, `check:building` |
-| People, pets, interiors | `check:interior`, `check:pets` |
+| People, pets, interiors | `check:interior`, `check:pets`, `check:persons`, `check:household` |
 | The yard and the street | `check:outdoor`, `check:street` |
 | Sound, weather, the sample home | `check:sound`, `check:weather`, `check:demo` |
+| Device recognition, the automatic plan, device controls | `check:devices` |
+| Cameras | `check:cameras` |
+| The wall tablet, alerts, timers, lists, the settings | `check:tablet` |
 
 `npm run check` runs every suite. The suites use the bundled sample data, never your Home Assistant, and accept
 `HOMESCAPE_URL` for a server on another port.
@@ -140,13 +144,11 @@ user's action matters.
 
 ## Releases (maintainers)
 
-- The Home Assistant app builds the release tag named in `homescape/Dockerfile` (`HOMESCAPE_REF`) when it is installed
-  or updated, so what is pushed to `main` reaches its users only with the next release. The demo site builds `main`.
-- Before a release: CI is green on `main` and `npm run check` passes against the dev server.
+- The Home Assistant app builds the default branch of this repository when it is installed or updated (`HOMESCAPE_REF` in
+  `homescape/Dockerfile` is empty; put a tag there to build a fixed release). The demo page is published from the default
+  branch too.
+- Before a release: CI is green and `npm run check` passes against the dev server.
 - Raise the version in `package.json` and `homescape/config.yaml` (Home Assistant offers an update only when this
-  version changes), set `HOMESCAPE_REF` in `homescape/Dockerfile` to the new tag and add the notes to
-  `homescape/CHANGELOG.md`.
-- Tag `vX.Y.Z` (annotated) on that commit and push the tag before `main` (the app must never point to a missing tag),
-  then publish a GitHub release with the notes and
-  `homescape-X.Y.Z-www.zip`: the contents of `dist/` built from the tag, for installs without apps.
-- Never move a published tag or replace a published asset; fix forward with a new version.
+  version changes) and add the notes to `homescape/CHANGELOG.md`, all in the same commit as what is new.
+- With tags: tag `vX.Y.Z` (annotated) on that commit and push the tag before the branch (the app must never point to a
+  missing tag). Never move a published tag; fix forward with a new version.

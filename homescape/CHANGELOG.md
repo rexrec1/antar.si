@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.7.0
+
+The first release of this repository ([rexrec1/antar.si](https://github.com/rexrec1/antar.si)), based on Homescape 0.6.0.
+
+- **A modern 3D home**: real materials up close (wood grain, fabric, painted walls, stone, tiles, steel), softer sun
+  shadows, contact shadows where things meet the floor, lamps that shine out of the windows at night, new floors
+  (herringbone, walnut, marble, terrazzo, slate). Every model was drawn again with its own movement.
+- **The house from outside**: facade color, wood, stone or panels at the entrance, a tiled, metal or flat roof with gutters in
+  six colors, and solar panels that shimmer while they produce (Edit > Exterior).
+- **292 kinds of things** (250 before): heat pump, ventilation unit, hot water tank, infrared panel, underfloor heating,
+  range hood, fuse box, water softener, irrigation, wind turbine, driveway gate, parcel box, keypad, intercom, access
+  point, media receiver, arcade machine, pizza oven, beehive, motorhome and more; roller shutters, venetian blinds and hinged
+  shutters outside the windows.
+- **They show what they do**: readings on displays, a car that charges, a dryer that turns, a plant that wants water. A robot
+  vacuum or mower drives its lanes through the rooms and leaves a stripe behind it.
+- **Live cameras**: a press on a camera opens its video (WebRTC, HLS, MJPEG or single pictures), with sound, zoom, pan and tilt,
+  the light and the lock of the same device, all cameras side by side, and a small window beside the home. When someone
+  rings, the picture opens by itself.
+- **Home Assistant's people** join the household by themselves, with names and photos. They come and go through the front door
+  and stand in the room a presence sensor names. Looks alternate at first: change them in the People panel.
+- **One device, one item**: a camera with twenty entities is one camera, a car is one car, with its other entities on its card.
+  Devices are recognized by their names in 15 languages, and the automatic plan furnishes more kinds of rooms, with
+  windows and lamps.
+- **New controls, sized for a thumb**: brightness in the light's own color, white from candle to daylight, a color wheel,
+  effects, moods for a room; blinds by dragging their picture; a dial for the climate; cover art; the robot's own map and
+  the rooms to clean (single rooms need Home Assistant 2026.3 or newer).
+- **Homescape on a wall tablet**: one switch keeps the screen on, shows a clock with the weather and what needs a look, brings the
+  whole home back, dims at night and can ask for a PIN. Guide:
+  [docs/wall-tablet.md](https://github.com/rexrec1/antar.si/blob/HEAD/docs/wall-tablet.md).
+- **Safe against stray touches**: unlocking, opening the garage or a gate and disarming the alarm need a held button. A press on
+  the closed roof only opens the room below it.
+- **More of Home Assistant**: what needs a look (a window open while heating, water, smoke, empty batteries, a stuck robot),
+  its messages, timers with a bell, calendars and to-do lists, the forecast, the history of an entity, energy now and today,
+  and Assist in the search (⌘K).
+- **A new interface**: neutral glass by day and night, one color per kind of device, chips for the whole home, a settings
+  window. The language, units, sound, theme and picture quality are there.
+- **Lost connections** come back by themselves; meanwhile the home shows its last states and says so.
+- **Faster**: things are drawn together in a few steps, people and pets get simpler from afar, and the picture quality adapts to
+  the device (Settings > Appearance).
+- **Slovenian** is the 15th language.
+- **Room temperature** no longer counts what a fridge, a boiler or a computer says about itself.
+- Your plan is taken over as it is. Before it is saved in the new format for the first time a copy stays in Home Assistant (home
+  menu > Plan history); an older version of Homescape leaves the new plan alone.
+
 ## 0.6.0
 
 - **Start from a floor plan** (beta, [#23](https://github.com/muratozturkdev/homescape/pull/23),

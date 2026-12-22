@@ -1,16 +1,18 @@
 # Homescape: DESIGN.md
 
-The single source of truth for visual and interface decisions. In code: UI tokens in `src/index.css`, 3D colors in `src/scene/kit/palette.ts`.
+The single source of truth for visual and interface decisions. In code: UI tokens in `src/index.css`, device colors in `src/ui/tints.ts`, 3D colors in `src/scene/kit/palette.ts`, the house from outside in `src/model/houseLook.ts`.
 
 ## 1. Art direction
 
-**The house itself is the control panel.** A pastel isometric dollhouse in which every item carries the state of its real device. Cards float above the scene; the scene always plays the lead.
+**The house itself is the control panel.** A modern isometric dollhouse, like an architect's model that came alive: every item carries the state of its real device. Neutral glass floats over the scene; the scene always plays the lead, and color belongs to the devices.
 
-- Day: lavender tinted, bright, soft shadows. State accents (a light that is on, a TV that is playing) read through halos and a gentle glow.
-- Night: navy ground, moonlight. Lamps that are on cast real light and the house looks alive. Night mode is the product's strongest moment; give it care.
-- Walls read like a sketch: camera-facing exterior walls are cut low, far exterior walls stay full height; interior walls are full height by default and can be lowered.
-- Objects are built from rounded boxes and cylinders, simple like toys. A clear silhouette instead of detail.
-- Motion is calm and meaningful: only motion that tells state (a fan spins, steam rises, a ripple spreads, a door opens), plus short transitions that tell a change of context. Switching homes, the camera rises above the house, glides sideways and descends onto the new one (the homes behave as if side by side in one world; no overlay or text, camera motion only, about 2.6 s). Entering the Dashboard, the backdrop arrives and the cards rise slightly one after another (200-520 ms). All soft; none with "reduce motion".
+- **Day:** a bright studio in warm daylight, soft shadows, real materials (oak, linen, painted wall, stone, brushed steel) in calm natural tones. Lamps that are on still show, faintly.
+- **Night:** a graphite blue ground, moonlight, and lamps that light their rooms with real light that falls through doors and windows onto the ground outside. Night is the product's strongest moment; give it care.
+- **From outside** the house looks like one: a white facade, wood at the entrance, dark window frames, an anthracite tiled roof with gutters. The roof lifts like a dollhouse lid as soon as you come closer or press it.
+- **Walls** read like a sketch: camera-facing exterior walls are cut low, far ones stay full height; interior walls are full height and can be lowered. Cut edges are dark, so the plan reads at a glance.
+- **Objects** are built from geometry with small bevels, true to the size and proportions of the real thing. A clear silhouette first, then the one or two details that make it recognizable (a handle, a display, a seam).
+- **Motion tells state:** a fan spins, steam rises, a drum turns, a door opens, a robot drives its lanes, a plant droops. Plus short transitions that tell a change of context: switching homes the camera rises, glides sideways and descends (about 2.6 s); the Dashboard's cards rise one after another (200-520 ms). All soft; none with "reduce motion". No decorative animation.
+- **Made for a tablet on the wall:** it must read from two meters away and work with a thumb. One large value per tile, large controls, nothing that depends on hovering.
 
 ## 2. Color
 
@@ -18,160 +20,173 @@ The single source of truth for visual and interface decisions. In code: UI token
 
 | Token | Day | Night | Use |
 | --- | --- | --- | --- |
-| `--ground` | `#e9ebf8` | `#10142b` | Scene and page background |
-| `--surface` | white 90% | `#1b2142` 86% | Floating cards (`.glass`) |
-| `--surface-2` | `#f5f6fd` | `#232a52` | Sections inside cards |
-| `--ink` / `-2` / `-3` | `#1b2042` / `#555c7e` / `#8d93ae` | `#eef0ff` / `#b4bae0` / `#8088b4` | Text |
-| `--line` | `#e3e6f3` | `#2e3663` | Dividers |
-| `--brand` | `#3f56e0` | `#8a97ff` | Accent, selection, primary button |
-| `--sun` | `#f5c04a` | `#ffc94d` | "On / lit" state |
-| `--ok` | `#1f9d63` | `#4fd08a` | Running, connected |
-| `--warn` | `#c77700` | `#ffb648` | Warning, action awaiting confirmation |
-| `--miss` | `#e2564b` | `#ff7d72` | Error, delete |
+| `--ground` | `#e6e8ea` | `#11141a` | Scene and page background |
+| `--surface` | white 76% | `rgb(25 27 33)` 74% | Floating cards (`.glass`) |
+| `--surface-solid` | `#ffffff` | `#1b1d23` | Cards without glass (Lite), dialogs |
+| `--surface-2` | `#f0f1f4` | `#282b33` | Tiles and sections inside cards |
+| `--ink` / `-2` / `-3` | `#15171c` / `#50555f` / `#737883` | `#f4f5f7` / `#b7bbc5` / `#8b909c` | Text: value, label, detail |
+| `--line` | `#e2e4e9` | `#32353f` | Dividers, outlines |
+| `--brand` | `#3d5afe` | `#93a5ff` | The app itself: selection, the tool in use, primary button. Never a device |
 
-Night values live under `main[data-night="true"]`. State colors (sun, ok, warn, miss) are not accent colors.
+The active tab and the active choice among equals are filled with `--ink` (black by day, white at night), not with the brand color.
+
+### What devices do
+
+One color per meaning, everywhere (chips, tiles, switches, sliders, Dashboard, clock). A component gets it from `tintOf` / `tintIn` and paints with `var(--tint)`; the class `.tinted` makes an icon disc of it.
+
+| Token | Day | Night | Meaning |
+| --- | --- | --- | --- |
+| `--sun` | `#f7b52c` | `#ffc650` | Light that is on |
+| `--heat` | `#f4642e` | `#ff8a58` | Heating |
+| `--cool` | `#2f80ff` | `#62a5ff` | Cooling, water |
+| `--cover` | `#0f9f8f` | `#3ccfbe` | Blinds, shutters, curtains |
+| `--media` | `#8451f0` | `#ae8bff` | TV, speakers |
+| `--air` | `#1098b8` | `#4ac7e4` | Fans, purifiers, ventilation |
+| `--ok` | `#16915a` | `#4fd394` | Safe, locked, produced power |
+| `--warn` | `#b96a00` | `#ffb74a` | Open, needs a look |
+| `--miss` | `#dc4437` | `#ff7a6d` | Alarm, unlocked, delete |
+
+- A lamp's own color wins over yellow: its bar, its icon and its swatch show the color it really has.
+- A device that is off is gray. Color never stands alone: an icon or a word says the same.
+- Charts have their own steps of these hues (`--chart*`, `--from-*`), checked for contrast on both surfaces and for color blindness.
 
 ### 3D
 
-Day palette (`palette.ts`): wall `#f7f7fd`, wood `#ecdcc4`, tile `#f4f5fb`, carpet `#e4e2f4`, stone `#e6e7ee`, brand blue for the sofa and doors, warm tones on small items. There are no separate night materials; the light changes. State colors: cooling `#7cc7ff`, heating `#ffa36b`, alarm `#e2564b`, LED on `#2fbf71`.
+The palette (`palette.ts`) is natural and slightly cool: walls `#f2efe9` with a dark cut edge `#5b5e66`, oak `#c99f6e`, walnut `#7d583d`, linen `#e3dccf`, sage fronts `#93a195`, slate sofas `#636c78`, cognac leather `#a9693f`, anthracite metal `#3b4148`, steel `#c4c6c9`. Small things (books, throws, flowers, toys) carry the strong colors. The brand blue is only for selection, guides and handles, never for furniture. There are no separate night materials; the light changes.
+
+State colors in the scene: cooling `#7cc7ff`, heating `#ffa36b`, alarm `#e2564b`, status light on `#2fbf71`.
+
+**Finishes** are computed in the shader from positions in meters (`kit/surface.ts`), sharp from up close and calm from afar: wood grain, fabric weave with a soft edge, painted wall, stone, tiles, parquet, herringbone, grass, water, roof tiles, facade cladding. Steel reflects a studio environment; nothing is mirror-like.
 
 ## 3. Typography
 
 | Role | Font | Where |
 | --- | --- | --- |
-| Interface | Plus Jakarta Sans (variable) | The whole UI |
-| Numbers and code | JetBrains Mono 400/500 | KPI values, temperatures, dimensions, entity_id, eyebrow labels |
+| Interface | Plus Jakarta Sans (variable) | The whole UI, values included; large values with tight tracking |
+| Technical | JetBrains Mono 400/500 | Entity ids, addresses, keys |
 
-Fonts come from `@fontsource` packages (no internet needed; they work in the Home Assistant app too). Scale: 11 · 12-13 · 14-15 · 16-17 · 19-22.
+Fonts come from `@fontsource` packages (no internet needed; they work in the Home Assistant app too). Scale: 10.5-11 (badges, entity ids) · 12-13 (details) · 14-15 (names, buttons) · 17-20 (card titles, values) · 26-44 (the clock, the climate target) · larger only on the wall clock. Weights 500 to 650.
 
-Scripts outside the bundled subsets (for example Cyrillic in the UI font, Devanagari, Chinese, Japanese, Korean) fall back to the system font through the font stacks in `index.css`. Uppercase eyebrow labels use CSS `uppercase`, which follows the `<html lang>` rules.
+Scripts outside the bundled subsets (for example Cyrillic in the UI font, Devanagari, Chinese, Japanese, Korean) fall back to the system font through the font stacks in `index.css`. Headings are sentence case; no uppercase labels above them.
 
 ## 4. Layout
 
 ```
-┌──────────── Top bar 64 px: logo · home · floor · [View | Dashboard | Edit] · actions ────────────┐
-│ View: [KPI][KPI][KPI][KPI]                    [map controls]   ┌── Card 380 px ──┐               │
-│ Edit: [vertical toolbar]                                       │ Selected item,  │               │
-│                                                                │ room or summary │               │
-│                     3D house (fits the area left of the card)  └─────────────────┘               │
-│ View: [Whole home] [Room 24°] [Room] ...                   room bar (full width)                 │
-│ Edit: [Rooms|Lights|Climate|...|Doors and windows]         build bar                             │
-│       [card][card][card][card][card] ... (horizontal scroll)   ~176 px tall                      │
-└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ (home · floor) ───────── ( View | Dashboard | Edit ) ───────── (search · walk · sound · theme · settings · connection) ┐
+│ (2) (29) (22.5°) (21° Clear) (1 open) (56) (4 kW) ...      chips, one scrolling row        ┌ tools ┐ ┌── Card 380 ──┐ │
+│ Edit: tool palette                                                                         │  pill │ │ clock, alerts│ │
+│                                                                                            └───────┘ │ rooms, or the│ │
+│                              3D house (fits the area left of the card)                               │ room / device│ │
+│                                                                                                      └──────────────┘ │
+│ View: (Whole home) (Room 22.8°) (Room) ...                 room bar, full width                                       │
+│ Edit: search · tabs · cards with 3D thumbnails             build bar, ~190 px tall                                    │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- Margins 16 px, card padding 20 px, radius 16 px (cards) and 12 px (buttons).
-- In Edit the right card ends above the build bar (`bottom 184 px`); camera framing accounts for the bar too.
-- Narrow screens (< 1024): KPI tiles and map controls are hidden; the card opens from the bottom as a resizable sheet; the top bar shows icons only. In Edit with nothing selected the help card is not shown (it covered the scene); room labels hide dimensions below 640 px.
-- Text in other languages can be much longer than English: buttons, segmented controls and rows truncate (…) instead of overflowing.
+- Everything floats in pills and cards 16 px from the edges (8 px on phones), 8 px apart. Radii: cards 28 px, dialogs and popovers 22 px, tiles and buttons 14 px, small buttons 10 px, bars and chips fully round.
+- **Touch targets at least 44 px** (`h-11`), the main ones 48-64 px. Fine sliders exist only in Edit.
+- Narrow screens (< 1024): the card opens from the bottom as a sheet whose height can be dragged; the top bar shows icons, the rest is in its three-dot menu; the tool column is gone.
+- Short screens (≤ 859 px tall, such as a tablet lying on its side): the tool column keeps the whole home, plan view, roof and people, the rest is behind three dots.
+- A row that does not fit scrolls sideways (with a plain mouse wheel too) and fades out at its end. Text in other languages can be much longer than English: buttons, segments and rows truncate (…) instead of overflowing.
 
 ## 5. Component language
 
-- **Floating card (`.glass`):** translucent surface, 14 px blur, thin border, two-layer soft shadow.
-- **Icon tile (`.icon-tile`):** brand-50 to brand-100 gradient; sun yellow background when on.
-- **Status pill:** green background when on or running, gray when off; below it a relative time ("3 min ago").
-- **Power button:** brand blue "Turn on" when off, "Turn off" on a yellow background when on.
-- **Room label (over the 3D scene):** white pill with name, temperature, humidity and a glowing yellow dot for lights that are on. Dimensions (m) in Edit.
-- **Card layout:** the card body never scrolls sideways; long names and ids truncate (…). Segmented buttons and choice rows are at least 40 px tall and easy to hit.
+- **Glass (`.glass`):** a translucent surface with a 22 px blur, a hairline border and a soft two-layer shadow. The blur is computed again on every 3D frame, so only the picture quality High has it; below that the cards are nearly solid, in Lite solid.
+- **Icon disc:** every device, room, chip and alert starts with a round icon, neutral when nothing happens, tinted when on. A room's disc is filled sun yellow while a light is on in it.
+- **Tile:** a `surface-2` rectangle with the disc at the top left, the value large at the top right, then the name and one line of state. The whole tile is the button.
+- **Big slider (`BigSlider`):** the bar itself is the control, 64 px tall (52 in rows, 40 on the Dashboard); the filled part has the device's color, name and value stand in the bar, a short grip marks the edge. No separate knob.
+- **Switch:** 48 × 28 px, in the device's color when on.
+- **Segments:** a rounded track with one raised choice, for two to five equal options.
+- **Hold button:** for what a stray touch must not do (unlock, open the garage, disarm): tinted, says "Hold to ...", fills while held for 0.7 s; a short press only changes its label to "Hold the button" for two seconds.
+- **Popover:** opens below its chip or button, 340 px wide (the width of the screen on phones), scrolls inside, closes with a press outside.
+- **Dialogs** stand in the middle over a dimmed scene (from the bottom on phones) with a round close button; a button that deletes asks for a second press and turns red.
+- **Cards** never scroll sideways.
 
-### Top bar, menus and panels
+### Top bar, chips and tools
 
-- **Top bar:** on the left the logo, the home switcher (house icon + name + arrow) and the floor switcher (layers icon + floor name + floor count badge + arrow); in the middle the View · Dashboard · Edit tabs; on the right search (magnifier), "Walk" (a walking person; when on, a filled brand blue "Exit walk"), sound, lite mode, theme, fullscreen and connection. Below 1280 px home and floor names are cut with an ellipsis (at most 116 px) and the walk button shows only its icon. On phones the logo and switcher names are hidden (icons only), and lite mode, theme, connection and (under 640 px) fullscreen move into a vertical three-dot menu, so the bar fits a 360 px phone.
-- **Demo site** (homescape.muratozturk.dev): instead of the connection pill a filled brand blue "Get Homescape" button (download icon) and a "GitHub" button (code icon; labels from 1536 px). On the first visit a centered frosted intro card: the house tile and name, one line of pitch, a paragraph on the demo, three points on surface-2 rows (in Home Assistant, fully local, free and open source) and the buttons "Explore the demo" (full width, brand), "Add to Home Assistant" and "GitHub".
-- **Lite mode button** (left of the theme button): a feather icon; success green border and background when on. In lite mode panels are flat instead of frosted glass and the scene has no shadows.
-- **Home and floor menus:** a glass dropdown card (290 px): a small mono heading, rows at least 40 px; the active row on brand-50 with a check; a pencil and a trash can at the row end (the second click on delete fills red). Floors have a badge on the left (ground, 1, 2, B1) and a room count on the right. At the bottom: add floor above, add basement, and checkboxes to copy this floor's rooms to the new floor and to show lower floors below. On an upper floor the lower floors show below it, like a building.
-- **Map controls (top right, vertical glass strip):** at the top the left drag choice (first the 3D rotate icon: rotate, default; then the hand: pan; the active one brand blue with a white icon), then zoom in / out, rotate 45° left / right, plan view, whole home, the roof button, the room names (tag) button (brand blue while names show, faint while hidden), the inner wall (brick) button, help (?). On phones the room names switch is a row in the three-dot menu.
-- **Right panel:** a thin vertical handle on its left edge (1.5 px wide, 48 px tall, faint; brand blue on hover and while held), horizontal resize cursor; a close / open button at the top of the tool column (brand blue while closed). Closing slides the panel right as it fades (200 ms), and the tool column and center bands move to the edge. On narrow screens a round glass handle (112 px) above the bottom card with a close button with a down arrow next to it; while closed, a "Panel" glass pill at the bottom right.
-- **Short screens (600-820 px tall):** the left toolbar and the map controls use two columns, build bar thumbnails are 46 px; at laptop widths (1024-1280) the summary tiles shrink and wrap; the "My home" card collapses with the arrow in its header (remembered).
-- **Search (⌘K):** a 560 px glass card in the upper third of the screen over a 25% dim backdrop; a large search field; results with an icon tile (yellow when on), a bold name, a small "Kind · Room · Floor · state" line and a round power button on the right; the selected row brand-50. In the build bar a search box left of the tabs; its results come from all tabs.
-- **Fullscreen guide (iPad):** a centered glass card (at most 440 px): a tablet icon tile, a mono "FULLSCREEN" eyebrow, a semibold heading, a short explanation, three numbered steps (rows on a light background, brand blue number circles, the Share and Add to Home Screen icons inline), and at the bottom a filled "Got it" and an outlined "Fullscreen anyway".
-- **Status bar in the home screen app:** transparent with white text; beneath it, at night the top bar's dark navy (seamless), by day a strip in the logo's dark blue (`#3346c4`).
-- **Plan sync prompt:** only when two devices have different hand-edited plans: a glass card centered at the top (at most 448 px) with a brand blue sync icon tile on the left, a mono uppercase "HOME ASSISTANT" eyebrow, a semibold heading saying the plan on this device is different, and a short explanation (save date; the plan not chosen is backed up). Two equal buttons: filled brand blue "use the one in Home Assistant" (cloud download) and outlined "keep this device's" (cloud upload); 40 px tall on touch. The sync status sits in a small note under the home menu.
-- **Plan history:** opens from the home menu ("Plan history" text button with a history icon). Centered glass card (max 460 px): history icon tile, title, one line of explanation; rows on a soft surface with the date, then homes, rooms, items and where the copy is kept; a text "Restore" button that asks for a second click (filled brand blue). At the bottom "Download all homes", and only when the plan in Home Assistant is unreadable a red "Replace it with the plan on this device".
+- **Top bar:** three pills. Left: a black house badge, the home switcher, the floor switcher with the number of floors. Middle: View · Dashboard · Edit. Right: search, fullscreen, walk, sound, theme, settings and the connection (a filled brand blue circle while connected, with a label when it is not).
+- **Chips** (View): one row of round pills under the bar, each an icon disc and a value: what needs a look (amber or red, only when there is something), timers, lights on, temperature, weather, open doors, running devices, power, security, people, cameras, to-do lists, calendar. A press opens the list behind the chip with the switches in it. No captions: the icon and the value have to be enough, the full name is in the tooltip.
+- **Tool column:** a vertical pill beside the card: card open / closed, whole home, plan view, roof, people, then rotate or pan, zoom, turn, room names, inner walls, help. The tool in use has a brand blue tint.
+- **Room bar:** a black "Whole home" pill, then a round icon, name and temperature for every room.
+- **Search (⌘K):** a glass card in the upper third with a large field; results with their disc, name, place and state and a round power button; a sentence nobody in the list answers to can be sent to Home Assistant's Assist, the answer stands above the list.
+- **Settings:** one dialog with pages (Wall tablet, Appearance, Sounds and messages, Home Assistant) in a list on the left (on phones a row on top), rows of a name, one short explanation and the switch or choice on the right.
+- **Home and floor menus:** rows with a check on the active one, a pencil and a bin at the end; floors have a badge (ground, 1, 2, B1). Below: add a floor or a basement, show the lower floors, the roof.
+- **Lost connection:** a glass pill with a red icon under the top bar says so after four seconds, with "Try now"; the house keeps its last states.
+- **Demo site** (homescape.muratozturk.dev): instead of the connection a filled "Get Homescape" button and "GitHub"; on the first visit a centered intro card.
 
-### View mode
+### View cards
 
-- **KPI tiles:** icon tile, mono value, small caption. Next to "Average temperature", the **Weather** tile: a Lucide weather icon (a moon on clear nights), HA's temperature large in mono and the condition below; without a weather entity in HA, "-" and "no entity in HA, preview"; while previewing the icon tile turns brand blue and says "preview". A click opens a glass box below it (340 px): with several entities a "Weather entity" list (a check on the chosen one), then under "Weather in the scene" a full-width "Automatic (Home Assistant)" row (HA's current weather on the right) and 12 weather buttons in two columns (icon + name; the chosen one filled brand blue), with a short note at the bottom. An outside click closes it. On narrow screens the same picker opens under the weather row of the "More" menu.
-- **Security:** a "Security" tile in the KPI row (shield, mono mode name, "change mode"); a click opens two-column large buttons below it: Disarmed, Away, Night and a light red Trigger. When the alarm goes off, the house turns red and blinks, a red pulse runs along the screen edges, and a red band at the top says the alarm is going off, with a white disarm button.
-- **Quick pill:** hovering a bound item (after a short pause) brings up a glass pill that grows slightly into place (140 ms): aligned with the point under the pointer, above the item's top but at most 40 px above the pointer, below it if there is no room; it never covers the screen edge, the right panel, the bottom card, the bars or the info tiles, and it moves with the item when the camera turns. On the left a 36 px round main button (brand blue when off, sun yellow with a yellow halo when on; a power, lock, cover, play or shield icon by kind); in the middle two lines: the name in semibold and, below it, the state in small text (with a yellow dot when on) and mono readings; on the right extra controls by kind: a thin brightness or speed slider (brand blue, mono percentage beside it), − 22.5° + on climate (mono, semibold), play / pause on media, up / down arrows on covers with stop while moving, a door button on cabinets (closed / open door icon, brand blue when open); at the far right a thin arrow for details. A click closes the pill and opens only the card on the right (no status label above the item either: one thing at a time). On touch a tap toggles, and the pill stays 5 s with a brand blue "Details" and closes on a tap outside; on touch screens buttons are 44 px, sliders wide and text 1.5-2 px larger. Unbound items are not highlighted in View and the cursor does not turn into a hand.
-- **Extra entities (View card):** read values in two-column tiles (a small kind name + a large mono value); controllable ones as expandable rows (dot, name, kind · state, a quick toggle; expanded, the full controls). The selected item's label carries short readings ("· 24.2 °C · 63.5%"). If the main entity is not the item itself, its name shows next to the status pill.
-- **Climate card:** a round dial (in the mode color: heat orange, cool blue, auto green, dry yellow, fan cyan, off gray; a light gray track, a white handle, the room temperature as a small dot), a large mono target in the middle ("23.0°"), the colored mode name above it and the current temperature with the action below ("Now 21.4° · Heating"); large − / + under the dial; three-column mode buttons (icon + name, the chosen one in the mode color); fan, swing and preset chips.
-- **Aquarium card:** a brand blue "Feed" button (fish icon) in a surface-2 box, with the last feeding time and the bound feeder below it.
-- **Dashboard:** a frosted backdrop over the scene, centered, at most 1500 px wide. At the top a mono "DASHBOARD" eyebrow and the home name, on the right a yellow "Turn off all lights (N)"; five summary tiles (icon tile + mono value); scene and script chips. On the left room cards under floor headings in a masonry layout (two or three columns with no gaps; each card goes into the shortest column): the header has the name and mono temperature and humidity with a thermometer and a drop; a surface-2 strip "N/M lights on · Turn all off"; device rows with an icon tile, name, small state and, on the right, an iOS-style switch (sun yellow when on) or − target +, ▲ ■ ▼, a lock pill, play; a brightness bar under a light that is on. On the right a 380 px column with security (a colored mode pill and mode buttons), locks, safety sensors, cameras (16:9 snapshots), playing media, energy, people and a collapsible list of devices not in the plan. On phones one column, summaries in two columns.
-- **Customizing the Dashboard:** a "Customize" button (sliders icon, surface with a hairline) next to the lights button; while on it is filled brand blue "Done" (check icon), a quiet "Reset layout" (rotate icon) appears beside it (the second click turns it red: "Click again to reset") and a frosted hint line sits under the header. Controls give way to tools: above every card a small strip of 32 px tool buttons (40 px on touch; surface, hairline, soft shadow): a grip to drag, up and down arrows, an eye to hide. The dragged card fades to 40%, the card under the finger gets a 2 px brand ring. Device rows show a star (sun yellow, filled when pinned), arrows and an eye instead of their switch; tiles and scenes get an eye. Hidden things are dimmed (about 50%) only while customizing; outside it they are gone. A **Favorites** card (star icon) opens the left column with the pinned devices.
-- **First-person walk:** a fullscreen scene with room labels hidden; a small white crosshair dot in the middle that becomes a 20 px sun yellow ring over a bound device; a glass box at the bottom with name, state and key badges (click to toggle, F for details). While the pointer is not locked, a glass card in the upper third invites you to click the scene to start, with the keys. Top right the floor name and "Exit". On touch a translucent joystick at the bottom left (white knob) with "Run" next to it. Rooms have white ceilings and full-height walls. Realistic light: the sun comes from its angle in HA and enters only through windows and open doors (window-shaped warm white patches on the floor and the opposite wall, orange and long in the evening); inside is dimmer than outside and bright by the windows; the glass is clear; outside a grass-toned ground, a sky dome blue at the top and light at the horizon, and a sun disc. The home card has a "Plan top (bearing)" picker (compass icon, 8 directions).
+- **Home:** a large clock and the date, amber or red rows for what needs a look (a clock button puts one off until tomorrow), scenes as chips, rooms as tiles in two columns.
+- **Room:** name and air, a big slider for all its lights, **moods** as swatches showing their colors (Bright, Cozy, Movie, Night light, Sunset, Ocean, Forest, Northern lights), then the devices as tiles; a press on a tile switches, its corner opens the device.
+- **Light:** the brightness bar in the light's own color, then as far as the lamp can: White (a bar from candle to daylight, with named stops), Color (a large wheel and swatches), Effects.
+- **Climate:** a 270° dial in the color of the mode, the target very large in the middle, the current temperature and what it is doing below it, round - and + buttons, modes as tiles.
+- **Cover:** a picture of the blind, curtain, awning or garage door that is the control: drag its edge. Open, stop, close below it; slats have a second bar.
+- **Player:** cover art as a blurred backdrop, title and artist, progress, large previous / play / next, a volume bar, the sources.
+- **Lock, alarm, robot, fan, water heater...:** one large picture or value, then two or three large buttons. The robot's card shows its own map and the rooms to clean as chips.
+- **History:** one line, or bars per hour, in the device's color, with a range switch; a band for doors, lights and motion. A finger on it shows the value of that moment.
+- **Energy:** the home in the middle, around it sun, wind, grid, battery and car, with dots running the way the power goes, faster for more; the ring around the home shows where it comes from.
+
+### Cameras
+
+A dark theater over the dimmed home: the live picture edge to edge with rounded corners, a red "Live" dot, name and room at the top, round glass buttons below (sound, picture, full screen, small window), pan and tilt as a small pad, the door lock and the light of the same device beside it, the other cameras as a strip of small pictures. The grid shows all of them. The small window floats over the home and can be dragged. A camera without a picture says in one sentence why, on the same dark surface.
+
+### Dashboard
+
+A frosted backdrop, at most 1500 px wide: the home's name and the date, "Turn off all lights (N)" and "Customize" on the right; five summary tiles; then room cards in a masonry layout of up to three columns, and a 380 px column with security, timers, calendar, lists, locks, safety, cameras, players, energy and people. A room card has its disc, name and air, a row for all its lights, and a row per device: tinted disc, name, state, the one control that fits (switch, - / +, arrows, play, hold button), a brightness bar under a light that is on.
+
+**Customizing:** the controls give way to tools (grip, arrows, star, eye); hidden things stay visible at half strength until "Done".
+
+### The wall clock
+
+A graphite gradient with a cool light in one corner, nearly black at night. The time as large as fits, a faint AM / PM, the date below; on the right the weather and the next days; at the bottom up to six rows with discs: what needs a look, a running timer, messages, the next event, music, open windows, lights, who is home. At night it dims (with Fully Kiosk Browser the real screen too). The whole picture shifts by a few pixels every minute so nothing burns in. The other clock is the living home itself: the camera walks slowly around it, a smaller time stands in the corner.
 
 ### Edit mode
 
-- **Build bar (game feel, in our pastel language):** a glass surface with a search box on the left and horizontally scrolling icon tabs on top (Rooms, Lights, Climate, Media, Security, Sensors, Smart devices, Kitchen and appliances, Bathroom, Furniture, Desk and decor, Pets, Garden and balcony, Garage and vehicles, Doors and windows; the active tab has a brand blue underline). Below them 104 px wide cards: the item's real 3D thumbnail on top (66 px, a soft shadow, grows 5% on hover while the card lifts 2 px), then the name (12 px semibold) and a mono description (size, wall item, also fits on a desk, or the bindable domains). The active card: brand-50 background, brand border. Cursor `grab`. A short hint on the right: drag and drop · R rotates · ⇧ repeats · right click cancels.
-- **Ghost:** the item itself, translucent (opacity at most 0.62) and gently floating, over a footprint plate: success green where it fits, alarm red where it does not. A room ghost is a colored floor with low translucent walls. A tag pill above it: green-bordered "Name · drop  R rotate" or red "Name · reason". While placing, room labels drop to 25% opacity.
-- **Selection:** a 3.5 px brand blue outline around the item, a thick-lined bounding (collision) box around it and the footprint at its base (brand blue 20% fill + line); box and footprint show through walls. Area selection uses a dashed box. Hover shows only a faint footprint. A room shows a blue line along its floor edge, and in Edit edge handles (yellow on hover). A moved item in an invalid spot turns all of these alarm red, with a red reason pill above.
-- **Item action bubble:** a small glass pill above the selected item: rotate left / right, duplicate, delete (doors and windows also flip their swing).
-- **Wall item height handle:** next to the right side of a selected wall-hung item, at its middle height: white up / down arrows in a brand blue circle; it faces the camera, always has a grabbable size on screen, grows 15% on hover, and the cursor becomes a vertical arrow. The card has a "Height on the wall (center)" slider (mono value, m).
-- **HA bindings (Edit card):** a "Home Assistant bindings" heading with "+ Bind entity" on its right. Each bound entity is a row: the name with "Kind · state" below; the main entity has a brand-50 background, a brand border and a small "Main" badge; extras have a star (make main) and a cross (remove). Picker: "Suggested | All entities" chips, search, a checkbox list (state and kind on the right; suggested kinds in brand color), and a note when an entity is already bound to another item.
-- **Shaped rooms:** the Rooms tab has "L corridor" and "L room" cards (L-shaped thumbnails, captioned "R rotates"). The room card has a "Shape" section: total area (mono, m²), width / depth inputs and a trash can for each extra part, and an "Add part (L, T, U shape)" button (when active: brand-50 background and a hint to drag on the ground, Esc cancels). While drawing, the draft is brand blue, alarm red when invalid. A multi-part room's label shows its area instead of its size.
-- **Area selection:** a sun yellow translucent frame; selected items get a brand blue ring and room edge. A glass bar right above the build bar: "1 room, 6 items selected · rooms with their contents · [Delete (alarm red)] [Cancel]".
-- **Delete room:** at the bottom of the card a wide button on an alarm-50 background, "Delete room with everything", with a small line below saying how many items and doors go too and that ⌘Z undoes it; the first click turns it filled alarm red, asking to click again (it reverts after 4 s).
-- **Start from scratch dialog:** a glass card with an alarm red mono "CLEAR PLAN" eyebrow, what will be deleted with counts ("6 rooms and 61 items"), a success green reassurance box (automatic backup, the HA connection stays), a link to also download it as a file, and "Cancel" and a red "Clear and start" at the bottom. Above the whole UI (portal), over a 30% dim backdrop.
-- **Empty plan:** a glass hint card in the middle of the scene (empty ground: draw your home; its down arrow bobs gently and stops with reduced motion); the right card ("EMPTY PLAN · Draw your home") with four steps, an automatic setup button, a "Restore previous plan" row (room count and when it was cleared) and the unbound devices (the first 8, then "+N more devices").
-- **Light groups:** a brand blue "Group N lights" button (group icon) in the multi-selection bar; a grouped light's card has a light brand box with the group size, an explanation, "Select group" and "Remove from group". View says the light is part of a group and they all turn on together. For heating the same button groups radiators with the boiler, the box summarizes it ("1 boiler, 3 radiators") and View says it warms with the boiler. Boiler and radiator cards have a "Kind" segmented picker (Boiler / Radiator).
-- **Light intensity:** a "Light intensity" slider on the cards of light-emitting items, a mono percentage on the right (140%) and a brand blue "Default" link when it is not 100%; a note below that every product's brightness differs.
-- **Swing direction:** two rows of buttons in the card (hinge left / right; opens into a room by name, or in / out; the chosen one brand blue) and a flip icon in the bubble. Arcs in the scene: a filled quarter circle for doors, a line only for windows; more pronounced in Edit.
-- **Item cards, by kind:**
-  - Desk: "Length" slider (mono value), a four-way "Drawers" button (None / Left / Right / Both), round color chips for the top and the body (the chosen one with a brand blue ring; top: white, light oak, walnut, birch, anthracite, black; body: white, black, gray, light oak, blue, mint). The Desk and decor tab has a keyboard icon and its cards say they go on a desk.
-  - Kitchen counter: "Counter length" slider, a three-way "Shape" button (Straight / L left corner / L right corner), with L an "L arm length (from the corner)" slider, a three-way "LED" button (None / Under wall cabinets / Plinth) with a small note to bind a light or plug (the LED follows it and takes its color), then counter and cabinet color chips, and "Sink: None / Left / Center / Right". A setting that does not fit stays unchanged and a toast says why.
-  - TV: "Placement: On a unit / table · On the wall" and "TV backlight: None / On"; when on, a "Backlight entity" picker: a card-wide button with a bulb icon (the chosen name large, its id or the current source small, a down arrow on the right) that opens a list inside the card: "Automatic" first, then lights and plugs, rows at least 44 px with the name large and the entity id in small mono, a yellow dot for lights that are on, the chosen row brand blue with a check; with many lights a search box on top and a note below. In View the backlight is its own row.
-  - Power strip: socket count buttons (2, 3, 4, 5, 6, 8) and a note on binding order; bound rows show their socket ("Socket 2 · Switch · On"). "Placement: Floor / desk · Wall"; the build bar has a "Wall power strip" card.
-  - Window: "Preset: Standard · Floor-length" with width and height sliders below (the build bar has a tall "Floor-length window" card); "Shade: Curtain · Roller · Zebra · Blinds · None" and the shade color; in View the bound cover's position (and tilt) sliders.
-  - Downlight: "Light spread: Spot · All around" and, for spots, "Beam angle" (20°-150°).
-  - Others: shower "Shape: Square / Round" and "Corner: Left wall / Right wall"; bed "Headboard light: None · Strip · Behind"; diffuser "Light: None / Ring strip" with a light entity picker (its row says "Ring light"); HomePod "Model: HomePod mini / HomePod" and "Color", and in View Pause / Play with the playing track and a "Volume" slider; console "Model: PlayStation · Xbox" and "Orientation: Vertical · Horizontal"; water dispenser "Bottle: Top / Bottom (in cabinet)"; stick vacuum charging / not charging in the card and label; cabinets "<cabinet>: where" (On top, Lower compartment, Shelf, Drawer...).
+- **Build bar (like a building game):** a search box and icon tabs (Rooms, Furniture, Lights, Climate, Media, Security, Sensors, Smart devices, Kitchen and appliances, Bathroom, Desk and decor, Pets, Garden and balcony, Garage and vehicles, Doors and windows), below them cards with the item's real 3D thumbnail, name and size. The active card has a brand border.
+- **Ghost:** the item itself, translucent and gently floating over a footprint: green where it fits, red where it does not, with a tag that says "drop" or why not.
+- **Selection:** a 3.5 px brand blue outline around the item, its bounding box and its footprint; area selection a dashed box; hover only a faint footprint. A small glass bubble above it: rotate, duplicate, delete, flip. Rooms show edge handles.
+- **Wall item height:** up / down arrows in a brand blue circle at the item's side, facing the camera, always large enough to grab.
+- **Cards:** sections in outlined boxes, segments for kinds, fine sliders for sizes, round swatches for colors (the chosen one ringed). A setting that does not fit stays unchanged and a toast says why.
+- **Bindings:** rows with name, kind and state; the main entity carries a "Main" badge, the others a star (make main) and a cross. The picker shows suggestions first.
+- **Exterior:** facade, cladding, roof style, roof color, solar panels, as swatches and segments.
+- **Starting over** and **deleting a room** say what goes with it in numbers, ask once more in red, and can be undone.
+- **Empty plan:** a hint card in the middle of the empty ground; the right card has the steps, "Set up automatically from Home Assistant areas" and the devices without a place.
+
+### The quick pill and labels
+
+- **Room label:** a white pill with name, temperature, humidity and a yellow dot while a light is on; its size in Edit. Two labels never lie on each other: the smaller room's gives way.
+- **Quick pill** (hovering a device, or touching a cabinet with a light): the round main button in the device's color, name and state, one extra control by kind and an arrow for the details. Above the item, never under the pointer or over a panel. A press on the item switches it; what has to be held opens its card instead.
+- **First-person walk:** a small white crosshair that turns into a sun yellow ring over a device; name, state and keys at the bottom; on touch a joystick and "Run". Full-height walls and ceilings, sun only through windows and open doors.
 
 ### The scene
 
-- **Walls:** the same thickness everywhere (10 cm), centered on the room boundary; the wall between two rooms is a single wall, and corners (the inner corner of an L included) join seamlessly. Interior walls are full height by default (like a real house, you cannot see into the next room); the brick wall icon in the map controls lowers them (brand blue when active). Camera-facing exterior walls are cut in both modes.
-- **Door:** white frame, brand blue leaf, a knob in the lock color (locked alarm red, unlocked success green). Interior doors follow the inner wall setting; on the floor a brand blue quarter-circle arc from the hinge (45% line, 7% fill) and a light wood threshold. When the sensor says open, a sun yellow translucent square in front.
-- **Window:** a white frame inside the wall, light blue glass, a sill inside and light brand blue curtains; when the wall is low, only a thin glass line on top of it. A floor-length window has no sill and its curtains reach the floor.
-- **Shades:** curtains in light brand blue (selectable color), two panels with vertical folds on a wooden rod; a roller is a thin white tube and fabric with a dark bar at the bottom; zebra has fabric-colored horizontal stripes over translucent sheer; blinds have thin slats. Opening and closing is smooth.
-- **Light spread:** each lamp lights only its own room and light never passes through walls; through an open interior door a door-shaped, widening beam of light falls into the next room; a pendant fills the whole room, wall lights and floor lamps light their surroundings more. Bulb halos are small; the room's brightness reads from its surfaces. The transition between day and night is soft.
-- **Strip LEDs:** the strip itself is a continuous bright line (soft at both ends and edges), and its light on the surface it hits (wall, worktop, headboard, floor) fades softly away from the strip. Never spaced dot halos. It lights the room along the strip too.
-- **Ceiling lights:** a downlight is a small white disc in the ceiling; when on, the lens lights and a soft circle of light falls on the floor (a narrow angle gives a small bright circle, a wide one spreads over the room and walls, and the visible beam widens and fades with it; "all around" lights the room like a pendant with no beam). The ceiling LED strip runs along all the room's walls just below the ceiling as a thin bright line (like a cove light), lighting the room from above with the upper walls brightest; the strip over a lowered wall is hidden.
-- **Kitchen counter:** the L arm has no wall cabinets (open like an island). LED: a thin bright strip under the wall cabinets with a soft glow on the worktop, or a glow on the floor from the plinth, in the light's color; best at night. The sink is a steel bowl built into the worktop (thin glossy rim, dark strainer) with a gooseneck faucet; the steel is light gray and only slightly metallic.
-- **Headboard light:** "Strip": a thin horizontal LED bar just below the headboard's top edge glowing in the light's color with a soft glow in front; "Behind": a soft rectangular glow on the wall from behind the headboard. Best at night.
-- **TV and TV unit:** a white unit with light blue doors (door and body colors selectable) and thin steel handles; more doors as it gets longer. The TV is a dark-framed panel: on a thin stand on the unit, or on a dark bracket plate at eye level on the wall. The backlight is a soft rectangular glow spilling from around the panel onto the wall: in the bound light's color, otherwise Ambilight style brand blue on the left and lavender purple on the right. Most striking at night.
-- **Screens:** a TV that is on plays a film: letterboxed (2.39:1), scenes with a warm and cool color split (sunset at sea, a night city, someone walking a mountain road at dawn, an evening dialogue with subtitles, a desert road), fades between scenes, a slow push-in, light grain and vignette; paused, the frame freezes with a white pause sign in the middle and a progress bar below. Monitors show a light desktop, colored code lines in a dark editor and a browser window; a portrait monitor shows a document. A screen that is off is dark glass.
-- **Power strip:** a white horizontal body, light gray grounded sockets on top (two dark pin holes, steel grounding clips), a small LED by each socket (success green when on), an illuminated orange main switch on the right, a white cable curling backward. On the wall: a vertical body, sockets facing the room, the cable running down from the bottom right; it can go anywhere on the wall (into the corner) and the arrow keys nudge it.
-- **HomePod:** a matte fabric-textured body (white, midnight, blue, yellow, orange) with glossy glass on top in a darkened body color; the mini is a squat sphere, the full HomePod a soft-edged cylinder. While playing, two-color Siri-like waves (purple, blue, pink and cyan, green) turn in opposite directions on the glass and pulse gently with the volume, and a white + and - appear; dim when paused, dark glass when off. While playing, pink, purple and blue music notes (♪ ♫) rise with a sway and fade.
-- **Diffuser:** an onion-shaped glossy wood-grain body (light wood, dark wood or white), a thin light strip at its widest point, two dark buttons in front, small feet, mist rising from the narrow mouth; models without a strip show only a thin seam. Its light is a thin LED ring around the base in the light's color, with a soft band glow close to the body and a colored circle of light on the surface below; the rising mist takes the light's color (staying pastel). Best at night: the room gets a slight tint.
-- **Desk camera:** a small indoor pan-tilt camera: white (or black) base and body, a sphere head, a black round face, a dark glass lens and a small status light below (live green, recording red). While recording the head scans slowly left and right; in privacy mode the lens turns down. At night while live, four dim red infrared dots around the lens.
-- **Stick vacuum:** an anthracite floor dock (base plate, a thin post against the wall, a hanger on top, a small accessory on the side) holding a Dyson-like vacuum: a dark floor head, brush and wand in the body color (red, purple, yellow, blue, nickel), a clear bin with a nickel cyclone, a nickel motor with a cap in the body color, a dark handle and battery. While charging the hanger's small light is blue and a green battery icon (filled bars, a white bolt) faces the camera above it.
-- **Game console:** PlayStation 5 Slim (white covers, black center, a blue light strip when on; a chrome round stand when vertical) or Xbox Series S (white box, a large black vent circle, a white Xbox button when on); vertical or horizontal.
-- **Water dispenser:** a white body, a light gray tap recess with red and blue taps, a steel drip tray and a cup holder on the side. Bottle on top: an ice blue translucent bottle with darker blue water inside. Bottle below: a lower door with a thin handle.
-- **Shower cabin:** a white tray, light blue 28% glass, a thin gray frame, a steel pipe and head on the back wall.
-- **Mini palm:** a white (selectable) pot, a light and dark brown ringed trunk, long thin pointed leaves in two greens; the inner ones upright, the outer ones arching and drooping.
-- **Gaming chair:** a racing seat silhouette; by default a dark navy body with red stripes (side bolsters, back wings, center stripe), black cushions and base. Stripe colors are vivid (red, blue, green, orange, purple, white).
-- **Ceiling fan:** a white (or black, nickel, bronze) motor housing, a thin downrod and 3-5 wood-grain (or white, black) blades; when on the blades spin with the fan's speed and a translucent speed disc in the blade color appears in the blade plane. With a light kit an opal bowl under the motor lights in the light's color and lights the room like a pendant.
-- **Rugs:** rectangle (weave rows, border band, inner line), round / oval (concentric rings, center medallion), cowhide (cream hide, irregular dark spots, four-legged outline), zebra (wavy stripes, a spine line), sheepskin (fluffy edge, curly fleece). Colors: lilac (default), cream, gray, anthracite, brown, terracotta, sage, navy; the pattern keeps the same thickness at every size.
-- **Storage interiors:** furniture with doors is hollow (dark back, shelves), doors swing wide on their hinges and drawers slide out; in Edit a cabinet with contents stays open; in View a click on a door opens it and another click closes it.
-- **Smart home devices:** calm and product-like: white or dark bodies, status lights (success green or brand blue LEDs while running, an orange glow on heaters, flickering flames in the fireplace, blinking red on detectors and sirens, a blue ripple for water leaks), a colored ring and notes on speakers while playing, a translucent light beam from projectors, a projector screen that comes down from above, interior light and a turning plate in the microwave, steam from coffee machines and kettles, a moving head on the 3D printer.
-- **Boiler:** a white wall-hung body with a gray control strip below (a dark display that turns orange while heating, two steel knobs, a light), pipes with red and blue valves underneath, an orange glow in front while heating.
-- **Outdoor:** gardens have a grass floor and no walls; balconies (deck) and terraces (stone paving) have a 1 m railing on their edge: dark steel posts and handrail with frosted light blue glass between. Garages have a concrete floor and walls. The house's exterior wall is full thickness on the side facing outdoor space.
-- **Garden and garage items:** natural tones: trees with two-tone green leaf clusters and brown trunks (layered pine cones, a palm's curved trunk and fan leaves, an olive's gray green), wooden fences and beds, a pool with deep blue water, a light blue rim and caustic lines, white stone coping and a steel ladder; a hot tub with wood cladding, blue water and rising white bubbles; orange embers and gray smoke on the grill; string lights on a sagging wire with warm yellow bulbs; an awning in the chosen color with white stripes. The car has a soft-edged body, dark windows, white headlights and red taillights, and is a faint ghost when not home. The garage door has white horizontal panels and slides up to the ceiling when open. Stairs have wooden treads, white balusters and a wooden handrail.
-- **Roof and stairwell:** a tile-colored (`#b8644f`), flat-shaded hip roof whose faces take different tones from the sun, a white fascia and 40 cm eaves; a brick chimney for a fireplace. Seen from a distance it is down; zooming in or focusing a room lifts it as it fades (like a dollhouse lid); while it is down the house looks closed (exterior walls are not cut). In the floor menu, under the lower floors checkbox, a three-part "Roof" picker (Automatic / Always / Hidden; the chosen part brand blue, the others on the secondary surface) with a short explanation, and a "Roof style" picker (Tile / Concrete): the concrete roof is a flat gray slab with a light gray parapet. In the right tool column under "Whole home" a roof button (a house-with-roof icon; brand blue while the roof is shown, faint when removed; it toggles between Automatic and Hidden), shortcut T. On an upper floor the stairs are open above: around the hole a handrail of the stairs' dark wood, corner posts and thin white balusters, with the landing end open.
-- **People at home:** stylized game characters: large heads, large shiny eyes (a white highlight), a dark lash line, thick brows, a small round nose, pink cheeks, a smile; hair: a bun with a blue bandana (a bow at the side), a ponytail with a purple headband, spiky orange hair, dark curls; modern everyday clothes: a mustard knit sweater with light jeans, a blue hoodie (drawstrings, kangaroo pocket) with black trousers, a navy printed t-shirt with beige chinos, an open khaki overshirt over a white t-shirt with dark jeans; white or brown sneakers with a colored side stripe; warm but not saturated colors. They move around the room (to another spot every minute and a half or so: armchair, bookcase, window, counter...), and when a device has just been turned on they walk up and press its button (crouching for low ones). A soft shadow under their feet; the body casts shadows. Walking is realistic (heel, toe, hip and shoulder turn, arm swing) and slows in curves; they come to the front of a seat, turn and sit. They do things in place: look at a phone, read, type, eat, watch TV (sipping from a mug), chop, stir, wash, brush their teeth, look in the fridge, fold; when idle they breathe, shift their weight, look around and blink. A desk lamp turning on brings someone to the desk, a floor lamp to the armchair next to it, a computer that is on (Ping) to its desk chair, motion or light in a room with a toilet to the toilet; asleep they lie on their back under a blanket with a purple "z z" above the head. The people icon in the tool column opens the People panel (show / hide, household 1-4, and the current status: how many are home and what they are doing where).
-- **Street life:** passing cars use the parked car models (sedan, SUV, hatchback; random colors) in the right lane; at night their headlights throw a warm white patch ahead and a soft red one behind. Pedestrians are characters in the household's style in other clothes (hoodies, knit sweaters, shirts over t-shirts; warm, unsaturated colors). The dog walker's dog walks beside its owner on a thin dark brown leash that sags when slack. Children are smaller versions of the same characters (0.62) in brightly colored clothes. They scale up and down softly when they appear and disappear at the road ends. Settings live in the People panel: below the household, separated by a thin line, an "Outside" section where each row has the kind on the left (faint when off) and a switch on the right like in the sound menu (brand blue when on), with a short explanation below.
+- **Light:** one soft sun with percentage-closer shadows, a studio environment for reflections, contact shadows where things meet the floor. Each lamp lights only its own room; through an open door a door-shaped beam falls into the next one; at night windows glow onto the ground. A strip LED is a continuous line with a soft wash on the surface it hits, never dots. No halos in front of lamps: the lamp body glows and the room shows the light.
+- **Walls and corners** join seamlessly, 10 cm thick, with a dark base on the ground floor.
+- **Doors:** white frame; interior doors oak, the front door anthracite, a steel handle whose lock is red when locked and green when unlocked; a blue arc on the floor shows the swing. **Windows:** anthracite frame, clear glass that brightens with the day, linen curtains by default; blinds and shutters inside or outside follow their motor.
+- **Kitchen and appliances:** sage or cream fronts, a pale stone worktop, steel and black glass; drums turn, ovens glow, hobs show their hot zones, hoods draw the steam.
+- **Devices** look like products of today: white or anthracite bodies, one small status light, a readable display where the real one has it (temperature, remaining time, percentage). They are recognizable by their silhouette in a thumbnail of 66 px.
+- **Screens:** a TV that is on plays a film (letterboxed, five short scenes); paused, it freezes with a pause sign. Monitors show a desktop. Off, dark glass.
+- **Plants and garden:** leaves with a slight stir, grass that breaks into tufts from up close, water with moving caustics, trees in two greens, flowers as the strongest color outside.
+- **Vehicles:** modern shapes with dark glass, light strips front and back; a translucent ghost while the car is away.
+- **Roof:** tiled, metal or flat; gutters, ridge caps, a chimney for a fireplace, solar panels that shimmer while they produce.
+- **People:** stylized game characters, about 1.66 m tall: large heads and eyes, modern everyday clothes in warm, unsaturated colors, soft shadows. They walk, sit, type, cook, read, watch TV, sleep; they never stand in the way of a press. Home Assistant's people have their names (and photos in the lists).
+- **Pets, passing cars, pedestrians and birds** make the house live, quietly: nothing outside is louder or brighter than what happens in the house.
+- **An alarm** turns every room red and pulses, with a red edge around the screen and a band to disarm it.
 
 ### Sound
 
-- Natural and mechanical sounds are realistic AI-generated recordings (Stable Audio 3); electronic beeps are synthesized. Realistic but soft: apart from alerts (siren, smoke) no sound dominates, and interface sounds are quiet and short (a dull tick, a falling whoosh). Sounds come from the device's position; in the walk they are muffled from other rooms.
-- A speaker button in the top bar (Lucide Volume, Volume1, Volume2 by level; VolumeX when off) opens a glass panel (at most the screen height, scrolling): a "Sound" switch, a master level slider (mono percentage) and, under a "SOUND CATEGORIES" heading separated by a thin line, the eight categories, each with its name, percentage (mono) and switch on one line and a level slider below; a switched-off category has a faint name and a disabled slider.
+- Natural and mechanical sounds are realistic recordings (AI-generated, Stable Audio 3); electronic beeps are synthesized. Realistic but soft: apart from alerts no sound dominates, and interface sounds are short and dull. Sounds come from the device's place; in the walk they are muffled from other rooms.
+- The speaker button opens a switch, a master level and eight categories with their own switch and level.
 
 ## 6. Icons
 
-Every UI icon is **Lucide** (`lucide-react`), the KPI and weather tiles included. Item kind to icon mapping: `ui/kindIcons.ts`. No hand-drawn SVG icons.
+Every UI icon is **Lucide** (`lucide-react`), 18-22 px with a 2-2.2 px stroke. Item kinds: `ui/kindIcons.ts`; rooms by what they are used for: `ui/roomIcons.ts`. No hand-drawn SVG icons and no emoji.
 
 ## 7. Don'ts
 
 - External 3D models, photo textures, HDR skies.
 - Decorative animation that does not tell state.
+- Device colors for the interface, or the brand color for a device.
+- A control that only works by hovering, or smaller than 44 px outside Edit.
 - Cards so large they cover the scene: the house must always stay visible.
 - Em dash and en dash characters.

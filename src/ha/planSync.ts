@@ -260,13 +260,13 @@ function haCopies(v: unknown): PlanCopy[] {
   return Array.isArray(items) ? items.filter((c) => Array.isArray(c?.homes) && typeof c.at === 'string') : []
 }
 
-/** Before a large change, and once a day, the version being replaced stays in Home Assistant */
+/** Before a large change, before the first save in a newer format, and once a day, the version being replaced stays in Home Assistant */
 async function keepRemoteCopy(cur: Remote, next: SyncHome[]) {
   const data = src?.userData
   if (!data) return
   const list = haCopies(await data.get(HA_BACKUPS_KEY))
   if (list[0]?.at === cur.updatedAt) return
-  const due = !list[0] || Date.now() - Date.parse(list[0].at) > DAY_MS
+  const due = !list[0] || Date.now() - Date.parse(list[0].at) > DAY_MS || (cur.schema ?? FIRST_SCHEMA) < STORE_VERSION
   if (!due && !bigChange(cur.homes, next)) return
   const items: PlanCopy[] = [{ at: cur.updatedAt, schema: cur.schema ?? FIRST_SCHEMA, homes: cur.homes }, ...list].slice(0, HA_COPIES)
   while (items.length > 1 && JSON.stringify(items).length > HA_CHARS) items.pop()

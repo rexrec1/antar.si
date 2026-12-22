@@ -13,14 +13,18 @@ Apps were called add-ons before Home Assistant 2026.2.
 
 ## Option 1: app
 
-[![Open your Home Assistant instance and show the add app repository dialog with the Homescape repository pre-filled](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmuratozturkdev%2Fhomescape)
+[![Open your Home Assistant instance and show the add app repository dialog with this repository pre-filled](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Frexrec1%2Fantar.si)
 
 The button opens your Home Assistant with the repository ready to add (then continue with step 3). By hand:
 
 1. In Home Assistant go to **Settings > Apps** and select **Install app**.
-2. In the top-right menu select **Repositories**, add `https://github.com/muratozturkdev/homescape` and close the dialog.
+2. In the top-right menu select **Repositories**, add `https://github.com/rexrec1/antar.si` and close the dialog.
 3. Find **Homescape**, install it and start it. Turn on **Show in sidebar**.
 4. Open **Homescape** from the sidebar.
+
+If the original Homescape is installed already, use only one of the two: both keep your plan in the same place, under your Home
+Assistant user. This version takes the plan over as it is and keeps a copy of it (home menu > **Plan history**). Once you have
+edited the plan here, the original says that it comes from a newer version and leaves it alone.
 
 The app builds the web page from the repository on first install (this takes a few minutes on a Raspberry Pi). To
 install a local build instead (for example while developing):
@@ -36,9 +40,9 @@ does not build anything.
 
 ## Option 2: files in /config/www and a Webpage dashboard
 
-1. Download `homescape-<version>-www.zip` from the [latest release](https://github.com/muratozturkdev/homescape/releases/latest)
-   and unzip it, or build the app yourself: `npm install && npm run build` (the files are in `dist/`).
-2. Copy the files (the contents of the zip, or of `dist/`) to `/config/www/homescape/` on the Home Assistant machine, so that
+1. Build the app on a computer with Node.js 22.13 or newer: download this repository, then `npm install && npm run build`. The
+   files are in `dist/`.
+2. Copy the contents of `dist/` to `/config/www/homescape/` on the Home Assistant machine, so that
    `/config/www/homescape/index.html` exists. (Create the `www` folder if it is missing and restart Home Assistant once,
    so it starts serving `/local/`.)
 3. Open **Settings > Dashboards > Add dashboard > Webpage**, enter `/local/homescape/index.html`, give it a title
@@ -51,10 +55,10 @@ app's code, but not your data. Your entities, areas and plan are only loaded ove
 
 - **Inside the Home Assistant frontend** (app panel or Webpage dashboard), Homescape runs in a same-origin iframe and uses
   the frontend's connection (`window.parent.hassConnection`). The language follows your Home Assistant profile unless you
-  pick another one in Homescape's language menu.
+  pick another one in Homescape's settings.
 - **Opened directly from Home Assistant's address** (for example `http://homeassistant.local:8123/local/homescape/index.html`
   in a new tab), Homescape signs in through Home Assistant's own login page at that address.
-- **Anywhere else** (the development server, your own web server), use the connect dialog in the top right: sign in with
+- **Anywhere else** (the development server, your own web server), use the connection button in the top right: sign in with
   Home Assistant (OAuth, recommended) or paste a long-lived access token. When the app is served from another origin,
   allow it in Home Assistant's `configuration.yaml`:
 
@@ -69,8 +73,8 @@ app's code, but not your data. Your entities, areas and plan are only loaded ove
 
 ## Where your data lives
 
-Homescape has no server and no account, and nothing leaves your network. To start from a picture of your home, see
-[importing a floor plan](floor-plan-import.md).
+Homescape has no server and no account, and your home stays in your network. To start from a picture of your home, see
+[importing a floor plan](floor-plan-import.md); for a tablet on the wall, [Homescape on a wall tablet](wall-tablet.md).
 
 | What | Where | Who can see it |
 | --- | --- | --- |
@@ -78,11 +82,13 @@ Homescape has no server and no account, and nothing leaves your network. To star
 | Previous versions of the plan | The same place, key `homescape-plan-backups` (up to 3) | Your Home Assistant user |
 | A working copy and up to 5 replaced versions | This browser's local storage | This browser |
 | Floor plan pictures and their drafts | This browser's database (IndexedDB `homescape-floor-plans`) | Everyone who uses Homescape in this browser |
-| Settings of this device (sound, panel, language, connection) | This browser's local storage | This browser |
+| Settings of this device (wall tablet, PIN, picture quality, sound, language, connection) | This browser's local storage | This browser |
 
 - **No internet needed.** Homescape makes no requests outside your Home Assistant: no cloud, no account, no tracking.
   Once installed it keeps working on your home network when the internet is down. (Installing or updating the app
-  downloads it from GitHub, so that step needs a connection.)
+  downloads it from GitHub, so that step needs a connection.) One thing is up to Home Assistant: for live video over WebRTC
+  the browser uses the STUN server Home Assistant names for it, to find the way between the camera and the tablet, just like
+  Home Assistant's own dashboards. The video itself goes straight from Home Assistant to the browser.
 - **The app stores nothing.** Updating, stopping or uninstalling the Homescape app, or deleting the files in `/config/www`,
   does not touch your plan.
 - **Backups:** Home Assistant backups include your plan, because they include `/config/.storage`. They do not include floor
@@ -95,9 +101,11 @@ Homescape has no server and no account, and nothing leaves your network. To star
 
 ### What Homescape does to Home Assistant
 
-It reads states, areas, devices and entities, reads and writes the two storage keys above (plus
-`homescape-plan-unreadable` if you choose to replace a plan it cannot read), and calls a service only when you press a
-control. It does not change your configuration, entities, dashboards or automations.
+It reads states, areas, devices and entities, the history, energy statistics, calendars, to-do lists, weather forecasts and
+messages it shows, and the pictures of your cameras. It reads and writes the two storage keys above (plus
+`homescape-plan-unreadable` if you choose to replace a plan it cannot read). It calls a service only when you press a
+control, and sends text to Assist only when you write to it. It does not change your configuration, entities, dashboards or
+automations.
 
 ### How your plan is protected
 

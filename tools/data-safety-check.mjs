@@ -109,6 +109,9 @@ const reloadWith = async (p, r) => {
 // --- Plans in Home Assistant are migrated when they arrive ---
 {
   const { p, r } = await synced()
+  // Today's copy is there already: only the older format asks for one more
+  await addRoom(p, 'Copied today', 22)
+  await p.waitForTimeout(SAVE)
   const old = JSON.parse(JSON.stringify(r))
   old.schema = 3
   old.device = 'old-device'
@@ -118,6 +121,11 @@ const reloadWith = async (p, r) => {
   await p.waitForTimeout(600)
   const kinds = await p.evaluate(() => window.__homescape.getState().layout.layout.levels[0].items.filter((i) => i.id === 'it-oldtv' || i.kind === 'tvUnit').map((i) => `${i.kind}:${i.variant ?? ''}`))
   ok(kinds.includes('tv:stand') && kinds.some((k) => k.startsWith('tvUnit')), `A plan from an older version is migrated on arrival (${kinds.join(', ')})`)
+  await addRoom(p, 'After the update', 24)
+  await p.waitForTimeout(SAVE)
+  const saved = await remote(p)
+  const copies = (await H(p, 'fakeBackups'))?.items ?? []
+  ok(saved.schema > 3 && remoteRooms(saved).includes('After the update') && copies.some((c) => c.schema === 3), `The first save in the new format keeps the plan as the older version left it (formats ${copies.map((c) => c.schema).join(', ')}, now ${saved.schema})`)
 }
 
 // --- A version bump migrates every home, not only the open one ---

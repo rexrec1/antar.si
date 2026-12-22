@@ -244,7 +244,7 @@ function PtzPad({ buttons }: { buttons: Partial<Record<PtzMove, HassEntity>> }) 
         onPointerDown={() => press(m)}
         onPointerUp={() => press('stop')}
         onKeyDown={(e) => e.key === 'Enter' && press(m)}
-        className={`${round} size-10 ${place}`}
+        className={`${round} size-11 ${place}`}
       >
         <Icon size={18} />
       </button>
