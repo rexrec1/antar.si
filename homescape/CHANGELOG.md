@@ -40,6 +40,12 @@
 - The clock of the wall tablet stays bright through the evening: it is dark from 23:00 to 7:00 and while the alarm is set to
   night, no longer from sunset.
 - **States in your language**: what an appliance reports ("program_ended"), and the modes it offers, in Home Assistant's own words.
+- **Quieter timers**: only a timer somebody started rings and shows on its chip and the clock. Those your automations count
+  down with (a light that goes off after two minutes) stand in the list and stay silent.
+- **Hidden stays hidden**: scenes, scripts, locks, timers, calendars and lists you hide in Home Assistant do not appear, and
+  "Leaving" leaves hidden locks and gates alone. Of more than 16 scenes the others are a press away on the Dashboard.
+- **Plus and minus of a thermostat** add up when you press quickly, everywhere, and the last value goes out even when its card
+  closes at once.
 - **Stairs in the walk** hold you: a step to the side of a flight or over the edge of a landing is no longer a fall.
 - **Small tablets**: on an 8 inch tablet on its side the card stands beside the home, no longer over its lower half, in Edit too.
   On an upright tablet and a phone the scene moves up in Edit, so what you picked stays in view above its card.

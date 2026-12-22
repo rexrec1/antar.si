@@ -5,6 +5,8 @@ export interface HassEntity {
   last_changed?: string
   /** Also moves when only an attribute changed */
   last_updated?: string
+  /** What brought it into its state; user_id: the person who did it, null for an automation or the device itself */
+  context?: { user_id?: string | null }
 }
 
 export type Entities = Record<string, HassEntity>

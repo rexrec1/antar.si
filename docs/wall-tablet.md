@@ -148,7 +148,8 @@ and the tablet shows the dark clock.
   in passing opens nothing.
 - **Favorites:** the star at the top of a device's card pins it. What is pinned stands in the card of the home, under the
   scenes, and first on the Dashboard, with its button. **Customize** on the Dashboard pins, hides and reorders everything
-  else: scenes, helpers, automations.
+  else: scenes, helpers, automations. What is hidden in Home Assistant (**Visible** in
+  the settings of an entity) does not appear here either.
 - **Helpers:** the switches, numbers, choices, times, texts and counters you create in Home Assistant under **Settings >
   Devices & services > Helpers** can be set from the tablet, for instance a guest mode or the time to wake up that your
   automations use. Give a helper an area, and it stands with that room; the others share a card on the Dashboard.
@@ -158,6 +159,9 @@ and the tablet shows the dark clock.
 - **Cameras:** a press on a camera shows its live picture; it can be made small and stay beside the home.
 - **What needs a look:** a chip at the top left when a window is open while the heating runs, the garage has been open for a
   while, a battery is low, a plant wants water or water runs where it should not.
+- **Timers:** create them in Home Assistant under **Helpers** (type **Timer**), for instance one for the kitchen. A touch starts
+  one, its chip counts down on every tablet, and it rings until someone presses it. Timers your automations count down with
+  (a light that goes off after two minutes) stand in the list, but do not ring.
 - **The washing machine has finished:** also the dryer, the dishwasher and a 3D printer. The tablet plays a melody (not between
   23:00 and 7:00), shows a green chip and a line on the clock, and the machine in the 3D home gets a green display. It goes
   away when you press **Emptied**, when the machine starts again, or when its door is opened (if a door contact is connected to

@@ -439,6 +439,23 @@ const stored = (key) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 
   await p.screenshot({ path: 'shots/tablet-timer.png' })
   if (rings) await p.click('[data-timer-ok]')
   ok(quiet && rings && (await gone('[data-timer-done]')), 'A stopped timer is silent, one that ran out rings until it is pressed')
+  // A timer an automation started (Home Assistant tells who did it): a light that goes off after two minutes
+  const auto = (id, state, ms) =>
+    p.evaluate(
+      ([entity_id, state, ms]) =>
+        window.__homescape.fakeEntity({ entity_id, state, attributes: { friendly_name: 'Hall light off', duration: '0:02:00', ...(ms ? { finishes_at: new Date(Date.now() + ms).toISOString() } : {}) }, context: { id: 'c1', parent_id: 'c0', user_id: null }, last_changed: new Date().toISOString() }),
+      [id, state, ms],
+    )
+  await auto('timer.hall_light', 'active', 700)
+  await p.waitForTimeout(300)
+  const chip = (await p.locator('#kpi-timer').innerText()).replace(/\s+/g, ' ')
+  await p.click('#kpi-timer')
+  const listed = await seen('[data-timer="timer.hall_light"][data-timer-state="active"]')
+  await p.click('#kpi-timer')
+  await p.waitForTimeout(700)
+  await auto('timer.hall_light', 'idle')
+  await p.waitForTimeout(700)
+  ok(!/\d:\d\d/.test(chip) && listed && !(await p.isVisible('[data-timer-done]')), `A timer of an automation stands in the list, but neither on the chip nor does it ring (${chip.trim()})`)
 }
 
 // --- To-do list ---

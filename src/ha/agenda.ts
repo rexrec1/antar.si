@@ -55,10 +55,10 @@ async function read(id: string, days: number): Promise<AgendaEvent[]> {
   return eventsFrom(id, answer?.response?.[id]?.events ?? [])
 }
 
-/** Ids of the entities of a domain, as one text (a stable value for a selector) */
-const idsOf = (domain: string) => (s: { entities: Record<string, HassEntity> }) =>
+/** Ids of the entities of a domain that are not hidden in Home Assistant, as one text (a stable value for a selector) */
+const idsOf = (domain: string) => (s: Pick<ReturnType<typeof useHa.getState>, 'entities' | 'registry'>) =>
   Object.keys(s.entities)
-    .filter((id) => id.startsWith(`${domain}.`))
+    .filter((id) => id.startsWith(`${domain}.`) && !s.registry?.skip.includes(id))
     .sort()
     .join(',')
 

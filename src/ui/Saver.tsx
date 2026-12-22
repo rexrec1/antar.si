@@ -6,7 +6,7 @@ import { friendlyName, stateLabel } from '@/ha/derive'
 import { useForecast } from '@/ha/forecast'
 import { useNotices } from '@/ha/notices'
 import { useHa } from '@/ha/store'
-import { useTimers } from '@/ha/timers'
+import { isAwaited, useTimers } from '@/ha/timers'
 import { spanText } from '@/ha/timerTime'
 import { type Sky, skyLabel, useWeather } from '@/ha/weather'
 import { formatNumber, t, tn } from '@/i18n'
@@ -68,7 +68,7 @@ function useLines(now: Date) {
   const out: { key: string; Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>; tint?: string; text: string; sub?: string }[] = []
   const pick = (level: string[], n: number) => alerts.filter((x) => level.includes(x.level)).slice(0, n)
   for (const a of [...pick(['danger', 'warn'], 2), ...pick(['note'], 2)]) out.push({ key: a.id, Icon: alertIcon(a), tint: a.level === 'danger' ? 'var(--miss)' : a.level === 'warn' ? 'var(--warn)' : 'var(--ok)', text: alertName(a), sub: [alertText(a), a.room?.name].filter(Boolean).join(' · ') })
-  for (const x of timers.filter((x) => x.state !== 'idle').slice(0, 2)) out.push({ key: x.e.entity_id, Icon: Timer, tint: 'var(--brand)', text: spanText(x.left), sub: friendlyName(x.e) })
+  for (const x of timers.filter((x) => isAwaited(x.e)).slice(0, 2)) out.push({ key: x.e.entity_id, Icon: Timer, tint: 'var(--brand)', text: spanText(x.left), sub: friendlyName(x.e) })
   if (notices[0]) out.push({ key: notices[0].id, Icon: BellRing, tint: 'var(--brand)', text: notices[0].text, sub: notices[0].title })
   if (next) out.push({ key: next.id, Icon: CalendarDays, text: next.title, sub: whenText(next, now.getTime()) })
   if (player) {

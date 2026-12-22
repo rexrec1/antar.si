@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { play } from '@/audio/engine'
 import { friendlyName } from '@/ha/derive'
 import { useHa } from '@/ha/store'
-import { pauseTimer, startTimer, stopTimer, useRinging, useTimers } from '@/ha/timers'
+import { isAwaited, pauseTimer, startTimer, stopTimer, useRinging, useTimers } from '@/ha/timers'
 import { spanText, type TimerNow, timerNow } from '@/ha/timerTime'
 import type { HassEntity } from '@/ha/types'
 import { formatNumber, t } from '@/i18n'
@@ -140,14 +140,14 @@ export function TimerControl({ e }: { e: HassEntity }) {
   )
 }
 
-/** Chip over the scene: the time left of the next timer; just the icon while none runs. Hidden without timers. */
+/** Chip over the scene: the time left of the next timer; just the icon while nobody waits for one. Hidden without timers. */
 export function TimerChip() {
   const timers = useTimers()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLButtonElement>(null)
   if (!timers.length) return null
-  const first = timers[0]
-  const on = first.state !== 'idle'
+  const first = timers.find((x) => isAwaited(x.e))
+  const on = Boolean(first)
   return (
     <>
       <button ref={ref} type="button" id="kpi-timer" aria-expanded={open} title={t('Timers')} onClick={() => (tick(), setOpen((o) => !o))} className={`${chipClass} ${on ? '' : '!pr-2'}`}>
@@ -155,7 +155,7 @@ export function TimerChip() {
           <Timer size={18} strokeWidth={2.2} />
         </span>
         <span className="sr-only">{t('Timers')} </span>
-        {on && <span className="text-[15px] font-semibold tabular-nums">{spanText(first.left)}</span>}
+        {first && <span className="text-[15px] font-semibold tabular-nums">{spanText(first.left)}</span>}
       </button>
       {open && (
         <Popover anchor={ref} onClose={() => setOpen(false)} label={t('Timers')} width={360}>
