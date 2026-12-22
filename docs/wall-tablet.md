@@ -160,8 +160,8 @@ and the tablet shows the dark clock.
 - **What needs a look:** a chip at the top left when a window is open while the heating runs, the garage has been open for a
   while, a battery is low, a plant wants water or water runs where it should not.
 - **Timers:** create them in Home Assistant under **Helpers** (type **Timer**), for instance one for the kitchen. A touch starts
-  one, its chip counts down on every tablet, and it rings until someone presses it. Timers your automations count down with
-  (a light that goes off after two minutes) stand in the list, but do not ring.
+  one for 1 to 30 minutes, its chip counts down on every tablet, and it rings until someone presses it. Timers your automations
+  count down with (a light that goes off after two minutes) stand in the list, but do not ring.
 - **The washing machine has finished:** also the dryer, the dishwasher and a 3D printer. The tablet plays a melody (not between
   23:00 and 7:00), shows a green chip and a line on the clock, and the machine in the 3D home gets a green display. It goes
   away when you press **Emptied**, when the machine starts again, or when its door is opened (if a door contact is connected to
@@ -177,8 +177,6 @@ and the tablet shows the dark clock.
   every speaker Home Assistant can play something on. Speakers need a voice of Home Assistant: **Settings > Voice
   assistants**, or an integration such as **Google Translate text-to-speech** or **Piper**. The button is there as soon as
   something at home can speak.
-- **Timers** of Home Assistant start with one touch (1 to 30 minutes) and ring on the tablet. Create one under **Settings >
-  Devices & services > Helpers > Timer**.
 - **Lists and calendars:** the shopping list and the family calendar of Home Assistant have a chip and a card on the Dashboard.
 - **Assist:** write to it in the search (the magnifier). The microphone shows only in Chrome on an https address.
 - **Messages:** persistent notifications of your automations ("Water the garden") appear on the screen and on the

@@ -44,7 +44,7 @@ export function useTimers(): TimerNow[] {
     const rank = (x: TimerNow) => (x.state === 'idle' ? 3 : !isAwaited(x.e) ? 2 : x.state === 'paused' ? 1 : 0)
     return list
       .filter((e) => !isUnavailable(e))
-      .map(timerNow)
+      .map((e) => timerNow(e))
       .sort((a, b) => rank(a) - rank(b) || a.left - b.left || a.e.entity_id.localeCompare(b.e.entity_id))
   }, [list, beat])
 }
