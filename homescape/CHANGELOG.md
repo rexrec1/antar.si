@@ -18,6 +18,8 @@
 - **Softer lamps**: warm white looks like a lamp now and no longer orange, the light under a spot fades softly into the room, and
   a kitchen full of lamps keeps its colors instead of turning white. What stands below a ceiling spot can be pressed again.
 - **Nothing hangs in the air**: a picture, a mirror or a clock goes with its wall when that is lowered to show the room.
+- **The build bar shows what it has sooner**: the cards of the open tab, or those found by a search, get their 3D pictures before
+  all others.
 - **Install with one press**: the button on the project's page opens your own Home Assistant right at the app, ready to install.
   The same button is on the demo page and in the settings of an app that is not connected yet.
 - **Installed in seconds**: Home Assistant downloads the ready-made app instead of building it for minutes on your device.

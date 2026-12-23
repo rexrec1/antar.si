@@ -17,7 +17,7 @@ import './tone'
 
 /*
  * Images of the cards in the bottom bar: the REAL 3D model of each item is drawn in turn on a small offscreen canvas and
- * stored as PNG. Once per session, in the background (~2 s).
+ * stored as PNG. Once per session, in the background: the cards on the screen first, then the others (four frames each).
  */
 
 /**
@@ -27,7 +27,18 @@ import './tone'
 const GROUND_THUMB: Partial<Record<FloorMaterial, [number, number]>> = { road: [6, 5], sidewalk: [3, 2], crosswalk: [2.5, 5], parking: [6, 5.5], gravel: [2.4, 1.8], water: [2.4, 1.8], grass: [2.4, 1.8], concrete: [2.4, 1.8] }
 
 const KEYS: string[] = ['room', 'roomL', ...Object.keys(GROUND_THUMB).map((f) => `floor:${f}`), ...(Object.keys(CATALOG) as ItemKind[]), ...ITEM_PRESETS.map((p) => `preset:${p.id}`)]
+const KNOWN = new Set(KEYS)
 const DIR = new THREE.Vector3(0.95, 0.8, 1.35).normalize()
+/** A downlight is a small lens in the ceiling: seen from below, and framed without its cone of light, beside which it is a dot */
+const BELOW = new THREE.Vector3(0.6, -1, 0.9).normalize()
+const fromBelow = (key: string) => key === 'downlight'
+
+/** The next picture to make: of a card on the screen, else in the order of the catalog */
+function nextKey() {
+  const { urls, first } = useThumbs.getState()
+  const missing = (k: string) => KNOWN.has(k) && !(k in urls)
+  return first.find(missing) ?? KEYS.find(missing)
+}
 
 function thumbVisual(kind: ItemKind): Visual {
   // Lamps (including those in other groups, such as garden lamps and string lights) and devices with screens look on in thumbnails
@@ -98,10 +109,9 @@ const visibleChain = (o: THREE.Object3D) => {
 }
 
 function Capture() {
-  const [i, setI] = useState(0)
+  const [key, setKey] = useState(() => nextKey() ?? KEYS[0])
   const group = useRef<THREE.Group>(null)
   const frame = useRef(0)
-  const key = KEYS[i]
 
   useFrame(({ gl, scene, camera }) => {
     frame.current += 1
@@ -112,13 +122,13 @@ function Capture() {
       const box = new THREE.Box3()
       g.updateWorldMatrix(true, true)
       g.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh && visibleChain(o)) box.expandByObject(o, true)
+        if ((o as THREE.Mesh).isMesh && visibleChain(o) && !(fromBelow(key) && o.userData.selectionAid)) box.expandByObject(o, true)
       })
       const center = box.getCenter(new THREE.Vector3())
       const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.15)
       const cam = camera as THREE.PerspectiveCamera
       const dist = (radius / Math.sin((cam.fov * Math.PI) / 360)) * 1.02
-      cam.position.copy(center).addScaledVector(DIR, dist)
+      cam.position.copy(center).addScaledVector(fromBelow(key) ? BELOW : DIR, dist)
       cam.near = dist / 50
       cam.far = dist * 10
       cam.lookAt(center)
@@ -130,7 +140,8 @@ function Capture() {
         useThumbs.getState().set(key, gl.domElement.toDataURL('image/png'))
       })
       frame.current = 0
-      if (i + 1 < KEYS.length) setI(i + 1)
+      const next = nextKey()
+      if (next) setKey(next)
       else useThumbs.getState().finish()
     }
   })

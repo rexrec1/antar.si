@@ -1,9 +1,9 @@
 import { Bath, Car, DoorOpen, Keyboard, Lightbulb, PawPrint, Plug, Radar, Search, ShieldCheck, Sofa, SquareDashed, SquarePlus, Thermometer, Trees, Tv, WashingMachine, X } from 'lucide-react'
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CATALOG, GROUP_LABEL, ITEM_PRESETS, KINDS_BY_GROUP, OPTIONS, type KindGroup } from '@/model/catalog'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { rectBounds } from '@/model/geometry'
-import { presetRects, ROOM_PRESETS, usePlacement } from '@/model/placement'
+import { presetRects, ROOM_PRESETS, usePlacement, type RoomPreset } from '@/model/placement'
 import { DESK_ONLY, STACKABLE } from '@/model/rules'
 import type { ItemKind } from '@/model/types'
 import { english, t } from '@/i18n'
@@ -66,6 +66,9 @@ const DOMAIN_LABEL: Record<string, string> = {
   button: t('button'),
   weather: t('weather'),
 }
+
+/** Which picture the card of a room shows: its ground, an L shape or a plain room (scene/Thumbs.tsx) */
+const roomPicture = (p: RoomPreset) => (p.type === 'garden' ? `floor:${p.floor}` : p.parts ? 'roomL' : 'room')
 
 /** Texts to search in: each in the current language and in English (a German user typing "sofa" still finds it) */
 const searchText = (texts: string[]) => texts.flatMap((s) => [s, english(s)]).join(' ')
@@ -144,6 +147,16 @@ export default function BuildBar() {
         presets: ITEM_PRESETS.filter((pr) => hits(searchText([pr.label, pr.sub, CATALOG[pr.kind].label]))),
       }
     : null
+
+  // The pictures of the cards on the screen are made first
+  const cards = (
+    found
+      ? [...found.rooms.map(roomPicture), ...found.kinds, ...found.presets.map((pr) => `preset:${pr.id}`)]
+      : tab === 'room'
+        ? ROOM_PRESETS.map(roomPicture)
+        : [...KINDS_BY_GROUP[tab], ...ITEM_PRESETS.filter((pr) => CATALOG[pr.kind].group === tab).map((pr) => `preset:${pr.id}`)]
+  ).join(' ')
+  useEffect(() => useThumbs.getState().show(cards.split(' ')), [cards])
 
   // What stands above the bar (the card, the selection bar) follows its height: --build (px)
   const bar = useRef<HTMLElement>(null)

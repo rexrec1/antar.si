@@ -469,6 +469,22 @@ if (spot) {
   ok(rice.includes('Multicooker') && rice.includes('Rice cooker'), `Searching "rice cooker" finds the multicooker and the Rice cooker card (${rice.join(', ')})`)
 }
 
+// --- The 3D pictures of the cards: those on the screen are made before all others, however late in the catalog they stand ---
+{
+  await p.click('[data-build-tab="garage"]')
+  const cards = '[data-wheel-row="cards"] button'
+  const count = () => p.$$eval(cards, (els) => ({ all: els.length, made: els.filter((e) => e.querySelector('img')).length }))
+  let now = await count()
+  for (let i = 0; i < 240 && now.made < now.all; i++) {
+    await p.waitForTimeout(500)
+    now = await count()
+  }
+  await p.click('[data-build-tab="outdoor"]')
+  const next = await count()
+  ok(now.all > 10 && now.made === now.all && next.made < next.all, `The cards of the open tab get their pictures first (Garage and vehicles ${now.made} of ${now.all}, Garden and balcony still ${next.made} of ${next.all})`)
+  await p.click('[data-build-tab="furniture"]')
+}
+
 // --- Horizontal rows: a plain mouse wheel scrolls the build bar's tab and card rows (Edit) and the room bar (View)
 // sideways, and does not zoom the camera ---
 {
