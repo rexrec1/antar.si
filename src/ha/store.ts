@@ -4,6 +4,7 @@ import { t } from '@/i18n'
 import { unitsOfHome, useUnitSettings } from '@/model/units'
 import { createDemoSource, hasDemoExtras, isDemoExtra, onDemoExtras } from './demoSource'
 import { servedByHomeAssistant } from './embed'
+import { followRegistry } from './followRegistry'
 import { gather } from './gather'
 import { clearSavedTokens, connectEmbedded, connectLive, hasSavedTokens, isAuthCallback } from './liveSource'
 import type { Entities, HaRegistry, HaSource } from './types'
@@ -75,6 +76,7 @@ interface HaState {
 
 let unsubscribe: (() => void) | null = null
 let offStatus: (() => void) | null = null
+let registryWatch: ReturnType<typeof followRegistry> | null = null
 
 /*
  * A tablet on the wall starts faster than Home Assistant after a power cut, and Home Assistant restarts now and then: when
@@ -146,14 +148,18 @@ export const useHa = create<HaState>()((set, get) => {
   const attach = async (source: HaSource) => {
     unsubscribe?.()
     offStatus?.()
+    registryWatch?.stop()
+    registryWatch = null
     get().source?.close()
     mainEntities = {}
     set({ source, status: 'connected', error: null, entities: {}, offline: null })
     offStatus =
       source.onStatus?.((status) => {
         if (get().source !== source) return
-        if (status === 'ready') set({ offline: null, status: 'connected', error: null })
-        else if (status === 'lost') set({ offline: get().offline ?? { since: Date.now(), next: null } })
+        if (status === 'ready') {
+          set({ offline: null, status: 'connected', error: null })
+          registryWatch?.missed()
+        } else if (status === 'lost') set({ offline: get().offline ?? { since: Date.now(), next: null } })
         else set({ status: 'error', error: errorText(2) })
       }) ?? null
     const show = (entities: Entities) => {
@@ -178,8 +184,12 @@ export const useHa = create<HaState>()((set, get) => {
       () => {},
     )
     void loadWords(undefined)
-    try {
+    let known: HaRegistry | null = null
+    const readRegistry = async () => {
       const registry = await source.registry()
+      // Read again after a change in Home Assistant, which often is none of ours: everything built on it would be worked out again
+      if (get().source !== source || (known && JSON.stringify(registry) === JSON.stringify(known))) return
+      known = registry
       set({ registry })
       const where = registry.entityWords
       // The texts of the states: what is on the screen already is drawn again with them
@@ -191,10 +201,14 @@ export const useHa = create<HaState>()((set, get) => {
         },
         () => {},
       )
+    }
+    try {
+      await readRegistry()
     } catch {
       // Non-admin users may not be able to read the registry; the plan still works.
       set({ registry: null, notice: t('Could not read the area list; you can match rooms by hand.') })
     }
+    if (source.kind === 'live' && get().source === source) registryWatch = followRegistry(source, readRegistry)
   }
 
   return {

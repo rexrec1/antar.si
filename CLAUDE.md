@@ -126,6 +126,7 @@ src/
 │  ├─ embed.ts          running inside the HA frontend: reuse its connection, detect paths served by HA
 │  ├─ store.ts          connection state, entities, registry, toasts (zustand)
 │  ├─ gather.ts         the many readings of a live home reach the store a few times a second
+│  ├─ followRegistry.ts   areas, devices and entities that change in HA while the page stays open
 │  ├─ states.ts         the states by domain and class, and answers kept until something they read changes (ofDomain, ofClass, keep)
 │  ├─ weather.ts        scene weather from HA's weather entity: state mapping, effects, preview, entity choice (useWeather)
 │  ├─ planSync.ts       plan sync across devices through HA user data, copies of replaced plans (useSync; ui/SyncPrompt.tsx, ui/PlanHistory.tsx)
@@ -258,7 +259,7 @@ All HA access goes through the `HaSource` interface: `subscribe`, `callService`,
 - **Live, hosted elsewhere:** when the app is opened from another origin, the user adds that origin under `http: cors_allowed_origins:` in HA's `configuration.yaml`. That is the user's job; the app (and any AI agent) never changes HA settings.
 - **Inside Home Assistant** (`ha/embed.ts`, `docs/home-assistant.md`): as an app panel (ingress) or a Webpage dashboard pointing at `/local/homescape/index.html`. Both load the app in a same-origin iframe of the HA frontend, so it reuses the frontend's authenticated connection (`window.parent.hassConnection`): no second login, no stored token. Opened from HA's address without the frontend around it (`/local/...`, an ingress path or `/hacsfiles/...`; `servedByHomeAssistant`), it signs in through HA's login page at that address.
 - **Sign-in:** the recommended path is OAuth: `getAuth({ hassUrl })` sends the user to HA's login page; on return `?auth_callback=1` yields the token, stored in `localStorage['homescape-auth']`. Second path: a long-lived token the user created in their HA profile (optional "remember"). **An AI agent never enters a password or token on the user's behalf; the person runs live connection tests.**
-- **Registry:** `config/area_registry/list`, `config/entity_registry/list`, `config/device_registry/list`. An entity's area is its own, else its device's. Hidden, disabled, config and diagnostic entities are left out of the auto plan. If a non-admin user cannot read the registry, the plan still works.
+- **Registry:** `config/area_registry/list`, `config/entity_registry/list`, `config/device_registry/list`. An entity's area is its own, else its device's. Hidden, disabled, config and diagnostic entities are left out of the auto plan. If a non-admin user cannot read the registry, the plan still works. It is read again while the page stays open, after a change in Home Assistant and after a lost connection (`ha/followRegistry.ts`: a wall tablet is never reloaded by hand); `useHa.registry` changes only when something in it did.
 
 ### Demo site (homescape.muratozturk.dev)
 

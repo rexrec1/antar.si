@@ -49,6 +49,9 @@
 - **Less work for the tablet**: a home with many meters sends dozens of readings a second. They are taken over together now, a
   few times a second, only what really changed is drawn again, and a press on the doorbell that lasts an instant still gets
   through.
+- **Always up to date**: a tablet that stays open notices by itself what you add, rename, move to another area or hide in Home
+  Assistant, and a live camera starts again when the connection comes back. A camera that turns stops wherever you lift the
+  finger.
 - **People in the 3D home** no longer sit down in front of a television that is off because its power meter says something, nor
   walk to a washing machine every time its meter counts.
 - **Stairs in the walk** hold you: a step to the side of a flight or over the edge of a landing is no longer a fall.

@@ -68,6 +68,8 @@ await p.evaluate(async () => {
     entities: Object.fromEntries(list.map((x) => [x.entity_id, x])),
     areas: { 'input_datetime.wake_up': 'bedroom', 'input_number.volume': 'bedroom', 'fan.attic': 'attic' },
     skip: ['script.secret', 'lock.child'],
+    // It tells of changes of its areas, devices and entities (src/ha/followRegistry.ts)
+    answers: { subscribe_events: null },
   })
   await H.fakeLive([
     { area_id: 'bedroom', name: 'Bedroom' },
@@ -386,6 +388,31 @@ const names = (sel) => p.$$eval(`${sel} [data-entity-row]`, (els) => els.map((x)
   await until(async () => (await calls()).length > from)
   const kept = (await calls()).slice(from).map((c) => `${c.service} ${c.data.temperature}`)
   ok(kept.join() === 'set_temperature 19', `What was set on the card goes out also when the card closes right away (${kept.join() || 'nothing'})`)
+}
+
+// --- A tablet stays open for months: what is added, moved and hidden in Home Assistant meanwhile ---
+{
+  await tab('Dashboard')
+  await p.waitForSelector('#dashboard')
+  const bedroom = () => names('[data-dash-room="Bedroom"]')
+  const helpers = () => names('[data-list-card="side:helpers"]')
+  const was = [...(await bedroom()), ...(await helpers())]
+  await p.evaluate(async () => {
+    const H = window.__homescape
+    await H.fakeEntity({ entity_id: 'input_boolean.nap', state: 'off', attributes: { friendly_name: 'Nap time' } })
+    await H.fakeHome({ areas: { 'input_datetime.wake_up': 'bedroom', 'input_number.volume': 'bedroom', 'fan.attic': 'attic', 'input_boolean.nap': 'bedroom' }, skip: ['script.secret', 'lock.child', 'input_boolean.guests'] })
+    await H.fakeEvent('subscribe_events', { event_type: 'entity_registry_updated' })
+  })
+  const heard = await until(async () => (await bedroom()).includes('input_boolean.nap') && !(await helpers()).includes('input_boolean.guests'), 20_000)
+  ok(!was.includes('input_boolean.nap') && was.includes('input_boolean.guests') && heard, 'A helper that got an area and one that was hidden in Home Assistant find their place without a reload')
+  // Changed while the connection was lost: nobody told the tablet
+  await p.evaluate(async () => {
+    const H = window.__homescape
+    await H.fakeStatus('lost')
+    await H.fakeHome({ skip: ['script.secret', 'lock.child'] })
+    await H.fakeStatus('ready')
+  })
+  ok(await until(async () => (await helpers()).includes('input_boolean.guests'), 25_000), 'After a lost connection it looks again by itself')
 }
 
 // --- The samples have scenes that do something ---

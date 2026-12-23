@@ -82,15 +82,24 @@ export function wordOf(e: HassEntity, value = e.state, attribute?: string): stri
 /** Home Assistant's name of a language where it is not ours */
 const HA_LANG: Record<string, string> = { zh: 'zh-Hans' }
 
+/** The integrations whose texts are here */
+let asked = ''
+
 /** Asks Home Assistant for the texts of these entities; false: nothing new (none to ask for, or another connection meanwhile) */
 export async function loadWords(ask: (<T>(msg: HaMessage) => Promise<T>) | undefined, where: Record<string, string> = {}): Promise<boolean> {
   keys = where
-  texts = {}
   const integration = [...new Set(Object.values(where).map((k) => k.split('.')[0]))].sort()
-  if (!ask || !integration.length) return false
+  if (!ask || !integration.length) {
+    texts = {}
+    asked = ''
+    return false
+  }
+  // Another device of an integration that is known already
+  if (integration.join() === asked) return true
   const lang = currentLang()
   const answer = await ask<{ resources?: Record<string, string> } | null>({ type: 'frontend/get_translations', language: HA_LANG[lang] ?? lang, category: 'entity', integration })
   if (keys !== where) return false
   texts = Object.fromEntries(Object.entries(answer?.resources ?? {}).filter(([k]) => k.includes('.state.')))
+  asked = integration.join()
   return true
 }
