@@ -46,15 +46,16 @@ await picture('people', { time: '2026-10-27T18:45:00', names: true }, async (s) 
   await s.quiet()
   await s.set('person.us_james', 'home')
   for (const id of ['light.us_office_track', 'light.us_office_desk_lamp', 'switch.us_office_monitor', 'binary_sensor.us_office_motion', 'binary_sensor.us_office_pc', 'binary_sensor.us_family_motion']) await s.set(id, 'off')
-  // Until everyone has sat down, the dog beside the table
+  // Until everyone has sat down, the dog and the cat beside the table
   await s.wait(16)
-  await s.p.evaluate(async () => {
+  const PETS = { dog: [-3.6, 4.2], cat: [-4.7, 3.8] }
+  await s.p.evaluate(async (at) => {
     const h = await window.__homescape.pets()
-    h.command(h.pets.find((x) => x.species === 'dog').id, 'sit', -3.6, 4.2)
-  })
+    for (const x of h.pets) h.command(x.id, 'sit', ...at[x.species])
+  }, PETS)
   for (let i = 0; i < 24; i++) {
     await s.wait(1)
-    if (await s.p.evaluate(async () => (await window.__homescape.pets()).pets.some((x) => x.species === 'dog' && x.pose === 'sit' && Math.abs(x.x + 3.6) < 0.3))) break
+    if (await s.p.evaluate(async (at) => (await window.__homescape.pets()).pets.every((x) => x.pose === 'sit' && Math.hypot(x.x - at[x.species][0], x.z - at[x.species][1]) < 0.35), PETS)) break
   }
   await s.visit()
   await s.look([-8.8, 2.15, 4.5, -4.35, 0.82, 2.4])
