@@ -11,7 +11,7 @@ export type Rgb = readonly [number, number, number]
 export type Weights = [bone: number, share: number][]
 
 /** Patterns of cloth drawn by the material (humanModel.ts) */
-export const PATTERNS = { none: 0, knit: 1, rib: 2, denim: 3, hair: 4 } as const
+export const PATTERNS = { none: 0, knit: 1, rib: 2, stripes: 3, hair: 4 } as const
 
 export interface Part {
   /** What it is sculpted from... */
@@ -32,6 +32,8 @@ export interface Part {
   sheen?: number
   skin?: boolean
   pattern?: Exclude<keyof typeof PATTERNS, 'none'>
+  /** Stripes: what their color leaves of the light the cloth between them gives back (0-1 each) */
+  stripe?: Rgb
   /** Hair: where a point lies on its lock, across it and along it (0-1), for how many locks (1-8) the piece counts, and which way the hairs run there (from it the material draws the single hairs and the light on them) */
   lock?: (q: V3, n: V3) => [across: number, along: number, way: V3, wide?: number]
   /** The direction the surface faces where that is not its own (the face around the holes for the eyes) */
@@ -55,7 +57,7 @@ export interface BodyMesh {
   col: Float32Array<ArrayBuffer>
   /** Roughness, sheen (hair: across and along the lock), pattern, skin (normalized) */
   fin: Uint16Array<ArrayBuffer>
-  /** Hair: which way it runs (normalized, four per point) */
+  /** Hair: which way it runs; stripes: the roots of their color (normalized, four per point) */
   way: Int8Array<ArrayBuffer>
   bone: Uint8Array<ArrayBuffer>
   share: Uint8Array<ArrayBuffer>
@@ -215,7 +217,8 @@ export function sculptParts(parts: readonly Part[], far: boolean): BodyMesh {
         way.push(ca * x - sa * y, sa * x + ca * y, z, (wide - 1) / 7)
       } else {
         fin.push(...finish)
-        way.push(0, 0, 0, 0)
+        const [r, g, b] = part.stripe ?? [0, 0, 0]
+        way.push(Math.sqrt(r), Math.sqrt(g), Math.sqrt(b), 0)
       }
       const held = part
         .bind(p, q)
@@ -251,7 +254,7 @@ export function sculptParts(parts: readonly Part[], far: boolean): BodyMesh {
         pos.push(-pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2])
         nor.push(-nor[i * 4], nor[i * 4 + 1], nor[i * 4 + 2], 0)
         col.push(col[i * 3], col[i * 3 + 1], col[i * 3 + 2])
-        way.push(-way[i * 4], way[i * 4 + 1], way[i * 4 + 2], way[i * 4 + 3])
+        way.push(way[i * 4] * (part.stripe ? 1 : -1), way[i * 4 + 1], way[i * 4 + 2], way[i * 4 + 3])
         for (let k = 0; k < 4; k++) {
           fin.push(fin[i * 4 + k])
           bone.push(OTHER[bone[i * 4 + k]])

@@ -627,11 +627,8 @@ function topParts(look: Look, g: Figure, S: V3): Part[] {
   const shown = covered ? [...body, ...holes, carve({ c: [0, 1.3, 0], r: FAR_AWAY, k: 0, d: under }, 0.01)] : blobs
   const dBody = distance(body)
   const bind = topBind(S, dBody, distance(right))
-  const lines = accent ? rgb(accent) : c
-  const paint: Part['paint'] = stripes
-    ? (p) => (p[1] < 1.29 && Math.sin((p[1] + Math.max(0, Math.abs(p[0]) - 0.15) * 0.45) * 200) > 0.35 ? lines : c)
-    : cloth(c)
-  const parts: Part[] = [{ blobs: shown, cell: stripes ? 0.0105 : covered || style === 'tee' ? 0.0122 : 0.016, far: 0.0225, paint, rough: 0.92, sheen: loose ? 1 : 0.6, relief: covered ? undefined : folds(loose ? 0.003 : 0.0018), bind, pattern: style === 'knit' || style === 'roll' ? 'knit' : undefined }]
+  const line = stripes && accent ? rgb(accent).map((v, i) => Math.min(1, v / c[i])) : null
+  const parts: Part[] = [{ blobs: shown, cell: covered || style === 'tee' ? 0.0122 : 0.016, far: 0.0225, paint: cloth(c), rough: 0.92, sheen: loose ? 1 : 0.6, relief: covered ? undefined : folds(loose ? 0.003 : 0.0018), bind, pattern: line ? 'stripes' : style === 'knit' || style === 'roll' ? 'knit' : undefined, stripe: line ? [line[0], line[1], line[2]] : undefined }]
   const collar = (wide: number, lift: number): Part => ({ blobs: [band(dBody, r, wide, lift)], cell: 0.0062, far: 0.011, paint: rib, rough: 0.92, sheen: 0.7, bind: collarBind, pattern: 'rib' })
   if (style === 'roll') {
     const n = g.neck
@@ -712,7 +709,7 @@ function overParts(look: Look, g: Figure, S: V3): Part[] {
   const dBody = distance(whole)
   const bind = topBind(S, dBody, distance(right))
   const d = distance(blobs)
-  const parts: Part[] = [{ blobs, cell: 0.0125, far: 0.0225, paint: style === 'denim' ? denimTop(c) : cloth(c), rough: style === 'bomber' ? 0.55 : 0.9, sheen: style === 'bomber' ? 0.2 : 0.7, relief: folds(0.0025, true), bind, pattern: style === 'cardigan' ? 'knit' : style === 'denim' ? 'denim' : undefined }]
+  const parts: Part[] = [{ blobs, cell: 0.0125, far: 0.0225, paint: style === 'denim' ? denimTop(c) : cloth(c), rough: style === 'bomber' ? 0.55 : 0.9, sheen: style === 'bomber' ? 0.2 : 0.7, relief: folds(0.0025, true), bind, pattern: style === 'cardigan' ? 'knit' : undefined }]
   /** A band along the opening from hem to collar: it covers the edge */
   const edge = (from: number, to: number, wide: number, lift: number, col: Rgb): Part => {
     const shape: Dist = (x, y, z) => Math.max(-x - open(y) - wide * 2, from - y, y - to, 0.01 - z)
@@ -846,12 +843,12 @@ function legParts(look: Look, g: Figure, hip: number): Part[] {
     const bend = 0.7 * Math.exp(-(((y - KNEE) / 0.06) ** 2)) + 0.8 * step(0.24, 0.1, y) + 0.7 * Math.exp(-(((y - HIP_Y + 0.04) / 0.04) ** 2)) * step(0.0, 0.06, z)
     return 0.0024 * bend * Math.sin(y * 118 + Math.sin(x * 41) * 1.6 + z * 30)
   }
-  const parts: Part[] = [{ blobs: pair(rows, style === 'slim' ? 0.002 : 0.006, style === 'joggers' ? 0.014 : 0.006), cell: 0.0172, far: 0.035, paint: jeans ? denim(c) : cloth(c), rough: jeans ? 0.86 : 0.92, sheen: 0.6, relief, bind: legBind, pattern: jeans ? 'denim' : undefined }]
+  const parts: Part[] = [{ blobs: pair(rows, style === 'slim' ? 0.002 : 0.006, style === 'joggers' ? 0.014 : 0.006), cell: 0.0172, far: 0.035, paint: jeans ? denim(c) : cloth(c), rough: jeans ? 0.86 : 0.92, sheen: 0.6, relief, bind: legBind }]
   if (style === 'joggers') parts.push({ blobs: [rod([X, 0.086, -0.005], [X, 0.136, -0.005], A + 0.009, A + 0.0135, 0, 0.006)], cell: 0.0105, far: 0.024, paint: dim(c, 0.88), rough: 0.92, sheen: 0.7, twin: true, bind: only('kneeN'), pattern: 'rib' })
   if (style === 'slim' || style === 'joggers') parts.push(sock(0.112, A + 0.004, white))
   if (jeans && style === 'straight') {
     // The hem turned up once
-    parts.push({ blobs: [{ ...column([{ y: 0.049, rx: K + 0.0145, rz: K + 0.022, x: X - 0.006, z: 0.002, n: 2.1 }, { y: 0.085, rx: K + 0.0145, rz: K + 0.022, x: X - 0.006, z: 0.0015, n: 2.1 }], { k: 0, round: 0.004 }), c: [X, 0.067, 0], r: 0.09 }], cell: 0.0115, far: 0.026, paint: blendRgb(c, [0.8, 0.86, 0.93], 0.5), rough: 0.88, sheen: 0.6, twin: true, bind: only('kneeN'), pattern: 'denim' })
+    parts.push({ blobs: [{ ...column([{ y: 0.049, rx: K + 0.0145, rz: K + 0.022, x: X - 0.006, z: 0.002, n: 2.1 }, { y: 0.085, rx: K + 0.0145, rz: K + 0.022, x: X - 0.006, z: 0.0015, n: 2.1 }], { k: 0, round: 0.004 }), c: [X, 0.067, 0], r: 0.09 }], cell: 0.0115, far: 0.026, paint: blendRgb(c, [0.8, 0.86, 0.93], 0.5), rough: 0.88, sheen: 0.6, twin: true, bind: only('kneeN') })
   }
   return parts
 }

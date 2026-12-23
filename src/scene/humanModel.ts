@@ -19,7 +19,7 @@ varying vec3 vRest;
 varying vec4 vWay;`
 
 /**
- * Knitted cloth and hair, close up. Stitches and ribs run around the trunk, the neck and the arms (vRest: the point on the
+ * Knitted and striped cloth and hair, close up. Stitches, ribs and stripes run around the trunk, the neck and the arms (vRest: the point on the
  * resting body); single hairs run along their lock (vFin.xy: across and along it, vWay.w how broad it is) and catch the light one by one: hsHair is
  * how far a hair stands out, from which the normal is bent below.
  */
@@ -61,6 +61,13 @@ float hsHair = 0.0;
       float r = 0.5 + 0.5 * cos( u * 6.2831853 );
       diffuseColor.rgb *= mix( 0.92, mix( 0.76, 1.05, smoothstep( 0.0, 0.7, r ) ), seen );
     }
+  } else if ( kind > 2.5 ) {
+    // Stripes of 12 mm around the trunk and the sleeves, up to the chest
+    float u = ( vRest.y + max( 0.0, abs( vRest.x ) - 0.15 ) * 0.45 ) / 0.0314;
+    float w = fwidth( u );
+    float line = 1.0 - smoothstep( 0.19 - w * 0.6, 0.19 + w * 0.6, abs( fract( u + 0.25 ) - 0.5 ) );
+    line = mix( 0.38, line, 1.0 - smoothstep( 0.4, 1.0, w ) ) * step( vRest.y, 1.28 );
+    diffuseColor.rgb *= mix( vec3( 1.0 ), vWay.xyz * vWay.xyz, line );
   }
 }`
 
@@ -121,7 +128,7 @@ bodyMaterial.onBeforeCompile = (shader, renderer) => {
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>\nattribute vec4 fin;\nattribute vec4 way;\n${FIN_PARS}`)
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFin = fin;\nvRest = position;')
-    .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>\nvec4 hairWay = vec4( way.xyz, 0.0 );\n#ifdef USE_SKINNING\nhairWay = skinMatrix * hairWay;\n#endif\nvWay = vec4( normalMatrix * hairWay.xyz, way.w );`)
+    .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>\nvec4 hairWay = vec4( way.xyz, 0.0 );\n#ifdef USE_SKINNING\nhairWay = skinMatrix * hairWay;\n#endif\nvWay = abs( fin.z * 8.0 - 3.0 ) < 0.5 ? way : vec4( normalMatrix * hairWay.xyz, way.w );`)
 }
 
 /** Things in the hands: plain vertex colors */
