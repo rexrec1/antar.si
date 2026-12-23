@@ -124,24 +124,47 @@ ok(closed && hoverShut && clickedOpen && clickedShut && noCard, `In view mode th
 // --- Screens: while the TV plays, the picture plays (asks for ambient frames), when off it stops ---
 const L = await level()
 const tv = L.items.find((i) => i.kind === 'tv' && i.entityId?.startsWith('media_player.'))
-const ambient = async () => (await p.evaluate(() => window.__homescape.perf())).ambient
 const e0 = await p.evaluate((id) => window.__homescape.entity(id), tv.entityId)
-await p.evaluate((e) => window.__homescape.setEntity({ ...e, state: 'off' }), e0)
-// Until the number stands still: a busy computer takes longer to draw the screen off
-let a0 = -1
-for (let i = 0, same = 0; i < 30 && same < 3; i++) {
-  await p.waitForTimeout(400)
-  const now = await ambient()
-  same = now === a0 ? same + 1 : 0
-  a0 = now
-}
-await p.evaluate((e) => window.__homescape.setEntity({ ...e, state: 'playing' }), e0)
-let a1 = a0
-for (let i = 0; i < 20 && a1 <= a0; i++) {
-  await p.waitForTimeout(400)
-  a1 = await ambient()
-}
-ok(a1 > a0, `A moving picture on the screen while the TV plays (ambient animation ${a0} -> ${a1})`)
+// The other animations of the home come and go in the meantime (a motion sensor sends its ripples): the TV is switched off and on
+// five times, the counter read each time as soon as the screen has changed, and the middle of the differences counts
+const film = await p.evaluate(async (e) => {
+  const h = window.__homescape
+  const { sceneRef } = await import('/src/scene/frame.ts')
+  const next = () => new Promise((r) => requestAnimationFrame(() => r()))
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+  const films = () => {
+    const found = new Set()
+    sceneRef.scene.traverse((o) => {
+      const img = o.material?.map?.image
+      if (img?.width === 384 && img.height === 216 && img.getContext) found.add(o.material.map)
+    })
+    return found
+  }
+  const to = async (state, n) => {
+    h.setEntity({ ...e, state })
+    for (const until = performance.now() + 15_000; films().size !== n && performance.now() < until; ) await next()
+    for (let i = 0; i < 3; i++) await next()
+    return (await h.perf()).ambient
+  }
+  h.setEntity({ ...e, state: 'playing' })
+  await wait(1500)
+  const on = films().size
+  const before = films()
+  await to('off', on - 1)
+  const tex = [...before].find((t) => !films().has(t))
+  const still = tex?.version
+  await wait(700)
+  const drawnOff = tex ? tex.version - still : -1
+  const steps = []
+  for (let i = 0; i < 5; i++) {
+    const off = await to('off', on - 1)
+    steps.push((await to('playing', on)) - off)
+  }
+  const from = tex?.version
+  await wait(700)
+  return { steps, middle: [...steps].sort((x, y) => x - y)[2], drawnOff, drawnOn: tex ? tex.version - from : -1 }
+}, e0)
+ok(film.middle >= 1 && film.drawnOff === 0 && film.drawnOn > 1, `A moving picture on the screen while the TV plays, none while it is off (ambient animations ${film.steps.join(', ')}, pictures drawn off ${film.drawnOff}, on ${film.drawnOn})`)
 // A movie on the screen (user feedback, 9 Oct 2026: "show a picture as if a movie is playing on the TV,
 // only boxes are visible"): the screen texture is a movie drawn on a canvas; the letterbox bars are black, the picture changes from frame
 // to frame, and it freezes when paused

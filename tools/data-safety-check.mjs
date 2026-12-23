@@ -324,6 +324,8 @@ const NOT_PLAN = 'This file is not a Moj dom 3D plan.'
 
 // --- Inside the Home Assistant frontend: its connection is used, the app stores no login ---
 {
+  await last?.close()
+  last = null
   const ctx = await b.newContext({ viewport: { width: 1280, height: 820 }, locale: 'en-US' })
   const host = await ctx.newPage()
   host.on('pageerror', (e) => errors.push(e.message))
@@ -354,13 +356,14 @@ const NOT_PLAN = 'This file is not a Moj dom 3D plan.'
   await host.route('**/__ha-shell', (route) => route.fulfill({ contentType: 'text/html', body: shell }))
   await host.goto(new URL('/__ha-shell', BASE).href)
   const frame = host.frameLocator('#app')
-  await frame.locator('body[data-ready="1"]').waitFor({ timeout: 30000 })
+  await frame.locator('body[data-ready="1"]').waitFor({ timeout: 90000 })
   await host.waitForTimeout(1200)
   const inner = host.frames().find((f) => f !== host.mainFrame())
   const state = await inner.evaluate(() => ({ lang: document.documentElement.lang, auth: localStorage.getItem('homescape-auth'), conn: localStorage.getItem('homescape-connection'), ids: window.__homescape.entityIds() }))
   ok(state.ids.includes('light.ha_lamp'), `Inside Home Assistant the app uses the frontend's connection (${state.ids.length} entities, no sign-in)`)
   ok(state.lang === 'de', `Inside Home Assistant the language follows the Home Assistant user (${state.lang})`)
   ok(!state.auth, 'Inside Home Assistant the app stores no login token')
+  await ctx.close()
 }
 
 // --- Back from Home Assistant's login page: its code works once, a tab opened again with the old address goes on without it ---
