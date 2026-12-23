@@ -11,6 +11,8 @@ import type { Level } from '@/model/types'
 import { useWhereabouts } from '@/ui/useHousehold'
 import * as THREE from 'three'
 import { useView } from './camera'
+import { addMarks } from './cameraFeed'
+import { seenFromAbove } from './enterRoom'
 import { markShadows } from './frame'
 import { Human } from './Human'
 import { animateHuman, type HumanRefs } from './humanAnim'
@@ -263,6 +265,7 @@ function Crowd({ plan, level, apartment, stairs, looks, names }: { plan: PeopleP
     namesRef.current = names
     invalidate()
   }, [names, invalidate])
+  useEffect(() => addMarks(() => tags.current), [])
   // Idle people still breathe, look around and do their activity: frames at the ambient rate
   useAmbient(true)
 
@@ -392,7 +395,10 @@ function Crowd({ plan, level, apartment, stairs, looks, names }: { plan: PeopleP
       if (tag) {
         const lying = ease(w.lie)
         const headTop = (1.98 - 0.48 * ease(w.sit)) * (1 - lying) + ((w.seat?.y ?? 0.56) + 0.5) * lying
-        placeNameTag(tag, tagMats[i], namesRef.current[i]?.name ?? '', w.x, headTop, w.z, state.camera, state.size, namesRef.current[i]?.photo)
+        // Not on the roof of the closed house: the name comes and goes with the one it belongs to
+        const seen = seenFromAbove(level.rooms, w.x, w.z)
+        tagMats[i].opacity = seen
+        placeNameTag(tag, tagMats[i], seen > 0.02 ? (namesRef.current[i]?.name ?? '') : '', w.x, headTop, w.z, state.camera, state.size, namesRef.current[i]?.photo)
       }
       const seat = w.seat ?? { y: w.target.y, lean: w.target.lean ?? 0 }
       animateHuman(r, {

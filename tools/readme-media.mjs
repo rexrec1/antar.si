@@ -34,14 +34,22 @@ await p.waitForTimeout(5500)
 if (wanted('overview')) await shot('overview')
 
 if (wanted('night')) {
-  // Closer than the overview: the roof lifts and the lamps show what they light
+  // The open house: without its roof the lamps show what they light; no room names over it
+  const lid = (to) => p.waitForFunction(async (x) => (await window.__homescape.roof()).lid === x, to, { timeout: 120_000 })
   await theme('night')
-  await p.mouse.move(600, 430)
-  for (let i = 0; i < 4; i++) await p.mouse.wheel(0, -240)
-  await p.waitForTimeout(4000)
+  await p.click('#roof-toggle')
+  await p.click('#labels-toggle')
+  await p.mouse.move(520, 440)
+  await p.mouse.wheel(0, -240)
+  await lid(0)
+  // A computer without a graphics card draws a frame for seconds
+  await p.waitForTimeout(20_000)
   await shot('night')
   await theme('day')
+  await p.click('#labels-toggle')
+  await p.click('#roof-toggle')
   await p.keyboard.press('f')
+  await lid(1)
   await p.waitForTimeout(2000)
 }
 
@@ -58,20 +66,21 @@ if (wanted('cameras')) {
   // Every camera draws its picture from the 3D home
   await p.click('#kpi-cameras')
   await p.waitForSelector('#camera-grid')
-  await p.waitForTimeout(6000)
+  await p.waitForFunction(() => !document.querySelector('#camera-grid .animate-spin'), null, { timeout: 120_000 })
+  await p.waitForTimeout(3000)
   await shot('cameras')
   await p.keyboard.press('Escape')
   await p.waitForSelector('#camera-grid', { state: 'detached' })
 }
 
 if (wanted('clock')) {
-  await theme('night')
   await p.click('#settings-open')
   await p.waitForSelector('#settings')
   if ((await p.getAttribute('#wall-tablet', 'aria-checked')) !== 'true') await p.click('#wall-tablet')
   await p.click('#saver-preview')
   await p.waitForSelector('#saver')
-  await p.waitForTimeout(2500)
+  // The forecast comes a moment later
+  await p.waitForTimeout(6000)
   await shot('clock')
 }
 

@@ -62,7 +62,7 @@
 - A camera without a connection shows the 3D home in color at night where a lamp is on, and in infrared where it is dark.
 - **Color of the walls**: every room can have its own (Edit > a room > Wall color).
 - **Home battery**: its charge in numbers, and a light that runs up while it charges and down while it gives power.
-- **Names** above people and pets no longer lie on each other.
+- **Names** above people and pets no longer lie on each other, nor on the roof of the closed house.
 - The top bar, the menus of homes and floors, the connection dialog, the plan history and the walk are easier to hit with a
   finger, and the guides describe the new version.
 - Your plan is taken over as it is. Before it is saved in the new format for the first time, a copy stays in Home Assistant

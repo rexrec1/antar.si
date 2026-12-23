@@ -8,6 +8,7 @@ import { isSashMotor, isSashSensor, sashesOpen } from '@/model/sashes'
 import { BEAM, consoleModel, hingedDoorWidth, OPENING_DOOR_H, OPENING_FULL_H, OUTER_SHADE_COLOR, STRIP_PITCH, STRIP_WALL_Y, stripWidth, WALL_OPENING, WINDOW_BOTTOM, windowSize } from '@/model/catalog'
 import { APERTURE_INSET, inRoom, roomAt, WALL_CUT_H, WALL_H, WALL_IN, WALL_INNER_H, wallRuns, HALF_WALL_H, type Side } from '@/model/geometry'
 import { roofView } from '../camera'
+import { addMarks } from '../cameraFeed'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import type { Room } from '@/model/types'
 import { useView } from '../camera'
@@ -1251,8 +1252,10 @@ function Mirror({ x, z, children }: { x: boolean; z: boolean; children: React.Re
  * outline only for windows, so it does not look like a door and stays visible when the wall is low.
  */
 function SwingArc({ at, r, strong, outline = false }: { at: [number, number, number]; r: number; strong: boolean; outline?: boolean }) {
+  const ref = useRef<THREE.Group>(null)
+  useEffect(() => addMarks(() => [ref.current]), [])
   return (
-    <group position={at} rotation-x={-Math.PI / 2}>
+    <group ref={ref} position={at} rotation-x={-Math.PI / 2}>
       <mesh renderOrder={2} userData={{ selectionAid: true }}>
         <ringGeometry args={[r, r + (outline ? 0.018 : 0.025), 40, 1, -Math.PI / 2, Math.PI / 2]} />
         <meshBasicMaterial color={C.brand} transparent opacity={strong ? 0.6 : 0.45} depthWrite={false} toneMapped={false} side={THREE.DoubleSide} />

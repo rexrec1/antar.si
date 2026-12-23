@@ -42,6 +42,8 @@ import {
 import type { Item, Level } from '@/model/types'
 import { useQuick } from '@/ui/quickState'
 import { clickSlop, pointerKind, useView } from './camera'
+import { addMarks } from './cameraFeed'
+import { seenFromAbove } from './enterRoom'
 import { fpsDebug } from './FpsControls'
 import { ambientEnter, ambientLeave } from './frame'
 import { KEPT } from './graphicsLoss'
@@ -598,6 +600,7 @@ function PetsLive({ level, pets, mode, day, feeding }: { level: Level; pets: Ite
   )
 
   const tmpState = useRef(restState())
+  useEffect(() => addMarks(() => [...[...tags.current.values()].map((x) => x.sprite), ...[...bubbles.current.values()].map((x) => x.group)]), [])
   // register callbacks of the animal components (by id; stable)
   const hooks = useMemo<NpcHooks>(
     () => ({
@@ -936,15 +939,19 @@ function PetsLive({ level, pets, mode, day, feeding }: { level: Level; pets: Ite
       }
       // name above it (scene/nameTag.ts); the bubble goes above the name
       const tag = tags.current.get(a.id)
-      const named = namesOn.current && Boolean(a.name)
+      // Neither the name nor the bubble stands on the roof of the closed house
+      const seen = seenFromAbove(w.level.rooms, a.x, a.z)
+      if (tag) tag.mat.opacity = seen
+      const named = namesOn.current && Boolean(a.name) && seen > 0.02
       const lifted = tag ? placeNameTag(tag.sprite, tag.mat, named ? a.name : '', a.x, bubbleY(a), a.z, state.camera, state.size) : 0
       // bubble: words during a reaction, "z z" when asleep
       const bb = bubbles.current.get(a.id)
       if (bb) {
         const text = a.react ? a.react.plan.bubble : asleep ? 'zz' : ''
         const key = a.react ? `${text}|${a.react.plan.hearts}` : text
-        bb.group.visible = Boolean(text)
-        if (text) {
+        bb.group.visible = Boolean(text) && seen > 0.02
+        bb.mat.opacity = seen
+        if (bb.group.visible) {
           if (bb.key !== key) {
             bb.key = key
             bb.mat.map = text === 'zz' ? bubbleTexture('', false, true) : bubbleTexture(text, a.react?.plan.hearts ?? false)

@@ -19,6 +19,13 @@ const hit = new THREE.Vector3()
 
 export const houseClosed = () => roofView.covered && !useView.getState().fps && (useLayout.getState().mode === 'view' || useView.getState().exterior)
 
+/** How much is seen from above of what stands at (x, z) on the open floor: nothing under the closed roof, all of it outside, in the open house and in the walk */
+export function seenFromAbove(rooms: Room[], x: number, z: number) {
+  if (roofView.lid <= 0 || useView.getState().fps) return 1
+  const room = roomAt(rooms, x, z)
+  return room && !isOutdoor(room) ? 1 - roofView.lid : 1
+}
+
 /** The indoor room at (x, z), else the nearest one (the eaves reach beyond the walls) */
 function nearestRoom(rooms: Room[], x: number, z: number) {
   let best: Room | null = null

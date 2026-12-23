@@ -208,6 +208,22 @@ const pick = async (sel, text) => {
     bad += c.n
   }
   ok(seen > 1 && bad === 0, `The names above people and pets do not cover each other (${seen} names, ${bad} on another one from four sides)`)
+  // Nobody can be seen under the closed roof, so no name lies on it; whoever is in the garden keeps theirs
+  await p.click('#roof-toggle')
+  await p.keyboard.press('KeyF')
+  await p.waitForFunction(async () => (await window.__homescape.roof()).lid === 1, null, { timeout: 60_000 }).catch(() => {})
+  await p.waitForTimeout(1500)
+  const under = await p.evaluate(async () => {
+    const h = window.__homescape
+    const s = h.getState().layout
+    const level = s.layout.levels.find((l) => l.id === s.levelId)
+    const rects = level.rooms.filter((r) => !['garden', 'balcony', 'terrace'].includes(r.type)).flatMap((r) => [r, ...(r.parts ?? [])])
+    const indoors = (o) => rects.some((r) => o.x > r.x && o.x < r.x + r.w && o.z > r.z && o.z < r.z + r.d)
+    const all = [...(await h.people()).persons, ...(await h.pets()).pets]
+    return { lid: (await h.roof()).lid, tags: (await h.nameTags()).length, inside: all.filter(indoors).length, all: all.length }
+  })
+  ok(under.lid === 1 && under.inside > 0 && under.tags <= under.all - under.inside, `No name lies on the closed roof (${under.inside} of ${under.all} are under it, ${under.tags} names)`)
+  await p.click('#roof-toggle')
 }
 
 // --- Cleanup: the sample home back as it was ---

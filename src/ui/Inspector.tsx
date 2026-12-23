@@ -694,7 +694,7 @@ function FurnitureOptions({ item }: { item: Item }) {
           <span className="text-[11px] text-ink-3">{t('Stands against the back wall and the side wall you pick; it snaps into the corner when you bring it close.')}</span>
         </div>
       )}
-      {opt?.top && (
+      {opt?.top && (!opt.topFor || (item.variant ?? opt.variantDef) === opt.topFor) && (
         <div className="grid gap-1.5">
           <span className="text-[12px] font-semibold text-ink-2">{opt.top}</span>
           <Swatches list={opt.topList ?? TOP_COLORS} value={item.top ?? opt.topDef ?? '#ffffff'} onPick={(hex) => updateItem(item.id, { top: hex })} />

@@ -636,6 +636,8 @@ export const OPTIONS: Partial<
       /** Another list for the top colors (default TOP_COLORS) and the colors in effect when none is chosen */
       topList?: [string, string][]
       topDef?: string
+      /** The variant that has a second color at all (default: every one) */
+      topFor?: string
       bodyDef?: string
       /** Another list for the body colors (default BODY_COLORS) */
       bodyList?: [string, string][]
@@ -1294,16 +1296,18 @@ export const OPTIONS: Partial<
   flagpole: {
     variantLabel: t('Flag'),
     variants: [
-      ['bands', t('Three bands')],
       ['plain', t('One color')],
+      ['bands', t('Three bands')],
     ],
-    variantDef: 'bands',
+    // No flag of a country unless somebody chooses one
+    variantDef: 'plain',
     body: t('Flag color'),
     bodyList: ACCENT_COLORS,
     bodyDef: '#2f5fb4',
     top: t('Bottom band'),
     topList: ACCENT_COLORS,
     topDef: '#cf3b36',
+    topFor: 'bands',
   },
   satelliteDish: { variantLabel: t('Type'), variants: [['dish', t('Dish')], ['flat', t('Flat antenna')]], variantDef: 'dish', body: t('Color'), bodyDef: '#f0f1f2' },
   snowman: { body: t('Scarf color'), bodyList: ACCENT_COLORS, bodyDef: '#e2564b' },
