@@ -3,6 +3,7 @@
 // running first. Run: npm run check:interior
 // Intermediate screenshots: shots/interior-*.png
 import { chromium } from 'playwright'
+import { daytime } from './daytime.mjs'
 import { roofOff } from './roof-off.mjs'
 import { mkdirSync } from 'node:fs'
 
@@ -10,7 +11,7 @@ const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 
 mkdirSync('shots', { recursive: true })
 let failures = 0
-const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
+const b = daytime(roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })))
 const p = await b.newPage({ viewport: { width: 1600, height: 900 }, locale: 'en-US' })
 const errors = []
 p.on('pageerror', (e) => errors.push(e.message))
@@ -306,10 +307,7 @@ ok(life.rooms >= 3 && life.uses.length >= 4, `Idle people roam the house in the 
 ok(life.presses.length >= 3 && life.pressBlocked === 0, `None of the ${life.presses.length} routes to press a device passes through an item (${life.presses.join(', ')})`)
 ok(life.total > 0 && life.blocked === 0 && life.straight === 0, `None of the ${life.total} routes between rooms passes through a wall or an item (through doors, around items; blocked ${life.blocked}, straight ${life.straight})`)
 
-// A pet does not stay in one room: the dog goes to at least two rooms in a minute. The clock is fixed to daytime: at night pets and
-// people sleep (when the test ran at night the dog never got up)
-await p.clock.setFixedTime(new Date(2026, 9, 9, 15, 0, 0))
-await p.waitForTimeout(500)
+// A pet does not stay in one room: the dog goes to at least two rooms in a minute
 const dogId = await p.evaluate(() => {
   const s = window.__homescape.getState().layout
   const lv = s.layout.levels.find((l) => l.id === s.levelId) ?? s.layout.levels[0]

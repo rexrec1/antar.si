@@ -5,6 +5,7 @@
 // Works on a small plan with a fake Home Assistant (dev/fakeLive.ts); nothing real is contacted.
 // `npm run dev` must be running first. Run: npm run check:persons
 import { chromium } from 'playwright'
+import { daytime } from './daytime.mjs'
 import { roofOff } from './roof-off.mjs'
 import { mkdirSync } from 'node:fs'
 
@@ -15,17 +16,11 @@ const ok = (c, m) => {
   if (!c) failures += 1
   console.log(`${c ? 'PASS ' : 'FAIL '} ${m}`)
 }
-const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
+const b = daytime(roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })))
 const ctx = await b.newContext({ viewport: { width: 1100, height: 700 }, locale: 'en-US' })
 await ctx.addInitScript(() => {
   localStorage.setItem('homescape-hint-controls', '1')
   localStorage.setItem('homescape-lite', '1')
-  // Daytime: at night everybody without motion is in bed
-  const day = new Date()
-  day.setHours(15, 0, 0, 0)
-  const shift = day.getTime() - Date.now()
-  const now = Date.now.bind(Date)
-  Date.now = () => now() + shift
 })
 const p = await ctx.newPage()
 const errors = []

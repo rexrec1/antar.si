@@ -5,6 +5,7 @@
 // switch, TV turning on, door, lock, doorbell); footsteps in the walkthrough and the muffling of a sound from another room; the cat's
 // reaction; the cabinet door; the sound of placing an item in edit mode; going silent when turned off, muting a channel; saving the settings.
 import { chromium } from 'playwright'
+import { daytime } from './daytime.mjs'
 import { roofOff } from './roof-off.mjs'
 import { mkdirSync } from 'node:fs'
 
@@ -16,7 +17,7 @@ const ok = (c, m) => {
   if (!c) failures += 1
   console.log(`${c ? 'PASS ' : 'FAIL '} ${m}`)
 }
-const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
+const b = daytime(roofOff(await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })))
 const p = await b.newPage({ viewport: { width: 1600, height: 900 }, locale: 'en-US' })
 const errors = []
 p.on('pageerror', (e) => errors.push(e.message))

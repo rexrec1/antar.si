@@ -6,6 +6,7 @@
 // Works with a fake Home Assistant (dev/fakeLive.ts); nothing real is contacted. `npm run dev` must be running first.
 // Run: node tools/house-check.mjs
 import { chromium } from 'playwright'
+import { daytime } from './daytime.mjs'
 import { mkdirSync } from 'node:fs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
@@ -15,7 +16,7 @@ const ok = (c, m) => {
   if (!c) failures += 1
   console.log(`${c ? 'PASS ' : 'FAIL '} ${m}`)
 }
-const b = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+const b = daytime(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
 const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' })
 await ctx.addInitScript(() => {
   localStorage.setItem('homescape-hint-controls', '1')

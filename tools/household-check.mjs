@@ -3,6 +3,7 @@
 // `npm run dev` must be running first. Run: node tools/household-check.mjs
 // Works on the sample home (never synced); screenshots: shots/household-*.png.
 import { chromium } from 'playwright'
+import { daytime } from './daytime.mjs'
 import { roofOff } from './roof-off.mjs'
 import { mkdirSync } from 'node:fs'
 
@@ -10,7 +11,7 @@ const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 
 mkdirSync('shots', { recursive: true })
 let failures = 0
-const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
+const b = daytime(roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })))
 const p = await b.newPage({ viewport: { width: 1200, height: 760 }, locale: 'en-US' })
 // The household made by hand; Home Assistant's people adding themselves have their own check (tools/persons-check.mjs)
 await p.addInitScript(() => {
