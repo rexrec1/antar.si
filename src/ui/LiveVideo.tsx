@@ -152,6 +152,17 @@ function Stream({ e, source, muted = true, fit, className = '', onStatus, onMedi
     }
   }, [source, id, round])
 
+  // Home Assistant was away for a while: the picture stood still meanwhile or fell back to a simpler kind, so it starts over
+  const offline = useHa((s) => s.offline !== null)
+  const away = useRef(offline)
+  useEffect(() => {
+    if (away.current && !offline) {
+      setIndex(0)
+      setRound((r) => r + 1)
+    }
+    away.current = offline
+  }, [offline])
+
   const mode = modes ? (modes[index] ?? null) : null
   const isVideo = mode === 'webrtc' || mode === 'hls'
   useEffect(() => {

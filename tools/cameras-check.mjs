@@ -53,12 +53,13 @@ const HOME = {
   'camera.gone': cam('camera.gone', 'Shed camera', {}, 'unavailable'),
   'light.yard_spot': { entity_id: 'light.yard_spot', state: 'off', attributes: { friendly_name: 'Yard spotlight' } },
   'button.yard_ptz_left': { entity_id: 'button.yard_ptz_left', state: 'unknown', attributes: { friendly_name: 'Pan left' } },
+  'button.yard_ptz_stop': { entity_id: 'button.yard_ptz_stop', state: 'unknown', attributes: { friendly_name: 'Pan stop' } },
   'lock.front': { entity_id: 'lock.front', state: 'locked', attributes: { friendly_name: 'Front lock' } },
   'event.front_door_ding': { entity_id: 'event.front_door_ding', state: new Date(Date.now() - 6e5).toISOString(), attributes: { friendly_name: 'Doorbell', device_class: 'doorbell' } },
 }
 await p.evaluate(async (entities) => {
   const H = window.__homescape
-  await H.fakeHome({ entities, devices: { 'camera.yard': 'd1', 'light.yard_spot': 'd1', 'button.yard_ptz_left': 'd1', 'camera.front_door': 'd2', 'event.front_door_ding': 'd2' } })
+  await H.fakeHome({ entities, devices: { 'camera.yard': 'd1', 'light.yard_spot': 'd1', 'button.yard_ptz_left': 'd1', 'button.yard_ptz_stop': 'd1', 'camera.front_door': 'd2', 'event.front_door_ding': 'd2' } })
   await H.fakeLive([])
   H.getState().layout.setLayout({
     version: 1,
@@ -111,10 +112,17 @@ await p.screenshot({ path: 'shots/cameras-live.png' })
 
 // --- Its spotlight and the pan button next to the picture ---
 await press('[data-camera-switch="light.yard_spot"]')
-await p.evaluate(() => document.querySelector('[data-ptz="left"]')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
+// Pressed, then the finger slides off the button before it is lifted: the camera has to stop all the same
+const pad = await p.locator('[data-ptz="left"]').boundingBox()
+await p.mouse.move(pad.x + pad.width / 2, pad.y + pad.height / 2)
+await p.mouse.down()
+await p.waitForTimeout(150)
+await p.mouse.move(pad.x - 120, pad.y - 60, { steps: 3 })
+await p.mouse.up()
 await p.waitForTimeout(200)
 let calls = await p.evaluate(() => window.__homescape.fakeLiveCalls())
-ok(calls.some((c) => c.domain === 'light' && c.data.entity_id === 'light.yard_spot') && calls.some((c) => c.service === 'press' && c.data.entity_id === 'button.yard_ptz_left'), `The camera's own light and turn button work from the window (${calls.map((c) => `${c.domain}.${c.service}`).join(', ')})`)
+const turned = calls.filter((c) => c.service === 'press').map((c) => String(c.data.entity_id).split('_').at(-1))
+ok(calls.some((c) => c.domain === 'light' && c.data.entity_id === 'light.yard_spot') && turned.join() === 'left,stop', `The camera's own light works from the window; it turns while its button is held and stops wherever the finger is lifted (${turned.join(', ')})`)
 
 // --- Small window: the same video goes on; the home can be used; a tap makes it large again ---
 await p.evaluate(() => (document.querySelector('video').dataset.same = '1'))
@@ -146,6 +154,18 @@ ok(next && next !== 'Yard camera' && !(await view()).large, `The arrow key goes 
 await p.evaluate(() => window.__homescape.fakeHome({ camera: { types: ['web_rtc', 'hls'], webrtc: false } }))
 await clickItem('c-hall', 2.25)
 ok((await view()).large === 'Hall camera' && (await status('live', 12000)) && (await p.evaluate(() => Boolean(document.querySelector('img[data-live-video="mjpeg"]')))) && asked.mjpeg > 0, `WebRTC and HLS fail: the picture stream takes over (${asked.mjpeg} requests)`)
+
+// --- Home Assistant was away for a while: the video starts over with the best kind ---
+await p.evaluate(async () => {
+  const H = window.__homescape
+  await H.fakeHome({ camera: { types: ['web_rtc'], webrtc: true } })
+  await H.fakeStatus('lost')
+})
+await p.waitForTimeout(600)
+const frozen = await p.evaluate(() => Boolean(document.querySelector('img[data-live-video="mjpeg"]')))
+await p.evaluate(() => window.__homescape.fakeStatus('ready'))
+const again = await p.waitForSelector('video[data-live-video="webrtc"]', { timeout: 6000 }).then(() => true, () => false)
+ok(frozen && again && (await status('live', 12000)), 'When Home Assistant comes back, the live video starts again by itself')
 await p.keyboard.press('Escape')
 
 // --- Doorbell: someone rings, the picture opens by itself with the lock next to it ---

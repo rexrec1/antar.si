@@ -238,6 +238,17 @@ function savePicture(el: HTMLElement | null, name: string) {
 /** Arrow pad of a camera that turns: a press starts the move, letting go stops it (cameras without a stop button move a step) */
 function PtzPad({ buttons }: { buttons: Partial<Record<PtzMove, HassEntity>> }) {
   const press = (m: PtzMove) => buttons[m] && void toggle(buttons[m])
+  // It stops wherever the finger is lifted, also beside the button or after the window has closed
+  const start = (m: PtzMove) => {
+    press(m)
+    const end = () => {
+      window.removeEventListener('pointerup', end, true)
+      window.removeEventListener('pointercancel', end, true)
+      press('stop')
+    }
+    window.addEventListener('pointerup', end, true)
+    window.addEventListener('pointercancel', end, true)
+  }
   const key = (m: PtzMove, Icon: LucideIcon, label: string, place: string) =>
     buttons[m] && (
       <button
@@ -245,9 +256,9 @@ function PtzPad({ buttons }: { buttons: Partial<Record<PtzMove, HassEntity>> }) 
         data-ptz={m}
         aria-label={label}
         title={label}
-        onPointerDown={() => press(m)}
-        onPointerUp={() => press('stop')}
-        onKeyDown={(e) => e.key === 'Enter' && press(m)}
+        onPointerDown={() => start(m)}
+        onKeyDown={(e) => e.key === 'Enter' && !e.repeat && press(m)}
+        onKeyUp={(e) => e.key === 'Enter' && press('stop')}
         className={`${round} size-11 ${place}`}
       >
         <Icon size={18} />
