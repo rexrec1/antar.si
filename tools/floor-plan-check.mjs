@@ -3442,7 +3442,7 @@ for (const granted of [false, true]) {
   report(broken.failed === 0 && broken.cutRead === 0 && [animated, many, twice].every((file) => file.header === null), `damaged, animated and unusual AVIF and HEIC files are refused safely (${JSON.stringify(broken)})`)
 
   /** What Homescape makes of an SVG: the size and some colors (shares of the image), or the message */
-  const svg = (text, points = []) => tab.evaluate(async ({ text, points }) => {
+  const svg = (text, points = [], page = tab) => page.evaluate(async ({ text, points }) => {
     const { isSvg, svgImage } = await import('/src/model/floorPlanSvg.ts')
     const file = new File([text], 'House.svg'), known = await isSvg(file), start = performance.now()
     try {
@@ -3532,9 +3532,13 @@ for (const granted of [false, true]) {
     'many entities': `<!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa">]>${svgFile(`<text>${'&a;'.repeat(20_000)}</text>`)}`,
     'a huge picture': svgFile(`<image width="9" height="9" href="data:image/png;base64,${hugePng.toString('base64')}"/>`),
   }
+  // How long it takes is measured on an empty page: a slow computer that draws the 3D home would be measured instead
+  const bare = await formatContext.newPage()
+  await bare.route('**/empty.html', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Empty</title>' }))
+  await bare.goto(`${BASE}empty.html`)
   const survived = []
   for (const [name, text] of Object.entries(bombs)) {
-    const made = await svg(text)
+    const made = await svg(text, [], bare)
     if (!/too complex/.test(made.error) || made.ms > 3000) survived.push(`${name}: ${made.error ?? 'opened'} ${Math.round(made.ms ?? 0)} ms`)
   }
   report(!survived.length && !far.length, `SVG files that would hang the browser are refused at once ${survived.join('; ')}`)
@@ -3551,10 +3555,11 @@ for (const granted of [false, true]) {
   const slow = []
   for (const [name, text] of Object.entries(long)) {
     const start = Date.now()
-    await svg(text)
+    await svg(text, [], bare)
     if (Date.now() - start > 8000) slow.push(`${name} ${Date.now() - start} ms`)
   }
   report(!slow.length, `long texts in an SVG never hang the page ${slow.join('; ')}`)
+  await bare.close()
 
   const messages = []
   for (const [name, text, expected] of [
