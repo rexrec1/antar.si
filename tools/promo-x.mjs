@@ -275,12 +275,21 @@ const SHOTS = {
     stage: { panel: true },
     show: ['#side-panel'],
     camera: [
-      [0, 1.9, 4.6, 12.9, 5.3, 0.9, 7.6],
-      [4, 2.7, 4.3, 12.6, 5.3, 0.9, 7.6],
+      [0, 1.9, 4.9, 13.6, 5.25, 0.8, 7.9],
+      [4, 2.7, 4.6, 13.3, 5.25, 0.8, 7.9],
     ],
     before: async (s) => {
+      // The sensor of his phone says that Ethan is in his room, and his computer is on
+      await s.p.evaluate(() => {
+        const h = window.__homescape
+        const room = window.__plan.getState().layout.levels[1].rooms.find((r) => r.id === 'us-u-ethan')
+        const now = new Date().toISOString()
+        h.setEntity({ entity_id: 'sensor.us_ethan_room', state: room.name, attributes: { friendly_name: 'Ethan' }, last_changed: now, last_updated: now })
+      })
+      await s.set('binary_sensor.us_ethan_pc', 'on')
       await s.plan('setLevel', 'us-lvl-1')
       await s.plan('select', { type: 'item', id: 'us-u-ceilingStrip-1' })
+      await s.wait(2)
     },
     touches: [
       {
