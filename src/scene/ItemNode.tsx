@@ -14,10 +14,10 @@ import { isBound } from '@/model/bindings'
 import { cameraIdOf, opensCamera } from '@/model/cameras'
 import { localDomain, toggleLocal } from '@/model/localDevices'
 import { CATALOG, isLightKind, sizeOf, SOLAR_LIGHT } from '@/model/catalog'
-import { backOnWall, doorSides, HALF_WALL_H, isAperture, isOutdoor, openingOnHalfWall, snap, wallSnap } from '@/model/geometry'
+import { backOnWall, doorSides, HALF_WALL_H, isAperture, isOutdoor, openingOnHalfWall, roomAt, snap, WALL_H, wallSnap } from '@/model/geometry'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
-import { APPLIANCE_STACK, checkItem, FREE_SNAP, FREESTANDING, isWallMounted, snapsToWall, STACKABLE, surfaceAt, wallTop } from '@/model/rules'
+import { APPLIANCE_STACK, checkItem, FREE_SNAP, FREESTANDING, isWallMounted, snapsToWall, STACKABLE, surfaceAt, wallSpan, wallTop } from '@/model/rules'
 import { stairsWallRuns } from '@/model/stairs'
 import { counterSink } from '@/model/counter'
 import { carryPatches, containerOf, contentsOf, DRAWER_SLIDE, interiorOf, OPENS, shelfAt, toLocal } from '@/model/containers'
@@ -32,12 +32,15 @@ import { pointAt, quickTarget, useQuick } from '@/ui/quickState'
 import { quickObjects } from './hoverTargets'
 import { ItemSelection } from './Selection'
 import { OFF_VISUAL, type Visual } from './kit/visual'
+import { useWallHeight } from './kit/wallHeight'
 import { binsDebug, useBinOpen, useBins } from './bins'
 
 const UP = new THREE.Vector3(0, 1, 0)
 const plane = new THREE.Plane(UP, 0)
 /** Cabinets whose drawer slides out when opened (the others swing a door) */
 const DRAWER_KINDS: Item['kind'][] = ['dresser', 'drawerUnit', 'nightstand']
+/** Decoration on a wall: it goes with its wall when that is cut away, instead of hanging in the air with its back to the camera */
+const HUNG: Item['kind'][] = ['painting', 'mirror', 'whiteboard', 'pegboard', 'toolWall', 'wallClock']
 const hit = new THREE.Vector3()
 
 interface Props {
@@ -70,6 +73,25 @@ export const ItemNode = memo(ItemNodeImpl, (a, b) => {
   return a.related.length === b.related.length && a.related.every((e, i) => e === b.related[i])
 })
 
+/** Shows what hangs on a wall as long as the wall reaches its middle */
+function OnWall({ wall, interior, middle, always, children }: { wall: React.RefObject<THREE.Group | null>; interior: boolean; middle: number; always: boolean; children: React.ReactNode }) {
+  const group = useRef<THREE.Group>(null)
+  const height = useRef(WALL_H)
+  const show = () => {
+    if (group.current) group.current.visible = always || height.current > middle
+  }
+  useEffect(show)
+  useWallHeight(wall, interior, WALL_H, (h) => {
+    height.current = h
+    show()
+  })
+  return (
+    <group ref={group} name="on-wall">
+      {children}
+    </group>
+  )
+}
+
 function ItemNodeImpl({ item, entity, related, night, levelId, still = false, drop = 0 }: Props) {
   const Comp = KIT[item.kind]
   // The item's floor (the active floor when not given)
@@ -85,9 +107,11 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   // When an outdoor area (garden, porch) is behind it, it is in an exterior wall (same as geometry.ts > wallRuns and
   // roomLights): when facing the camera it is cut with its wall, otherwise a garden-facing window or door would stay full
   // height above the cut wall.
+  const hung = HUNG.includes(item.kind)
   const interior = useLayout((s) => {
-    if (!isAperture(item.kind)) return false
-    const back = doorSides(item, lvOf(s)?.rooms ?? []).back
+    if (!isAperture(item.kind) && !hung) return false
+    const rooms = lvOf(s)?.rooms ?? []
+    const back = hung ? roomAt(rooms, item.x - Math.sin(item.rot) * 0.4, item.z - Math.cos(item.rot) * 0.4) : doorSides(item, rooms).back
     return Boolean(back && !isOutdoor(back))
   })
   // A kitchen cabinet or appliance standing away from a wall (an island): the counter draws no wall cabinets then
@@ -389,7 +413,16 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
           if (!edit) useQuick.getState().leave()
         }}
       >
-        <group ref={ride}>{model}</group>
+        <group ref={ride}>
+          {hung ? (
+            // In Edit, and with something of Home Assistant bound to it, it always shows: it can be pressed
+            <OnWall wall={outer} interior={interior} middle={(wallSpan(item)[0] + wallSpan(item)[1]) / 2} always={edit || isBound(item)}>
+              {model}
+            </OnWall>
+          ) : (
+            model
+          )}
+        </group>
       </group>
       <ItemSelection item={item} mode={single ? 'single' : inMulti ? 'multi' : (hover && interactive && !busy()) || aimed ? 'hover' : 'none'} bad={bad} target={inner} frame={outer} />
     </group>

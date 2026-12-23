@@ -1,17 +1,17 @@
 import { useFrame, useThree, type ThreeElements } from '@react-three/fiber'
-import { useContext, useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { deviceClass, domainOf, isActive, lightColor, lightLevel, num } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
 import { GARAGE_DOOR, gardenLightDimensions, gardenLightScale } from '@/model/catalog'
-import { APERTURE_INSET, WALL_CUT_H, WALL_H, WALL_INNER_H, WALL_T } from '@/model/geometry'
+import { APERTURE_INSET, WALL_H, WALL_INNER_H, WALL_T } from '@/model/geometry'
 import { U_FLIGHT, U_GAP, U_LANDING, U_SIZE, wallSides } from '@/model/stairs'
-import { roofView, useView } from '../camera'
+import { useView } from '../camera'
 import { markShadows } from '../frame'
 import { charges, entitiesOf, useMotor } from './common'
-import { Glow, LightBeam, Mist, Shine, Spin, useAmbient, useEased, useLitMaterial, useWaterClock, useWhole, WholeCtx } from './effects'
+import { Glow, LightBeam, Mist, Shine, Spin, useAmbient, useEased, useLitMaterial, useWaterClock } from './effects'
 import { C, shadeOf } from './palette'
 import { FenceHedge } from './plants'
 import { Ball, Box, Cyl, mat, rng } from './primitives'
@@ -19,6 +19,7 @@ import { panelGeometry, solarMaterial } from './solar'
 import { pane, waterMaterial } from './surface'
 import { glowTexture, pegboardTexture, pixelTexture, rgb01, washTexture, woodGrainTexture } from './textures'
 import { gainOf, type Visual } from './visual'
+import { useWallHeight } from './wallHeight'
 
 /*
  * Garden, balcony, garage and building items (plants are in plants.tsx, cars in car.tsx): garden lamp, string lights,
@@ -2033,41 +2034,6 @@ function garageState(v: Visual) {
   if (pos != null) return { f: Math.min(1, Math.max(0, pos / 100)), moving }
   if (cover && (cover.state === 'open' || cover.state === 'opening')) return { f: 1, moving }
   return { f: v.on || v.related.some((e) => isContact(e) && isActive(e)) ? 1 : 0, moving }
-}
-
-const _wp = new THREE.Vector3()
-const _wd = new THREE.Vector3()
-
-/** Wall height (same rule as devices.tsx > useWallHeight): low for interior walls and in plan view, cut down on an exterior wall facing the camera. */
-function useWallHeight(ref: React.RefObject<THREE.Group | null>, interior: boolean, full: number, apply: (h: number) => void) {
-  const h = useRef(full)
-  const whole = useContext(WholeCtx)
-  const invalidate = useThree((s) => s.invalidate)
-  const innerFull = useView((s) => s.innerWalls === 'full')
-  useEffect(() => invalidate(), [interior, innerFull, invalidate])
-  useWhole(h, full, apply)
-  useFrame((state, dt) => {
-    const g = ref.current
-    if (!g) return
-    let target = full
-    // Full height in walk mode and while the roof is down (same as RoomMesh > Wall)
-    if (whole || useView.getState().fps || roofView.covered) target = full
-    else if (useView.getState().plan) target = WALL_INNER_H
-    else if (interior) target = innerFull ? full : WALL_INNER_H
-    else {
-      g.getWorldPosition(_wp)
-      g.getWorldDirection(_wd)
-      const dx = state.camera.position.x - _wp.x
-      const dz = state.camera.position.z - _wp.z
-      if ((-_wd.x * dx - _wd.z * dz) / (Math.hypot(dx, dz) || 1) > 0.2) target = WALL_CUT_H
-    }
-    const d = target - h.current
-    if (Math.abs(d) < 0.001) return
-    h.current += d * Math.min(1, dt * 8)
-    apply(h.current)
-    markShadows(1)
-    state.invalidate()
-  })
 }
 
 /**

@@ -10,9 +10,14 @@
   Every member of the family looks different.
 - **Teenagers**: in the household everyone can now be a woman, a man, a teenage girl or a teenage boy. Teenagers are a little
   smaller than the grown-ups and dress like teenagers. Teenagers walk by on the street too.
+- **People move like people**: they go through the house and not around it, squeeze past furniture that stands close, never walk
+  through a wall or a wardrobe, and stand where there is room. A car in its parking space, a parcel or the cat's feeder no
+  longer counts as somebody at home.
 - **A real winter**: while your weather entity reports snow, it settles on the lawn, the trees, the cars and the roof, while
   paths and roads stay half cleared; rain darkens the ground and leaves puddles. In Edit the garden keeps its colors.
-- **Softer lamps**: warm white looks like a lamp now and no longer orange.
+- **Softer lamps**: warm white looks like a lamp now and no longer orange, the light under a spot fades softly into the room, and
+  a kitchen full of lamps keeps its colors instead of turning white. What stands below a ceiling spot can be pressed again.
+- **Nothing hangs in the air**: a picture, a mirror or a clock goes with its wall when that is lowered to show the room.
 - **Install with one press**: the button on the project's page opens your own Home Assistant right at the app, ready to install.
   The same button is on the demo page and in the settings of an app that is not connected yet.
 - **Installed in seconds**: Home Assistant downloads the ready-made app instead of building it for minutes on your device.

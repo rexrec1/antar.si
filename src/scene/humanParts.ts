@@ -151,6 +151,25 @@ function sheet(g: NonNullable<Part['grid']>, far: boolean): Solid & { col: Rgb[]
   return { pos: new Float32Array(pos), nor: new Float32Array(nor), idx: new Uint32Array(idx), col }
 }
 
+/** Every point takes on half of what its neighbors have (k numbers a point): with few points a dark or a crooked one would show as a blot */
+function soften(v: Float32Array, k: number, idx: Uint32Array) {
+  const sum = new Float32Array(v.length)
+  const count = new Uint16Array(v.length / k)
+  for (let t = 0; t < idx.length; t++) {
+    const [a, b] = [idx[t], idx[t % 3 === 2 ? t - 2 : t + 1]]
+    count[a]++
+    count[b]++
+    for (let j = 0; j < k; j++) {
+      sum[a * k + j] += v[b * k + j]
+      sum[b * k + j] += v[a * k + j]
+    }
+  }
+  for (let i = 0; i < v.length; i++) {
+    const c = count[Math.floor(i / k)]
+    if (c) v[i] = (v[i] + sum[i] / c) / 2
+  }
+}
+
 export function sculptParts(parts: readonly Part[], far: boolean): BodyMesh {
   const live = parts.filter((p) => !(far && p.near))
   const all = live.filter((p) => p.blobs).flatMap(neighbor)
@@ -172,6 +191,9 @@ export function sculptParts(parts: readonly Part[], far: boolean): BodyMesh {
     const n = solid.pos.length / 3
     const start = pos.length / 3
     const hidden = new Uint8Array(n)
+    const shades = new Float32Array(n)
+    const paints: Rgb[] = []
+    if (far && part.lock) soften(solid.nor, 3, solid.idx)
     const finish = [part.rough, part.sheen ?? 0, PATTERNS[part.pattern ?? 'none'] / 8, part.skin ? 1 : 0].map((v) => Math.round(clamp(v) * FULL))
     for (let i = 0; i < n; i++) {
       const q: V3 = [solid.pos[i * 3], solid.pos[i * 3 + 1], solid.pos[i * 3 + 2]]
@@ -179,18 +201,14 @@ export function sculptParts(parts: readonly Part[], far: boolean): BodyMesh {
       if (part.facing) m = part.facing(q, m)
       const p: V3 = [o[0] + s * (ca * q[0] - sa * q[1]), o[1] + s * (sa * q[0] + ca * q[1]), o[2] + s * q[2]]
       const v: V3 = [ca * m[0] - sa * m[1], sa * m[0] + ca * m[1], m[2]]
-      let c = painted ? painted.col[i] : typeof part.paint === 'function' ? part.paint(q, m) : part.paint
+      paints.push(painted ? painted.col[i] : typeof part.paint === 'function' ? part.paint(q, m) : part.paint)
       if (!painted || part.on) {
         const own = part.on ?? part
         if (!painted && nearest(all, p[0], p[1], p[2], 0.02, own) < -HIDDEN) hidden[i] = 1
-        let shade = 0
-        for (const [h, k] of SHADE) shade += k * clamp((h - nearest(shading, p[0] + v[0] * h, p[1] + v[1] * h, p[2] + v[2] * h, h)) / h)
-        // Light that finds its way into a fold of skin is red
-        c = part.skin ? [c[0] * (1 - shade * 0.62), c[1] * (1 - shade * 0.78), c[2] * (1 - shade * 0.8)] : dim(c, 1 - shade * 0.92)
+        for (const [h, k] of SHADE) shades[i] += k * clamp((h - nearest(shading, p[0] + v[0] * h, p[1] + v[1] * h, p[2] + v[2] * h, h)) / h)
       }
       pos.push(p[0], p[1], p[2])
       nor.push(v[0], v[1], v[2], 0)
-      col.push(c[0], c[1], c[2])
       if (part.lock) {
         const [across, along, [x, y, z], wide = 1] = part.lock(q, m)
         fin.push(Math.round(clamp(across) * FULL), Math.round(clamp(along) * FULL), finish[2], 0)
@@ -214,6 +232,12 @@ export function sculptParts(parts: readonly Part[], far: boolean): BodyMesh {
       }
       bone[(start + i) * 4] = held[0]?.[0] ?? 0
       share[(start + i) * 4] = left
+    }
+    if (far) for (let pass = 0; pass < 2; pass++) soften(shades, 1, solid.idx)
+    for (let i = 0; i < n; i++) {
+      const [c, shade] = [paints[i], shades[i]]
+      // Light that finds its way into a fold of skin is red
+      col.push(...(part.skin ? [c[0] * (1 - shade * 0.62), c[1] * (1 - shade * 0.78), c[2] * (1 - shade * 0.8)] : dim(c, 1 - shade * 0.92)))
     }
     const from = idx.length
     for (let t = 0; t < solid.idx.length; t += 3) {

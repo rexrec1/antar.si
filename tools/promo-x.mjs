@@ -164,7 +164,7 @@ ${css}`,
     // The build bar draws a picture of every card first: until all the cards one sees have theirs
     await hook('setMode', 'edit')
     await p.waitForFunction(() => window.__plan.getState().mode === 'edit')
-    await p.waitForFunction(() => [...document.querySelectorAll('[data-wheel-row="cards"] > *')].slice(0, 15).every((card) => card.querySelector('img')), null, { timeout: 300_000 })
+    await p.waitForFunction(() => [...document.querySelectorAll('[data-wheel-row="cards"] > *')].slice(0, 15).every((card) => card.querySelector('img')), null, { timeout: 1_500_000 })
   }
   // People take their places, their shapes are made
   await p.waitForTimeout(3000)
@@ -229,6 +229,15 @@ ${css}`,
       await s.step(true)
     }
   }
+  /** Somebody large in the picture has a finer shape, made in the background when it is first needed: look at everybody once and wait for it */
+  s.visit = async () => {
+    for (const q of (await hook('people')).persons) {
+      if (q.pose === 'away') continue
+      await s.look([q.x + 1, 1.5, q.z + 1.5, q.x, 1.1, q.z])
+      await s.step(true)
+    }
+    for (let i = 0; i < 240 && (await p.evaluate(() => window.__shapes())); i++) await new Promise((r) => setTimeout(r, 500))
+  }
   s.lights = (on, ids) => Promise.all(ids.map((id) => s.call('light', on ? 'turn_on' : 'turn_off', `light.us_${id}`)))
   /** Where something is on the screen: a point of the home [x, y, z], an element, or worked out */
   s.at = async (to) => {
@@ -280,8 +289,14 @@ async function record(browser, id, file) {
   const shot = SHOTS[id]
   const s = await openStage(browser, { ...shot.stage, css: `${(shot.show ?? []).map((q) => `body[data-bare] ${q},body[data-bare] ${q} *{visibility:visible}`).join('\n')}\n${shot.css ?? ''}` })
   await s.p.evaluate((x) => document.body.toggleAttribute('data-bare', x), !shot.whole)
+  await s.visit()
   if (shot.camera) await s.look(curve(shot.camera, 0))
   await shot.before?.(s)
+  if (shot.camera) {
+    // Whoever has come meanwhile
+    await s.visit()
+    await s.look(curve(shot.camera, 0))
+  }
   await s.pass(shot.rest ?? 0.5)
   const tmp = file.replace('.mp4', '.tmp.mp4')
   const args = ['-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(FPS / EVERY), '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '10', '-pix_fmt', 'yuv420p', tmp]

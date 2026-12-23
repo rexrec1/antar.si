@@ -100,7 +100,7 @@ export default function HumanLab() {
   const q = query()
   const all = q.get('is') as Activity | null
   const looks = q.get('looks') as keyof typeof ALL_LOOKS | 'all' | null
-  const rows: Look[][] = looks === 'all' ? Object.values(ALL_LOOKS) : looks ? [ALL_LOOKS[looks]] : [Object.values(ALL_LOOKS).map((l) => l[Number(q.get('n') ?? 0)])]
+  const rows: Look[][] = looks === 'all' ? Object.values(ALL_LOOKS) : looks ? [ALL_LOOKS[looks]] : [Object.values(ALL_LOOKS).map((l) => l[Number(q.get('n') ?? 0) % l.length])]
   const n = rows[0].length
   const gap = q.has('lie') ? 1.2 : looks ? 0.8 : GAP
   const at = (i: number) => (i - (n - 1) / 2) * gap

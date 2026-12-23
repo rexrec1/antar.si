@@ -1,13 +1,12 @@
 import { Billboard } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useContext, useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { deviceClass, domainOf, isActive, lightColor, lightLevel, num } from '@/ha/derive'
 import { isSocketEntity, SOCKET_DOMAINS, socketCount } from '@/model/bindings'
 import { isSashMotor, isSashSensor, sashesOpen } from '@/model/sashes'
 import { BEAM, consoleModel, hingedDoorWidth, OPENING_DOOR_H, OPENING_FULL_H, OUTER_SHADE_COLOR, STRIP_PITCH, STRIP_WALL_Y, stripWidth, WALL_OPENING, WINDOW_BOTTOM, windowSize } from '@/model/catalog'
-import { APERTURE_INSET, inRoom, roomAt, WALL_CUT_H, WALL_H, WALL_IN, WALL_INNER_H, wallRuns, HALF_WALL_H, type Side } from '@/model/geometry'
-import { roofView } from '../camera'
+import { APERTURE_INSET, inRoom, roomAt, WALL_H, WALL_IN, WALL_INNER_H, wallRuns, HALF_WALL_H, type Side } from '@/model/geometry'
 import { addMarks } from '../cameraFeed'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import type { Room } from '@/model/types'
@@ -15,7 +14,7 @@ import { useView } from '../camera'
 import { doorKey, useDoorTraffic } from '../doorTraffic'
 import { markShadows } from '../frame'
 import { entitiesOf, useRecent } from './common'
-import { Airflow, Glow, LightBeam, Mist, MusicNotes, Spin, StripGlow, useAmbient, useEased, useLitMaterial, useWhole, Wash, WholeCtx } from './effects'
+import { Airflow, Glow, LightBeam, Mist, MusicNotes, Spin, StripGlow, useAmbient, useEased, useLitMaterial, Wash } from './effects'
 import { C } from './palette'
 import { bandGlowTexture, glowTexture, siriTexture, softRectTexture, woodGrainTexture } from './textures'
 import { Sconce } from './lamps'
@@ -25,6 +24,7 @@ import { pane } from './surface'
 import { gainOf, monitorOn, type Visual } from './visual'
 import { useFilm } from './film'
 import { useScreen } from './screens'
+import { useWallHeight } from './wallHeight'
 
 /*
  * Lights, devices, sensors, doors and windows. All built in code, all showing their state.
@@ -1194,43 +1194,6 @@ export function VibrationSensor({ v }: P) {
  */
 const EDGE_Z = -APERTURE_INSET
 const FULL_H = 2.23
-const _p = new THREE.Vector3()
-const _d = new THREE.Vector3()
-
-/** How tall the wall around a door/window is: low for interior walls and in plan view, cut on outer walls facing the camera. */
-function useWallHeight(ref: React.RefObject<THREE.Group | null>, interior: boolean, apply: (h: number) => void) {
-  const h = useRef(FULL_H)
-  const whole = useContext(WholeCtx)
-  const invalidate = useThree((s) => s.invalidate)
-  const innerFull = useView((s) => s.innerWalls === 'full')
-  useEffect(() => invalidate(), [interior, innerFull, invalidate])
-  useWhole(h, FULL_H, apply)
-  useFrame((state, dt) => {
-    const { camera } = state
-    const g = ref.current
-    if (!g) return
-    let target = FULL_H
-    // Full height in walk mode and while the roof is down (same as RoomMesh > Wall; otherwise the wall is full height but
-    // the window stays at the cut height and disappears)
-    if (whole || useView.getState().fps || roofView.covered) target = FULL_H
-    else if (useView.getState().plan) target = WALL_INNER_H
-    else if (interior) target = innerFull ? FULL_H : WALL_INNER_H
-    else {
-      g.getWorldPosition(_p)
-      g.getWorldDirection(_d) // local +z: into the room; the outer normal is the opposite
-      const dx = camera.position.x - _p.x
-      const dz = camera.position.z - _p.z
-      if ((-_d.x * dx - _d.z * dz) / (Math.hypot(dx, dz) || 1) > 0.2) target = WALL_CUT_H
-    }
-    const d = target - h.current
-    if (Math.abs(d) < 0.001) return
-    h.current += d * Math.min(1, dt * 8)
-    apply(h.current)
-    // Request frames and shadows until the transition ends (on demand rendering).
-    markShadows(1)
-    state.invalidate()
-  })
-}
 
 /**
  * Flips the leaf to its hinge side (x mirror) and swing direction (z mirror about the wall line).
@@ -1307,7 +1270,7 @@ function WallOpening({ v }: P) {
   const H = Math.min(OPENING_FULL_H, v.opts.len2 ?? OPENING_DOOR_H)
   const half = H <= HALF_WALL_H + 0.005
   const full = H >= OPENING_FULL_H - 0.005 || half
-  useWallHeight(root, v.interior, (h) => {
+  useWallHeight(root, v.interior, FULL_H, (h) => {
     // Standing walls: the whole casing; a low or cut wall takes the casing down with it
     const top = h >= FULL_H - 0.001 ? H : Math.min(H, h)
     if (tall.current) tall.current.scale.y = Math.max(0.01, top / H)
@@ -1373,7 +1336,7 @@ function SlidingDoor({ v }: P) {
     },
     W,
   )
-  useWallHeight(root, v.interior, (h) => {
+  useWallHeight(root, v.interior, FULL_H, (h) => {
     if (tall.current) tall.current.scale.y = Math.max(0.02, h / FULL_H)
   })
   const alu = mat(ALU)
@@ -1423,7 +1386,7 @@ function HingedDoor({ v }: P) {
   const passing = useDoorTraffic((s) => (v.at ? Boolean(s.open[doorKey(v.at.x, v.at.z)]) : false))
   const leaf = useEased(open || passing ? -Math.PI / 2 + 0.08 : 0)
   const lockLight = useLitMaterial('#8d8f93', Boolean(lock), lock === 'locked' ? C.alarm : lock === 'jammed' ? C.warn : C.ok, 1, 2)
-  useWallHeight(root, v.interior, (h) => {
+  useWallHeight(root, v.interior, FULL_H, (h) => {
     if (tall.current) tall.current.scale.y = Math.max(0.02, h / FULL_H)
   })
   const front = !v.interior
@@ -1800,7 +1763,7 @@ export function Window({ v }: P) {
   // Each sash of a double window: half the glass, less the gap in the middle
   const hw = gw / 2 - 0.002
   // With a low wall the window is hidden; a thin line on top of the low wall stands in for it (floor plan mark).
-  useWallHeight(root, v.interior, (h) => {
+  useWallHeight(root, v.interior, FULL_H, (h) => {
     const low = h < 1.2
     if (full.current) full.current.visible = !low
     if (glyph.current) {

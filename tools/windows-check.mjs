@@ -87,6 +87,32 @@ await p.screenshot({ path: 'shots/windows-before.png' })
   await settle()
 }
 
+// --- A picture goes with its wall when that is cut away (it would hang in the air, its back to the camera); in Edit it stays ---
+{
+  await p.evaluate(() => {
+    const s = window.__homescape.getState().layout
+    const l = JSON.parse(JSON.stringify(s.layout))
+    l.levels[0].items.push({ id: 'p-front', kind: 'painting', x: 2.5, z: 3.915, rot: Math.PI }, { id: 'p-back', kind: 'painting', x: 2.5, z: 0.085, rot: 0 })
+    s.setLayout(l)
+  })
+  const shown = () => p.evaluate(async () => (await Promise.all(['p-front', 'p-back'].map((id) => window.__homescape.itemObject(id)))).map((o) => o.parts['on-wall'].visible))
+  await settle()
+  const edit = await shown()
+  await p.evaluate(() => (window.__homescape.setMode('view'), window.__homescape.focusRoom('living')))
+  await p.waitForFunction(async () => (await window.__homescape.roof()).lid === 0 && !(await window.__homescape.itemObject('p-front')).parts['on-wall'].visible, null, { timeout: 20_000 }).catch(() => {})
+  const view = await shown()
+  ok(edit.every(Boolean) && !view[0] && view[1], `A picture on the wall that is cut away is hidden, the one on the back wall stays (in Edit ${edit.join(', ')}, in View ${view.join(', ')})`)
+  await p.evaluate(() => {
+    const s = window.__homescape.getState().layout
+    s.setMode('edit')
+    s.deleteItem('p-front')
+    s.deleteItem('p-back')
+    s.select(null)
+    window.__homescape.focusRoom('living')
+  })
+  await settle()
+}
+
 // --- The window card: Opens / Fixed, with hinge and direction while it opens ---
 await p.evaluate(() => window.__homescape.select({ type: 'item', id: 'w-fixed' }))
 await p.waitForSelector('#window-fixed')

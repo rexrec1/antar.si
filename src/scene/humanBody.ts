@@ -69,7 +69,7 @@ const topBind =
   ([x, y, z]) => {
     const a = step(-0.045, 0.04, body(x, y, z) - sleeve(-Math.abs(x), y, z))
     const s = x < 0 ? 'N' : 'P'
-    if (a <= 0) return trunk(y)
+    if (a <= 0) return hemBind([x, y, z], [x, y, z])
     const out = trunk(y, (1 - a) * (1 - a))
     out.push(w(`halfArm${s}`, 2 * a * (1 - a)))
     const e = step(ARM.upper - 0.055, ARM.upper + 0.055, along(S, x, y))
@@ -87,6 +87,13 @@ const legBind: Part['bind'] = ([x, y]) => {
   const t = step(HIP_Y + 0.055, HIP_Y - 0.12, y) * mix(0.35, 1, side)
   if (y > HIP_Y - 0.2) return joint('hips', `halfHip${s}`, `thigh${s}`, t)
   return joint(`thigh${s}`, `halfKnee${s}`, `knee${s}`, step(KNEE + 0.06, KNEE - 0.06, y))
+}
+
+/** The part of a top that hangs over the trousers: it gives way to the thigh that moves below it */
+const hemBind: Part['bind'] = ([x, y]) => {
+  if (y > HIP_Y + 0.03) return trunk(y)
+  const s = x < 0 ? 'N' : 'P'
+  return joint('hips', `halfHip${s}`, `thigh${s}`, 0.62 * step(HIP_Y + 0.03, HIP_Y - 0.12, y) * mix(0.35, 1, step(0, 0.05, Math.abs(x))))
 }
 
 /** Hand and forearm in the space of the right arm (shoulder at 0, down to the fingers) */
@@ -248,7 +255,7 @@ function headParts(look: Look, fig: Figure, S: V3): Part[] {
   const lightHair = hair[0] + hair[1] + hair[2] > 0.9
   parts.push({
     blobs: [strand(onFace(face, [[-0.0155, 0.1297], [-0.0335, 0.1336 + soft], [-0.0545, 0.1264]], 0.0008), [b * 0.9, b, b * 0.55], { k: 0.002, n: 4 })],
-    cell: 0.0024, far: 0.0075, paint: dim(hair, lightHair ? 0.5 : 0.62), rough: 0.8, place, twin: true, bind: only('head'),
+    cell: 0.0024, far: 0.0042, paint: dim(hair, lightHair ? 0.5 : 0.62), rough: 0.8, place, twin: true, bind: only('head'),
   })
 
   if (thick) {
@@ -274,7 +281,7 @@ function headParts(look: Look, fig: Figure, S: V3): Part[] {
         limb([-0.0115, gy + 0.005, gz + 0.0015], [0.0115, gy + 0.005, gz + 0.0015], rim * 0.9, rim * 0.9, 0.002),
         ...both(strand([[0.0615, gy + 0.005, gz - 0.002], [0.0805, gy + 0.005, 0.054], [0.088, gy + 0.003, -0.004], [0.0875, gy - 0.011, -0.02]], [rim, rim, rim, rim], { k: 0.002, n: 3 })),
       ],
-      cell: 0.0029, far: 0.0075, paint: rgb(look.glasses), rough: 0.3, place, bind: only('head'),
+      cell: 0.0029, far: 0.0048, paint: rgb(look.glasses), rough: 0.3, place, bind: only('head'),
     })
   }
   if (look.earrings) parts.push({ blobs: [ring([-0.0885, 0.0525, -0.012], 0.0085, 0.0085, 0.0017, 0, [Math.PI / 2, 0, 0])], cell: 0.0021, near: true, paint: rgb(look.earrings), rough: 0.25, place, twin: true, bind: only('head') })
@@ -552,17 +559,33 @@ function band(d: Dist, r: (f: number) => number, wide: number, lift: number): Bl
 }
 const collarBind: Part['bind'] = ([, y]) => [w('chest', 1 - 0.35 * step(1.35, 1.42, y)), w('neck', 0.35 * step(1.35, 1.42, y))]
 
+/** How the top hangs, by its style; under a jacket it is a little longer in front */
+function topEase({ top: { style }, over }: Look, g: Figure): Ease {
+  if (style === 'knit') return { hem: g.hem, hip: 0.0165, waist: 0.036, ribs: 0.027, pits: 0.019, arm: 0.019 }
+  if (style === 'hoodie' || style === 'sweat') return { hem: g.hem + 0.004, hip: 0.016, waist: 0.034, ribs: 0.025, pits: 0.018, arm: 0.018 }
+  if (style === 'roll') return { hem: g.hem - 0.01, hip: 0.0125, waist: 0.013, ribs: 0.008, pits: 0.006, arm: 0.008 }
+  return { hem: g.hem - (over ? 0.02 : 0.005), hip: 0.01, waist: 0.02, ribs: 0.013, pits: 0.009, arm: over ? -0.012 : 0.013 }
+}
+function overEase({ over }: Look, g: Figure): Ease {
+  const style = over?.style
+  const short = style === 'bomber' || style === 'denim'
+  return { hem: short ? g.hem + 0.012 : g.hem - (style === 'cardigan' ? 0.09 : style === 'blazer' ? 0.075 : 0.045), hip: short ? 0.02 : 0.025, waist: style === 'bomber' ? 0.044 : 0.034, ribs: 0.026, pits: 0.0195, arm: style === 'bomber' || style === 'cardigan' ? 0.0195 : 0.0155 }
+}
+/** The lower edge of the top (its ribbed hem included) and of what is worn open over it */
+const RIBS = 0.034
+function hemsOf(look: Look, g: Figure): [top: number, over: number] {
+  const { style } = look.top
+  const top = topEase(look, g).hem - (style === 'knit' || style === 'hoodie' || style === 'sweat' ? RIBS : 0)
+  return [top, look.over ? overEase(look, g).hem - (look.over.style === 'bomber' ? RIBS : 0) : top]
+}
+
 function topParts(look: Look, g: Figure, S: V3): Part[] {
   const { style, color, accent, stripes } = look.top
   const c = rgb(color)
   const rib = dim(c, 0.9)
   const loose = style === 'knit' || style === 'hoodie' || style === 'sweat'
   const covered = Boolean(look.over)
-  const e: Ease =
-    style === 'knit' ? { hem: g.hem, hip: 0.0165, waist: 0.036, ribs: 0.027, pits: 0.019, arm: 0.019 }
-    : style === 'hoodie' || style === 'sweat' ? { hem: g.hem + 0.004, hip: 0.016, waist: 0.034, ribs: 0.025, pits: 0.018, arm: 0.018 }
-    : style === 'roll' ? { hem: g.hem - 0.01, hip: 0.0125, waist: 0.013, ribs: 0.008, pits: 0.006, arm: 0.008 }
-    : { hem: g.hem - (covered ? 0.02 : 0.005), hip: 0.01, waist: 0.02, ribs: 0.013, pits: 0.009, arm: covered ? -0.012 : 0.013 }
+  const e = topEase(look, g)
   const long = style !== 'tee'
   const body = trunkShape(g, S, e)
   const cuff = ARM.upper + ARM.fore - (loose ? 0.026 : 0.012)
@@ -574,32 +597,33 @@ function topParts(look: Look, g: Figure, S: V3): Part[] {
   // The collar of a roll neck closes the opening
   const holes = style === 'roll' ? [] : [hole]
   const blobs = [...body, ...right.flatMap(both), ...holes]
-  // Under an open jacket the sleeves of the tee do not show: they would only push through
-  const shown = covered ? [...body, ...holes, carve({ c: [0, 1.3, 0], r: FAR_AWAY, k: 0, d: (x, y) => Math.max(1.13 - y, 0.1 - (style === 'roll' ? 0 : 0.034) * step(1.13, 1.25, y) - Math.abs(x)) }, 0.01)] : blobs
+  // Under an open jacket the sleeves of the tee and the back of its neck do not show: they would only push through
+  const under: Dist = (x, y, z) => Math.min(Math.max(1.13 - y, 0.1 - (style === 'roll' ? 0 : 0.034) * step(1.13, 1.25, y) - Math.abs(x)), Math.max(1.2 - y, z + 0.035))
+  const shown = covered ? [...body, ...holes, carve({ c: [0, 1.3, 0], r: FAR_AWAY, k: 0, d: under }, 0.01)] : blobs
   const dBody = distance(body)
   const bind = topBind(S, dBody, distance(right))
   const lines = accent ? rgb(accent) : c
   const paint: Part['paint'] = stripes
     ? (p) => (p[1] < 1.29 && Math.sin((p[1] + Math.max(0, Math.abs(p[0]) - 0.15) * 0.45) * 200) > 0.35 ? lines : c)
     : cloth(c)
-  const parts: Part[] = [{ blobs: shown, cell: stripes ? 0.0105 : covered || style === 'tee' ? 0.0122 : 0.016, far: 0.034, paint, rough: 0.92, sheen: loose ? 1 : 0.6, relief: covered ? undefined : folds(loose ? 0.003 : 0.0018), bind, pattern: style === 'knit' || style === 'roll' ? 'knit' : undefined }]
-  const collar = (wide: number, lift: number): Part => ({ blobs: [band(dBody, r, wide, lift)], cell: 0.0062, far: 0.02, paint: rib, rough: 0.92, sheen: 0.7, bind: collarBind, pattern: 'rib' })
+  const parts: Part[] = [{ blobs: shown, cell: stripes ? 0.0105 : covered || style === 'tee' ? 0.0122 : 0.016, far: 0.0225, paint, rough: 0.92, sheen: loose ? 1 : 0.6, relief: covered ? undefined : folds(loose ? 0.003 : 0.0018), bind, pattern: style === 'knit' || style === 'roll' ? 'knit' : undefined }]
+  const collar = (wide: number, lift: number): Part => ({ blobs: [band(dBody, r, wide, lift)], cell: 0.0062, far: 0.011, paint: rib, rough: 0.92, sheen: 0.7, bind: collarBind, pattern: 'rib' })
   if (style === 'roll') {
     const n = g.neck
     parts.push({
-      blobs: [column([{ y: 1.33, rx: n + 0.03, rz: n + 0.028, z: -0.004 }, { y: 1.352, rx: n + 0.0145, rz: n + 0.0145, z: -0.006 }, { y: 1.385, rx: n + 0.0105, rz: n + 0.0105, z: -0.009 }, { y: 1.412, rx: n + 0.0115, rz: n + 0.0115, z: -0.011 }], { round: 0.007 })],
-      cell: 0.0088, far: 0.02, paint: rib, rough: 0.92, sheen: 0.7, bind: ([, y]) => [w('chest', 1 - step(1.34, 1.41, y) * 0.8), w('neck', step(1.34, 1.41, y) * 0.8)], pattern: 'rib',
+      blobs: [column([{ y: 1.33, rx: n + (covered ? 0.016 : 0.03), rz: n + (covered ? 0.014 : 0.028), z: -0.004 }, { y: 1.352, rx: n + 0.0145, rz: n + 0.0145, z: -0.006 }, { y: 1.385, rx: n + 0.0105, rz: n + 0.0105, z: -0.009 }, { y: 1.412, rx: n + 0.0115, rz: n + 0.0115, z: -0.011 }], { round: 0.007 })],
+      cell: 0.0088, far: 0.0145, paint: rib, rough: 0.92, sheen: 0.7, bind: ([, y]) => [w('chest', 1 - step(1.34, 1.41, y) * 0.8), w('neck', step(1.34, 1.41, y) * 0.8)], pattern: 'rib',
     })
   } else if (style === 'knit') parts.push(collar(0.0165, 0.006))
   else if (style === 'sweat') parts.push(collar(0.014, 0.0044))
-  else if (style === 'tee') parts.push({ blobs: [strand(neckline(dBody, (f) => r(f) + 0.0025, -0.0012), Array.from({ length: 17 }, () => 0.006), { n: 2 })], cell: 0.0056, far: 0.02, paint: rib, rough: 0.92, sheen: 0.7, bind: collarBind, pattern: 'rib', flat: true })
+  else if (style === 'tee') parts.push({ blobs: [strand(neckline(dBody, (f) => r(f) + 0.0025, -0.0012), Array.from({ length: 17 }, () => 0.006), { n: 2 })], cell: 0.0056, near: true, paint: rib, rough: 0.92, sheen: 0.7, bind: collarBind, pattern: 'rib', flat: true })
   if (loose) {
     // Ribbed hem and cuffs: narrower than the cloth that falls over them
     const y = e.hem
     const [hx, hz] = y > 0.91 ? [mix(g.hips[0], g.waist[0], 0.3), mix(g.hips[1], g.waist[1], 0.3)] : g.hips
     parts.push({
-      blobs: [column([{ y: y - 0.034, rx: hx + 0.0118, rz: hz + 0.0118, z: -0.004, n: 2.25 }, { y: y + 0.012, rx: hx + 0.013, rz: hz + 0.013, z: -0.004, n: 2.25 }], { round: 0.008 })],
-      cell: 0.014, far: 0.034, paint: rib, rough: 0.92, sheen: 0.7, bind: ([, py]) => trunk(py), pattern: 'rib',
+      blobs: [column([{ y: y - RIBS, rx: hx + 0.0118, rz: hz + 0.0118, z: -0.004, n: 2.25 }, { y: y + 0.012, rx: hx + 0.013, rz: hz + 0.013, z: -0.004, n: 2.25 }], { round: 0.008 })],
+      cell: 0.014, far: 0.0205, paint: rib, rough: 0.92, sheen: 0.7, bind: hemBind, pattern: 'rib',
     })
     parts.push({
       blobs: [rod(onArm(S, cuff - 0.012), onArm(S, cuff + 0.034), g.arm[2] + 0.012, g.arm[2] + 0.009, 0, 0.006)],
@@ -619,7 +643,7 @@ const raised = (d: Dist, lift: number, shape: Dist): Dist => (x, y, z) => {
 
 /** Something flat sewn or printed on: the garment a little thicker inside a shape */
 const patch = (d: Dist, lift: number, shape: Blob, c: Rgb, bind: Part['bind'], cell = 0.0082): Part => ({
-  blobs: [{ ...shape, d: raised(d, lift, shape.d) }], cell, far: 0.02, paint: c, rough: 0.9, sheen: 0.4, bind, flat: true,
+  blobs: [{ ...shape, d: raised(d, lift, shape.d) }], cell, far: 0.013, paint: c, rough: 0.9, sheen: 0.4, bind, flat: true,
 })
 
 /** Hood lying on the back, its opening around the neck, drawstrings and the pocket on the belly */
@@ -651,8 +675,7 @@ function overParts(look: Look, g: Figure, S: V3): Part[] {
   if (!over) return []
   const c = rgb(over.color)
   const { style } = over
-  const short = style === 'bomber' || style === 'denim'
-  const e: Ease = { hem: short ? g.hem + 0.012 : g.hem - (style === 'cardigan' ? 0.09 : style === 'blazer' ? 0.075 : 0.045), hip: short ? 0.02 : 0.025, waist: style === 'bomber' ? 0.044 : 0.034, ribs: 0.026, pits: 0.0195, arm: style === 'bomber' || style === 'cardigan' ? 0.0195 : 0.0155 }
+  const e = overEase(look, g)
   const cuff = ARM.upper + ARM.fore - (style === 'bomber' ? 0.028 : 0.002)
   const whole = trunkShape(g, S, e, 0.03)
   const right = sleeveShape(g, S, e.arm, cuff, g.arm[2] + (style === 'bomber' ? 0.024 : 0.0165))
@@ -664,14 +687,14 @@ function overParts(look: Look, g: Figure, S: V3): Part[] {
   const dBody = distance(whole)
   const bind = topBind(S, dBody, distance(right))
   const d = distance(blobs)
-  const parts: Part[] = [{ blobs, cell: 0.0125, far: 0.032, paint: style === 'denim' ? denimTop(c) : cloth(c), rough: style === 'bomber' ? 0.55 : 0.9, sheen: style === 'bomber' ? 0.2 : 0.7, relief: folds(0.0025, true), bind, pattern: style === 'cardigan' ? 'knit' : style === 'denim' ? 'denim' : undefined }]
+  const parts: Part[] = [{ blobs, cell: 0.0125, far: 0.0225, paint: style === 'denim' ? denimTop(c) : cloth(c), rough: style === 'bomber' ? 0.55 : 0.9, sheen: style === 'bomber' ? 0.2 : 0.7, relief: folds(0.0025, true), bind, pattern: style === 'cardigan' ? 'knit' : style === 'denim' ? 'denim' : undefined }]
   /** A band along the opening from hem to collar: it covers the edge */
   const edge = (from: number, to: number, wide: number, lift: number, col: Rgb): Part => {
     const shape: Dist = (x, y, z) => Math.max(-x - open(y) - wide * 2, from - y, y - to, 0.01 - z)
     const cloth = raised(dBody, lift, shape)
     return {
       blobs: [{ c: [-0.045, (from + to) / 2, 0.09], r: (to - from) / 2 + 0.05, k: 0, box: [[-open(1.33) - wide * 2 - 0.012, from - 0.012, 0], [-0.012, to + 0.012, 0.17]], d: (x, y, z) => Math.max(cloth(x, y, z), open(y) - 0.001 + x) }],
-      cell: 0.0075, far: 0.021, paint: col, rough: 0.9, sheen: 0.5, twin: true, bind, flat: true,
+      cell: 0.0075, far: 0.013, paint: col, rough: 0.9, sheen: 0.5, twin: true, bind, flat: true,
     }
   }
   const light = dim(c, style === 'denim' ? 1.1 : 0.9)
@@ -685,7 +708,7 @@ function overParts(look: Look, g: Figure, S: V3): Part[] {
     const inner: Dist = (x, _y, z) => -0.003 - (Math.hypot(x, z - NECK_C) - r(Math.atan2(x, z - NECK_C)))
     const cloth = raised(dBody, lift, area)
     const whole: Dist = (x, y, z) => Math.max(cloth(x, y, z), inner(x, y, z), Math.abs(x) < 0.09 && z > 0 ? -gap.d(x, y, z) : -1)
-    return { blobs: [{ c: [0, 1.34, 0], r: 0.17, k: 0, d: whole }], flat: true, cell: 0.0062, far: 0.02, paint: light, rough: 0.9, sheen: 0.5, bind: collarBind }
+    return { blobs: [{ c: [0, 1.34, 0], r: 0.17, k: 0, d: whole }], flat: true, cell: 0.0062, far: 0.012, paint: light, rough: 0.9, sheen: 0.5, bind: collarBind }
   }
   if (style === 'blazer') {
     // Lapels: a broad fold beside the opening, widest at the chest
@@ -697,22 +720,22 @@ function overParts(look: Look, g: Figure, S: V3): Part[] {
     parts.push(turned(0.0205, touch(d, [0.064, 1.268, 0.2], [0, 0, -1], 0.3), 0.0058))
     parts.push(patch(d, 0.004, slab([-0.086, 1.17, 0.13], [0.031, 0.032, 0.1], 0.006), light, bind))
     if (style === 'denim') parts.push(patch(d, 0.004, slab([0.086, 1.17, 0.13], [0.031, 0.032, 0.1], 0.006), light, bind))
-    parts.push({ blobs: [rod(onArm(S, cuff - 0.046), onArm(S, cuff + 0.004), g.arm[2] + 0.0195, g.arm[2] + 0.0188, 0, 0.005)], cell: 0.0095, far: 0.021, paint: light, rough: 0.9, sheen: 0.5, twin: true, bind: only('elbowN') })
+    parts.push({ blobs: [rod(onArm(S, cuff - 0.046), onArm(S, cuff + 0.004), g.arm[2] + 0.0195, g.arm[2] + 0.0188, 0, 0.005)], cell: 0.0095, far: 0.0165, paint: light, rough: 0.9, sheen: 0.5, twin: true, bind: only('elbowN') })
   } else if (style === 'bomber') {
     const rib = dim(c, 0.55)
     parts.push(edge(e.hem + 0.01, 1.322, 0.009, 0.0055, [0.42, 0.4, 0.37]))
     parts.push({ ...turned(0.0155, null, 0.0085), paint: rib, pattern: 'rib', rough: 0.92, sheen: 0.7 })
     parts.push({
-      blobs: [column([{ y: e.hem - 0.034, rx: g.hips[0] + 0.0175, rz: g.hips[1] + 0.0175, z: -0.004, n: 2.25 }, { y: e.hem + 0.016, rx: g.hips[0] + 0.0195, rz: g.hips[1] + 0.0195, z: -0.004, n: 2.25 }], { round: 0.008 }), gap],
-      cell: 0.0135, far: 0.034, paint: rib, rough: 0.92, sheen: 0.7, bind: ([, y]) => trunk(y), pattern: 'rib',
+      blobs: [column([{ y: e.hem - RIBS, rx: g.hips[0] + 0.0175, rz: g.hips[1] + 0.0175, z: -0.004, n: 2.25 }, { y: e.hem + 0.016, rx: g.hips[0] + 0.0195, rz: g.hips[1] + 0.0195, z: -0.004, n: 2.25 }], { round: 0.008 }), gap],
+      cell: 0.0135, far: 0.0205, paint: rib, rough: 0.92, sheen: 0.7, bind: hemBind, pattern: 'rib',
     })
-    parts.push({ blobs: [rod(onArm(S, cuff - 0.012), onArm(S, cuff + 0.034), g.arm[2] + 0.0135, g.arm[2] + 0.0105, 0, 0.006)], cell: 0.0095, far: 0.021, paint: rib, rough: 0.92, sheen: 0.7, twin: true, bind: only('elbowN'), pattern: 'rib' })
+    parts.push({ blobs: [rod(onArm(S, cuff - 0.012), onArm(S, cuff + 0.034), g.arm[2] + 0.0135, g.arm[2] + 0.0105, 0, 0.006)], cell: 0.0095, far: 0.0165, paint: rib, rough: 0.92, sheen: 0.7, twin: true, bind: only('elbowN'), pattern: 'rib' })
   } else {
     // Cardigan: a broad ribbed band along the opening and around the neck, large pockets
     parts.push({ ...edge(e.hem + 0.006, 1.332, 0.0155, 0.0078, dim(c, 0.88)), pattern: 'rib' })
     parts.push({ ...turned(0.0155, null, 0.0068), paint: dim(c, 0.88), pattern: 'rib', rough: 0.92, sheen: 0.7 })
     for (const s of [-1, 1]) parts.push({ ...patch(d, 0.005, slab([s * 0.105, e.hem + 0.075, 0.12], [0.046, 0.046, 0.1], 0.01), dim(c, 0.94), bind, 0.0115), pattern: 'knit' })
-    parts.push({ blobs: [rod(onArm(S, cuff - 0.038), onArm(S, cuff + 0.006), g.arm[2] + 0.0192, g.arm[2] + 0.018, 0, 0.007)], cell: 0.0095, far: 0.021, paint: dim(c, 0.88), rough: 0.92, sheen: 0.7, twin: true, bind: only('elbowN'), pattern: 'rib' })
+    parts.push({ blobs: [rod(onArm(S, cuff - 0.038), onArm(S, cuff + 0.006), g.arm[2] + 0.0192, g.arm[2] + 0.018, 0, 0.007)], cell: 0.0095, far: 0.0165, paint: dim(c, 0.88), rough: 0.92, sheen: 0.7, twin: true, bind: only('elbowN'), pattern: 'rib' })
   }
   return parts
 }
@@ -728,6 +751,10 @@ function legParts(look: Look, g: Figure, hip: number): Part[] {
   const skin = rgb(look.skin)
   const [T, K, C, A] = g.leg
   const X = -hip
+  // Under what hangs over them the trousers are slimmer, or they would push through it when the leg moves
+  const [top, over] = hemsOf(look, g)
+  const tuck: Dist = (x, y, z) => 0.016 * Math.max(step(top, top + 0.022, y), step(over, over + 0.022, y) * step(0.03, 0.075, Math.max(Math.abs(x), 0.05 - z)))
+  const under = (b: Blob): Blob => ({ ...b, near: undefined, d: (x, y, z) => b.d(x, y, z) + tuck(x, y, z) })
   const seat = (o: number): Blob[] => [
     column([
       { y: HIP_Y - 0.077, rx: g.hips[0] - 0.02 + o, rz: g.hips[1] * 0.84 + o, z: -0.006, n: 2.2 },
@@ -740,7 +767,7 @@ function legParts(look: Look, g: Figure, hip: number): Part[] {
   /** Both legs with the seat: they part below the crotch with a clear line */
   const pair = (rows: Leg, o: number, round = 0.006): Blob[] => {
     const right = distance([...seat(o), { ...column(rows.map(([y, rx, rz, out = 0, z = 0]) => ({ y, rx, rz, x: X - out, z, n: 2.1 })), { k: 0.032, round }), c: [X, 0.45, 0], r: 0.5 }])
-    const one: Blob = { c: [0, 0.53, 0], r: 0.56, k: 0, d: right, box: [[-0.24, 0, -0.2], [0.24, 1.04, 0.2]] }
+    const one: Blob = under({ c: [0, 0.53, 0], r: 0.56, k: 0, d: right, box: [[-0.24, 0, -0.2], [0.24, 1.04, 0.2]] })
     return [one, { ...mirrored(one), k: 0.007 }]
   }
   const bare = (from: number): Part => ({
@@ -762,7 +789,7 @@ function legParts(look: Look, g: Figure, hip: number): Part[] {
     return [
       {
         blobs: [
-          pleats(column([{ y: hem, rx: 0.186, rz: 0.152, z: 0.004, n: 2 }, { y: 0.73, rx: 0.17, rz: 0.136, z: 0 }, { y: 0.87, rx: g.hips[0] + 0.011, rz: g.hips[1] + 0.009, z: -0.003 }, { y: 0.95, rx: g.waist[0] + 0.024, rz: g.waist[1] + 0.021 }, { y: 1.005, rx: g.waist[0] + 0.01, rz: g.waist[1] + 0.01 }], { round: 0.006 })),
+          under(pleats(column([{ y: hem, rx: 0.186, rz: 0.152, z: 0.004, n: 2 }, { y: 0.73, rx: 0.17, rz: 0.136, z: 0 }, { y: 0.87, rx: g.hips[0] + 0.011, rz: g.hips[1] + 0.009, z: -0.003 }, { y: 0.95, rx: g.waist[0] + 0.024, rz: g.waist[1] + 0.021 }, { y: 1.005, rx: g.waist[0] + 0.01, rz: g.waist[1] + 0.01 }], { round: 0.006 }))),
           carve(column([{ y: hem - 0.03, rx: 0.166, rz: 0.132, z: 0.004 }, { y: 0.65, rx: 0.145, rz: 0.112 }, { y: 0.72, rx: 0.09, rz: 0.07 }], { round: 0.01 }), 0.004),
         ],
         cell: 0.014, far: 0.033, paint: cloth(c), rough: 0.9, sheen: 0.6,
