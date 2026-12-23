@@ -351,7 +351,7 @@ ok(
   await set('switch.us_blender', 'off')
   // It runs down by frames: on a slow computer that takes a while
   let stopped = null
-  for (const end = Date.now() + 12_000; Date.now() < end && stopped !== 0; ) {
+  for (const end = Date.now() + 45_000; Date.now() < end && stopped !== 0; ) {
     await p.waitForTimeout(300)
     stopped = await spin()
   }
