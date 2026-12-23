@@ -162,6 +162,8 @@ function build() {
     const running = c.state === 'running'
     useSound.setState({ running })
     if (running) {
+      // Without a touch too: a kiosk browser may let its page sound by itself
+      gestured = true
       startFrame()
       applyLoops()
     }
@@ -206,8 +208,11 @@ function applyPrefs() {
 }
 
 let installed = false
-/** Listeners that start audio on the first touch and stop it while the tab is hidden (App installs them once) */
-export function installSound() {
+/**
+ * Listeners that start audio on the first touch and stop it while the tab is hidden (SoundScape installs them once). atOnce:
+ * tries without a touch, for a tablet on the wall that was loaded again in the night: the bell of a timer has to ring.
+ */
+export function installSound(atOnce = false) {
   if (installed) return
   installed = true
   const go = () => {
@@ -220,6 +225,7 @@ export function installSound() {
     if (document.hidden) void ctx.suspend()
     else if (useSound.getState().on && gestured) void ctx.resume().catch(() => {})
   })
+  if (atOnce) unlock()
 }
 
 /* ---------- listener ---------- */

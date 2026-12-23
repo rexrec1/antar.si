@@ -21,6 +21,7 @@ import { streetDebug } from '@/scene/streetPlan'
 import { sunOf } from '@/scene/sun'
 import { useMachines } from '@/ui/machines'
 import { useSaver } from '@/ui/saverState'
+import { isWall, useTablet } from '@/ui/tablet'
 import { amb } from './ambienceState'
 import { rand } from './dsp'
 import { type Bus, hush, installSound, type LoopSpec, play, setLoops, setMuffler, setPoseSource, useSound } from './engine'
@@ -566,7 +567,7 @@ function tick() {
 
 export function SoundScape() {
   useEffect(() => {
-    installSound()
+    installSound(isWall(useTablet.getState()))
     setPoseSource(() => cameraApi.pose())
     setMuffler(muffleAt)
     const id = setInterval(tick, TICK_MS)

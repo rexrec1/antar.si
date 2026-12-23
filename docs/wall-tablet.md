@@ -182,6 +182,9 @@ and the tablet shows the dark clock.
 - **Messages:** persistent notifications of your automations ("Water the garden") appear on the screen and on the
   clock until someone dismisses them.
 - **Updates:** a wall tablet loads a new version by itself while nobody uses it.
+- **Sound:** browsers keep a page silent until it is touched for the first time. After a restart of the tablet touch the screen
+  once, so timers, the doorbell and alerts can be heard. An app that lets pages play sound by themselves can spare you that
+  (Fully Kiosk: **Web Content Settings > Autoplay Audio**; Home Assistant app: **Settings > Companion app > Autoplay videos**).
 
 ## If the tablet is slow
 
