@@ -1032,7 +1032,7 @@ const HOME_OF: [ItemKind[], (RegExp | RoomType)[]][] = [
   [['plant'], ['living', 'office', 'other', 'bedroom']],
   [['alarmPanel', 'doorbell', 'intercom', 'keypad', 'chime', 'accessPoint'], ['entrance', 'other', 'living']],
   [['acUnit', 'radiator', 'thermostat', 'tv', 'avReceiver', 'subwoofer', 'soundbar', 'voiceAssistant', 'irBlaster', 'router', 'woodStove', 'fireplace', 'turntable'], ['living']],
-  [['car', 'evCharger', 'motorcycle', 'bicycle', 'eScooter', 'garageDoor', 'generator', 'tractor'], ['garage', 'garden', 'terrace']],
+  [['car', 'evCharger', 'parkingSensor', 'motorcycle', 'bicycle', 'eScooter', 'garageDoor', 'generator', 'tractor'], ['garage', 'garden', 'terrace']],
   [['heatPump', 'acOutdoor', 'drivewayGate', 'gate', 'barrier', 'carport', 'caravan', 'windTurbine', 'pizzaOven', 'beehive', 'well', 'satelliteDish', 'pool', 'hotTub', 'sauna', 'sprinkler', 'irrigation', 'lawnMower', 'gardenLight', 'streetLamp', 'stringLights', 'floodlight', 'grill', 'solarPanel', 'weatherStation', 'mailbox', 'parcelBox', 'greenhouse', 'gardenShed', 'chickenCoop', 'rainBarrel', 'hoseReel', 'fountain', 'outdoorShower', 'patioHeater', 'birdFeeder', 'awning'], ['garden', 'terrace', 'balcony']],
 ]
 

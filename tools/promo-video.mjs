@@ -230,7 +230,7 @@ await clickLight('light.us_kitchen_island', ['us-g-pendant-2', 'us-g-pendant-3']
 await hold(0.25)
 await clickLight('light.us_kitchen_dining', ['us-g-pendant-4'], [1.6, 1.95, 3.6], 0.5, 0)
 await hold(0.25)
-await clickLight('light.us_kitchen_downlights', ['us-g-downlight-5', 'us-g-downlight-6', 'us-g-downlight-7'], [1.2, 2.2, 1.15], 0.5, 0)
+await clickLight('light.us_kitchen_downlights', ['us-g-downlight-5', 'us-g-downlight-6', 'us-g-downlight-7'], [1.2, 2.4, 1.15], 0.5, 0)
 await hold(0.7)
 
 // 5. Away from the house: the whole home at night (about twice the distance, the zoom goes toward the middle of the view)

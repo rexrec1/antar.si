@@ -161,15 +161,17 @@ ${css}`,
     document.body.append(o)
   })
   if (edit) {
-    // The build bar draws a picture of every card first
+    // The build bar draws a picture of every card first: until all the cards one sees have theirs
     await hook('setMode', 'edit')
     await p.waitForFunction(() => window.__plan.getState().mode === 'edit')
-    await p.waitForFunction(() => [...document.querySelectorAll('[data-wheel-row="cards"] img')].length > 8, null, { timeout: 300_000 })
+    await p.waitForFunction(() => [...document.querySelectorAll('[data-wheel-row="cards"] > *')].slice(0, 15).every((card) => card.querySelector('img')), null, { timeout: 300_000 })
   }
   // People take their places, their shapes are made
   await p.waitForTimeout(3000)
   await p.waitForFunction(() => !window.__shapes(), null, { timeout: 120_000 })
   await p.clock.pauseAt(new Date(await p.evaluate(() => Date.now() + 2000)))
+  // Loading takes as long as it takes: the clock on the wall starts at the time the shot asks for
+  await p.clock.setSystemTime(new Date(`${time}Z`))
   await p.evaluate(() => window.__own())
   const cdp = await ctx.newCDPSession(p)
 
@@ -209,6 +211,24 @@ ${css}`,
       const e = window.__homescape.entity(id)
       window.__homescape.setEntity({ ...e, state, attributes: { ...e.attributes, ...attributes }, last_changed: new Date().toISOString() })
     }, [id, state, attributes ?? {}])
+  /** Nobody moved for an hour: people stay where they are, whatever the sensors of the sample home do by themselves */
+  s.quiet = () =>
+    p.evaluate(() => {
+      const h = window.__homescape
+      const old = new Date(Date.now() - 36e5).toISOString()
+      for (const id of h.entityIds()) {
+        const e = h.entity(id)
+        if (!/^(light|switch|binary_sensor)\.us_/.test(id) || e.last_changed < old) continue
+        h.setEntity({ ...e, state: /motion|occupancy|presence/.test(e.attributes.device_class ?? '') ? 'off' : e.state, last_changed: old, last_updated: old })
+      }
+    })
+  /** Seconds in which people go on with what they do, unseen */
+  s.wait = async (sec) => {
+    for (let i = 0; i < Math.round(sec * FPS); i++) {
+      if (i % FPS === 0) await s.quiet()
+      await s.step(true)
+    }
+  }
   s.lights = (on, ids) => Promise.all(ids.map((id) => s.call('light', on ? 'turn_on' : 'turn_off', `light.us_${id}`)))
   /** Where something is on the screen: a point of the home [x, y, z], an element, or worked out */
   s.at = async (to) => {
@@ -371,6 +391,7 @@ const SHOTS = {
   // The camera at the front door
   camera: {
     seconds: 4,
+    caption: { top: true },
     stage: { ...DAY, roof: 'on' },
     show: ['.cam-shade'],
     camera: [
@@ -384,22 +405,26 @@ const SHOTS = {
     sounds: [[1, 'button', 1], [1.4, 'birds', 0.5, 2.6]],
   },
 
-  // Everybody of the family: James comes home, Emma works, Mia cooks, Ethan watches a film
+  // Everybody of the family: James comes home, Emma works, Mia and Ethan watch a film with popcorn, James joins them
   family: {
     seconds: 8,
-    stage: { names: true },
+    stage: { names: true, time: '2026-10-27T18:45:24' },
     camera: [
-      [0, -0.5, 1.9, 5.7, 0.5, 1.15, 9.8],
-      [2, -0.4, 1.8, 5.9, 0.7, 1.15, 9.4],
-      [2, 6, 2.2, 8.5, 4.2, 0.95, 8.1],
-      [4, 5.8, 2.1, 7.9, 4.2, 0.98, 8.1],
-      [4, 2.9, 1.75, 1.9, 0.5, 1.1, 0.95],
-      [6, 2.5, 1.7, 1.75, 0.5, 1.1, 0.95],
-      [6, -3.6, 2.2, 5, -5.3, 0.9, 2.1],
-      [8, -4.1, 1.9, 4.7, -5.35, 0.95, 2],
+      [0, 0.35, 1.35, 5.4, 0.45, 1.2, 9.6],
+      [2, 0.3, 1.4, 5.2, 0.45, 1.25, 9.4],
+      [2, 4.1, 1.98, 7.08, 4.3, 1.05, 8.08],
+      [4, 4.25, 1.86, 7.2, 4.3, 1.07, 8.08],
+      [4, -4.1, 1.5, 5, -5.3, 0.9, 2],
+      [8, -4.8, 1.42, 4.6, -5.25, 0.95, 2],
     ],
-    before: (s) => s.set('person.us_james', 'home'),
-    sounds: [[0.1, 'door-open', 0.8], [0.6, 'step-wood', 0.7], [1.1, 'step-wood', 0.7], [1.6, 'step-wood', 0.7], [2, 'typing', 0.9, 2], [4, 'sizzle', 0.5, 2], [6, 'tv-show', 0.35, 2]],
+    before: async (s) => {
+      await s.wait(14)
+      await s.set('person.us_james', 'home')
+    },
+    each: (s, t) => t % 1 === 0 && s.quiet(),
+    // He needs a little longer to the sofa than Emma is in the picture
+    events: [[4, (s) => s.wait(4.5)]],
+    sounds: [[0.1, 'door-open', 0.8], [0.6, 'step-wood', 0.7], [1.1, 'step-wood', 0.7], [1.6, 'step-wood', 0.7], [2, 'typing', 0.9, 2], [4, 'tv-show', 0.35, 4]],
   },
 
   // The color wheel of the light in Ethan's room
@@ -477,11 +502,12 @@ const SHOTS = {
   // A room and its furniture from the cards of the build bar
   build: {
     seconds: 6,
+    caption: { top: true },
     stage: { ...DAY, edit: true },
     show: ['nav[aria-label]', '.ring-ok'],
     camera: [
-      [0, -7.6, 8, 17.2, -4, 0, 8],
-      [6, -6.2, 7.6, 16.6, -4, 0, 8],
+      [0, -10.2, 8.2, 14.2, -4.1, 0, 7.6],
+      [6, -8.9, 7.7, 14.5, -4.1, 0, 7.6],
     ],
     before: async (s) => {
       await s.plan('deleteRoom', 'us-g-living')
@@ -499,6 +525,7 @@ const SHOTS = {
   // One press on "Good night"
   night: {
     seconds: 4,
+    caption: { x: 0.28 },
     stage: { panel: true },
     show: ['#routine'],
     css: '#routine{translate:330px 0;box-shadow:0 30px 80px rgba(0,0,0,.5)}',
@@ -610,7 +637,9 @@ function join(ids) {
     const i = add('-loop', '1', '-framerate', String(FPS / EVERY), '-t', String(SHOTS[id].seconds), '-i', `${DIR}/caption-${LANG}-${id}.png`)
     const [a, d] = [starts[k], SHOTS[id].seconds]
     f.push(`[${i}:v]format=rgba,fade=in:st=0.1:d=0.25:alpha=1,fade=out:st=${d - 0.2}:d=0.2:alpha=1,setpts=PTS+${a}/TB[c${k}]`)
-    f.push(`[${v}][c${k}]overlay=x=(W-w)/2:y='H-h-${Math.round(14 * SCALE)}+${Math.round(16 * SCALE)}*pow(max(0,1-(t-${a}-0.1)/0.3),3)':enable='between(t,${a},${a + d})':eof_action=pass[v${k + 1}x]`)
+    const { x = 0.5, top = false } = SHOTS[id].caption ?? {}
+    const y = `${top ? Math.round(14 * SCALE) : `H-h-${Math.round(14 * SCALE)}`}${top ? '-' : '+'}${Math.round(16 * SCALE)}*pow(max(0,1-(t-${a}-0.1)/0.3),3)`
+    f.push(`[${v}][c${k}]overlay=x=W*${x}-w/2:y='${y}':enable='between(t,${a},${a + d})':eof_action=pass[v${k + 1}x]`)
     v = `v${k + 1}x`
   })
   const music = add('-ss', String(MUSIC.from), '-t', String(total), '-i', MUSIC.file)
@@ -625,7 +654,7 @@ function join(ids) {
       heard.push(`[s${k}_${j}]`)
     }),
   )
-  f.push(`${heard.join('')}amix=inputs=${heard.length}:duration=first:normalize=0,alimiter=limit=0.9[a]`)
+  f.push(`${heard.join('')}amix=inputs=${heard.length}:duration=first:normalize=0,volume=5dB,alimiter=limit=0.84:level=false[a]`)
   const tmp = OUT.replace('.mp4', '.tmp.mp4')
   const r = spawnSync(
     'ffmpeg',

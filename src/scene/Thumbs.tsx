@@ -90,7 +90,9 @@ function MiniGround({ floor }: { floor: FloorMaterial }) {
   )
 }
 
+/** Something one sees: not hidden, and no invisible area that only takes presses */
 const visibleChain = (o: THREE.Object3D) => {
+  if (((o as THREE.Mesh).material as THREE.Material | undefined)?.opacity === 0) return false
   for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false
   return true
 }

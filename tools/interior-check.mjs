@@ -330,6 +330,30 @@ const full = await p.evaluate(async () => {
 ok(full.gap.through === 0 && full.gap.there, `Past a row of wardrobes people squeeze through the gap beside it (${full.gap.through} times through something)`)
 ok(full.shut.through === 0 && !full.shut.there && full.shut.x > 4 && full.shut.z < 2.2, `Behind furniture without a gap they stop in the room, in front of it (${full.shut.x.toFixed(1)}, ${full.shut.z.toFixed(1)}), and never walk through a wall`)
 
+// Two rooms with a door at the back and each with one to the garden in front, where the way is shorter: people stay inside.
+// In a room full of furniture they stand where there is room; a car in its place in the garage is nobody.
+const calm = await p.evaluate(async () => {
+  const m = await import('/src/model/people.ts')
+  const pets = await import('/src/model/pets.ts')
+  const g = await import('/src/model/geometry.ts')
+  const room = (id, x, more) => ({ id, name: id, x, z: 0, w: 4, d: 5, floor: 'oak', areaId: null, ...more })
+  const item = (kind, x, z, rot = 0, entityId = null) => ({ id: `${kind}-${x}`, kind, x, z, rot, entityId })
+  const rooms = [room('a', 0), room('b', 4), room('garden', 0, { z: 5, w: 8, d: 3, floor: 'grass', type: 'garden' })]
+  const level = { id: 'l', name: '', rooms, items: [item('door', 3.79, 0.7, -Math.PI / 2), item('door', 1, 4.79, Math.PI), item('door', 7, 4.79, Math.PI)] }
+  const from = { x: 1, z: 4 }
+  const path = m.route(level, from, { x: 7, z: 4, y: 0, rot: 0, pose: 'stand', roomId: 'b' })
+  const outside = path.some((q, i) => { const a = path[i - 1] ?? from; return [0, 0.25, 0.5, 0.75, 1].some((t) => g.roomAt(rooms, a.x + (q.x - a.x) * t, a.z + (q.z - a.z) * t)?.id === 'garden') })
+  const sensor = (id, name, device_class) => ({ entity_id: id, state: 'on', attributes: { friendly_name: name, device_class }, last_changed: new Date(Date.now() - 60000).toISOString(), last_updated: new Date().toISOString() })
+  const garage = { id: 'g', name: '', rooms: [room('garage', 0, { type: 'garage' })], items: [item('diningTable', 2, 2.5), item('motionSensor', 0.11, 1, Math.PI / 2, 'binary_sensor.g_motion'), item('parkingSensor', 3, 0.08, 0, 'binary_sensor.g_bay')] }
+  const plan = (...list) => m.planPeople({ level: garage, entities: Object.fromEntries(list.map((e) => [e.entity_id, e])), registry: null, alarm: undefined, now: Date.now(), residents: 1 })
+  const moved = plan(sensor('binary_sensor.g_motion', 'Garage motion', 'motion'))
+  const spot = moved.spots[0]
+  return { outside, spot: [spot.x, spot.z], free: pets.isFree(pets.buildPetGrid(garage, 'person'), spot.x, spot.z), moved: moved.active, parked: plan(sensor('binary_sensor.g_bay', 'Garage bay', 'occupancy')).active, named: plan(sensor('binary_sensor.g_motion', 'Parking space 1', 'occupancy')).active }
+})
+ok(!calm.outside, `From room to room people go through the house, not around it (${calm.outside ? 'through the garden' : 'inside'})`)
+ok(calm.moved.length === 1 && calm.free, `With a table in the middle of the room they stand beside it (${calm.spot.map((x) => x.toFixed(1)).join(', ')})`)
+ok(!calm.parked.length && !calm.named.length, `A car in its place is nobody at home (${calm.parked.length + calm.named.length} rooms with people because of it)`)
+
 // A pet does not stay in one room: the dog goes to at least two rooms in a minute
 const dogId = await p.evaluate(() => {
   const s = window.__homescape.getState().layout

@@ -40,8 +40,13 @@ export const FLOOR_HEATING =
 const HEAT_PUMP = /isi pompasi|heat ?pump|w(a|ae)rmepumpe|bomba de calor|aerotermia|pompe a chaleur|\bpac\b|pompa di calore|warmtepomp|pompa ciepla|toplotn[aeo] crpalk|тепловой насос|ヒートポンプ|エコキュート|히트 ?펌프|热泵|हीट पंप/
 const GATE_WORDS = /bahce kapi|kapi motoru|driveway|\bgate\b|einfahrt|hoftor|schiebetor|\btor\b|porton|cancela\b|portail|cancello|\bpoort\b|\bbrama\b|portao|dvoriscn[aeo] vrata|drsna vrata|vrata (na )?dvorisc|ворота|ゲート|門扉|대문|大门|गेट|फाटक/
 
+/** A place for a car: its sensor tells whether one stands there, or how far away it still is */
+const PARKED =
+  /park ?(sensor|yeri|mesafe)|parking ?(sensor|spot|space|bay|lot|distance|occup)|garage ?bay|\bcar (present|parked|in garage)|parkplatz|stellplatz|einparkhilfe|plaza de (aparcamiento|garaje|parking)|sensor de (aparcamiento|estacionamiento|estacionamento)|place de (parking|stationnement)|capteur de stationnement|posto auto|sensore di parcheggio|parkeerplaats|parkeersensor|miejsce (parkingowe|postojowe)|czujnik parkowania|vaga de (garagem|estacionamento)|parkirn[aeio]+ (mest|senzor)|парковочн|парковк|駐車|주차|车位|停车|पार्किंग/
+
 /** Rows in the order they are tried */
 const NAMED: Named[] = [
+  { kind: 'parkingSensor', words: PARKED, domains: ['sensor', 'binary_sensor'], classes: ['occupancy', 'presence', 'distance'] },
   // Appliances: their door contact is no door of the house, their thermometer no room sensor
   { kind: 'dishwasher', words: /bulasik|dish ?washer|geschirrspul|geschirrspuel|spulmaschine|spuelmaschine|lavavajillas|lavaplatos|lave ?vaisselle|lavastoviglie|vaatwas|zmywark|lava ?louca|lava ?loica|pomivaln|посудомо|食洗機|食器洗|식기 ?세척기|洗碗机|डिशवॉशर/, domains: ['sensor', 'binary_sensor'], classes: MACHINE, owns: true },
   { kind: 'dryer', words: /kurutma mak|\bdryer\b|trockner|secadora|seche ?linge|asciugatrice|\bdroger\b|droogtrommel|suszarka (bebn|do pran)|susiln|сушильн|乾燥機|건조기|烘干机|ड्रायर/, domains: ['sensor', 'binary_sensor'], classes: MACHINE, owns: true },
@@ -148,6 +153,13 @@ const NAMED: Named[] = [
 ]
 
 const text = (e: HassEntity) => thingText(plainName(`${keyName(e.entity_id)} ${friendlyName(e)} ${idName(e.entity_id)}`))
+const parked = new WeakMap<HassEntity, boolean>()
+/** Whether a sensor tells of a car in its place (and not of a person) */
+export const isParkingSpot = (e: HassEntity) => {
+  let is = parked.get(e)
+  if (is === undefined) parked.set(e, (is = PARKED.test(text(e))))
+  return is
+}
 const SENSOR = ['sensor', 'binary_sensor', 'event']
 /** A leak sensor under the washing machine is a leak sensor */
 const SAFETY = ['moisture', 'smoke', 'gas', 'carbon_monoxide', 'vibration', 'motion', 'occupancy', 'presence']
@@ -184,7 +196,7 @@ const MACHINES: ItemKind[] = [
   'washer', 'dryer', 'dishwasher', 'fridge', 'freezer', 'wineFridge', 'oven', 'stove', 'rangeHood', 'multicooker', 'standMixer', 'woodStove', 'treadmill', 'exerciseBike', 'smartGarden',
   'waterSoftener', 'waterPump', 'rainBarrel', 'well', 'windTurbine', 'solarInverter', 'ups', 'generator', 'serverRack', 'satelliteDish', 'toothbrush', 'bathScale',
   'garageDoor', 'gate', 'drivewayGate', 'barrier', 'parcelBox', 'mailbox', 'safe', 'petDoor', 'chickenCoop', 'gardenShed', 'doorbell', 'intercom', 'birdFeeder',
-  'car', 'caravan', 'tractor', 'eScooter', 'bicycle', 'motorcycle',
+  'car', 'caravan', 'tractor', 'eScooter', 'bicycle', 'motorcycle', 'parkingSensor',
 ]
 /** An item of the plan takes no more than this many entities by itself */
 const MAX_BOUND = 8

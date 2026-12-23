@@ -7,8 +7,9 @@ import { ofDomain } from '@/ha/states'
 import { CATALOG, sizeOf } from './catalog'
 import { counterSink } from './counter'
 import { APERTURE_INSET, besideDoor, doorSides, exteriorSide, frontDoor, inRoom, isOutdoor, rectsOf, roomAt } from './geometry'
-import { buildPetGrid, findPath, gridRoom, isFree, nearestFree, type PetGrid } from './pets'
+import { buildPetGrid, findPath, gridRoom, isFree, nearestFree, openSpot, type PetGrid } from './pets'
 import type { PersonPlace } from './persons'
+import { isParkingSpot } from './recognize'
 import { isSectional, sofaSeats } from './sofa'
 import { isUStairs, stairsSize, U_FLIGHT, U_GAP, uSecondSide } from './stairs'
 import { stairwellsOf } from './stairwell'
@@ -78,7 +79,9 @@ export interface PeoplePlan {
 /** Motion and presence sensors */
 const PRESENCE = ['motion', 'occupancy', 'presence']
 /** What a camera recognizes beside people: a car in the garage or a parcel at the door is nobody */
-const isNobody = (e: HassEntity) => ['vehicle', 'animal', 'package'].includes(seenOf(e) ?? '')
+const isNobody = (e: HassEntity) => ['vehicle', 'animal', 'package'].includes(seenOf(e) ?? '') || isParkingSpot(e)
+/** What is in these is a car, a parcel or a pet */
+const NOT_FOR_PEOPLE: ItemKind[] = ['parkingSensor', 'car', 'caravan', 'motorcycle', 'evCharger', 'parcelBox', 'mailbox', 'litterBox', 'petFeeder', 'petBowl', 'petDoor', 'catBed', 'dogBed', 'dogHouse', 'catTree', 'chickenCoop', 'birdFeeder', 'robotVacuum', 'lawnMower']
 /** After motion ends the person stays in that room this long (so brief motion does not make them leave at once) */
 export const HOLD_MS = 3 * 60_000
 /** Sleeping hours (without motion people are in bed at these hours even when night mode is not set) */
@@ -92,6 +95,7 @@ export const lateNight = (now: number) => {
 function sensorRoom(level: Level, registry: HaRegistry | null | undefined, id: string) {
   const it = level.items.find((i) => bindingsOf(i).includes(id))
   if (it) {
+    if (NOT_FOR_PEOPLE.includes(it.kind)) return undefined
     const room = roomAt(level.rooms, it.x, it.z)
     // Whoever a camera sees in front of the house is a visitor, the wind or a neighbor
     return room && isOutdoor(room) && (it.kind === 'camera' || it.kind === 'doorbell') ? undefined : room?.id
@@ -308,10 +312,18 @@ function workSpots(level: Level, room: Room): Spot[] {
     })
 }
 
-/** Middle of the room (the largest part of a multi-part room) */
-function centre(room: Room): Spot {
+const middles = new WeakMap<Level, Map<string, Spot>>()
+/** Middle of the room (of the largest part of a multi-part room), or where there is room to stand nearest to it; away from `taken` */
+function centre(level: Level, room: Room, taken?: { x: number; z: number }[]): Spot {
+  let known = middles.get(level)
+  if (!known) middles.set(level, (known = new Map()))
+  const had = taken ? undefined : known.get(room.id)
+  if (had) return had
   const r = rectsOf(room).sort((a, b) => b.w * b.d - a.w * a.d)[0]
-  return { x: r.x + r.w / 2, z: r.z + r.d / 2, y: 0, rot: 0, pose: 'stand', roomId: room.id }
+  const m = { x: r.x + r.w / 2, z: r.z + r.d / 2 }
+  const s: Spot = { ...m, ...openSpot(personGrid(level), m.x, m.z, level.rooms.indexOf(room), taken), y: 0, rot: 0, pose: 'stand', roomId: room.id }
+  if (!taken) known.set(room.id, s)
+  return s
 }
 
 /** Beds: two spots in a double bed, one in a single; on the back, head at the headboard (local -z). */
@@ -391,10 +403,8 @@ function activeSpot(level: Level, room: Room, used: Set<string>, anchor?: { x: n
   const work = workSpots(level, room)
   const pool = (work.length ? [...work, ...seats(level, room), ...browseSpots(level, room)] : [...seats(level, room), ...browseSpots(level, room), ...work]).filter((s) => !used.has(key(s)))
   if (pool.length) return pool[turn % pool.length]
-  const c = centre(room)
-  let k = 0
-  while (used.has(key({ ...c, x: c.x + k * 0.5 }))) k++
-  return { ...c, x: c.x + k * 0.5 }
+  const c = centre(level, room)
+  return used.has(key(c)) ? centre(level, room, [...used].map((k) => ({ x: Number(k.split(',')[0]), z: Number(k.split(',')[1]) }))) : c
 }
 const key = (s: { x: number; z: number }) => `${s.x.toFixed(2)},${s.z.toFixed(2)}`
 
@@ -588,7 +598,7 @@ function deskSpot(level: Level, room: Room, used: Set<string>, anchor?: { x: num
 function idleSpots(level: Level): Spot[] {
   const living = level.rooms.filter((r) => itemsIn(level, r).some((i) => i.kind === 'sofa' || i.kind === 'tv'))
   const others = level.rooms.filter((r) => !living.includes(r))
-  return [...living.flatMap((r) => seats(level, r)), ...others.flatMap((r) => seats(level, r)), ...level.rooms.map(centre)]
+  return [...living.flatMap((r) => seats(level, r)), ...others.flatMap((r) => seats(level, r)), ...level.rooms.map((r) => centre(level, r))]
 }
 
 /* ---------- daily routine of idle people ---------- */
@@ -634,7 +644,7 @@ function roamSpots(level: Level, entities: Entities, now: number, lit: string[])
     }
     for (const s of browseSpots(level, room)) add(s, s.use === 'bookshelf' ? 1 : 0.8)
     for (const s of toiletSpots(level, room)) add(s, 0.35)
-    add(centre(room), 0.25)
+    add(centre(level, room), 0.25)
   }
   return out
 }
@@ -945,7 +955,8 @@ export function route(level: Level, from: { x: number; z: number }, to: Spot) {
 /** Around walls and furniture between two points of the plan; null when one lies outside it or no door leads there. */
 function wayTo(level: Level, from: { x: number; z: number }, to: { x: number; z: number }) {
   if (!roomAt(level.rooms, to.x, to.z)) return null
-  const path = findPath(personGrid(level), from, to, true, { close: true, tight: buildPetGrid(level, 'squeeze') })
+  // Through the house rather than around it
+  const path = findPath(personGrid(level), from, to, true, { close: true, tight: buildPetGrid(level, 'squeeze'), outside: 3 })
   return path?.length ? path : null
 }
 
