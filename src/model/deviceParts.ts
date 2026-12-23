@@ -1,6 +1,7 @@
 import { deviceClass, domainOf, friendlyName } from '@/ha/derive'
 import { countOf } from '@/ha/states'
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
+import { keyName } from '@/ha/words'
 import { TV_BACKLIGHT } from './bindings'
 import { plainName } from './doors'
 import { isSoil } from './plants'
@@ -61,7 +62,7 @@ interface Found {
 /** An item takes this many entities of its device beside the main one */
 const MOST = 7
 
-const text = (e: HassEntity) => plainName(`${friendlyName(e)} ${e.entity_id.slice(e.entity_id.indexOf('.') + 1)}`)
+const text = (e: HassEntity) => plainName(`${keyName(e.entity_id)} ${friendlyName(e)} ${e.entity_id.slice(e.entity_id.indexOf('.') + 1)}`)
 const isA = (e: HassEntity, domain: string, ...classes: string[]) => domainOf(e.entity_id) === domain && (!classes.length || classes.includes(deviceClass(e) ?? ''))
 const matches = (e: HassEntity, [domain, what]: Part) =>
   domainOf(e.entity_id) === domain && (what === undefined || (typeof what === 'string' ? deviceClass(e) === what : typeof what === 'function' ? what(e) : what.test(text(e))))
@@ -112,11 +113,15 @@ const ACCESS_POINT = /access ?point|fritz.?(repeater|powerline)|wi-?fi (repeater
 
 /* ---------- which device it is ---------- */
 
+const split = (e: HassEntity) => friendlyName(e).split(/\s+/)
+
+/** Whether a switch or a lamp sets something up: by its own name (its id may still carry an older one) and the key of its integration */
+const isSetting = (e: HassEntity) => SETTING.test(plainName(`${keyName(e.entity_id)} ${friendlyName(e)}`))
 /** Not a lamp or a plug of its own: what the name adds to the thing's name is a function of it ("Kitchen Loudness" of "Kitchen") */
 function featureOf(thing: HassEntity, e: HassEntity) {
   const own = plainName(friendlyName(thing))
   const name = plainName(friendlyName(e))
-  return name === own || SETTING.test(name) || (name.startsWith(`${own} `) && !CHANNEL.test(name))
+  return name === own || isSetting(e) || (name.startsWith(`${own} `) && !CHANNEL.test(name))
 }
 /** Beside a thing: a real lamp and a switch that is no setting of it stay things of their own */
 const besides = (thing: HassEntity) => (e: HassEntity) =>
@@ -220,8 +225,17 @@ const RULES: ((d: Device) => Found | null)[] = [
   (d) => {
     const cams = domain(d, 'camera')
     if (!cams.length) return null
+    // The key of the integration tells its pictures apart in every language: "main" and "snapshots_sub" are one camera, "sub_lens_1" is its second lens
+    const device = d.all.map(split).reduce(common).join(' ')
     const stem = (e: HassEntity) => {
-      const words = friendlyName(e).split(/\s+/)
+      const key = keyName(e.entity_id)
+      const rest = key.replace(/(^|_)(main|sub|ext|snapshots)(?=_|$)/g, '')
+      if (device && rest !== key) {
+        if (!rest) return device
+        const lens = rest.match(/^_?lens_(\d)$/)
+        if (lens) return `${device} ${Number(lens[1]) + 1}`
+      }
+      const words = split(e)
       while (words.length > 1 && STREAM.test(plainName(words[words.length - 1]))) words.pop()
       return words.join(' ')
     }
@@ -338,7 +352,7 @@ const RULES: ((d: Device) => Found | null)[] = [
     if (!lit.length) return null
     const lamps = lit.filter((e) => isA(e, 'light') && (lit.length === 1 || !STATUS_LIGHT.test(text(e))))
     // The switches of a lamp's own functions ("WLED Nightlight" of "WLED")
-    const plugs = lit.filter((e) => isA(e, 'switch') && (lit.length === 1 || !SETTING.test(plainName(friendlyName(e)))) && !lamps.some((l) => featureOf(l, e)))
+    const plugs = lit.filter((e) => isA(e, 'switch') && (lit.length === 1 || !isSetting(e)) && !lamps.some((l) => featureOf(l, e)))
     const things = [...lamps, ...plugs]
     if (!things.length) return null
     // "Ceiling light Temperature" of "Ceiling light" is how warm the dimmer gets; some plugs measure the air beside them
@@ -372,7 +386,6 @@ function rolesOfDevice(d: Device, areas: Set<string>, out: Map<string, DeviceRol
   const { things, parts = [], own } = found
   const isThing = new Set(things.map((x) => x.e))
   // What all names have in common names the only thing of the device, unless that is just the room it is in
-  const split = (e: HassEntity) => friendlyName(e).split(/\s+/)
   const alone = d.list.length > 1 && (things.length === 1 || things[0]?.kind === 'heatPump')
   const words = alone ? d.list.map(split).reduce(common) : []
   // A router lists the switches of other people's phones: then what it shares with most of the others

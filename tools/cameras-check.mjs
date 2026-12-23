@@ -52,14 +52,16 @@ const HOME = {
   'camera.front_door': cam('camera.front_door', 'Front door camera'),
   'camera.gone': cam('camera.gone', 'Shed camera', {}, 'unavailable'),
   'light.yard_spot': { entity_id: 'light.yard_spot', state: 'off', attributes: { friendly_name: 'Yard spotlight' } },
-  'button.yard_ptz_left': { entity_id: 'button.yard_ptz_left', state: 'unknown', attributes: { friendly_name: 'Pan left' } },
+  // In a home set up in another language ids and names are in it: the key of the integration tells which button it is
+  'button.yard_levo': { entity_id: 'button.yard_levo', state: 'unknown', attributes: { friendly_name: 'Dvorišče Levo' } },
   'button.yard_ptz_stop': { entity_id: 'button.yard_ptz_stop', state: 'unknown', attributes: { friendly_name: 'Pan stop' } },
   'lock.front': { entity_id: 'lock.front', state: 'locked', attributes: { friendly_name: 'Front lock' } },
+  'binary_sensor.vhod_oseba': { entity_id: 'binary_sensor.vhod_oseba', state: 'off', attributes: { friendly_name: 'Vhod Oseba' } },
   'event.front_door_ding': { entity_id: 'event.front_door_ding', state: new Date(Date.now() - 6e5).toISOString(), attributes: { friendly_name: 'Doorbell', device_class: 'doorbell' } },
 }
 await p.evaluate(async (entities) => {
   const H = window.__homescape
-  await H.fakeHome({ entities, devices: { 'camera.yard': 'd1', 'light.yard_spot': 'd1', 'button.yard_ptz_left': 'd1', 'button.yard_ptz_stop': 'd1', 'camera.front_door': 'd2', 'event.front_door_ding': 'd2' } })
+  await H.fakeHome({ entities, devices: { 'camera.yard': 'd1', 'light.yard_spot': 'd1', 'button.yard_levo': 'd1', 'button.yard_ptz_stop': 'd1', 'camera.front_door': 'd2', 'binary_sensor.vhod_oseba': 'd2', 'event.front_door_ding': 'd2' }, words: { 'button.yard_levo': 'reolink.ptz_left' } })
   await H.fakeLive([])
   H.getState().layout.setLayout({
     version: 1,
@@ -74,7 +76,7 @@ await p.evaluate(async (entities) => {
         items: [
           { id: 'c-yard', kind: 'camera', x: 3.8, z: 4.2, rot: 0, entityId: 'camera.yard' },
           { id: 'c-hall', kind: 'camera', x: 2.5, z: 0.19, rot: 0, entityId: 'camera.hall' },
-          { id: 'bell', kind: 'doorbell', x: 2.2, z: 4.1, rot: 0, entityId: 'camera.front_door' },
+          { id: 'bell', kind: 'doorbell', x: 2.2, z: 4.1, rot: 0, entityId: 'camera.front_door', extras: ['binary_sensor.vhod_oseba'] },
           { id: 'door', kind: 'door', x: 1.2, z: 3.79, rot: Math.PI, entityId: 'lock.front' },
           { id: 'c-new', kind: 'camera', x: 4.2, z: 0.19, rot: 0 },
         ],
@@ -122,7 +124,7 @@ await p.mouse.up()
 await p.waitForTimeout(200)
 let calls = await p.evaluate(() => window.__homescape.fakeLiveCalls())
 const turned = calls.filter((c) => c.service === 'press').map((c) => String(c.data.entity_id).split('_').at(-1))
-ok(calls.some((c) => c.domain === 'light' && c.data.entity_id === 'light.yard_spot') && turned.join() === 'left,stop', `The camera's own light works from the window; it turns while its button is held and stops wherever the finger is lifted (${turned.join(', ')})`)
+ok(calls.some((c) => c.domain === 'light' && c.data.entity_id === 'light.yard_spot') && turned.join() === 'levo,stop', `The camera's own light works from the window; it turns while its button is held and stops wherever the finger is lifted (${turned.join(', ')})`)
 
 // --- Small window: the same video goes on; the home can be used; a tap makes it large again ---
 await p.evaluate(() => (document.querySelector('video').dataset.same = '1'))
@@ -171,6 +173,9 @@ await p.keyboard.press('Escape')
 // --- Doorbell: someone rings, the picture opens by itself with the lock next to it ---
 await p.evaluate(() => window.__homescape.fakeHome({ camera: { types: ['web_rtc'], webrtc: true } }))
 ok(!(await view()).large, 'Nothing opens before someone rings')
+await p.evaluate(() => window.__homescape.fakeEntity({ entity_id: 'binary_sensor.vhod_oseba', state: 'on', attributes: { friendly_name: 'Vhod Oseba' } }))
+await p.waitForTimeout(700)
+ok(!(await view()).large, 'nor when the doorbell only sees a person, whatever its sensor is called')
 await p.evaluate(() => window.__homescape.fakeEntity({ entity_id: 'event.front_door_ding', state: new Date().toISOString(), attributes: { friendly_name: 'Doorbell', device_class: 'doorbell' } }))
 await p.waitForSelector('#camera-ring', { timeout: 4000 }).catch(() => {})
 v = await view()

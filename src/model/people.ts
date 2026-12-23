@@ -1,5 +1,6 @@
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
 import { bindingsOf, itemLightIds } from './bindings'
+import { seenOf } from './cameras'
 import { domainOf, isActive, isBusy, num } from '@/ha/derive'
 import { ofDomain } from '@/ha/states'
 import { CATALOG, sizeOf } from './catalog'
@@ -76,7 +77,7 @@ export interface PeoplePlan {
 /** Motion and presence sensors */
 const PRESENCE = ['motion', 'occupancy', 'presence']
 /** What a camera recognizes beside people: a car in the garage or a parcel at the door is nobody */
-const NOBODY = /vehicle|animal|package|parcel|vozil|zival|paket|fahrzeug|\btier|[_ ](car|dog|cat|pet|bird|avto|pes|macka)([_ ]|$)/i
+const isNobody = (e: HassEntity) => ['vehicle', 'animal', 'package'].includes(seenOf(e) ?? '')
 /** After motion ends the person stays in that room this long (so brief motion does not make them leave at once) */
 export const HOLD_MS = 3 * 60_000
 /** Sleeping hours (without motion people are in bed at these hours even when night mode is not set) */
@@ -178,7 +179,7 @@ export function roomSignals(level: Level, entities: Entities, registry: HaRegist
     }
   }
   for (const e of ofDomain(entities, 'binary_sensor')) {
-    if (!PRESENCE.includes(String(e.attributes.device_class)) || NOBODY.test(e.entity_id)) continue
+    if (!PRESENCE.includes(String(e.attributes.device_class)) || isNobody(e)) continue
     if (e.state !== 'on' && e.state !== 'off') continue
     const changed = changedAt(e.entity_id)
     if (e.state === 'off' && now - changed > HOLD_MS) continue
@@ -674,15 +675,19 @@ export interface PeopleInput {
 
 /** Plan of the people: mode, how many, who is where. */
 export function planPeople({ level, entities, registry, alarm, now, residents, beds, places, apartment = false }: PeopleInput): PeoplePlan {
-  const signals = roomSignals(level, entities, registry, now)
-  const anchorOf = new Map(signals.map((s) => [s.roomId, s.anchor]))
+  const roomOf = (id: string | undefined) => level.rooms.find((r) => r.id === id)
   // Someone sits at a computer that is on: strong activity; that room's motion and light are the same person
   const desks = desksInUse(level, entities, registry)
+  const every = roomSignals(level, entities, registry, now)
+  // At night a cat or the wind sets off the sensors outside: they get nobody out of bed, and count while someone is up inside
+  const outside = (s: RoomSignal) => isOutdoor(roomOf(s.roomId) ?? {})
+  const abed = alarm === 'armed_night' || (lateNight(now) && !desks.length && !every.some((s) => s.strong && !outside(s)))
+  const signals = abed ? every.filter((s) => !outside(s)) : every
+  const anchorOf = new Map(signals.map((s) => [s.roomId, s.anchor]))
   const desk = [...new Set(desks.map((d) => d.roomId))]
   const moved = signals.filter((s) => s.strong && !desk.includes(s.roomId)).map((s) => s.roomId)
   const active = [...desk, ...moved]
   const lit = signals.filter((s) => !s.strong && !desk.includes(s.roomId)).map((s) => s.roomId)
-  const roomOf = (id: string | undefined) => level.rooms.find((r) => r.id === id)
   // The household by where Home Assistant sees them: out, on another floor, in a room of this floor, or simply at home
   const all = Array.from({ length: residents }, (_, i) => i)
   const out = all.filter((i) => places?.[i]?.away)

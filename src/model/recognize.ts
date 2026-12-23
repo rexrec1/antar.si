@@ -1,5 +1,6 @@
 import { deviceClass, domainOf, friendlyName } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
+import { keyName } from '@/ha/words'
 import { bindingsOf } from './bindings'
 import { plainName } from './doors'
 import type { Item, ItemKind } from './types'
@@ -74,7 +75,7 @@ const NAMED: Named[] = [
   { kind: 'well', words: /\bkuyu\b|\bwell (water|level|depth|temp)|water ?well|brunnen(pegel|stand|tiefe)|\bpozo\b|\bpuits\b|\bpozzo\b|waterput|studnia|\bpoco\b|vodnjak|скважин|колодец|井戸|우물|水井|कुआं/, domains: ['sensor'] },
   { kind: 'waterPump', words: /su pompasi|hidrofor|water ?pump|well ?pump|sump ?pump|hauswasserwerk|wasserpumpe|brunnenpumpe|tauchpumpe|bomba (de agua|sumergible)|pompe (a eau|de puits|de relevage)|pompa (dell acqua|di pozzo|sommersa)|autoclave|waterpomp|dompelpomp|pompa (wody|glebinowa)|hydrofor|bomba de agua|vodna crpalka|crpalka (za )?(vod|vodnjak)|hidro ?pak|насос|給水ポンプ|井戸ポンプ|물 ?펌프|水泵|वाटर पंप/, domains: ['switch', 'binary_sensor', 'sensor'], classes: ['power', 'running', 'pressure'], not: /pool|havuz|piscin|zwembad|basen|bazen|heat|warme|calor|chaleur|ciepla|toplotn|теплов|бассейн/ },
   { kind: 'waterSoftener', words: /su yumusat|softener|enthart|enthaert|descalcificador|adoucisseur|addolcitore|waterontharder|zmiekczacz|amaciador|abrandador|mehcal|умягчител|軟水|연수기|软水|सॉफ्टनर/, domains: ['sensor', 'switch', 'binary_sensor'] },
-  { kind: 'flowMeter', words: /./, domains: ['sensor'], classes: ['water', 'gas', 'volume_flow_rate'], not: /cost|price|today|yesterday|daily|monthly|weekly|yearly|preis|kosten|heute|gestern|precio|coste|prix|cout|costo|prezzo|koszt|cena|strosek|danes|vceraj|mesec|teden|leto|last (day|week|month)|rain|yagmur|niederschlag|padavin|ha 7d|bottle|cup|toilet|irrigation|zone/ },
+  { kind: 'flowMeter', words: /./, domains: ['sensor'], classes: ['water', 'gas', 'volume_flow_rate'], not: /cost|price|today|yesterday|daily|monthly|weekly|yearly|(this|current) (day|week|month|year)|preis|kosten|heute|gestern|precio|coste|prix|cout|costo|prezzo|koszt|cena|strosek|danes|vceraj|mesec|teden|leto|last (day|week|month)|rain|yagmur|niederschlag|padavin|ha 7d|bottle|cup|toilet|irrigation|zone/ },
   { kind: 'homeBattery', words: /ev bataryasi|ev aku|powerwall|home battery|house battery|(haus|heim|solar|strom)speicher|hausbatterie|batteriespeicher|bateria (domestica|solar|de casa)|batterie (domestique|solaire|maison)|batteria (domestica|casa|fotovolt|solare)|thuisbatterij|magazyn energii|hisn[aei] bateri|baterijski hranilnik|hranilnik elek|pylontech|luna ?2000|byd battery|encharge|накопител|домашн.. батаре|蓄電池|가정용 ?배터리|储能|होम बैटरी/, domains: ['sensor', 'switch', 'binary_sensor'], classes: ['battery', 'power', 'energy_storage', 'battery_charging', ''] },
   { kind: 'powerMeter', words: /sebeke|\bgrid\b|\bmains\b|main power|house power|total power|home power|smart ?meter|energy meter|\bp1 meter\b|\bdsmr\b|shelly ?(pro )?3 ?em|stromzahler|stromzaehler|netzbezug|hausanschluss|hausverbrauch|contador (electrico|de luz)|consumo (total|casa)|\blinky\b|compteur|soutirage|contatore|prelievo|slimme meter|elektriciteitsmeter|licznik (energii|pradu)|pobor mocy|contador de energia|medidor|elektricn[iae] stevec|stevec elek|poraba (hise|skupna)|skupna (poraba|moc)|omrezj|электросч[её]тчик|потребление дома|電力計|スマートメーター|전력량계|총 ?전력|总功率|电表|बिजली मीटर/, domains: ['sensor'], classes: ['power'] },
   { kind: 'fuseBox', words: /sigorta|\bbreaker\b|fuse ?box|sicherung|fi schalter|cuadro electrico|disyuntor|disjoncteur|tableau electrique|quadro elettrico|interruttore generale|meterkast|groepenkast|bezpiecznik|rozdzielnia|disjuntor|quadro eletrico|varovalk|elektro ?omar|razdelilna omar|электрощит|автомат защиты|分電盤|ブレーカー|차단기|분전반|配电箱|断路器|ब्रेकर/, domains: ['switch', 'binary_sensor'], classes: CONTACT },
@@ -144,7 +145,7 @@ const NAMED: Named[] = [
   { kind: 'irBlaster', words: /broadlink|\bir (blaster|remote|hub|transmitter)|infrared|infrarot|infrarojo|infrarrojo|infrarouge|infrarosso|infrarood|podczerwie|infravermelh|infrardec|harmony|switchbot hub|инфракрасн|赤外線|적외선|红外/, domains: ['remote'] },
 ]
 
-const text = (e: HassEntity) => plainName(`${friendlyName(e)} ${e.entity_id.slice(e.entity_id.indexOf('.') + 1)}`)
+const text = (e: HassEntity) => plainName(`${keyName(e.entity_id)} ${friendlyName(e)} ${e.entity_id.slice(e.entity_id.indexOf('.') + 1)}`)
 const SENSOR = ['sensor', 'binary_sensor', 'event']
 /** A leak sensor under the washing machine is a leak sensor */
 const SAFETY = ['moisture', 'smoke', 'gas', 'carbon_monoxide', 'vibration', 'motion', 'occupancy', 'presence']

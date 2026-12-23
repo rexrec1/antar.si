@@ -1,6 +1,7 @@
 import { deviceClass, domainOf, friendlyName, num, watts } from '@/ha/derive'
 import { ofClass } from '@/ha/states'
 import type { Entities, HassEntity } from '@/ha/types'
+import { keyName } from '@/ha/words'
 import { plainName } from './doors'
 
 /*
@@ -43,15 +44,18 @@ const PART = /\b(phase|phasen?|fase|faza|faz|l) ?[123abc]\b|\bl[123]\b|\bstring 
 
 const roles = new Map<string, Role | null>()
 
+/** All that names the sensor: the key of its integration, its name, its id */
+const said = (e: HassEntity) => `${keyName(e.entity_id)} ${friendlyName(e)} ${e.entity_id.slice(e.entity_id.indexOf('.') + 1)}`
+
 /** What a power sensor measures; null for everything that is no power sensor */
 export function powerRole(e: HassEntity): Role | null {
   if (domainOf(e.entity_id) !== 'sensor') return null
   const unit = String(e.attributes.unit_of_measurement ?? '')
   if (deviceClass(e) !== 'power' && !['W', 'kW'].includes(unit)) return null
-  const key = `${e.entity_id}|${friendlyName(e)}`
+  const key = said(e)
   let r = roles.get(key)
   if (r === undefined) {
-    r = roleOf(plainName(`${friendlyName(e)} ${e.entity_id.slice(e.entity_id.indexOf('.') + 1)}`))
+    r = roleOf(plainName(key))
     roles.set(key, r)
   }
   return r
@@ -100,10 +104,10 @@ const charge = new Map<string, boolean>()
 /** Whether a sensor tells how full the battery of the home is */
 export function isHomeStore(e: HassEntity): boolean {
   if (domainOf(e.entity_id) !== 'sensor' || deviceClass(e) !== 'battery' || e.attributes.unit_of_measurement !== '%') return false
-  const key = `${e.entity_id}|${friendlyName(e)}`
+  const key = said(e)
   let is = charge.get(key)
   if (is === undefined) {
-    const name = plainName(`${friendlyName(e)} ${e.entity_id.slice(e.entity_id.indexOf('.') + 1)}`)
+    const name = plainName(key)
     is = STORE.test(name) && !NOT_NOW.test(name)
     charge.set(key, is)
   }

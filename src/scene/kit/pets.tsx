@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { domainOf, num } from '@/ha/derive'
+import { keyName } from '@/ha/words'
 import { PetBody } from '../PetBody'
 import { restState } from '../petAnim'
 import { petKey, usePetLive } from '../petLive'
@@ -180,7 +181,7 @@ function LitterRobot({ v }: P) {
   const c = bedColor(v, '#c9c5bc')
   const all = entitiesOf(v)
   const cleaning = v.bound ? all.some((e) => CLEANING.test(e.state) && domainOf(e.entity_id) !== 'switch') : v.on
-  const full = all.some((e) => NEEDS_YOU.test(e.state) || (domainOf(e.entity_id) === 'sensor' && /waste|drawer/.test(e.entity_id) && (num(e.state) ?? 0) >= 90))
+  const full = all.some((e) => NEEDS_YOU.test(e.state) || (domainOf(e.entity_id) === 'sensor' && /waste|drawer|odpad|predal|abfall|schublade|residuo|atik|dechet|rifiuti/.test(`${keyName(e.entity_id)} ${e.entity_id}`) && (num(e.state) ?? 0) >= 90))
   const led = useLitMaterial('#9aa0ab', v.bound && !v.unavailable, cleaning ? C.sun : full ? C.alarm : C.cool, 1, 2)
   const shell = lighter(c, 0.45)
   return (

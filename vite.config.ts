@@ -80,7 +80,7 @@ function pdfLicenses(): Plugin {
  * With HA_URL (.env.local) the dev server proxies Home Assistant: the browser sees everything on one origin, so no CORS
  * setup is needed and Home Assistant's own login page (OAuth) works through this address.
  */
-const HA_PATHS = ['/api', '/auth', '/frontend_latest', '/frontend_es5', '/static', '/manifest.json', '/sw-modern.js']
+const HA_PATHS = ['/api', '/auth', '/media', '/local', '/frontend_latest', '/frontend_es5', '/static', '/manifest.json', '/sw-modern.js']
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')

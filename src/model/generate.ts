@@ -1,5 +1,6 @@
 import { domainOf, friendlyName } from '@/ha/derive'
 import type { Entities, HaArea, HaFloor, HaRegistry, HassEntity } from '@/ha/types'
+import { keyName } from '@/ha/words'
 import { lower, t, tc } from '@/i18n'
 import { bindingsOf, TV_BACKLIGHT, withBinding } from './bindings'
 import { CATALOG, CONSOLE_LEN, garageDoorWidth, isWallOpening, OPENING_FULL_H, STANDARD_DOOR_WALL_MIN, STRIP_SIZES, stripWidth } from './catalog'
@@ -56,7 +57,8 @@ const COMPUTER =
 const LAPTOP = kw(/macbook|laptop|dizüstü|dizustu|notebook|portátil|portatil|portable|ноутбук|ノートパソコン|ノートpc|노트북|笔记本|लैपटॉप|prenosnik/)
 
 const DIFFUSER = kw(/difüzör|difuzor|diffuser|diffusor|diffuseur|diffusore|difusor|dyfuzor|диффузор|ディフューザー|디퓨저|香薰|扩香/)
-const LED_STRIP = kw(/\bled|led\b|strip|şerit|streifen|ruban|striscia|taśma|лента|テープライト|스트립|灯带|\btrak(ovi)?\b/)
+/** Not every word that ends in led: "enabled", "installed" */
+const LED_STRIP = kw(/\bled|\b(w|tv|a?rgb[wc]*)leds?\b|strip|şerit|streifen|ruban|striscia|taśma|лента|テープライト|스트립|灯带|\btrak(ovi)?\b/)
 const WALL = kw(/wall|duvar|wand|pared|mural|parete|muur|ścienn|scienn|настенн|壁|벽|दीवार|stensk|\bsteni?\b/)
 const WALL_LIGHT = kw(/aplik|applique|aplique|wandleuchte|wandlampe|wandlamp|kinkiet|arandela|настенный светильник|ブラケットライト|벽등|壁灯|stensk[aei] (luc|svetil)/)
 const MIRROR = kw(/ayna|mirror|spiegel|espejo|miroir|specchio|lustro|espelho|зеркал|ミラー|鏡|거울|镜|दर्पण|आईना|ogledal/)
@@ -94,7 +96,7 @@ const CEILING_FAN =
 /** Indoor pan-tilt camera standing on a desk or shelf (like a Tapo C200): names with desk, baby, 360, PTZ */
 const DESK_CAM = any(DESK, BABY, /360|ptz|pan.?tilt|\bc[12]\d\d\b/)
 
-const VACUUM = kw(/süpürge|supurge|vacuum|stick|staubsauger|aspiradora|aspirador|aspirateur|aspirapolvere|stofzuiger|odkurzacz|пылесос|掃除機|청소기|吸尘器|वैक्यूम|sesalnik|sesalec/)
+const VACUUM = kw(/süpürge|supurge|vacuum|\bstick\b|staubsauger|aspiradora|aspirador|aspirateur|aspirapolvere|stofzuiger|odkurzacz|пылесос|掃除機|청소기|吸尘器|वैक्यूम|sesalnik|sesalec/)
 const ROBOT = kw(/robot|робот|ロボット|로봇|机器人|扫地|रोबोट/)
 const STICK_VACUUM =
   kw(/dikey|stick|dyson|kablosuz|şarjlı|sarjli|vertical|akku|kabellos|escoba|inalámbric|inalambric|sin cable|balai|sans fil|scopa|senza fili|steelstofzuiger|snoerloos|pionow|bezprzewod|sem fio|вертикальн|беспроводн|スティック|コードレス|무선|스틱|无线|手持|कॉर्डलेस|pokoncn|palicn|akumulatorsk|brezzicn/)
@@ -736,13 +738,16 @@ function addWindows(type: RoomType, room: Room, rooms: Room[], items: Item[]) {
 
 /* ---------- entity → item kind ---------- */
 
+/** "Kitchen plug Switch" of the integrations that call each of their switches that, in the language of the home: without the last word */
+const ownName = (e: HassEntity) => nameText(friendlyName(e).replace(/\s*\S+$/, ''))
+
 /**
  * Suggested item kind for an entity; null if it does not belong in the plan. model: manufacturer and model from the
  * device registry (HaRegistry.entityModel). A HomePod named after its room ("Living Room") is only recognized by its model.
  */
 export function kindFor(e: HassEntity, model = ''): ItemKind | null {
   const d = domainOf(e.entity_id)
-  const n = nameText(`${friendlyName(e)} ${e.entity_id}`)
+  const n = nameText(`${keyName(e.entity_id)} ${friendlyName(e)} ${e.entity_id}`)
   const dc = String(e.attributes.device_class ?? '')
   // Settings of a device that look like one
   if (d === 'light' && /segment/.test(n)) return null
@@ -821,7 +826,7 @@ export function kindFor(e: HassEntity, model = ''): ItemKind | null {
       if (WATER_DISPENSER.test(n)) return 'waterDispenser'
       if (AC.test(n)) return 'acUnit'
       if (DIFFUSER.test(n)) return 'diffuser'
-      if (WALL_SWITCH.test(n)) return 'wallSwitch'
+      if (dc !== 'outlet' && WALL_SWITCH.test(keyName(e.entity_id) === 'switch' ? ownName(e) : n)) return 'wallSwitch'
       if (any(BED_HEADBOARD, BEDSIDE).test(n)) return 'wallLight'
       if (WALL_LIGHT.test(n)) return 'wallLight'
       if (MIRROR.test(n)) return 'mirrorLight'

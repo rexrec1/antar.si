@@ -74,6 +74,26 @@ const ETHAN = 'us-u-bed-2'
   ok(r.single.length === 2 && r.single.filter((q) => q.bed === ETHAN).length === 1, `A single bed holds one; the second person given it sleeps in another bed (${JSON.stringify(r.single.map((q) => q.bed))})`)
 }
 
+// --- Pure logic: at night the sensors outside get nobody out of bed ---
+{
+  const r = await p.evaluate(() =>
+    import('/src/model/people.ts').then((m) => {
+      const L = window.__homescape.getState().layout.layout.levels[0]
+      const at = (type) => L.rooms.find((r) => (r.type ?? 'room') === type)
+      const sensor = (id, r) => ({ id, kind: 'motionSensor', x: r.x + r.w / 2, z: r.z + r.d / 2, rot: 0, entityId: `binary_sensor.${id}` })
+      const level = { ...L, items: [...L.items.map((i) => ({ ...i, entityId: undefined, extras: undefined })), sensor('outside', at('garden')), sensor('inside', at('room'))] }
+      const now = new Date().setHours(3, 0, 0, 0)
+      const on = (id) => ({ entity_id: `binary_sensor.${id}`, state: 'on', attributes: { device_class: 'motion' }, last_changed: new Date(now - 5000).toISOString() })
+      const plan = (ids, alarm, hour) => {
+        const q = m.planPeople({ level, entities: Object.fromEntries(ids.map((id) => [`binary_sensor.${id}`, on(id)])), alarm, now: hour ? new Date(now).setHours(hour) : now, residents: 3 })
+        return [q.mode, q.active.length].join(' ')
+      }
+      return [plan(['outside']), plan(['outside'], 'armed_night'), plan(['inside']), plan(['outside', 'inside']), plan(['outside'], undefined, 15)]
+    }),
+  )
+  ok(r.join() === 'sleep 0,sleep 0,home 1,home 2,home 1', `A cat in the garden at night wakes nobody; someone up inside may go out, and by day the garden counts (${r.join(', ')})`)
+}
+
 // --- Looks by gender ---
 {
   const r = await p.evaluate(() =>

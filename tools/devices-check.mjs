@@ -85,15 +85,22 @@ const hold = async (sel, ms) => {
     'Ceiling light': ['Dnevna soba', 'Shelly Dimmer 2', 'ceilingLight', [['light.dnevna', 'Dnevna soba stropna luč', undefined, 'off', { supported_color_modes: ['brightness'] }], ['sensor.dnevna_dimmer_temperature', 'Dnevna soba stropna luč Temperature', 'temperature', '51'], ['sensor.dnevna_dimmer_power', 'Dnevna soba stropna luč Power', 'power', '0']]],
     'Garage light': ['Garage', 'Shelly 1', 'utilityLight', [['light.garage', 'Garage light']]],
     Thermometer: ['Dnevna soba', 'Aqara WSDCGQ11LM', 'tempSensor', [['sensor.dnevna_temperature', 'Dnevna soba Temperature', 'temperature', '21.5'], ['sensor.dnevna_humidity', 'Dnevna soba Humidity', 'humidity', '48'], ['sensor.dnevna_battery', 'Dnevna soba Battery', 'battery', '90']]],
+    // Named in the language of the home: their integrations still say what they are (keys below)
+    'Front camera': ['Hodnik', 'Reolink Duo', 'camera', [['camera.vhod_tekoce', 'Vhod Tekoče'], ['camera.vhod_jasno', 'Vhod Jasno'], ['binary_sensor.vhod_oseba', 'Vhod Oseba'], ['switch.vhod_snemanje', 'Vhod Snemanje']]],
+    Dryer: ['Kotlovnica', 'Samsung DV90', 'dryer', [['sensor.perilo_stanje_naprave', 'Perilo Stanje naprave', 'enum', 'stop'], ['sensor.perilo_moc', 'Perilo Moč', 'power', '0'], ['switch.perilo_mehcanje', 'Perilo Mehčanje']]],
     Wifi: ['Hodnik', 'FRITZ!Box 7590', 'router', [['binary_sensor.fritz_connection', 'FRITZ!Box 7590 Connection', 'connectivity', 'on'], ['switch.fritz_wifi', 'FRITZ!Box 7590 Wi-Fi 5 GHz'], ['switch.fritz_pixel_internet', 'Pixel 9 Internet access']]],
   }
-  await p.evaluate(async (devices) => {
+  const keys = {
+    'camera.vhod_tekoce': 'reolink.sub', 'camera.vhod_jasno': 'reolink.main', 'binary_sensor.vhod_oseba': 'reolink.person', 'switch.vhod_snemanje': 'reolink.record',
+    'sensor.perilo_stanje_naprave': 'smartthings.dryer_machine_state', 'switch.perilo_mehcanje': 'smartthings.bubble_soak_mode',
+  }
+  await p.evaluate(async ([devices, words]) => {
     const H = window.__homescape
     const slug = (s) => s.toLowerCase().replace(/ /g, '_')
     const names = [...new Set(Object.values(devices).flatMap((d) => d[0] ?? []))]
     const areas = names.map((name) => ({ area_id: slug(name), name, icon: null }))
     const unit = { power: 'W', temperature: '°C', humidity: '%', battery: '%' }
-    const home = { entities: {}, devices: {}, areas: {}, models: {} }
+    const home = { entities: {}, devices: {}, areas: {}, models: {}, words }
     for (const [device, [area, model, , list]] of Object.entries(devices))
       for (const [entity_id, friendly_name, cls, state, more] of list) {
         const measured = entity_id.startsWith('sensor.') && unit[cls]
@@ -105,7 +112,7 @@ const hold = async (sel, ms) => {
     await H.fakeHome(home)
     await H.fakeLive(areas)
     H.getState().layout.clearAll()
-  }, devices)
+  }, [devices, keys])
   await p.waitForSelector('button:has-text("automatically from the Home Assistant areas")')
   await p.click('button:has-text("automatically from the Home Assistant areas")')
   await until(() => p.evaluate(() => window.__homescape.getState().layout.layout.levels[0].rooms.length > 0))
@@ -129,7 +136,7 @@ const hold = async (sel, ms) => {
   const bound = (id) => plan.items.find((i) => i.bound[0] === id || i.bound.includes(id))
   const camera = bound('camera.yard_clear') ?? bound('camera.yard_fluent')
   ok(camera?.bound.includes('binary_sensor.yard_motion') && camera.bound.includes('binary_sensor.yard_person') && !(camera.bound.includes('camera.yard_clear') && camera.bound.includes('camera.yard_fluent')), `The camera carries its motion and person sensors and only one of its two streams (${camera?.bound.join(', ')})`)
-  const extras = ['switch.fridge_power_cool', 'switch.dishwasher_child_lock', 'switch.robot_dnd', 'switch.tablet_kiosk_lock', 'switch.fritz_pixel_internet', 'switch.yard_record_audio']
+  const extras = ['switch.fridge_power_cool', 'switch.dishwasher_child_lock', 'switch.robot_dnd', 'switch.tablet_kiosk_lock', 'switch.fritz_pixel_internet', 'switch.yard_record_audio', 'switch.vhod_snemanje', 'switch.perilo_mehcanje']
   ok(!extras.some((id) => plan.items.some((i) => i.bound[0] === id)), 'The settings of a device (child lock, kiosk lock, do not disturb, internet access) are no devices of their own')
 
   await p.click('button[role="tab"][aria-label="Edit"]')

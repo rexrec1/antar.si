@@ -12,3 +12,15 @@ export function nameIn(name: string, room?: { name: string } | null) {
   const short = rest.replace(/^[\s\p{P}]+/u, '')
   return short ? short.charAt(0).toLocaleUpperCase(currentLang()) + short.slice(1) : name
 }
+
+/**
+ * An entity's name beside the device it belongs to: "Yard camera Siren" next to the picture of "Yard camera" is "Siren".
+ * What both names start with goes, but never the whole name.
+ */
+export function nameBeside(name: string, device: string) {
+  if (lower(name) === lower(device)) return name
+  const [a, b] = [name, device].map((s) => s.trim().split(/\s+/))
+  let n = 0
+  while (n < a.length - 1 && n < b.length && lower(a[n]) === lower(b[n])) n++
+  return n ? nameIn(name, { name: a.slice(0, n).join(' ') }) : name
+}

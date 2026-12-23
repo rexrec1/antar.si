@@ -63,13 +63,18 @@ await p.evaluate(async () => {
     e('cover.garage', 'closed', { friendly_name: 'Garage', device_class: 'garage', supported_features: 3 }),
     e('switch.gate_relay', 'off', { friendly_name: 'Gate relay' }),
     e('datetime.holiday', 'unknown', { friendly_name: 'Holiday starts' }),
+    e('sun.sun', 'above_horizon', { friendly_name: 'Sun' }),
+    e('select.pool_program', 'quick_30', { friendly_name: 'Pool program', options: ['quick_30', 'eco_40_60'] }),
   ]
   await H.fakeHome({
     entities: Object.fromEntries(list.map((x) => [x.entity_id, x])),
     areas: { 'input_datetime.wake_up': 'bedroom', 'input_number.volume': 'bedroom', 'fan.attic': 'attic' },
     skip: ['script.secret', 'lock.child'],
     // It tells of changes of its areas, devices and entities (src/ha/followRegistry.ts)
-    answers: { subscribe_events: null },
+    answers: {
+      subscribe_events: null,
+      'frontend/get_translations': (m) => ({ resources: m.category === 'entity_component' ? { 'component.sun.entity_component._.state.above_horizon': `Up in the sky (${m.language})` } : {} }),
+    },
   })
   await H.fakeLive([
     { area_id: 'bedroom', name: 'Bedroom' },
@@ -341,6 +346,11 @@ const names = (sel) => p.$$eval(`${sel} [data-entity-row]`, (els) => els.map((x)
   ok((await search('hidden in')).join() === 'input_boolean.hidden', 'So is one that no card shows')
   hits = await search('pond')
   ok(hits.join() === 'sensor.pond' && /14\.5 °C/.test(await p.locator('[data-search-entity="sensor.pond"]').innerText()), 'A sensor without a place says its value')
+  await search('sun')
+  const sun = await p.locator('[data-search-entity="sun.sun"]').innerText()
+  await search('pool')
+  const program = await p.locator('[data-search-entity="select.pool_program"]').innerText()
+  ok(/Up in the sky \(en\)/.test(sun) && /Quick 30/.test(program), "A state without a word of ours is told in Home Assistant's, or at least made readable")
   hits = await search('garage')
   const n = (await calls()).length
   await p.press('#search-palette', 'Enter')

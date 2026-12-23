@@ -9,8 +9,16 @@ import type { HaMessage, HassEntity } from './types'
 
 /** "component.miele.entity.sensor.status.state.in_use" to the text in the user's language */
 let texts: Record<string, string> = {}
+/** What all entities of a domain have in common: "component.sun.entity_component._.state.above_horizon" */
+let shared: Record<string, string> = {}
 /** Where the texts of an entity are: "miele.status" (HaRegistry.entityWords) */
 let keys: Record<string, string> = {}
+
+/**
+ * What its integration calls an entity, in English whatever the language of the home ("ptz_left", "waste_drawer"; '' when it
+ * is not known): names and ids are in the language Home Assistant was set up in.
+ */
+export const keyName = (id: string) => keys[id]?.slice(keys[id].indexOf('.') + 1) ?? ''
 
 const words = (text: string, ...of: string[]) => Object.fromEntries(of.map((w) => [w, text]))
 const COMMON: Record<string, string> = {
@@ -71,35 +79,52 @@ export function haWord(e: HassEntity, value = e.state, attribute?: string): stri
   return texts[`component.${integration}.entity.${e.entity_id.split('.')[0]}.${key}.${attribute ? `state_attributes.${attribute}.` : ''}state.${value}`]
 }
 
-/** A state or choice as the user reads it. What someone typed in a helper (input_select) stays as it is. */
+/** The text of the domain, for the states that have no word here: the sun, the weather, the swing of an air conditioner */
+function domainWord(e: HassEntity, value: string, attribute?: string): string | undefined {
+  const path = `${attribute ? `state_attributes.${attribute}.` : ''}state.${value}`
+  const of = (kind: unknown) => shared[`component.${e.entity_id.split('.')[0]}.entity_component.${kind}.${path}`]
+  return of(e.attributes.device_class) ?? of('_')
+}
+
+/** A state or choice as the user reads it. What someone typed in a helper (input_select) or a text field stays as it is. */
 export function wordOf(e: HassEntity, value = e.state, attribute?: string): string {
-  if (e.entity_id.startsWith('input_')) return value
-  const known = haWord(e, value, attribute) ?? COMMON[value.toLowerCase().replace(/[\s-]+/g, '_')]
+  if (/^(input_|text\.)/.test(e.entity_id)) return value
+  const known = haWord(e, value, attribute) ?? COMMON[value.toLowerCase().replace(/[\s-]+/g, '_')] ?? domainWord(e, value, attribute)
   if (known) return known
-  return /^[a-z]+(_[a-z]+)*$/.test(value) ? `${value[0].toUpperCase()}${value.slice(1).replaceAll('_', ' ')}` : value
+  return /^[a-z]+(_[a-z0-9]+)*$/.test(value) ? `${value[0].toUpperCase()}${value.slice(1).replaceAll('_', ' ')}` : value
 }
 
 /** Home Assistant's name of a language where it is not ours */
 const HA_LANG: Record<string, string> = { zh: 'zh-Hans' }
 
-/** The integrations whose texts are here */
-let asked = ''
+/** The integrations whose texts are here; null: nothing was asked for yet */
+let asked: string | null = null
 
-/** Asks Home Assistant for the texts of these entities; false: nothing new (none to ask for, or another connection meanwhile) */
+/** Asks Home Assistant for the texts of these entities; false: nothing new (another connection meanwhile) */
 export async function loadWords(ask: (<T>(msg: HaMessage) => Promise<T>) | undefined, where: Record<string, string> = {}): Promise<boolean> {
   keys = where
-  const integration = [...new Set(Object.values(where).map((k) => k.split('.')[0]))].sort()
-  if (!ask || !integration.length) {
+  if (!ask) {
     texts = {}
-    asked = ''
+    shared = {}
+    asked = null
     return false
   }
+  const integration = [...new Set(Object.values(where).map((k) => k.split('.')[0]))].sort()
   // Another device of an integration that is known already
   if (integration.join() === asked) return true
   const lang = currentLang()
-  const answer = await ask<{ resources?: Record<string, string> } | null>({ type: 'frontend/get_translations', language: HA_LANG[lang] ?? lang, category: 'entity', integration })
+  const get = async (what: Record<string, unknown>) => {
+    const answer = await ask<{ resources?: Record<string, string> } | null>({ type: 'frontend/get_translations', language: HA_LANG[lang] ?? lang, ...what })
+    return Object.fromEntries(Object.entries(answer?.resources ?? {}).filter(([k]) => k.includes('.state.')))
+  }
+  const [own, common] = await Promise.all([
+    integration.length ? get({ category: 'entity', integration }) : {},
+    // Not in an older Home Assistant
+    Object.keys(shared).length ? shared : get({ category: 'entity_component' }).catch(() => ({})),
+  ])
   if (keys !== where) return false
-  texts = Object.fromEntries(Object.entries(answer?.resources ?? {}).filter(([k]) => k.includes('.state.')))
+  texts = own
+  shared = common
   asked = integration.join()
   return true
 }

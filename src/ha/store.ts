@@ -192,13 +192,14 @@ export const useHa = create<HaState>()((set, get) => {
       // Read again after a change in Home Assistant, which often is none of ours: everything built on it would be worked out again
       if (get().source !== source || (known && JSON.stringify(registry) === JSON.stringify(known))) return
       known = registry
+      // The keys of the integrations are there before anything reads the registry (keyName); the texts of the states come a
+      // moment later: what is on the screen already is drawn again with them
+      const words = loadWords(source.message, registry.entityWords)
       set({ registry })
-      const where = registry.entityWords
-      // The texts of the states: what is on the screen already is drawn again with them
-      void loadWords(source.message, where).then(
+      void words.then(
         (got) => {
           if (!got || get().source !== source) return
-          mainEntities = Object.fromEntries(Object.entries(mainEntities).map(([id, e]) => [id, where![id] ? { ...e } : e]))
+          mainEntities = Object.fromEntries(Object.entries(mainEntities).map(([id, e]) => [id, { ...e }]))
           merge()
         },
         () => {},

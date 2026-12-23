@@ -115,7 +115,7 @@ const start = () =>
             ]),
           ),
         // Home Assistant's own words for the states of an integration
-        'frontend/get_translations': (m) => ({ resources: m.integration.includes('homely') ? { 'component.homely.entity.sensor.operation.state.inactive': `Has a rest (${m.language})` } : {} }),
+        'frontend/get_translations': (m) => ({ resources: m.integration?.includes('homely') ? { 'component.homely.entity.sensor.operation.state.inactive': `Has a rest (${m.language})` } : {} }),
         'history/history_during_period': {},
         'media_source/browse_media': (m) =>
           ({

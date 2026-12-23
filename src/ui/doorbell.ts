@@ -4,8 +4,9 @@ import { deviceClass, domainOf, friendlyName } from '@/ha/derive'
 import { ofDomain } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import type { Entities, HaRegistry } from '@/ha/types'
+import { keyName } from '@/ha/words'
 import { bindingsOf } from '@/model/bindings'
-import { cameraIdOf } from '@/model/cameras'
+import { cameraIdOf, seenOf } from '@/model/cameras'
 import { DOORBELL } from '@/model/generate'
 import { useLayout } from '@/model/layoutStore'
 import type { Item, Layout } from '@/model/types'
@@ -51,7 +52,8 @@ function isRing(id: string, entities: Entities, items: Item[]) {
   if (!RING_DOMAINS.includes(domainOf(id)) || NOT_A_RING.test(id)) return false
   const e = entities[id]
   const dc = deviceClass(e) ?? ''
-  if (NOT_A_RING.test(dc)) return false
+  // Someone walking by, a car and a parcel ring no bell, whatever the language of their names
+  if (NOT_A_RING.test(dc) || NOT_A_RING.test(keyName(id)) || seenOf(e)) return false
   if (domainOf(id) === 'event' && dc === 'doorbell') return true
   if (items.some((i) => ['doorbell', 'chime', 'intercom'].includes(i.kind) && bindingsOf(i).includes(id))) return true
   return DOORBELL.test(`${id.replace(/_/g, ' ')} ${friendlyName(e)}`.toLowerCase())

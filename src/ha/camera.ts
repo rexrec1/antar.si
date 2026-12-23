@@ -2,6 +2,7 @@ import { num } from './derive'
 import { fullAddress } from './media'
 import { isSimulated } from './store'
 import type { HaRegistry, HaSource, HassEntity } from './types'
+import { keyName } from './words'
 
 /*
  * Live camera pictures from Home Assistant. A camera can arrive in four ways; cameraModes lists the ones it offers, best
@@ -281,12 +282,13 @@ export function robotMap(registry: HaRegistry | null, entities: Record<string, H
 export type PtzMove = 'left' | 'right' | 'up' | 'down' | 'zoom_in' | 'zoom_out' | 'stop'
 const PTZ_MOVES: PtzMove[] = ['zoom_in', 'zoom_out', 'left', 'right', 'up', 'down', 'stop']
 
-/** Pan, tilt and zoom buttons among the camera's entities ("button.yard_ptz_left"), by direction */
+/** Pan, tilt and zoom buttons among the camera's entities ("button.yard_ptz_left", or its key in a home with other names), by direction */
 export function ptzButtons(mates: HassEntity[]): Partial<Record<PtzMove, HassEntity>> {
   const out: Partial<Record<PtzMove, HassEntity>> = {}
   for (const e of mates) {
-    if (!e.entity_id.startsWith('button.') || !/ptz|pan|tilt|zoom|move/.test(e.entity_id)) continue
-    const move = PTZ_MOVES.find((m) => e.entity_id.endsWith(`_${m}`))
+    if (!e.entity_id.startsWith('button.')) continue
+    const name = [keyName(e.entity_id), e.entity_id].find((x) => /ptz|pan|tilt|zoom|move/.test(x))
+    const move = PTZ_MOVES.find((m) => name?.endsWith(`_${m}`))
     if (move && !out[move]) out[move] = e
   }
   return out

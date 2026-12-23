@@ -17,6 +17,7 @@ import { currentLang, formatNumber, lower, t } from '@/i18n'
 import { EntityControls } from './Controls'
 import { hasHistory, HistoryChart } from './HistoryChart'
 import { tick } from './haptics'
+import { nameBeside } from './shortName'
 import { Switch } from './Switch'
 import { tintIn } from './tints'
 
@@ -260,7 +261,7 @@ export function BindingEditor({ item, room }: { item: Item; room?: Room }) {
 /* ---------- View: extra entities ---------- */
 
 /** tag: a short item specific label (the socket number on a power strip). */
-function ExtraRow({ e, item, tag }: { e: HassEntity; item: Item; tag?: string | null }) {
+function ExtraRow({ e, item, name, tag }: { e: HassEntity; item: Item; name: string; tag?: string | null }) {
   const [open, setOpen] = useState(false)
   const on = isActive(e)
   return (
@@ -268,7 +269,7 @@ function ExtraRow({ e, item, tag }: { e: HassEntity; item: Item; tag?: string | 
       <div className="flex min-h-14 items-center gap-2 py-1.5 pl-3.5 pr-3">
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-w-0 flex-1 touch-manipulation items-center gap-2 text-left">
           <span className="min-w-0 flex-1 leading-tight">
-            <span className="block truncate text-[13.5px] font-semibold">{friendlyName(e)}</span>
+            <span className="block truncate text-[13.5px] font-semibold">{name}</span>
             <span className="block truncate text-[12.5px] text-ink-3">{[tag, roleLabel(e), stateLabel(e)].filter(Boolean).join(' · ')}</span>
           </span>
           <ChevronDown size={17} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -296,8 +297,10 @@ function ExtraRow({ e, item, tag }: { e: HassEntity; item: Item; tag?: string | 
 /** Bound entities other than the main one: readings as tiles, controllable ones as expandable rows. */
 export function BindingSummary({ item }: { item: Item }) {
   const extras = useHa(useShallow((s) => bindingsOf(item).flatMap((id) => (id !== item.entityId && s.entities[id]) || [])))
+  const main = useHa((s) => (item.entityId ? s.entities[item.entityId] : undefined))
   const [shown, setShown] = useState<string | null>(null)
   if (!extras.length) return null
+  const title = itemName(item, main)
   // The program or the spin speed of a machine reads like a sensor, but it can be set
   const usable = (e: HassEntity) => !isReading(e) || isSettable(e)
   const readings = extras.filter((e) => !usable(e))
@@ -331,7 +334,7 @@ export function BindingSummary({ item }: { item: Item }) {
         </div>
       )}
       {actions.map((e) => (
-        <ExtraRow key={e.entity_id} e={e} item={item} tag={socketLabel(item, e.entity_id) ?? ledTag(item, e.entity_id)} />
+        <ExtraRow key={e.entity_id} e={e} item={item} name={nameBeside(friendlyName(e), title)} tag={socketLabel(item, e.entity_id) ?? ledTag(item, e.entity_id)} />
       ))}
     </div>
   )

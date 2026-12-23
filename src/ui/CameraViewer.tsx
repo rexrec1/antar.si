@@ -31,14 +31,17 @@ import { deviceClass, domainOf, friendlyName, isActive, num, stateLabel } from '
 import { needsHold } from '@/ha/guard'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
+import { keyName } from '@/ha/words'
 import { currentLang, t, tn } from '@/i18n'
 import { bindingsOf } from '@/model/bindings'
+import { seenOf } from '@/model/cameras'
 import { useLayout } from '@/model/layoutStore'
 import { itemName } from './Bindings'
 import { useCameras } from './cameraState'
 import { tick } from './haptics'
 import { HOLD_MS, useHold } from './HoldButton'
 import { LiveVideo, type LiveStatus } from './LiveVideo'
+import { nameBeside } from './shortName'
 import { useCameraList, type NamedCamera } from './useCameraList'
 
 /*
@@ -334,7 +337,7 @@ function useCompanions(ref: NamedCamera | undefined) {
     const list = [...new Map([...own, ...mates].filter((e): e is HassEntity => Boolean(e)).map((e) => [e.entity_id, e])).values()].filter((e) => !e.entity_id.startsWith('camera.'))
     const skip = new Set(registry?.skip ?? [])
     const switches = list.filter((e) => SWITCHES.includes(domainOf(e.entity_id)) && canToggle(e) && (!skip.has(e.entity_id) || own.includes(e)))
-    const seen = list.filter((e) => domainOf(e.entity_id) === 'binary_sensor' && e.state === 'on' && (SEEN.includes(deviceClass(e) ?? '') || /person|animal|vehicle|package|visitor/.test(e.entity_id)))
+    const seen = list.filter((e) => domainOf(e.entity_id) === 'binary_sensor' && e.state === 'on' && (SEEN.includes(deviceClass(e) ?? '') || seenOf(e) || /visitor/.test(`${keyName(e.entity_id)} ${e.entity_id}`)))
     const battery = list.find((e) => deviceClass(e) === 'battery' && num(e.state) != null)
     // At a doorbell, or a camera near a door or a gate: what lets the visitor in
     const doors: HassEntity[] = []
@@ -403,6 +406,7 @@ function Player({ mini }: { mini: boolean }) {
   }, [])
   const frame = useRef<HTMLDivElement>(null)
   const near = useCompanions(cur)
+  const beside = (e: HassEntity) => nameBeside(friendlyName(e), cur?.e ? friendlyName(cur.e) : (cur?.name ?? ''))
   const { close, setView } = useCameras.getState()
 
   const step = useCallback(
@@ -525,7 +529,7 @@ function Player({ mini }: { mini: boolean }) {
                     {near.battery && <span className="tabular-nums">{t('Battery {value}%', { value: num(near.battery.state) ?? 0 })}</span>}
                     {near.seen.map((s) => (
                       <span key={s.entity_id} className="rounded-full bg-[#f5c04a] px-2 py-0.5 text-[11px] font-semibold text-[#1b1405]">
-                        {friendlyName(s)}
+                        {beside(s)}
                       </span>
                     ))}
                   </p>
@@ -572,7 +576,7 @@ function Player({ mini }: { mini: boolean }) {
                       <Switch key={d.entity_id} e={d} big={Boolean(ring)} door />
                     ))}
                     {near.switches.map((s) => (
-                      <Switch key={s.entity_id} e={s} />
+                      <Switch key={s.entity_id} e={s} label={beside(s)} />
                     ))}
                   </div>
                   {hasPtz && (
