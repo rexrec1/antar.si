@@ -15,7 +15,8 @@ import '@/scene/tone'
  * bright, plain floor, each with a different motion. For inspecting looks and motion and taking screenshots; the rest of the
  * app is not loaded. Query: #characters?is=cook (same activity for all), ?walk (all walk), ?stand (all stand),
  * ?looks=woman (the six looks of one kind; man, girl, boy, all), ?close=2 (close-up of the 2nd person's face), ?body=2 (one
- * person as a whole), ?side, ?back, ?turn=45 (seen from there), ?above or ?above=40 (from above, as in the app), ?t=3 (time stands still there), ?lie (in bed).
+ * person as a whole), ?side, ?back, ?turn=45 (seen from there), ?above or ?above=40 (from above, as in the app), ?t=3 (time
+ * stands still there), ?lie (in bed), ?blink (eyes shut), ?act=0.8 (how far they have come with what they begin to do).
  */
 
 interface Slot {
@@ -37,7 +38,8 @@ const GAP = 0.95
 
 const query = () => new URLSearchParams(location.hash.split('?')[1] ?? '')
 
-function Person({ x, z, i, slot, look, still, lie }: { x: number; z: number; i: number; slot: Slot; look: Look; still: number | null; lie: boolean }) {
+type PersonProps = { x: number; z: number; i: number; slot: Slot; look: Look; still: number | null; lie: boolean; blink: boolean; act: number }
+function Person({ x, z, i, slot, look, still, lie, blink, act }: PersonProps) {
   const refs = useRef<HumanRefs | null>(null)
   const register = useMemo(() => (r: HumanRefs | null) => void (refs.current = r), [])
   useFrame(({ clock }) => {
@@ -56,12 +58,12 @@ function Person({ x, z, i, slot, look, still, lie }: { x: number; z: number; i: 
       seatY: lie ? 0.56 : slot.seatY,
       lean: slot.lean,
       activity: lie ? 'sleep' : slot.activity,
-      act: slot.walk && !lie ? 0 : 1,
+      act: slot.walk && !lie ? 0 : act,
       actAge: t % 6,
       reach: 0.5 + ((i * 0.33) % 1.05),
       lookYaw: still == null ? 0.2 * Math.sin(t * 0.5 + i) : 0,
       lookPitch: 0,
-      blink: still == null && t % 4 < 0.13,
+      blink: blink || (still == null && t % 4 < 0.13),
       seed: i * 1.7,
     }
     animateHuman(r, s)
@@ -136,7 +138,7 @@ export default function HumanLab() {
           <meshStandardMaterial color="#dde1ee" />
         </mesh>
         {rows.map((row, j) =>
-          row.map((l, k) => (one != null && k !== i ? null : <Person key={`${j} ${k}`} x={at(k)} z={-j * 1.3} i={k + j * 6} slot={slotOf(k)} look={l} still={still} lie={q.has('lie')} />)),
+          row.map((l, k) => (one != null && k !== i ? null : <Person key={`${j} ${k}`} x={at(k)} z={-j * 1.3} i={k + j * 6} slot={slotOf(k)} look={l} still={still} lie={q.has('lie')} blink={q.has('blink')} act={Number(q.get('act') ?? 1)} />)),
         )}
         <Awake />
         <OrbitControls target={look} />

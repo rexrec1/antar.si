@@ -40,6 +40,8 @@ export interface HumanRefs {
 
 /** How far the upper lid turns to meet the lower one (radians) */
 const SHUT = ((LIDS.up + LIDS.down - 1.5) * Math.PI) / 180
+/** How far an activity has to have begun for its thing to be in the hand */
+const HAS = 0.78
 
 /** Height of the top of the head of a person of this size */
 export const tallOf = (scale: number) => TALL * scale
@@ -671,12 +673,16 @@ export function animateHuman(r: HumanRefs, s: AnimState) {
   const lid = Math.max(-0.08, down * 0.7) * (1 - r.lid) + SHUT * r.lid
   b.lidN.rotation.x = lid
   b.lidP.rotation.x = lid
-  // held prop; blanket and "z z" while sleeping; no shadow while lying
-  const prop = s.act > 0.5 && s.walk < 0.2 ? PROP_OF[s.activity] : undefined
+  // held prop: it grows into the hand once the arm is nearly where it belongs (a bowl on its side would lose its popcorn)
+  const taken = s.walk < 0.2 ? smooth(THREE.MathUtils.clamp((s.act - HAS) / (1 - HAS), 0, 1)) : 0
+  const prop = taken > 0 ? PROP_OF[s.activity] : undefined
   for (const [name, o] of Object.entries(r.props) as [PropName, THREE.Object3D][]) {
     o.visible = name === prop
-    if (o.visible) hold(r, name, o)
+    if (!o.visible) continue
+    hold(r, name, o)
+    o.scale.setScalar(taken / r.scale)
   }
+  // blanket and "z z" while sleeping; no shadow while lying
   r.blanket.visible = s.lie > 0.6
   r.zzz.visible = s.lie > 0.9 && s.activity === 'sleep'
   r.shadow.visible = s.lie < 0.5

@@ -425,9 +425,10 @@ function eyeParts(look: Look, f: Face, place: Part['place'], skin: Rgb, hair: Rg
     paint: skin, rough: 0.5, skin: true, place, twin: true, on: head, bind: only('head'),
   }
 
-  // The upper lid: part of a ball just over the eye, under the skin around it; its free edge carries the lashes
+  // The upper lid: part of a ball just over the eye, under the skin around it; its free edge carries the lashes.
+  // Enough rows, or it cuts through the eye between two of them and the light in the eye shows on a closed lid
   const line = female ? 7.5 : 4
-  const lidRows: [number, number, Rgb][] = [[0, 0.0002, lash], [0, female ? 0.0022 : 0.0016, lash], [line * 0.55, 0.0021, lash], [line, 0.0016, lash], [line + 1.2, 0.0014, lidSkin], [40, 0.0013, lidSkin], [84, 0.0013, lidSkin]]
+  const lidRows: [number, number, Rgb][] = [[0, 0.0002, lash], [0, female ? 0.0022 : 0.0016, lash], [line * 0.55, 0.0021, lash], [line, 0.0016, lash], [line + 1.2, 0.0014, lidSkin], ...[20, 33, 46, 59, 72, 84].map((at): [number, number, Rgb] => [at, 0.0013, lidSkin])]
   const lid: Part = {
     grid: {
       u: 22, v: lidRows.length - 1, far: 0.45,
