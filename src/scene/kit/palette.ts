@@ -143,6 +143,8 @@ export function shadeOf(hex: string) {
       out = `#${[r, g, b].map((x) => Math.round(gray + (x - gray) * 0.3).toString(16).padStart(2, '0')).join('')}`
     }
   }
+  // A lamp that runs through all colors brings a new one every second
+  if (drawn.size > 4000) drawn.clear()
   drawn.set(hex, out)
   return out
 }
