@@ -53,6 +53,9 @@ export const ROOM_PRESETS: RoomPreset[] = [
   { w: 4, d: 4, label: t('Concrete area'), name: t('Concrete area'), floor: 'concrete', type: 'garden' },
 ]
 
+/** Which picture the card of a room shows (scene/Thumbs.tsx): its ground, or the room itself */
+export const roomPicture = (p: RoomPreset) => (p.type === 'garden' ? `floor:${p.floor}` : `room:${ROOM_PRESETS.indexOf(p)}`)
+
 /**
  * Rectangles of a room preset (main first), rotated in 90° steps with the back-left corner moved to (0, 0).
  * 90° rotation: (x, z) → (-z, x); rectangle {x: -(z + d), z: x, w: d, d: w}.

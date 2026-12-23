@@ -697,9 +697,12 @@ export function floorMaterial(floor: FloorMaterial): THREE.MeshStandardMaterial 
   return m
 }
 
-/** Slab of a floor part; the top face's uv are meters from the origin (the room's corner), so parts continue each other's pattern and it moves with the room */
+/**
+ * Slab of a floor part; the top face's uv are meters from the origin (the room's corner), so parts continue each other's
+ * pattern and it moves with the room. drawn: its top is a picture (road markings), which covers it once: uv 0 to 1.
+ */
 const LAP = 0.0006
-export function floorSlab(rect: Rect, ox: number, oz: number, thick = 0.12) {
+export function floorSlab(rect: Rect, ox: number, oz: number, drawn = false, thick = 0.12) {
   const g = new THREE.BoxGeometry(rect.w, thick, rect.d)
   const pos = g.attributes.position as THREE.BufferAttribute
   const uv = g.attributes.uv as THREE.BufferAttribute
@@ -709,7 +712,7 @@ export function floorSlab(rect: Rect, ox: number, oz: number, thick = 0.12) {
   for (let i = 8; i < 12; i++) {
     pos.setX(i, pos.getX(i) + Math.sign(pos.getX(i)) * LAP)
     pos.setZ(i, pos.getZ(i) + Math.sign(pos.getZ(i)) * LAP)
-    uv.setXY(i, pos.getX(i) + rect.x + rect.w / 2 - ox, pos.getZ(i) + rect.z + rect.d / 2 - oz)
+    if (!drawn) uv.setXY(i, pos.getX(i) + rect.x + rect.w / 2 - ox, pos.getZ(i) + rect.z + rect.d / 2 - oz)
   }
   return g
 }

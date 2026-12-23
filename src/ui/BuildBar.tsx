@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 import { CATALOG, GROUP_LABEL, ITEM_PRESETS, KINDS_BY_GROUP, OPTIONS, type KindGroup } from '@/model/catalog'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { rectBounds } from '@/model/geometry'
-import { presetRects, ROOM_PRESETS, usePlacement, type RoomPreset } from '@/model/placement'
+import { presetRects, ROOM_PRESETS, roomPicture, usePlacement } from '@/model/placement'
 import { DESK_ONLY, STACKABLE } from '@/model/rules'
 import type { ItemKind } from '@/model/types'
 import { english, t } from '@/i18n'
@@ -66,9 +66,6 @@ const DOMAIN_LABEL: Record<string, string> = {
   button: t('button'),
   weather: t('weather'),
 }
-
-/** Which picture the card of a room shows: its ground, an L shape or a plain room (scene/Thumbs.tsx) */
-const roomPicture = (p: RoomPreset) => (p.type === 'garden' ? `floor:${p.floor}` : p.parts ? 'roomL' : 'room')
 
 /** Texts to search in: each in the current language and in English (a German user typing "sofa" still finds it) */
 const searchText = (texts: string[]) => texts.flatMap((s) => [s, english(s)]).join(' ')
@@ -225,7 +222,7 @@ export default function BuildBar() {
                 <Card
                   key={p.label}
                   active={target?.type === 'room' && target.preset.label === p.label}
-                  img={(p.type === 'garden' && urls[`floor:${p.floor}`]) || (p.parts ? urls.roomL : urls.room)}
+                  img={urls[roomPicture(p)]}
                   Icon={SquarePlus}
                   label={p.label}
                   sub={formatCardSize(b.maxX, b.maxZ, units)}
@@ -271,7 +268,7 @@ export default function BuildBar() {
                 <Card
                   key={p.label}
                   active={target?.type === 'room' && target.preset.label === p.label}
-                  img={(p.type === 'garden' && urls[`floor:${p.floor}`]) || (p.parts ? urls.roomL : urls.room)}
+                  img={urls[roomPicture(p)]}
                   Icon={SquarePlus}
                   label={p.label}
                   sub={`${formatCardSize(b.maxX, b.maxZ, units)}${p.parts || p.turn ? ` · ${t('R rotates')}` : ''}`}

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Rect } from '@/model/types'
 import { KEPT } from '../graphicsLoss'
+import { ASPHALT, MARK } from './textures'
 
 /*
  * Road markings as a road network. Painting each road piece on its own made the arms of L and T roads cut across each
@@ -298,9 +299,6 @@ export function roadMarks(input: NetPiece[], paths = false): RoadMarks {
 export const netPaths = (pieces: NetPiece[]) => roadMarks(pieces, true).centers.map((c) => c.pts)
 
 /* ---------- texture ---------- */
-
-const ASPHALT = '#6d7286'
-const MARK = '#f2f3f8'
 
 export interface RoadTexture {
   tex: THREE.CanvasTexture

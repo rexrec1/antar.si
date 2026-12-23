@@ -45,9 +45,9 @@ function speckle(g: CanvasRenderingContext2D, s: number, seed: number, n: number
  * area is turned (depth larger than width) the same drawing is rotated by 90°.
  */
 
-/** Asphalt and road marking colors: dark gray, off-white paint. */
-const ASPHALT = '#565a62'
-const MARK = '#f2f3f8'
+/** Asphalt and road marking colors: dark gray, off-white paint (roads too: roads.ts) */
+export const ASPHALT = '#565a62'
+export const MARK = '#f2f3f8'
 /** Pixels per meter in marked floor textures. */
 const MPX = 64
 

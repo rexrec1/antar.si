@@ -312,7 +312,7 @@ function wallMat(paint: string = C.wall, walk = false) {
 }
 const noRaycast = () => null
 const railGlass = new THREE.MeshStandardMaterial({ color: '#cfe6ff', transparent: true, opacity: 0.28, roughness: 0.1, depthWrite: false })
-function Railing({ run, pick, picked }: { run: RunData; pick?: (e: ThreeEvent<MouseEvent>) => void; picked?: boolean }) {
+export function Railing({ run, pick, picked }: { run: RunData; pick?: (e: ThreeEvent<MouseEvent>) => void; picked?: boolean }) {
   const steel = picked ? pickedWallMat : mat(C.inkSoft)
   const { horizontal, line, a0, a1 } = run
   const len = a1 - a0
@@ -520,7 +520,8 @@ function Floor({ rect, full, origin, floor, index, lift, handlers, still, flow, 
   const ox = x - origin.x
   const oz = z - origin.z
   // By size and place in the room: moving the room does not rebuild it
-  const slab = useMemo(() => floorSlab({ x: ox, z: oz, w, d }, 0, 0), [ox, oz, w, d])
+  const drawn = !surface
+  const slab = useMemo(() => floorSlab({ x: ox, z: oz, w, d }, 0, 0, drawn), [ox, oz, w, d, drawn])
   useEffect(() => () => slab.dispose(), [slab])
   const water = floor === 'water'
   const top = (water ? WATER_Y : 0) + lift * 0.001
