@@ -4,7 +4,7 @@ import { keyName } from '@/ha/words'
 import { lower, t } from '@/i18n'
 import { bindingsOf, TV_BACKLIGHT, withBinding } from './bindings'
 import { CATALOG, CONSOLE_LEN, garageDoorWidth, isWallOpening, OPENING_FULL_H, STANDARD_DOOR_WALL_MIN, STRIP_SIZES, stripWidth } from './catalog'
-import { APERTURE_INSET, doorSides, inRoom, isAperture, isOutdoor, rectBounds, shiftRoom, WALL_IN, wallRuns, type Side, type WallRun } from './geometry'
+import { APERTURE_INSET, doorSides, frontDoor, inRoom, isAperture, isOutdoor, rectBounds, shiftRoom, WALL_IN, wallRuns, type Side, type WallRun } from './geometry'
 import { deviceRoles, partsOf } from './deviceParts'
 import { connectRooms, doorAt, doorOn, foldName, keywords as kw, nameText, plainName, ROOM_WORDS, sharedWalls } from './doors'
 import { isHomeStore, powerRole } from './energy'
@@ -1061,6 +1061,10 @@ function join(item: Item, e: HassEntity) {
   Object.assign(item, withBinding(item, e.entity_id), name.length > 2 ? { name } : {})
 }
 
+/** The front door, by the name of its lock or contact */
+const FRONT_DOOR =
+  /front.?door|main door|entrance|haustur|haustuer|eingang|wohnungstur|puerta (principal|de entrada)|porte d.entree|portone|porta d.ingresso|voordeur|drzwi (wejsciowe|frontowe)|porta (da frente|principal|de entrada)|vhodn[aei] vrat|ulazna vrata|входн|giris kapi|dis kapi|(मुख्य|सामने का) दरवाज|玄関|현관|入户门|大门|前门/
+
 const DOOR_WORDS = kw(/^(kapi|kilit|sensor|sensoru|door|lock|contact|smart|tur|tuer|schloss|turschloss|kontakt|puerta|cerradura|porte|serrure|porta|serratura|deur|slot|drzwi|zamek|fechadura|vrata|kljucavnica|senzor|дверь|замок|датчик|)$/)
 /** Whether two names mean the same door: they share a word that is not just "door" or "lock" */
 const sameDoor = (a: string, b: string) => {
@@ -1399,6 +1403,9 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
   const everything = () => floors.flatMap((f) => f.items)
   const roomByArea = new Map(all.flatMap((r) => (r.areaId ? [[r.areaId, r] as const] : [])))
   const itemsIn = (room: Room) => floorOf.get(room.id)!.items.filter((i) => inRoom(room, i.x, i.z))
+  // The room with the front door
+  const front = floors.flatMap((f) => frontDoor(f.items, f.rooms)?.door ?? [])[0]
+  const entry = front && all.find((r) => itemsIn(r).includes(front))
   const unplaced: string[] = []
   const skip = new Set(registry.skip)
   // Power strip item → common stem of its outlets (entity_id without the trailing number)
@@ -1440,6 +1447,8 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     // Room: the HA area first, else a room name in the entity name, else a sensible room for the kind.
     let room = roomByArea.get(registry.entityArea[e.entity_id] ?? '')
     if (!room) room = all.find((r) => lname.includes(foldName(r.name)))
+    // The lock or the contact of the front door
+    if (!room && kind === 'door' && FRONT_DOOR.test(lname)) room = entry
     // The usual rooms are named in the language of the app, the devices maybe in another one
     if (!room && !registry.areas.length) room = all.find((r) => types.get(r.id) === roomTypeOf(friendlyName(e)))
     if (!room && any(TV, /backlight/).test(lname)) room = all.find((r) => itemsIn(r).some((i) => i.kind === 'tv'))

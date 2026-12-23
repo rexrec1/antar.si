@@ -166,11 +166,11 @@ const hold = async (sel, ms) => {
 
 // --- Nobody has made areas in Home Assistant yet: the usual rooms, a device in the one its name tells, else where its kind belongs ---
 {
-  const at = { 'light.kitchen_lamp': 'Kitchen', 'light.spalnica': 'Bedroom', 'media_player.tv': 'Living room', 'switch.washer': 'Bathroom', 'light.lamp_7': null }
+  const at = { 'light.kitchen_lamp': 'Kitchen', 'light.spalnica': 'Bedroom', 'media_player.tv': 'Living room', 'switch.washer': 'Bathroom', 'lock.yale': 'Hallway', 'light.lamp_7': null }
   await p.evaluate(async () => {
     const H = window.__homescape
     const e = (entity_id, friendly_name, attributes = {}) => [entity_id, { entity_id, state: 'off', attributes: { friendly_name, ...attributes }, last_changed: '2026-01-01T00:00:00+00:00' }]
-    const entities = Object.fromEntries([e('light.kitchen_lamp', 'Kitchen lamp'), e('light.spalnica', 'Lu\u010d spalnica'), e('media_player.tv', 'Television', { device_class: 'tv' }), e('switch.washer', 'Washing machine'), e('light.lamp_7', 'Lamp 7')])
+    const entities = Object.fromEntries([e('light.kitchen_lamp', 'Kitchen lamp'), e('light.spalnica', 'Lu\u010d spalnica'), e('media_player.tv', 'Television', { device_class: 'tv' }), e('switch.washer', 'Washing machine'), e('lock.yale', 'Front door'), e('light.lamp_7', 'Lamp 7')])
     await H.fakeHome({ entities, devices: {}, areas: {}, models: {}, words: {} })
     await H.fakeLive([])
     H.getState().layout.clearAll()
