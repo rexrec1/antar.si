@@ -233,8 +233,9 @@ async function clickPet(id, room, spots, y) {
     await focus(room.id)
     await p.waitForTimeout(500)
     // Until it arrives and stops: if clicked while walking the cursor stays a hand (the mouse does not move) but the pet has left that spot by the time of the click
+    // Where the scene is drawn slowly it walks slowly too
     let q = null
-    for (const end = Date.now() + 40_000; Date.now() < end; ) {
+    for (const end = Date.now() + 90_000; Date.now() < end; ) {
       q = (await pets()).pets.find((v) => v.id === id)
       if (q && !q.moving) break
       await p.waitForTimeout(250)
