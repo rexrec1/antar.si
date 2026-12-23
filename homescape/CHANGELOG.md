@@ -10,6 +10,9 @@
   Every member of the family looks different.
 - **Teenagers**: in the household everyone can now be a woman, a man, a teenage girl or a teenage boy. Teenagers are a little
   smaller than the grown-ups and dress like teenagers. Teenagers walk by on the street too.
+- **A real winter**: while your weather entity reports snow, it settles on the lawn, the trees, the cars and the roof, while
+  paths and roads stay half cleared; rain darkens the ground and leaves puddles. In Edit the garden keeps its colors.
+- **Softer lamps**: warm white looks like a lamp now and no longer orange.
 - **Install with one press**: the button on the project's page opens your own Home Assistant right at the app, ready to install.
   The same button is on the demo page and in the settings of an app that is not connected yet.
 - **Installed in seconds**: Home Assistant downloads the ready-made app instead of building it for minutes on your device.

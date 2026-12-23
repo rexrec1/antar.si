@@ -483,10 +483,13 @@ const SHOTS = {
       [0, -7.6, 8, 17.2, -4, 0, 8],
       [6, -6.2, 7.6, 16.6, -4, 0, 8],
     ],
-    before: (s) => s.plan('deleteRoom', 'us-g-living'),
+    before: async (s) => {
+      await s.plan('deleteRoom', 'us-g-living')
+      await s.press('[data-build-tab="room"]')
+    },
     touches: [
       { at: 0.5, hold: 0.9, along: drop('room', 3, [-4, 0, 7.5]) },
-      { at: 2, to: '[data-wheel-row="tabs"] button:nth-of-type(10)' },
+      { at: 2, to: '[data-build-tab="furniture"]' },
       { at: 2.5, hold: 0.9, along: drop('sofa', 0, [-5.3, 0, 6.1]) },
       { at: 4, hold: 0.9, along: drop('rug', 4, [-5.2, 0, 7.7]) },
     ],

@@ -15,7 +15,7 @@ import { useView } from '../camera'
 import { doorKey, useDoorTraffic } from '../doorTraffic'
 import { markShadows } from '../frame'
 import { entitiesOf, useRecent } from './common'
-import { Airflow, Glow, Mist, MusicNotes, Spin, StripGlow, useAmbient, useEased, useLitMaterial, useWhole, Wash, WholeCtx } from './effects'
+import { Airflow, Glow, LightBeam, Mist, MusicNotes, Spin, StripGlow, useAmbient, useEased, useLitMaterial, useWhole, Wash, WholeCtx } from './effects'
 import { C } from './palette'
 import { bandGlowTexture, glowTexture, siriTexture, softRectTexture, woodGrainTexture } from './textures'
 import { Sconce } from './lamps'
@@ -200,24 +200,23 @@ export function UtilityLight({ v }: P) {
 /** Downlight: small ring in the ceiling; when on, the lens glows and a faint light cone falls downward. */
 export function Downlight({ v }: P) {
   const lens = useLitMaterial(C.offWhite, v.on, v.color, v.level, 2)
-  const cone = useMemo(
-    // The beam fades as the angle widens (light spreads) and gets stronger when narrow
-    () => new THREE.MeshBasicMaterial({ color: v.color, transparent: true, opacity: 0.07 * v.level * (v.night ? 1.6 : 1) * Math.min(1.4, Math.pow(BEAM.def / (v.opts.beam ?? BEAM.def), 0.8)), depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
-    [v.color, v.level, v.night, v.opts.beam],
-  )
+  const angle = v.opts.beam ?? BEAM.def
   return (
     <group>
       <Cyl r={0.075} h={0.02} position={[0, 2.59, 0]} color={C.white} segments={20} shadow={false} />
       <Cyl r={0.05} h={0.012} position={[0, 2.576, 0]} material={lens} segments={20} shadow={false} />
-      {/* The visible beam widens with the beam angle (Item.beam; 0.7 m base at 90°). No beam when set to omnidirectional. */}
+      {/* A lamp this small is hard to hit: a press right below it counts too */}
+      <mesh position={[0, 2.4, 0]} material={lampHit} userData={{ selectionAid: true }}>
+        <cylinderGeometry args={[0.09, 0.24, 0.36, 12]} />
+      </mesh>
+      {/* The visible beam widens with the beam angle (Item.beam; 0.7 m base at 90°) and is stronger when it is narrow. No beam when set to omnidirectional. */}
       {v.on && v.opts.variant !== 'omni' && (
-        <mesh position={[0, 1.3, 0]} material={cone} renderOrder={9}>
-          <coneGeometry args={[2.5 * Math.tan(((v.opts.beam ?? BEAM.def) / 2) * 0.35 * (Math.PI / 180)), 2.5, 24, 1, true]} />
-        </mesh>
+        <LightBeam position={[0, 2.57, 0]} r={2.5 * Math.tan((angle / 2) * 0.35 * (Math.PI / 180))} h={2.5} color={v.color} strength={0.26 * v.level * (v.night ? 1 : 0.6) * Math.min(1.4, Math.pow(BEAM.def / angle, 0.8))} />
       )}
     </group>
   )
 }
+const lampHit = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
 
 /** Direction a wall faces out of the room (wallRuns side): the strip is pulled the opposite way, into the room. */
 const OUT_SIDE: Record<Side, number> = { back: -1, front: 1, left: -1, right: 1 }

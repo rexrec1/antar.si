@@ -36,7 +36,7 @@ automatically from your Home Assistant areas and devices; you shape it further d
 
 - **Live 3D home**: lights, climate, covers, media players, fans, vacuums, locks, alarms, sensors and more, each with its
   own 3D look and movement. Real materials, soft shadows, lamps that light their rooms and shine out of the windows at
-  night. Day and night follow the sun, rain and snow your weather entity.
+  night. Day and night follow the sun; when your weather entity says snow, it settles on the trees and the roof.
 - **292 kinds of things**, from light bulbs, blinds and heat pumps to a robot mower, a litter box and a pizza oven. They
   show what their entities say: readings on displays, open doors and lids, turning drums, a charging car, a thirsty plant.
 - **Recognizes your devices**: names in 15 languages, one device is one item however many entities it has, and everything
@@ -44,8 +44,9 @@ automatically from your Home Assistant areas and devices; you shape it further d
 - **Live cameras**: tap a camera in the 3D home and its video opens (WebRTC, HLS, MJPEG or pictures, whatever the camera
   offers), with sound, zoom, pan and tilt, all cameras side by side, or a small window beside the home. When someone
   rings, the picture opens by itself with the door's lock next to it.
-- **People by themselves**: Home Assistant's people are in the house with their names and photos. They come in through the
-  front door, leave through it, and go where your motion, occupancy, presence and room sensors find someone.
+- **People by themselves**: Home Assistant's people are in the house with their names and photos: women, men and teenagers,
+  each with a look of their own. They come in through the front door, leave through it, and go where your motion, occupancy,
+  presence and room sensors find someone.
 - **Control everything with a thumb**: brightness in the light's own color, white from candle to daylight, a color wheel,
   effects and moods for a whole room; the picture of a blind to drag; a dial for the climate; cover art, volume, radio
   stations and playlists; the robot's own map and single rooms to clean. What a stray touch must not do (unlock, open the

@@ -407,9 +407,14 @@ export const WANDER_MS = 90_000
  */
 const BROWSE: Partial<Record<ItemKind, number>> = { bookshelf: 0.45, window: 0.55, aquarium: 0.5 }
 function browseSpots(level: Level, room: Room): Spot[] {
-  return itemsIn(level, room)
-    .filter((i) => BROWSE[i.kind] != null && (i.kind !== 'window' || exteriorSide(i, level.rooms) > 0))
-    .map((it) => ({ ...local(it, 0, sizeOf(it.kind, it.len)[1] / 2 + BROWSE[it.kind]!), y: 0, rot: it.rot + Math.PI, pose: 'stand' as const, roomId: room.id, use: it.kind }))
+  const g = personGrid(level)
+  return (
+    itemsIn(level, room)
+      .filter((i) => BROWSE[i.kind] != null && (i.kind !== 'window' || exteriorSide(i, level.rooms) > 0))
+      .map((it) => ({ ...local(it, 0, sizeOf(it.kind, it.len)[1] / 2 + BROWSE[it.kind]!), y: 0, rot: it.rot + Math.PI, pose: 'stand' as const, roomId: room.id, use: it.kind }))
+      // Nobody looks out of a window with a sofa in front of it
+      .filter((s) => isFree(g, s.x, s.z, true))
+  )
 }
 
 /**
@@ -928,24 +933,20 @@ export function personGrid(level: Level) {
 
 /**
  * Walking route, so people do not walk through items and walls: A* on the grid as for pets (model/pets.ts; walls are only
- * crossed through door openings, large items are passed with an 18 cm margin, the front door leads to the garden); the
- * last point is the exact target (in front of the seat). Without a path on the grid (the target is outside the plan: the
- * waiting spot outside) the room route through the doors.
+ * crossed through door openings, large items are passed with an 18 cm margin, more closely where nothing else leads
+ * there; the front door leads to the garden); the last point is the exact target (in front of the seat), or as near to it
+ * as furniture lets them. Without a path on the grid (the target is outside the plan: the waiting spot outside) the room
+ * route through the doors.
  */
 export function route(level: Level, from: { x: number; z: number }, to: Spot) {
-  const end = { x: to.x, z: to.z }
-  if (level.rooms.length) {
-    const g = personGrid(level)
-    const inside = roomAt(level.rooms, to.x, to.z)
-    const path = inside ? findPath(g, from, end, true) : null
-    if (path?.length) {
-      // Exactly to the target if it is free; if it falls inside an item (e.g. a diffuser on a TV unit) they stop at the
-      // nearest free point instead of stepping into the item
-      if (isFree(g, end.x, end.z, true)) path[path.length - 1] = end
-      return path
-    }
-  }
-  return doorRoute(level, from, to)
+  return wayTo(level, from, { x: to.x, z: to.z }) ?? doorRoute(level, from, to)
+}
+
+/** Around walls and furniture between two points of the plan; null when one lies outside it or no door leads there. */
+function wayTo(level: Level, from: { x: number; z: number }, to: { x: number; z: number }) {
+  if (!roomAt(level.rooms, to.x, to.z)) return null
+  const path = findPath(personGrid(level), from, to, true, { close: true, tight: buildPetGrid(level, 'squeeze') })
+  return path?.length ? path : null
 }
 
 function doorRoute(level: Level, from: { x: number; z: number }, to: Spot) {
@@ -977,5 +978,11 @@ function doorRoute(level: Level, from: { x: number; z: number }, to: Spot) {
     pts.unshift(p.fwd ? p.e.pa : p.e.pb)
     n = p.node
   }
-  return pts
+  // From door to door around the furniture too
+  let at = from
+  return pts.flatMap((p) => {
+    const way = roomAt(level.rooms, at.x, at.z) ? wayTo(level, at, p) : null
+    at = p
+    return way ? [...way.slice(0, -1), p] : [p]
+  })
 }

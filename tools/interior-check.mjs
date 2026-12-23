@@ -307,6 +307,29 @@ ok(life.rooms >= 3 && life.uses.length >= 4, `Idle people roam the house in the 
 ok(life.presses.length >= 3 && life.pressBlocked === 0, `None of the ${life.presses.length} routes to press a device passes through an item (${life.presses.join(', ')})`)
 ok(life.total > 0 && life.blocked === 0 && life.straight === 0, `None of the ${life.total} routes between rooms passes through a wall or an item (through doors, around items; blocked ${life.blocked}, straight ${life.straight})`)
 
+// Two rooms with a door; wardrobes stand across the second one: through the gap that is left, and when there is none, as far
+// as one gets. (They used to walk straight through the walls.)
+const full = await p.evaluate(async () => {
+  const m = await import('/src/model/people.ts')
+  const pets = await import('/src/model/pets.ts')
+  const room = (id, x) => ({ id, name: id, x, z: 0, w: 4, d: 4, floor: 'oak', areaId: null })
+  const item = (kind, x, z, rot = 0) => ({ id: `${kind}-${x}`, kind, x, z, rot, entityId: null })
+  const goal = { x: 5, z: 3.4, y: 0, rot: 0, pose: 'stand', roomId: 'b' }
+  const walk = (...wardrobes) => {
+    const level = { id: 'l', name: '', rooms: [room('a', 0), room('b', 4)], items: [item('door', 3.79, 1, -Math.PI / 2), ...wardrobes] }
+    const from = { x: 1, z: 3 }
+    const path = m.route(level, from, goal)
+    const g = pets.buildPetGrid(level, 'squeeze')
+    const end = path.at(-1)
+    return { through: path.filter((q, i) => !pets.lineFree(g, path[i - 1] ?? from, q, true)).length, there: Math.hypot(end.x - goal.x, end.z - goal.z) < 0.01, x: end.x, z: end.z }
+  }
+  // Each is 1.4 m wide: 40 cm are left beside the last one
+  const row = [4.75, 6.15, 6.85].map((x) => item('wardrobe', x, 2.2))
+  return { gap: walk(...row), shut: walk(...row, item('wardrobe', 7.25, 2.2)) }
+})
+ok(full.gap.through === 0 && full.gap.there, `Past a row of wardrobes people squeeze through the gap beside it (${full.gap.through} times through something)`)
+ok(full.shut.through === 0 && !full.shut.there && full.shut.x > 4 && full.shut.z < 2.2, `Behind furniture without a gap they stop in the room, in front of it (${full.shut.x.toFixed(1)}, ${full.shut.z.toFixed(1)}), and never walk through a wall`)
+
 // A pet does not stay in one room: the dog goes to at least two rooms in a minute
 const dogId = await p.evaluate(() => {
   const s = window.__homescape.getState().layout

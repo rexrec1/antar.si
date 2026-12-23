@@ -187,6 +187,7 @@ export default function BuildBar() {
             <button
               key={id}
               type="button"
+              data-build-tab={id}
               onClick={() => {
                 setTab(id)
                 setQuery('')

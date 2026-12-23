@@ -4,10 +4,10 @@ import { rng } from './kit/primitives'
 
 /*
  * Pet and outdoor visitor models: cats and dogs placed in the home roam on their own and can be interacted with; animals
- * visit outside. Same approach as the people (humanModel.ts): each bone segment merges colored primitives into one geometry
- * (bake.ts: vertex colors, one shared material), large shiny eyes, soft rounded shapes. About 20 draw calls per cat. Real-world sizes
- * (cat nose to tail base ~47 cm, golden ~88 cm, terrier ~57 cm); stylized proportions (large head). Local +z forward,
- * x < 0 is the animal's right (N, negative), x > 0 its left (P, positive).
+ * visit outside. Each bone segment merges colored primitives into one geometry (bake.ts: vertex colors, one shared
+ * material), large shiny eyes, soft rounded shapes. About 20 draw calls per cat. Real-world sizes (cat nose to tail base
+ * ~47 cm, golden ~88 cm, terrier ~57 cm); stylized proportions (large head). Local +z forward, x < 0 is the animal's right
+ * (N, negative), x > 0 its left (P, positive).
  */
 
 export type Species = 'cat' | 'dog'

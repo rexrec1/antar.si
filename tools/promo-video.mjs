@@ -27,7 +27,7 @@ p.on('pageerror', (e) => errors.push(e.message))
 await p.addInitScript(() => {
   localStorage.setItem('homescape-hint-controls', '1')
   localStorage.setItem('homescape-labels', '0')
-  localStorage.setItem('homescape-capture', '1')
+  localStorage.setItem('homescape-capture', '2')
 })
 await p.clock.install({ time: new Date('2026-10-27T13:00:00') })
 await p.goto(BASE)

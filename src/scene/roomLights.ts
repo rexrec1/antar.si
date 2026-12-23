@@ -318,6 +318,9 @@ if ( hsCount > 0 ) {
       hsSpec += Cl.rgb * ( vis * direct * nl * min( hsA2 / ( q * q * max( 0.1, lh * lh ) * ( material.roughness * 4.0 + 2.0 ) ), 12.0 ) );
     }
   }
+  // The eye gets used to a bright room: many lamps together, or one close by, do not burn it out
+  float hsTop = max( hsIrr.r, max( hsIrr.g, hsIrr.b ) );
+  if ( hsTop > 2.2 ) hsIrr *= ( 4.0 - 1.8 * exp( ( 2.2 - hsTop ) / 1.8 ) ) / hsTop;
   // Contact shadows hold back the lamps too
   hsIrr *= mix( 1.0, hsLit, 0.85 );
   // Metal mirrors the lit room around it: half of the light stays as a diffuse share, or steel would be black at night

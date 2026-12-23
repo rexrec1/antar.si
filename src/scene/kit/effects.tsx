@@ -48,6 +48,49 @@ export function Glow({ position, color, opacity, size = 1.4 }: { position: [numb
 /** Shared properties of additive light materials. */
 const ADDITIVE = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide } as const
 
+/** A cone a meter long and wide, hanging from its tip and open below (uv.y: 1 at the tip) */
+const beamGeometry = new THREE.ConeGeometry(1, 1, 32, 1, true).translate(0, -0.5, 0)
+
+/**
+ * The cone of light a lamp at `position` throws down (`up`: upward): h long, r wide at its end. As in a little dust it is
+ * brightest where one looks through most of it, so it has no edge, and fades on its way; right in front of the camera it
+ * is gone. It takes no press: what stands in the light can be reached.
+ */
+export function LightBeam({ position, r, h, color, strength, up = false }: { position: [number, number, number]; r: number; h: number; color: string; strength: number; up?: boolean }) {
+  const m = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: { tint: { value: new THREE.Color(color) }, strength: { value: strength } },
+        vertexShader: /* glsl */ `
+varying vec3 vN;
+varying vec3 vP;
+varying float vUp;
+void main() {
+  vUp = uv.y;
+  vN = normalMatrix * normal;
+  vec4 p = modelViewMatrix * vec4( position, 1.0 );
+  vP = p.xyz;
+  gl_Position = projectionMatrix * p;
+}`,
+        fragmentShader: /* glsl */ `
+uniform vec3 tint;
+uniform float strength;
+varying vec3 vN;
+varying vec3 vP;
+varying float vUp;
+void main() {
+  float through = abs( dot( normalize( vN ), normalize( vP ) ) );
+  gl_FragColor = vec4( tint, strength * through * through * pow( vUp, 1.4 ) * smoothstep( 0.2, 1.6, length( vP ) ) );
+  #include <colorspace_fragment>
+}`,
+        ...ADDITIVE,
+      }),
+    [color, strength],
+  )
+  useEffect(() => () => m.dispose(), [m])
+  return <mesh position={position} rotation-x={up ? Math.PI : 0} scale={[r, h, r]} geometry={beamGeometry} material={m} renderOrder={9} raycast={noHit} userData={{ selectionAid: true }} />
+}
+
 /** Light on water: a halo that lies flat (width, depth), so the surface does not cut it. */
 export function Shine({ position, color, opacity, size }: { position: [number, number, number]; color: string; opacity: number; size: [number, number] }) {
   const tex = useMemo(() => glowTexture(), [])

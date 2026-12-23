@@ -1,8 +1,7 @@
-import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { WALL_H } from '@/model/geometry'
-import { Glow, StripGlow, useLitMaterial } from './effects'
+import { Glow, LightBeam, StripGlow, useLitMaterial } from './effects'
 import { C } from './palette'
 import { Ball, Box, Cyl, lathe, mat, ring, Shape, shape, tube } from './primitives'
 import type { Visual } from './visual'
@@ -285,9 +284,6 @@ export function CeilingLight({ v }: P) {
   )
 }
 
-const noHit = () => null
-const beamCone = () => shape('lamp-beam', () => new THREE.ConeGeometry(0.28, 1.2, 24, 1, true))
-
 /**
  * Track light: a rail just below the ceiling (length Item.len, default 1.2 m; along x) with evenly spaced spot heads (one
  * every 40 cm, at least two). The heads tilt down and forward (+z); when on the lenses glow and each casts a thin light
@@ -298,11 +294,6 @@ export function TrackLight({ v }: P) {
   const n = Math.max(2, Math.round(len / 0.4))
   const body = bodyOf(v)
   const lens = useLitMaterial('#5a5d64', v.on, v.color, v.level, 2.2)
-  const beam = useMemo(
-    () => new THREE.MeshBasicMaterial({ color: v.color, transparent: true, opacity: 0.06 * v.level * (v.night ? 1.6 : 1), depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }),
-    [v.color, v.level, v.night],
-  )
-  useEffect(() => () => beam.dispose(), [beam])
   const Z = -0.02
   return (
     <group>
@@ -315,7 +306,7 @@ export function TrackLight({ v }: P) {
             <Cyl r={0.028} h={0.004} position={[0, -0.105, 0]} material={lens} segments={28} shadow={false} />
             {v.on && (
               <>
-                <mesh position={[0, -0.7, 0]} geometry={beamCone()} material={beam} renderOrder={9} userData={{ selectionAid: true }} raycast={noHit} />
+                <LightBeam position={[0, -0.1, 0]} r={0.32} h={1.3} color={v.color} strength={0.24 * v.level * (v.night ? 1 : 0.6)} />
                 <Glow position={[0, -0.12, 0]} color={v.color} opacity={v.level * (v.night ? 0.8 : 0.4)} size={0.22} />
               </>
             )}

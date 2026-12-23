@@ -11,7 +11,7 @@ import { U_FLIGHT, U_GAP, U_LANDING, U_SIZE, wallSides } from '@/model/stairs'
 import { roofView, useView } from '../camera'
 import { markShadows } from '../frame'
 import { charges, entitiesOf, useMotor } from './common'
-import { Glow, Mist, Shine, Spin, useAmbient, useEased, useLitMaterial, useWaterClock, useWhole, WholeCtx } from './effects'
+import { Glow, LightBeam, Mist, Shine, Spin, useAmbient, useEased, useLitMaterial, useWaterClock, useWhole, WholeCtx } from './effects'
 import { C, shadeOf } from './palette'
 import { FenceHedge } from './plants'
 import { Ball, Box, Cyl, mat, rng } from './primitives'
@@ -185,9 +185,6 @@ const AID = { userData: { selectionAid: true }, raycast: () => null } as const
 
 /* ---------- garden lamp ---------- */
 
-/** Light beam: full at the cone's tip (uv v = 1), fading towards its wide mouth (built once). */
-const beamTexture = () => pixelTexture('beam', 4, 64, (_u, v) => [1, 1, 1, Math.pow(v, 1.6)])
-
 /** Solar panel on top of a garden light: a dark frame with 3 × 3 cells. */
 function GardenSolarPanel({ width }: { width: number }) {
   return (
@@ -233,12 +230,6 @@ function GardenLightModel({ v }: P) {
   const body = v.unavailable ? DIM : (v.opts.body ?? '#2c3140')
   const lamp = useLitMaterial('#eef0f6', v.on, v.color, v.level, 1.8)
   const halo = v.on && v.night ? Math.min(0.9, 0.35 + 0.5 * v.level) : 0
-  const beam = useMemo(
-    // The beam fades from tip to mouth (no hard edge); very faint by day
-    () => new THREE.MeshBasicMaterial({ map: beamTexture(), color: v.color, transparent: true, opacity: 0.12 * v.level * (v.night ? 1 : 0.25), depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
-    [v.color, v.level, v.night],
-  )
-  useEffect(() => () => beam.dispose(), [beam])
   if (kind === 'mushroom')
     return (
       <group>
@@ -307,11 +298,7 @@ function GardenLightModel({ v }: P) {
         <group position={[0, 0.06, 0]} rotation-x={((v.opts.tilt ?? 20) * Math.PI) / 180}>
           <Cyl r={0.032} rTop={0.038} h={0.08} position={[0, 0.045, 0]} color={body} segments={16} />
           <Cyl r={0.032} h={0.006} position={[0, 0.087, 0]} material={lamp} segments={16} shadow={false} />
-          {v.on && (
-            <mesh position={[0, 0.09 + 0.45, 0]} rotation-x={Math.PI} material={beam} renderOrder={9} {...AID}>
-              <coneGeometry args={[0.28, 0.9, 20, 1, true]} />
-            </mesh>
-          )}
+          {v.on && <LightBeam position={[0, 0.09, 0]} r={0.3} h={1} color={v.color} strength={0.3 * v.level * (v.night ? 1 : 0.25)} up />}
         </group>
         <Glow position={[0, 0.15, 0.03]} color={v.color} opacity={halo} size={0.6} />
       </group>
