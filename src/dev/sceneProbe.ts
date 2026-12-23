@@ -46,7 +46,7 @@ export function pick(x: number, y: number, z: number, dx: number, dy: number, dz
 
 type Part = { rot: [number, number, number]; visible: boolean; opacity?: number; state?: string }
 
-/** An item's group in the scene: its uuid (changes when rebuilt), world height and size, and its named parts */
+/** An item's group in the scene: its uuid (changes when rebuilt), world height and size, how bright its brightest lamp is, and its named parts */
 export function itemObject(id: string) {
   const s = scene()
   if (!s) return null
@@ -62,9 +62,12 @@ export function itemObject(id: string) {
   // Named parts (a clock's hands, a voice assistant's ring, a phone's body): rotation, visibility, material opacity and the
   // state the model put on them (userData.state)
   const parts: Record<string, Part> = {}
+  let glow = 0
   o.traverse((c) => {
-    if (!c.name) return
     const m = (c as THREE.Mesh).material
+    const lit = m && !Array.isArray(m) && 'emissive' in m ? (m as THREE.MeshStandardMaterial) : null
+    if (lit?.emissive.getHex()) glow = Math.max(glow, lit.emissiveIntensity)
+    if (!c.name) return
     parts[c.name] = {
       rot: [c.rotation.x, c.rotation.y, c.rotation.z],
       visible: visible(c),
@@ -72,5 +75,5 @@ export function itemObject(id: string) {
       ...(typeof c.userData.state === 'string' ? { state: c.userData.state } : {}),
     }
   })
-  return { uuid: o.uuid, y: p.y, visible: visible(o), size: [size.x, size.y, size.z] as [number, number, number], parts }
+  return { uuid: o.uuid, y: p.y, visible: visible(o), size: [size.x, size.y, size.z] as [number, number, number], glow, parts }
 }

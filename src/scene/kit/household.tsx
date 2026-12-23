@@ -192,12 +192,13 @@ function useBlink(active: boolean, hz = 1.5) {
 
 /**
  * Plug-in night light (in an outlet, 30 cm up): a small dome that glows warm when on, brighter while a bound motion or
- * occupancy sensor sees someone (or when the sensor itself is the main entity).
+ * occupancy sensor sees someone. Without a light or a relay among its entities it goes on and off with that sensor.
  */
 export function NightLight({ v }: P) {
-  const motion = v.related.some((e) => domainOf(e.entity_id) === 'binary_sensor' && ['motion', 'occupancy', 'presence'].includes(deviceClass(e)) && isActive(e))
-  const lit = v.on || motion
-  const k = lit ? (motion || v.domain === 'binary_sensor' ? 1 : 0.55) : 0
+  const all = [v.main, ...v.related].filter((e) => e != null)
+  const motion = all.some((e) => domainOf(e.entity_id) === 'binary_sensor' && ['motion', 'occupancy', 'presence'].includes(deviceClass(e)) && isActive(e))
+  const lit = v.on || (motion && !all.some((e) => ['light', 'switch'].includes(domainOf(e.entity_id))))
+  const k = lit ? (motion ? 1 : 0.2 + 0.4 * v.level) : 0
   const lens = useLitMaterial('#f1ede4', lit, v.color, Math.max(k, 0.3), 2.2)
   const Y = 0.3
   return (
@@ -325,8 +326,8 @@ export function NeonSign({ v }: P) {
   return (
     <group position={[0, Y, -0.012]}>
       <Box size={[0.6, 0.46, 0.008]} position={[0, 0, -0.008]} material={clear('#ffffff', 0.16, 0.2)} shadow={false} />
-      <mesh geometry={neonTube(kind)} material={v.on ? glowing(color, true, 2.4) : mat('#dcdde6', { roughness: 0.3 })} />
-      {v.on && <Glow position={[0, 0, 0.06]} color={color} opacity={v.night ? 0.5 : 0.25} size={0.95} />}
+      <mesh geometry={neonTube(kind)} material={v.on ? glowing(color, true, 0.9 + 1.5 * Math.min(1.4, v.level)) : mat('#dcdde6', { roughness: 0.3 })} />
+      {v.on && <Glow position={[0, 0, 0.06]} color={color} opacity={(v.night ? 0.5 : 0.25) * (0.3 + 0.7 * Math.min(1.4, v.level))} size={0.95} />}
     </group>
   )
 }
@@ -1558,7 +1559,7 @@ export function Candles({ v }: P) {
           </mesh>
         ))}
       </group>
-      {on && <Glow position={[0, 0.18, 0]} color="#ffb35a" opacity={v.night ? 0.8 : 0.35} size={0.6} />}
+      {on && <Glow position={[0, 0.18, 0]} color="#ffb35a" opacity={(v.night ? 0.8 : 0.35) * (0.4 + 0.6 * Math.min(1.2, v.level))} size={0.6} />}
     </group>
   )
 }

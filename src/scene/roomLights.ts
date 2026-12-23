@@ -2,8 +2,8 @@ import * as THREE from 'three'
 import { deviceClass, isActive, isWorking, lightColor, lightLevel } from '@/ha/derive'
 import { ofDomain } from '@/ha/states'
 import type { HassEntity } from '@/ha/types'
-import { bindingsOf, ledOf, ledSource } from '@/model/bindings'
-import { BEAM, gardenLightDimensions, gardenLightScale, isSlidingDoor, isWallOpening, SOLAR_LIGHT, treeScale } from '@/model/catalog'
+import { bindingsOf, itemLightIds, ledOf, ledSource } from '@/model/bindings'
+import { BEAM, gardenLightDimensions, gardenLightScale, isLightKind, isSlidingDoor, isWallOpening, SOLAR_LIGHT, treeScale } from '@/model/catalog'
 import { apertureOf, besideDoor, doorSides, exteriorSide, isOutdoor, rectsOf, roomAt, WALL_H, WALL_T } from '@/model/geometry'
 import type { Item, ItemKind, Level, Rect, Room } from '@/model/types'
 import { isSashMotor } from '@/model/sashes'
@@ -417,6 +417,7 @@ const SPEC: Partial<Record<ItemKind, { at: [number, number, number]; range: numb
   floodlight: { at: [0, 2.4, 0.3], range: 8, power: 6, type: 0 },
   lightPanels: { at: [0, 1.62, 0.1], range: 3, power: 1.6, type: 0 },
   neonSign: { at: [0, 1.7, 0.08], range: 2.4, power: 1.1, type: 0 },
+  candles: { at: [0, 0.2, 0], range: 1.8, power: 0.6, type: 0 },
   woodStove: { at: [0, 0.45, 0.35], range: 4.5, power: 2.4, type: 0 },
   sauna: { at: [0, 1.6, 0], range: 2.2, power: 1.4, type: 0 },
   alarmClock: { at: [0, 0.09, 0], range: 1.6, power: 0.6, type: 0 },
@@ -742,13 +743,15 @@ export function computeRoomLights(level: Level, entities: Record<string, HassEnt
 
   for (const it of level.items) {
     // An unbound item switched on here has a local entity (model/localDevices.ts)
-    const e = it.entityId ? entities[it.entityId] : localEntity(it, local)
+    // A lamp that stands for its camera or its sensor: the light beside it counts (model/bindings.ts > itemLightIds)
+    const id = (isLightKind(it.kind) && itemLightIds(it)[0]) || it.entityId
+    const e = id ? entities[id] : localEntity(it, local)
     const spec = SPEC[it.kind]
     if (spec) {
       // A street lamp or a solar garden light without a linked entity turns on by itself at night
       const solar = it.kind === 'gardenLight' && it.powerSource === 'solar' && !it.entityId && night
       const auto = (it.kind === 'streetLamp' && !it.entityId && night) || solar
-      if (!auto && (!e || !isActive(e))) continue
+      if (!auto && (!e || !isActive(e) || e.entity_id.startsWith('camera.'))) continue
       const level = auto ? 1 : lightLevel(e)
       if (level <= 0) continue
       // A recessed spot set to all directions (Item.variant 'omni') lights the whole room like a chandelier

@@ -600,6 +600,8 @@ export function ChristmasTree({ v }: P) {
   const lights = useMemo(() => onFir(k > 1.4 ? 90 : 56, 6.5, 7), [k])
   const balls = useMemo(() => onFir(26, 10.6, 19), [])
   const color = v.domain === 'light' ? v.color : '#ffcf8a'
+  // In steps: a material is kept for each
+  const shine = Math.round((0.35 + 0.65 * Math.min(1.4, v.level)) * 8) / 8
   useAmbient(v.on, true)
   useFrame(({ clock }) => {
     const g = bulbs.current
@@ -631,10 +633,10 @@ export function ChristmasTree({ v }: P) {
       ))}
       <group ref={bulbs}>
         {lights.map((b, i) => (
-          <Ball key={i} r={0.0125} position={[b.x * 1.03, b.y, b.z * 1.03]} material={bulbMat(color, v.on, 3.2)} detail={1} shadow={false} />
+          <Ball key={i} r={0.0125} position={[b.x * 1.03, b.y, b.z * 1.03]} material={bulbMat(color, v.on, 3.2 * shine)} detail={1} shadow={false} />
         ))}
       </group>
-      <Shape g={starShape()} position={[0, FIR.to + 0.07, 0]} rotation-y={Math.PI / 4} material={bulbMat('#ffd36b', v.on, 2.4)} />
+      <Shape g={starShape()} position={[0, FIR.to + 0.07, 0]} rotation-y={Math.PI / 4} material={bulbMat('#ffd36b', v.on, 2.4 * shine)} />
       {v.on && <Glow position={[0, FIR.to + 0.07, 0]} color="#ffd98a" opacity={v.night ? 0.55 : 0.2} size={0.5} />}
     </group>
   )

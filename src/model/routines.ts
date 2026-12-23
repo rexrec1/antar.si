@@ -42,7 +42,8 @@ const COOLING = ['cool', 'dry', 'fan_only']
 function taskOf(e: HassEntity, routine: RoutineId, item?: Item): TaskId | null {
   // Whoever leaves may be about to drive the car, warmed up already; at night it is only locked
   if (item && VEHICLES.includes(item.kind)) return routine === 'night' && domainOf(e.entity_id) === 'lock' ? 'locks' : null
-  if (item && itemLightIds(item).includes(e.entity_id)) return 'lights'
+  // A night light is there for the night
+  if (item && itemLightIds(item).includes(e.entity_id)) return item.kind === 'nightLight' && routine === 'night' ? null : 'lights'
   switch (domainOf(e.entity_id)) {
     case 'media_player':
       // Not the tablet this runs on

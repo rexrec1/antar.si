@@ -64,6 +64,9 @@ const PRIMARY: Partial<Record<ItemKind, string[]>> = {
   // The boiler's actual device is a climate (heating) or water heater entity; a plug goes to the extras
   boiler: ['climate', 'water_heater'],
   car: ['device_tracker', 'person'],
+  // The lamp, not the camera between its heads or the motion sensor that turns it on
+  floodlight: ['light', 'switch'],
+  nightLight: ['light', 'switch'],
   plant: ['plant'],
   hangingPlant: ['plant'],
   deskPlant: ['plant'],
@@ -201,6 +204,9 @@ export function socketLabel(item: Item, id: string): string | null {
   return i < socketCount(item) ? t('Outlet {n}', { n: i + 1 }) : t('No outlet left')
 }
 
+/** What only looks or measures is no lamp */
+const SEES = ['camera', 'binary_sensor', 'sensor', 'event']
+
 /** Devices with a lamp of their own beside their main job: the bound light lights it (scene/roomLights.ts > BUILT_IN) */
 const WITH_LAMP: ItemKind[] = ['rangeHood', 'carport', 'stairs']
 /** The light of such an item; light in the stairs often hangs on a relay */
@@ -218,7 +224,11 @@ export function emitsLight(item: Item): boolean {
  * light, counter LED, TV backlight, mirror cabinet and dresser light.
  */
 export function itemLightIds(item: Item): string[] {
-  if (isLightKind(item.kind)) return item.entityId ? [item.entityId] : []
+  if (isLightKind(item.kind)) {
+    // A floodlight can stand for its camera, a night light for its motion sensor: the light or the relay beside it is the lamp
+    const id = SEES.includes(domain(item.entityId ?? '')) ? bindingsOf(item).find((x) => ['light', 'switch'].includes(domain(x))) : item.entityId
+    return id ? [id] : []
+  }
   const led = ledOf(item)
   if (item.kind === 'bed' || item.kind === 'tv' || item.kind === 'kitchenCounter' || item.kind === 'diffuser' || item.kind === 'ceilingFan') {
     const id = led === 'none' ? undefined : ledSource(item)

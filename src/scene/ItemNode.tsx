@@ -10,7 +10,7 @@ import { isSimulated, useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { toggle } from '@/ha/actions'
 import { t } from '@/i18n'
-import { isBound } from '@/model/bindings'
+import { isBound, itemLightIds } from '@/model/bindings'
 import { cameraIdOf, opensCamera } from '@/model/cameras'
 import { localDomain, toggleLocal } from '@/model/localDevices'
 import { CATALOG, isLightKind, sizeOf, SOLAR_LIGHT } from '@/model/catalog'
@@ -206,6 +206,8 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
     state.invalidate()
   })
 
+  // A lamp that stands for its camera or its motion sensor is on with the light or the relay beside it
+  const lampId = isLightKind(item.kind) ? itemLightIds(item)[0] : undefined
   const v: Visual = useMemo(() => {
     const opening = { main: entity, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, done, at: { x: item.x, z: item.z, rot: item.rot, y: item.y, level: levelId } }
     if (!entity) {
@@ -214,14 +216,16 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
       const glow = solar ? { on: true, level: intensity ?? 1, color: SOLAR_LIGHT } : {}
       return { ...OFF_VISUAL, bound: Boolean(item.entityId), night, unavailable: Boolean(item.entityId), ...opening, ...glow, open: open ? 1 : 0, openParts }
     }
-    const on = isActive(entity)
+    const lamp = related.find((e) => e.entity_id === lampId) ?? entity
+    // A camera that films is no light
+    const on = isActive(lamp) && !(isLightKind(item.kind) && domainOf(lamp.entity_id) === 'camera')
     return {
       ...opening,
       bound: true,
       on,
       // The light intensity factor (Item.intensity) is applied to the shown level: bulbs, strips and glows shine with it.
-      level: (isLightKind(item.kind) ? lightLevel(entity) : on ? 1 : 0) * (intensity ?? 1),
-      color: lightColor(entity),
+      level: (!on ? 0 : isLightKind(item.kind) ? lightLevel(lamp) : 1) * (intensity ?? 1),
+      color: lightColor(lamp),
       unavailable: isUnavailable(entity),
       state: entity.state,
       attrs: entity.attributes,
@@ -230,7 +234,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
       open: open ? 1 : 0,
       openParts,
     }
-  }, [entity, item.entityId, item.kind, item.x, item.z, item.rot, item.y, levelId, night, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, done, intensity, open, openParts])
+  }, [entity, lampId, item.entityId, item.kind, item.x, item.z, item.rot, item.y, levelId, night, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, done, intensity, open, openParts])
 
   const y = item.y ?? DEFAULT_Y[item.kind] ?? 0
   // The model is not re-rendered unless its look changes (selection, hover and floor change only update this node)

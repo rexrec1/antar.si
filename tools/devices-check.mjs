@@ -491,6 +491,59 @@ await p.waitForTimeout(800)
   await p.evaluate(() => localStorage.setItem('homescape-roof-v2', 'off'))
 }
 
+// --- Every lamp is a light: also one that stands for its camera or its motion sensor, a neon sign, candles, a Christmas tree ---
+{
+  const lamps = {
+    night: ['nightLight', 'binary_sensor.hall_motion', 'switch.night_light'],
+    flood: ['floodlight', 'camera.yard', 'light.yard_flood'],
+    panels: ['lightPanels', 'light.panels'],
+    neon: ['neonSign', 'light.neon'],
+    candles: ['candles', 'light.candles'],
+    tree: ['christmasTree', 'switch.tree'],
+  }
+  const ids = Object.values(lamps).map((l) => l.at(-1))
+  for (const entity_id of ids) await entity({ entity_id, state: 'on', attributes: { friendly_name: entity_id, ...(entity_id.startsWith('light.') ? { supported_color_modes: ['brightness'], color_mode: 'brightness', brightness: 255 } : {}) } })
+  await entity({ entity_id: 'binary_sensor.hall_motion', state: 'off', attributes: { friendly_name: 'Hall motion', device_class: 'motion' } })
+  await entity({ entity_id: 'camera.yard', state: 'idle', attributes: { friendly_name: 'Yard camera' } })
+  const rules = await p.evaluate(async (lamps) => {
+    const [c, b, r] = await Promise.all([import('/src/model/catalog.ts'), import('/src/model/bindings.ts'), import('/src/model/routines.ts')])
+    const H = window.__homescape
+    const items = Object.entries(lamps).map(([id, [kind, entityId, ...extras]], i) => ({ id, kind, x: 1 + i, z: 1, rot: 0, entityId, extras }))
+    const level = { id: 'l0', name: '', rooms: [{ id: 'hall', name: 'Hall', x: 0, z: 0, w: 8, d: 5, floor: 'parquet' }], items }
+    H.select(null)
+    H.getState().layout.setLayout({ version: 1, levels: [level] })
+    const entities = Object.fromEntries(Object.values(lamps).flat().flatMap((id) => (id.includes('.') ? [[id, H.entity(id)]] : [])))
+    const lightsOf = (routine) => (r.devicesOf(routine, [level], entities, () => items, []).lights ?? []).map((d) => d.e.entity_id)
+    return {
+      left: Object.keys(c.CATALOG).filter((k) => c.CATALOG[k].group === 'light' && !c.isLightKind(k)),
+      bound: b.withBinding({ kind: 'floodlight', entityId: 'camera.yard' }, 'light.yard_flood').entityId,
+      leave: lightsOf('leave'),
+      night: lightsOf('night'),
+    }
+  }, lamps)
+  ok(!rules.left.length && rules.bound === 'light.yard_flood', `Every lamp of the catalog counts as a light (${rules.left.join(', ') || 'none left out'}), and a light bound to a floodlight comes before its camera`)
+  ok(same([...rules.leave].sort(), [...ids].sort()) && same([...rules.night].sort(), ids.filter((id) => id !== 'switch.night_light').sort()), `"Leaving" switches all of them off, "Good night" leaves the night light on (${rules.night.length} of ${rules.leave.length})`)
+
+  // How strong its light in the room is, and how bright the model itself is
+  const energy = async (id) => (await p.evaluate(() => window.__homescape.roomLights())).filter((l) => !l.portal && Math.hypot(l.pos[0] - 1 - Object.keys(lamps).indexOf(id), l.pos[2] - 1) < 0.5).reduce((sum, l) => sum + l.energy, 0)
+  const shine = async (id) => (await p.evaluate((id) => window.__homescape.itemObject(id), id))?.glow
+  const full = await until(async () => (await energy('panels')) && { energy: await energy('panels'), shine: await shine('panels') })
+  const lit = {}
+  for (const id of Object.keys(lamps)) lit[id] = await energy(id)
+  ok(Object.values(lit).every((x) => x > 0), `Each of them lights its room (${JSON.stringify(lit)})`)
+  await entity({ entity_id: 'light.panels', state: 'on', attributes: { friendly_name: 'light.panels', supported_color_modes: ['brightness'], color_mode: 'brightness', brightness: 64 } })
+  const dim = await until(async () => (await energy('panels')) < full.energy * 0.5 && { energy: await energy('panels'), shine: await shine('panels') })
+  ok(dim && Math.abs(dim.energy / full.energy - 0.25) < 0.05 && dim.shine < full.shine * 0.7, `Light panels at a quarter of their brightness shine less and light the room less (${JSON.stringify(full)} to ${JSON.stringify(dim)})`)
+
+  await p.waitForSelector('#kpi-lights')
+  await p.click('#kpi-lights')
+  const title = await p.locator('text=/^\\d+ lights on$/').first().innerText()
+  const off = await made(() => p.click('button:text-is("Turn off all")'))
+  const gone = off.filter((c) => c.service === 'turn_off').flatMap((c) => c.data.entity_id)
+  ok(title === '6 lights on' && same([...gone].sort(), [...ids].sort()), `"Lights on" counts them and switches all of them off, no camera and no sensor (${title}: ${gone.join(', ')})`)
+  await p.keyboard.press('Escape')
+}
+
 // --- Room names never cover each other; the tools fit a short screen ---
 {
   await p.evaluate(() => {

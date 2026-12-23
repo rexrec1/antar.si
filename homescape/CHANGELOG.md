@@ -17,6 +17,9 @@
   paths and roads stay half cleared; rain darkens the ground and leaves puddles. In Edit the garden keeps its colors.
 - **Softer lamps**: warm white looks like a lamp now and no longer orange, the light under a spot fades softly into the room, and
   a kitchen full of lamps keeps its colors instead of turning white. What stands below a ceiling spot can be pressed again.
+- **Every lamp counts**: a night light, a floodlight, light panels, a neon sign, candles and the Christmas tree are lights like all
+  others now: they stand under "Lights on", go out with "Turn off all", follow the moods and shine as brightly as they are set.
+  "Good night" leaves a night light on.
 - **Nothing hangs in the air**: a picture, a mirror or a clock goes with its wall when that is lowered to show the room.
 - **The build bar shows what it has sooner**: the cards of the open tab, or those found by a search, get their 3D pictures before
   all others.

@@ -29,9 +29,9 @@ const GROUND_THUMB: Partial<Record<FloorMaterial, [number, number]>> = { road: [
 const KEYS: string[] = ['room', 'roomL', ...Object.keys(GROUND_THUMB).map((f) => `floor:${f}`), ...(Object.keys(CATALOG) as ItemKind[]), ...ITEM_PRESETS.map((p) => `preset:${p.id}`)]
 const KNOWN = new Set(KEYS)
 const DIR = new THREE.Vector3(0.95, 0.8, 1.35).normalize()
-/** A downlight is a small lens in the ceiling: seen from below, and framed without its cone of light, beside which it is a dot */
+/** What lies flat in the ceiling shows its face only from below; a downlight is framed without its cone of light, beside which it is a dot */
 const BELOW = new THREE.Vector3(0.6, -1, 0.9).normalize()
-const fromBelow = (key: string) => key === 'downlight'
+const fromBelow = (key: string) => ['downlight', 'ceilingAc', 'ceilingSpeaker', 'accessPoint', 'smokeDetector'].includes(key)
 
 /** The next picture to make: of a card on the screen, else in the order of the catalog */
 function nextKey() {
@@ -153,19 +153,23 @@ function Capture() {
   const Comp = key === 'room' || key === 'roomL' || ground ? null : KIT[kind]
   const v = !Comp ? null : preset ? { ...thumbVisual(kind), opts: { ...preset.extra }, at: { x: 0, z: 0, rot: 0, y: preset.extra.y }, fixed: Boolean(preset.extra.fixed), double: Boolean(preset.extra.double) } : thumbVisual(kind)
   return (
-    <group ref={group}>
-      {Comp && v ? (
-        <group position-y={preset?.extra.y ?? 0}>
-          <Comp key={key} v={v} />
-        </group>
-      ) : ground ? (
-        <MiniGround key={key} floor={ground} />
-      ) : key === 'roomL' ? (
-        <MiniRoomL />
-      ) : (
-        <MiniRoom />
-      )}
-    </group>
+    <>
+      {/* The side of a ceiling device that the light from above does not reach */}
+      <directionalLight position={[2, -4, 3.5]} intensity={fromBelow(key) ? 1.8 : 0} />
+      <group ref={group}>
+        {Comp && v ? (
+          <group position-y={preset?.extra.y ?? 0}>
+            <Comp key={key} v={v} />
+          </group>
+        ) : ground ? (
+          <MiniGround key={key} floor={ground} />
+        ) : key === 'roomL' ? (
+          <MiniRoomL />
+        ) : (
+          <MiniRoom />
+        )}
+      </group>
+    </>
   )
 }
 
