@@ -75,6 +75,7 @@
 - **Color of the walls**: every room can have its own (Edit > a room > Wall color).
 - **Home battery**: its charge in numbers, and a light that runs up while it charges and down while it gives power.
 - **Names** above people and pets no longer lie on each other, nor on the roof of the closed house.
+- **Children at the playground** come down from the slide and the trampoline before they walk home.
 - **Floor plan import**: a picture chosen in the very moment its card opened was lost; the field for it now comes once the
   saved draft was read.
 - The top bar, the menus of homes and floors, the connection dialog, the plan history and the walk are easier to hit with a
