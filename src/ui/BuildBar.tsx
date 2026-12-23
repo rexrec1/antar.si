@@ -164,7 +164,7 @@ export default function BuildBar() {
         <ThumbnailFactory />
       </Suspense>
       <div className="flex items-center gap-1 border-b border-line px-2.5 pt-2">
-        <label className="mb-1.5 mr-1 flex h-8 w-40 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface px-2 focus-within:border-brand sm:w-52">
+        <label className="mb-1.5 mr-1 flex h-8 pointer-coarse:h-10 w-40 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface px-2 focus-within:border-brand sm:w-52">
           <Search size={14} className="shrink-0 text-ink-3" />
           <input
             id="build-search"
@@ -191,7 +191,7 @@ export default function BuildBar() {
                 setTab(id)
                 setQuery('')
               }}
-              className={`flex shrink-0 items-center gap-1.5 rounded-t-lg border-b-2 px-3 pb-2 pt-1 text-[12.5px] font-semibold ${
+              className={`flex shrink-0 items-center gap-1.5 rounded-t-lg border-b-2 px-3 pb-2 pt-1 pointer-coarse:min-h-11 text-[12.5px] font-semibold ${
                 tab === id && !q ? 'border-brand text-brand' : 'border-transparent text-ink-2 hover:text-ink'
               }`}
             >

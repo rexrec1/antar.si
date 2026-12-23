@@ -34,7 +34,7 @@ export interface BigSliderProps {
   onSet: (v: number) => void
 }
 
-const HEIGHT = { lg: 'h-16 rounded-[20px]', md: 'h-13 rounded-[17px]', sm: 'h-10 rounded-[14px]' }
+const HEIGHT = { lg: 'h-16 rounded-[20px]', md: 'h-13 rounded-[17px]', sm: 'h-10 pointer-coarse:h-11 rounded-[14px]' }
 const CORNER = { lg: 20, md: 17, sm: 14 }
 
 export function BigSlider({ label, value, min = 0, max = 100, step = 1, format, Icon, color = 'var(--brand)', ink = 'var(--on-brand)', track, live = true, text, id, size = 'lg', disabled, onSet }: BigSliderProps) {

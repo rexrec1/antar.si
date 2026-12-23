@@ -96,7 +96,7 @@ function Swatches({ list, value, onPick }: { list: [string, string][]; value?: s
           title={name}
           aria-label={name}
           onClick={() => onPick(hex)}
-          className={`size-9 touch-manipulation rounded-full ring-offset-2 ring-offset-[var(--surface-solid)] transition-shadow ${value === hex ? 'ring-2 ring-brand' : 'ring-1 ring-line hover:ring-ink-3'}`}
+          className={`relative size-9 touch-manipulation rounded-full before:absolute before:-inset-1 before:rounded-full ring-offset-2 ring-offset-[var(--surface-solid)] transition-shadow ${value === hex ? 'ring-2 ring-brand' : 'ring-1 ring-line hover:ring-ink-3'}`}
           style={{ background: hex }}
         />
       ))}
@@ -249,7 +249,7 @@ function LedEntityPicker({ item, label }: { item: Item; label: string }) {
       {open && (
         <div ref={listRef} className="grid gap-1.5 rounded-xl border border-line bg-surface-2 p-1.5">
           {options.length > 6 && (
-            <label className="flex min-h-10 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 focus-within:border-brand">
+            <label className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 focus-within:border-brand">
               <Search size={15} className="shrink-0 text-ink-3" />
               <input
                 id={`ledent-q-${item.id}`}
@@ -742,7 +742,7 @@ function SashSensors({ item }: { item: Item }) {
             const patch = swapSashes(item, entities)
             if (patch) useLayout.getState().updateItem(item.id, patch)
           }}
-          className="flex items-center justify-center gap-2 rounded-xl border border-line py-2 text-[12.5px] font-semibold text-ink-2 hover:border-brand hover:text-brand"
+          className="flex items-center justify-center gap-2 rounded-xl border border-line py-2 pointer-coarse:min-h-11 text-[12.5px] font-semibold text-ink-2 hover:border-brand hover:text-brand"
         >
           <ArrowLeftRight size={14} />
           {t('Swap sashes')}
@@ -1048,7 +1048,7 @@ function CameraMountOptions({ item }: { item: Item }) {
         <>
           <label className="grid gap-1.5">
             <span className="text-[12px] font-semibold text-ink-2">{t('Mount to')}</span>
-            <select value={item.mountTargetId ?? ''} onChange={(e) => e.target.value && updateItem(item.id, { mountTargetId: e.target.value })} className="min-h-10 rounded-xl border border-line bg-surface px-3 text-[13px]">
+            <select value={item.mountTargetId ?? ''} onChange={(e) => e.target.value && updateItem(item.id, { mountTargetId: e.target.value })} className="min-h-10 pointer-coarse:min-h-11 rounded-xl border border-line bg-surface px-3 text-[13px]">
               {!available.length && <option value="">{t('No matching objects')}</option>}
               {available.map((o, i) => (
                 <option key={o.id} value={o.id}>
@@ -1147,7 +1147,7 @@ function ItemEdit({ item, room }: { item: Item; room?: Room }) {
             value={item.name ?? ''}
             placeholder={itemName({ ...item, name: undefined }, entity)}
             onChange={(e) => updateItem(item.id, { name: e.target.value || undefined }, false)}
-            className="rounded-xl border border-line bg-surface px-3 py-2 text-[13px] outline-none focus:border-brand"
+            className="rounded-xl border border-line bg-surface px-3 py-2 pointer-coarse:min-h-11 text-[13px] outline-none focus:border-brand"
           />
         </label>
 
@@ -1181,7 +1181,7 @@ function ItemEdit({ item, room }: { item: Item; room?: Room }) {
                   key={d}
                   type="button"
                   onClick={() => rotate(d)}
-                  className="flex min-h-10 flex-1 items-center justify-center gap-1 rounded-lg bg-surface-2 text-[12.5px] font-semibold text-ink-2 hover:bg-surface hover:text-ink"
+                  className="flex min-h-10 pointer-coarse:min-h-11 flex-1 items-center justify-center gap-1 rounded-lg bg-surface-2 text-[12.5px] font-semibold text-ink-2 hover:bg-surface hover:text-ink"
                 >
                   {d < 0 ? <RotateCcw size={13} /> : <RotateCw size={13} />}
                   {Math.abs(d)}°
@@ -1196,11 +1196,11 @@ function ItemEdit({ item, room }: { item: Item; room?: Room }) {
         )}
       </div>
       <div className="flex gap-2 border-t border-line px-5 py-3">
-        <button type="button" onClick={() => duplicateItem(item.id)} className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-line py-2 text-[13px] font-semibold text-ink-2 hover:bg-surface-2">
+        <button type="button" onClick={() => duplicateItem(item.id)} className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-line py-2 pointer-coarse:min-h-11 text-[13px] font-semibold text-ink-2 hover:bg-surface-2">
           <Copy size={15} />
           {t('Duplicate')}
         </button>
-        <button type="button" onClick={() => deleteItem(item.id)} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-miss-50 py-2 text-[13px] font-semibold text-miss hover:brightness-95">
+        <button type="button" onClick={() => deleteItem(item.id)} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-miss-50 py-2 pointer-coarse:min-h-11 text-[13px] font-semibold text-miss hover:brightness-95">
           <Trash2 size={15} />
           {t('Delete')}
         </button>
@@ -1259,7 +1259,7 @@ function DeleteRoomButton({ room }: { room: Room }) {
     <button
       type="button"
       onClick={() => (armed ? removeRoom(room.id) : setArmed(true))}
-      className={`flex w-full flex-col items-center justify-center rounded-xl py-2 font-semibold transition-colors ${armed ? 'bg-miss text-on-tint' : 'bg-miss-50 text-miss'}`}
+      className={`flex w-full flex-col items-center justify-center rounded-xl py-2 pointer-coarse:min-h-11 font-semibold transition-colors ${armed ? 'bg-miss text-on-tint' : 'bg-miss-50 text-miss'}`}
     >
       <span className="flex items-center gap-2 text-[13px]">
         <Trash2 size={15} />
@@ -1304,7 +1304,7 @@ function RoomParts({ room }: { room: Room }) {
               onCommit={(v) => setSize(i, k, v)}
             />
           ))}
-          <button type="button" onClick={() => removeRoomPart(room.id, i)} className="grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-miss-50 hover:text-miss" title={t('Delete the part with everything in it')}>
+          <button type="button" onClick={() => removeRoomPart(room.id, i)} className="relative grid size-8 touch-manipulation place-items-center rounded-lg text-ink-3 before:absolute before:-inset-1.5 hover:bg-miss-50 hover:text-miss" title={t('Delete the part with everything in it')}>
             <Trash2 size={15} />
           </button>
         </div>
@@ -1312,7 +1312,7 @@ function RoomParts({ room }: { room: Room }) {
       <button
         type="button"
         onClick={() => setTool(tool === 'part' ? 'select' : 'part')}
-        className={`flex items-center justify-center gap-2 rounded-xl border py-2 text-[12.5px] font-semibold ${tool === 'part' ? 'border-brand bg-brand-50 text-brand' : 'border-line text-ink-2 hover:border-brand hover:text-brand'}`}
+        className={`flex items-center justify-center gap-2 rounded-xl border py-2 pointer-coarse:min-h-11 text-[12.5px] font-semibold ${tool === 'part' ? 'border-brand bg-brand-50 text-brand' : 'border-line text-ink-2 hover:border-brand hover:text-brand'}`}
       >
         <SquarePlus size={15} />
         {tool === 'part' ? t('Drag on the floor to draw… (Esc: cancel)') : t('Add a part (L, T, U shape)')}
@@ -1375,12 +1375,12 @@ function RoomWalls({ room }: { room: Room }) {
       {!rail && walls.length > 1 && (
         <div className="flex gap-1.5">
           {closed.length > 0 && (
-            <button type="button" id="walls-remove-all" onClick={() => removeWalls(room.id, closed)} className="flex-1 rounded-xl border border-line py-2 text-[12.5px] font-semibold text-ink-2 hover:border-brand hover:text-brand">
+            <button type="button" id="walls-remove-all" onClick={() => removeWalls(room.id, closed)} className="flex-1 rounded-xl border border-line py-2 pointer-coarse:min-h-11 text-[12.5px] font-semibold text-ink-2 hover:border-brand hover:text-brand">
               {t('Remove all walls')}
             </button>
           )}
           {opened.length > 0 && (
-            <button type="button" id="walls-restore-all" onClick={() => restoreWalls(room.id, opened)} className="flex-1 rounded-xl border border-line py-2 text-[12.5px] font-semibold text-ink-2 hover:border-brand hover:text-brand">
+            <button type="button" id="walls-restore-all" onClick={() => restoreWalls(room.id, opened)} className="flex-1 rounded-xl border border-line py-2 pointer-coarse:min-h-11 text-[12.5px] font-semibold text-ink-2 hover:border-brand hover:text-brand">
               {t('Put all walls back')}
             </button>
           )}
@@ -1411,7 +1411,7 @@ function WallEdit({ room, wall }: { room: Room; wall: RoomWall }) {
         <div className="flex flex-wrap items-center gap-1.5">
           {sides.map(([name, id], i) =>
             id ? (
-              <button key={i} type="button" onClick={() => select({ type: 'room', id })} className="truncate rounded-lg bg-surface-2 px-2.5 py-1.5 text-[12.5px] font-semibold text-ink-2 hover:text-ink">
+              <button key={i} type="button" onClick={() => select({ type: 'room', id })} className="truncate rounded-lg bg-surface-2 px-2.5 py-1.5 pointer-coarse:min-h-11 text-[12.5px] font-semibold text-ink-2 hover:text-ink">
                 {name}
               </button>
             ) : (
@@ -1454,7 +1454,7 @@ function WallEdit({ room, wall }: { room: Room; wall: RoomWall }) {
             {rail ? t('Put the railing back') : t('Put the wall back')}
           </button>
         ) : (
-          <button type="button" id="wall-delete" onClick={() => removeWalls(room.id, [wall.key])} className="flex w-full flex-col items-center justify-center rounded-xl bg-miss-50 py-2 font-semibold text-miss">
+          <button type="button" id="wall-delete" onClick={() => removeWalls(room.id, [wall.key])} className="flex w-full flex-col items-center justify-center rounded-xl bg-miss-50 py-2 pointer-coarse:min-h-11 font-semibold text-miss">
             <span className="flex items-center gap-2 text-[13px]">
               <Trash2 size={15} />
               {rail ? t('Delete railing') : t('Delete wall')}
@@ -1478,7 +1478,7 @@ function RoomEdit({ room }: { room: Room }) {
       <div className={`${body} gap-4`}>
         <label className="grid gap-1.5">
           <span className="text-[12px] font-semibold text-ink-2">{t('Name')}</span>
-          <input id={`room-${room.id}`} value={room.name} onChange={(e) => updateRoom(room.id, { name: e.target.value }, false)} className="rounded-xl border border-line bg-surface px-3 py-2 text-[13px] outline-none focus:border-brand" />
+          <input id={`room-${room.id}`} value={room.name} onChange={(e) => updateRoom(room.id, { name: e.target.value }, false)} className="rounded-xl border border-line bg-surface px-3 py-2 pointer-coarse:min-h-11 text-[13px] outline-none focus:border-brand" />
         </label>
         <div className="grid gap-1.5">
           <span className="text-[12px] font-semibold text-ink-2">{t('Type')}</span>
@@ -1526,7 +1526,7 @@ function RoomEdit({ room }: { room: Room }) {
         )}
         <label className="grid gap-1.5">
           <span className="text-[12px] font-semibold text-ink-2">{t('Home Assistant area')}</span>
-          <select id={`area-${room.id}`} value={room.areaId ?? ''} onChange={(e) => updateRoom(room.id, { areaId: e.target.value || null })} className="rounded-xl border border-line bg-surface px-3 py-2 text-[13px]">
+          <select id={`area-${room.id}`} value={room.areaId ?? ''} onChange={(e) => updateRoom(room.id, { areaId: e.target.value || null })} className="rounded-xl border border-line bg-surface px-3 py-2 pointer-coarse:min-h-11 text-[13px]">
             <option value="">{t('Not linked')}</option>
             {areas.map((a) => (
               <option key={a.area_id} value={a.area_id}>
@@ -1571,7 +1571,7 @@ function RoomEdit({ room }: { room: Room }) {
               type="button"
               id={d > 0 ? 'room-rotate' : 'room-rotate-back'}
               onClick={() => rotateRoom(room.id, d)}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-[12.5px] font-semibold text-ink-2 hover:text-ink"
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 pointer-coarse:min-h-11 text-[12.5px] font-semibold text-ink-2 hover:text-ink"
               title={d > 0 ? t('Rotate the room 90° clockwise (R)') : t('Rotate the room 90° counterclockwise (⇧R)')}
             >
               {d < 0 ? <RotateCcw size={14} /> : <RotateCw size={14} />}
@@ -1607,7 +1607,7 @@ function BearingPicker() {
   const setBearing = useLayout((s) => s.setBearing)
   const options = BEARINGS.some(([d]) => d === up) ? BEARINGS : [...BEARINGS, [up, `${up}°`] as [number, string]]
   return (
-    <label className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-[12.5px]" title={t('Sets which side of the house the sun shines on: on the walk the sunlight comes in through the right windows')}>
+    <label className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 pointer-coarse:min-h-11 text-[12.5px]" title={t('Sets which side of the house the sun shines on: on the walk the sunlight comes in through the right windows')}>
       <Compass size={15} className="shrink-0 text-ink-3" />
       <span className="min-w-0 flex-1 truncate text-ink-2">{t('Top of the plan (direction)')}</span>
       <select id="plan-bearing" value={up} onChange={(e) => setBearing(Number(e.target.value))} className="cursor-pointer bg-transparent text-right font-semibold outline-none">
@@ -1681,7 +1681,7 @@ function HomeType() {
   const floor = apt?.floor ?? 0
   const name = floor === 0 ? t('Ground floor') : t('Floor {n}', { n: floorNumber(floor) })
   const step = (d: number) => setApartment({ floor: clampFloor(floor + d) })
-  const stepper = 'grid size-8 shrink-0 place-items-center rounded-lg border border-line text-ink-2 hover:text-ink disabled:opacity-40'
+  const stepper = 'grid size-8 pointer-coarse:size-11 shrink-0 place-items-center rounded-lg border border-line text-ink-2 hover:text-ink disabled:opacity-40'
   return (
     <div id="home-type" className="grid gap-2 rounded-xl border border-line px-3 py-2.5">
       <span className="text-[12px] font-semibold text-ink-2">{t('Home type')}</span>
@@ -1747,7 +1747,7 @@ function HouseExterior() {
             aria-pressed={shown}
             title={t('Show the house from outside')}
             onClick={() => setExterior(!shown)}
-            className={`flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-[12px] font-semibold transition-colors ${shown ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:bg-line hover:text-ink'}`}
+            className={`flex h-9 pointer-coarse:h-11 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-[12px] font-semibold transition-colors ${shown ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:bg-line hover:text-ink'}`}
           >
             <Eye size={15} />
             {t('Closed house')}
@@ -1831,7 +1831,7 @@ function EditHelp() {
           <ReferencePlanControls />
         </Suspense>
         {!guide && empty && hasRegistry && (
-          <button type="button" onClick={regenerateFromHa} className="flex items-center justify-center gap-2 rounded-xl border border-line py-2 text-[12.5px] font-semibold text-ink-2 hover:border-brand hover:text-brand">
+          <button type="button" onClick={regenerateFromHa} className="flex items-center justify-center gap-2 rounded-xl border border-line py-2 pointer-coarse:min-h-11 text-[12.5px] font-semibold text-ink-2 hover:border-brand hover:text-brand">
             <WandSparkles size={15} />
             {t('Or set it up automatically from the Home Assistant areas')}
           </button>
@@ -1844,7 +1844,7 @@ function EditHelp() {
               useView.getState().request({ kind: 'house' })
               useHa.setState({ notice: t('Previous plan restored.') })
             }}
-            className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 text-left text-[12.5px] hover:bg-brand-50"
+            className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 pointer-coarse:min-h-11 text-left text-[12.5px] hover:bg-brand-50"
           >
             <History size={15} className="shrink-0 text-brand" />
             <span className="min-w-0 flex-1">
@@ -2010,7 +2010,7 @@ function SheetGrip() {
         aria-orientation="horizontal"
         aria-label={t('Panel height')}
         title={t('Drag to grow or shrink the panel')}
-        className="glass flex h-8 w-28 cursor-ns-resize touch-none items-center justify-center rounded-full"
+        className="glass relative flex h-8 w-28 cursor-ns-resize touch-none items-center justify-center rounded-full before:absolute before:-inset-1.5"
         onPointerDown={(e) => {
           // From the height that is seen: a short card stays under its limit, and the finger must not move first without effect
           const panel = e.currentTarget.closest<HTMLElement>('#side-panel')
@@ -2031,7 +2031,7 @@ function SheetGrip() {
         type="button"
         id="panel-close-sheet"
         onClick={() => usePanel.getState().setOpen(false)}
-        className="glass grid size-8 touch-manipulation place-items-center rounded-full text-ink-2"
+        className="glass relative grid size-8 touch-manipulation place-items-center rounded-full text-ink-2 before:absolute before:-inset-1.5"
         title={t('Close panel')}
         aria-label={t('Close panel')}
       >

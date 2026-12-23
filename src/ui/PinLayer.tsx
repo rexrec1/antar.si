@@ -83,7 +83,7 @@ function SelectedTag() {
   const readings = quickReadings(item, entities)
   const name = itemName(item, entity)
   const L = useLayout.getState()
-  const act = 'pointer-events-auto grid size-8 place-items-center rounded-full text-ink-2 hover:bg-surface-2 hover:text-ink'
+  const act = 'pointer-events-auto grid size-8 touch-manipulation place-items-center rounded-full pointer-coarse:size-11 text-ink-2 hover:bg-surface-2 hover:text-ink'
 
   if (moving && !moving.ok) {
     return (

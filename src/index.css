@@ -242,6 +242,11 @@ input[type='range'] {
   background: transparent;
   cursor: pointer;
 }
+@media (pointer: coarse) {
+  input[type='range'] {
+    height: 40px;
+  }
+}
 input[type='range']::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 999px;

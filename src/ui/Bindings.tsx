@@ -128,11 +128,11 @@ function BoundRow({ item, id, main, e }: { item: Item; id: string; main: boolean
         </span>
       </span>
       {!main && (
-        <button type="button" onClick={() => L.makeMain(item.id, id)} className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-sun" title={t('Make main: this entity drives the 3D view')}>
+        <button type="button" onClick={() => L.makeMain(item.id, id)} className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 pointer-coarse:size-11 hover:text-sun" title={t('Make main: this entity drives the 3D view')}>
           <Star size={14} />
         </button>
       )}
-      <button type="button" onClick={() => L.unbind(item.id, id)} className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-miss" title={t('Remove binding')}>
+      <button type="button" onClick={() => L.unbind(item.id, id)} className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 pointer-coarse:size-11 hover:text-miss" title={t('Remove binding')}>
         <X size={14} />
       </button>
     </div>
