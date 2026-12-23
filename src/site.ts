@@ -22,3 +22,6 @@ export const HA_APP = '4a200cee_homescape'
  * button, and offers to add this repository first when it is not there yet.
  */
 export const INSTALL_URL = `https://my.home-assistant.io/redirect/supervisor_addon/?addon=${HA_APP}&repository_url=${encodeURIComponent(REPO_URL)}`
+
+/** The promo video that lies beside the demo page (vite.config.ts > siteMeta): with Slovenian captions, else with English ones */
+export const promoVideo = (lang: string) => (lang === 'sl' ? './promo-sl.mp4' : './promo.mp4')

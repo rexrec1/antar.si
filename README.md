@@ -11,6 +11,7 @@
   <a href="docs/home-assistant.md">How to install it</a> ·
   <a href="docs/wall-tablet.md">Hang it on the wall</a> ·
   <a href="https://rexrec1.github.io/antar.si/promo.mp4">Watch the video</a>
+  (<a href="https://rexrec1.github.io/antar.si/promo-sl.mp4">v slovenščini</a>)
 </p>
 
 <p align="center">

@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -29,8 +29,9 @@ function planDump(): Plugin {
 
 /**
  * Demo page (`npm run build:site`, src/site.ts): its title, description and link previews; the preview image
- * (docs/screenshots/social-preview.png) goes out as og.png and the promo video (docs/media/promo.mp4, linked from the README)
- * as promo.mp4. Only site builds carry them, not the Home Assistant app.
+ * (docs/screenshots/social-preview.png) goes out as og.png and the promo video (docs/media/promo.mp4 and, with Slovenian
+ * captions, promo-sl.mp4; linked from the README and the intro card) under its own name. Only site builds carry them, not the
+ * Home Assistant app.
  */
 const SITE_URL = 'https://rexrec1.github.io/antar.si/'
 function siteMeta(): Plugin {
@@ -59,7 +60,7 @@ function siteMeta(): Plugin {
     },
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'og.png', source: readFileSync('docs/screenshots/social-preview.png') })
-      this.emitFile({ type: 'asset', fileName: 'promo.mp4', source: readFileSync('docs/media/promo.mp4') })
+      for (const video of ['promo.mp4', 'promo-sl.mp4']) if (existsSync(`docs/media/${video}`)) this.emitFile({ type: 'asset', fileName: video, source: readFileSync(`docs/media/${video}`) })
     },
   }
 }
