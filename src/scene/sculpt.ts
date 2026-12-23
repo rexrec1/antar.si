@@ -31,6 +31,13 @@ export interface Solid {
 
 const FAR = 1e3
 /** Radius of a shape without an end (a plane): it is always asked */
+/** The direction a surface faces at a point (h: how finely it is looked at) */
+export function facing(d: Dist, [x, y, z]: V3, h = 0.0012): V3 {
+  const [a, b, c] = [d(x + h, y, z) - d(x - h, y, z), d(x, y + h, z) - d(x, y - h, z), d(x, y, z + h) - d(x, y, z - h)]
+  const l = len(a, b, c) || 1
+  return [a / l, b / l, c / l]
+}
+
 export const FAR_AWAY = FAR
 const len = (x: number, y: number, z: number) => Math.sqrt(x * x + y * y + z * z)
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -237,25 +244,26 @@ export function strand(pts: readonly V3[], rad: readonly number[], o: { k?: numb
   return chain(seg, o.join ?? 0, { ...around(p, r), k: o.k ?? 0.01 })
 }
 
-/** Where a point lies on a ribbon: across it (-1 to 1 from edge to edge) and along it (0 to 1) */
-export type OnRibbon = (x: number, y: number, z: number) => [across: number, along: number]
+/** Where a point lies on a ribbon: across it (-1 to 1 from edge to edge), along it (0 to 1), which way it runs there, and for how many locks the piece counts */
+export type OnRibbon = (x: number, y: number, z: number) => [across: number, along: number, way: V3, wide?: number]
 
 /**
- * A flat lock along a curve: broad on the surface it lies on, thin away from it (from the point `heart`). Hair in sheets
- * instead of ropes.
+ * A flat lock along a curve: broad on the surface it lies on, thin away from it (from the point `heart`, or the way `out`
+ * says for each point). Hair in sheets instead of ropes; with `box` a band of cloth with straight edges.
  */
-export function ribbon(pts: readonly V3[], wide: readonly number[], thick: readonly number[], heart: V3, o: { k?: number; n?: number } = {}): Blob & { on: OnRibbon } {
+export function ribbon(pts: readonly V3[], wide: readonly number[], thick: readonly number[], heart: V3, o: { k?: number; n?: number; out?: readonly V3[]; box?: boolean } = {}): Blob & { on: OnRibbon } {
   const n = o.n ?? 3
   const p = curve(pts, n)
   const w = spread(wide, n).map((x) => Math.max(0.0008, x))
   const t = spread(thick, n).map((x) => Math.max(0.0007, x))
+  const outs = o.out && curve(o.out, n)
   const seg = p.slice(1).map((b, i) => {
     const a = p[i]
     const L = len(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1e-6
     const [ux, uy, uz] = [(b[0] - a[0]) / L, (b[1] - a[1]) / L, (b[2] - a[2]) / L]
     // Away from the heart, at a right angle to the lock; what is left is its breadth
     const m = lerp3(a, b, 0.5)
-    let [ox, oy, oz] = [m[0] - heart[0], m[1] - heart[1], m[2] - heart[2]]
+    let [ox, oy, oz] = outs ? lerp3(outs[i], outs[i + 1], 0.5) : [m[0] - heart[0], m[1] - heart[1], m[2] - heart[2]]
     const along = ox * ux + oy * uy + oz * uz
     ;[ox, oy, oz] = [ox - along * ux, oy - along * uy, oz - along * uz]
     const l = len(ox, oy, oz) || 1
@@ -272,9 +280,16 @@ export function ribbon(pts: readonly V3[], wide: readonly number[], thick: reado
       const T = mix(t[i], t[i + 1], f)
       const s = px * sx + py * sy + pz * sz
       const q = px * ox + py * oy + pz * oz
-      const k0 = len(s / W, q / T, over / T)
-      const k1 = len(s / (W * W), q / (T * T), over / (T * T))
-      return k1 < 1e-6 ? -T : (k0 * (k0 - 1)) / k1
+      if (o.box) {
+        const e = T * 0.55
+        const [a, b, c] = [Math.abs(s) - W + e, Math.abs(q) - T + e, Math.abs(over) - T + e]
+        return len(Math.max(a, 0), Math.max(b, 0), Math.max(c, 0)) + Math.min(Math.max(a, b, c), 0) - e
+      }
+      // Full in the middle, flatter toward the edges, and round there
+      const r = Math.min(T, W) * 0.62
+      const inner = Math.max(1e-4, W - r)
+      const e = Math.min(1, Math.abs(s) / inner)
+      return len(Math.max(0, Math.abs(s) - inner), q, over) - r - (T - r) * (1 - e * e)
     }
     return { d, c: m, r: L / 2 + Math.max(w[i], w[i + 1], t[i], t[i + 1]), a, u: [ux, uy, uz], s: [sx, sy, sz], L, i }
   })
@@ -287,9 +302,12 @@ export function ribbon(pts: readonly V3[], wide: readonly number[], thick: reado
     }
     const { a, u, s, L, i } = best
     const f = clamp(((x - a[0]) * u[0] + (y - a[1]) * u[1] + (z - a[2]) * u[2]) / L)
-    return [clamp(((x - a[0]) * s[0] + (y - a[1]) * s[1] + (z - a[2]) * s[2]) / mix(w[i], w[i + 1], f), -1, 1), (i + f) / seg.length]
+    // Halfway to the next piece the lock already runs halfway like it
+    const next = seg[clamp(f < 0.5 ? i - 1 : i + 1, 0, seg.length - 1)].u
+    const way = lerp3(u as unknown as V3, next as unknown as V3, Math.abs(f - 0.5))
+    return [clamp(((x - a[0]) * s[0] + (y - a[1]) * s[1] + (z - a[2]) * s[2]) / mix(w[i], w[i + 1], f), -1, 1), (i + f) / seg.length, way]
   }
-  return { ...chain(seg, 0.003, { ...around(p, w.map((v, i) => Math.max(v, t[i]))), k: o.k ?? 0.008 }), on }
+  return { ...chain(seg, 0, { ...around(p, w.map((v, i) => Math.max(v, t[i]))), k: o.k ?? 0.008 }), on }
 }
 
 /** One height of a column: half width and half depth there, where its middle is, and how boxy it is (2 round, 4 square) */

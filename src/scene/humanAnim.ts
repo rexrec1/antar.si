@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Activity } from '@/model/people'
-import { ARM, HIP_Y, LEG, SPREAD, TALL, type Bone } from './humanFrame'
+import { ARM, HIP_Y, LEG, SPREAD, TALL, type Bone, LIDS } from './humanFrame'
 import type { PropName } from './humanModel'
 
 /*
@@ -37,6 +37,9 @@ export interface HumanRefs {
   /** How far the eyes are closed now */
   lid: number
 }
+
+/** How far the upper lid turns to meet the lower one (radians) */
+const SHUT = ((LIDS.up + LIDS.down - 1.5) * Math.PI) / 180
 
 /** Height of the top of the head of a person of this size */
 export const tallOf = (scale: number) => TALL * scale
@@ -665,7 +668,7 @@ export function animateHuman(r: HumanRefs, s: AnimState) {
   b.eyeN.rotation.set(down, side, 0)
   b.eyeP.rotation.set(down, side, 0)
   r.lid += ((s.blink || asleep ? 1 : 0) - r.lid) * 0.7
-  const lid = Math.max(-0.1, down * 0.7) * (1 - r.lid) + 0.93 * r.lid
+  const lid = Math.max(-0.08, down * 0.7) * (1 - r.lid) + SHUT * r.lid
   b.lidN.rotation.x = lid
   b.lidP.rotation.x = lid
   // held prop; blanket and "z z" while sleeping; no shadow while lying

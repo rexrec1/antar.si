@@ -36,6 +36,7 @@ function geometryOf(m: BodyMesh) {
   g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 4, true))
   g.setAttribute('color', new THREE.BufferAttribute(m.col, 3))
   g.setAttribute('fin', new THREE.BufferAttribute(m.fin, 4, true))
+  g.setAttribute('way', new THREE.BufferAttribute(m.way, 4, true))
   g.setAttribute('skinIndex', new THREE.BufferAttribute(m.bone, 4))
   g.setAttribute('skinWeight', new THREE.BufferAttribute(m.share, 4, true))
   g.setIndex(new THREE.BufferAttribute(m.idx, 1))

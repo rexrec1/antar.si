@@ -32,14 +32,20 @@ export interface Part {
   sheen?: number
   skin?: boolean
   pattern?: Exclude<keyof typeof PATTERNS, 'none'>
-  /** Hair: where a point lies on its lock, across it and along it (0-1; the material draws the single hairs from it) */
-  lock?: (q: V3, n: V3) => [across: number, along: number]
+  /** Hair: where a point lies on its lock, across it and along it (0-1), for how many locks (1-8) the piece counts, and which way the hairs run there (from it the material draws the single hairs and the light on them) */
+  lock?: (q: V3, n: V3) => [across: number, along: number, way: V3, wide?: number]
+  /** The direction the surface faces where that is not its own (the face around the holes for the eyes) */
+  facing?: (q: V3, n: V3) => V3
   /** Which bones carry a point; p: in the space of the person, q: in the space of the part */
   bind: (p: V3, q: V3) => Weights
   /** Where the space of the part lies: its origin, its size, and how far it is turned about z */
   place?: { o: V3; s: number; a?: number }
   /** The part is the right side (x < 0) of something there is on both sides */
   twin?: boolean
+  /** A sheet that lies on this part: shaded like it */
+  on?: Part
+  /** Lies flat on what is below (a pocket, a trim): no shade falls from it */
+  flat?: boolean
 }
 
 export interface BodyMesh {
@@ -48,7 +54,9 @@ export interface BodyMesh {
   nor: Int16Array<ArrayBuffer>
   col: Float32Array<ArrayBuffer>
   /** Roughness, sheen (hair: across and along the lock), pattern, skin (normalized) */
-  fin: Uint8Array<ArrayBuffer>
+  fin: Uint16Array<ArrayBuffer>
+  /** Hair: which way it runs (normalized, four per point) */
+  way: Int8Array<ArrayBuffer>
   bone: Uint8Array<ArrayBuffer>
   share: Uint8Array<ArrayBuffer>
   idx: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>
@@ -107,6 +115,8 @@ function nearest(all: readonly Neighbor[], x: number, y: number, z: number, h: n
   return d
 }
 
+/** 1 in the numbers of the finish */
+const FULL = 65535
 /** A point this deep inside another part is never seen (m) */
 const HIDDEN = 0.011
 /** Shade is looked for this far off the surface (m), and how much it counts */
@@ -144,10 +154,12 @@ function sheet(g: NonNullable<Part['grid']>, far: boolean): Solid & { col: Rgb[]
 export function sculptParts(parts: readonly Part[], far: boolean): BodyMesh {
   const live = parts.filter((p) => !(far && p.near))
   const all = live.filter((p) => p.blobs).flatMap(neighbor)
+  const shading = all.filter((n) => !n.of.flat)
   const pos: number[] = []
   const nor: number[] = []
   const col: number[] = []
   const fin: number[] = []
+  const way: number[] = []
   const bone: number[] = []
   const share: number[] = []
   const idx: number[] = []
@@ -160,17 +172,19 @@ export function sculptParts(parts: readonly Part[], far: boolean): BodyMesh {
     const n = solid.pos.length / 3
     const start = pos.length / 3
     const hidden = new Uint8Array(n)
-    const finish = [part.rough, part.sheen ?? 0, PATTERNS[part.pattern ?? 'none'] / 8, part.skin ? 1 : 0].map((v) => Math.round(clamp(v) * 255))
+    const finish = [part.rough, part.sheen ?? 0, PATTERNS[part.pattern ?? 'none'] / 8, part.skin ? 1 : 0].map((v) => Math.round(clamp(v) * FULL))
     for (let i = 0; i < n; i++) {
       const q: V3 = [solid.pos[i * 3], solid.pos[i * 3 + 1], solid.pos[i * 3 + 2]]
-      const m: V3 = [solid.nor[i * 3], solid.nor[i * 3 + 1], solid.nor[i * 3 + 2]]
+      let m: V3 = [solid.nor[i * 3], solid.nor[i * 3 + 1], solid.nor[i * 3 + 2]]
+      if (part.facing) m = part.facing(q, m)
       const p: V3 = [o[0] + s * (ca * q[0] - sa * q[1]), o[1] + s * (sa * q[0] + ca * q[1]), o[2] + s * q[2]]
       const v: V3 = [ca * m[0] - sa * m[1], sa * m[0] + ca * m[1], m[2]]
       let c = painted ? painted.col[i] : typeof part.paint === 'function' ? part.paint(q, m) : part.paint
-      if (!painted) {
-        if (nearest(all, p[0], p[1], p[2], 0.02, part) < -HIDDEN) hidden[i] = 1
+      if (!painted || part.on) {
+        const own = part.on ?? part
+        if (!painted && nearest(all, p[0], p[1], p[2], 0.02, own) < -HIDDEN) hidden[i] = 1
         let shade = 0
-        for (const [h, k] of SHADE) shade += k * clamp((h - nearest(all, p[0] + v[0] * h, p[1] + v[1] * h, p[2] + v[2] * h, h)) / h)
+        for (const [h, k] of SHADE) shade += k * clamp((h - nearest(shading, p[0] + v[0] * h, p[1] + v[1] * h, p[2] + v[2] * h, h)) / h)
         // Light that finds its way into a fold of skin is red
         c = part.skin ? [c[0] * (1 - shade * 0.62), c[1] * (1 - shade * 0.78), c[2] * (1 - shade * 0.8)] : dim(c, 1 - shade * 0.92)
       }
@@ -178,9 +192,13 @@ export function sculptParts(parts: readonly Part[], far: boolean): BodyMesh {
       nor.push(v[0], v[1], v[2], 0)
       col.push(c[0], c[1], c[2])
       if (part.lock) {
-        const [across, along] = part.lock(q, m)
-        fin.push(Math.round(clamp(across) * 255), Math.round(clamp(along) * 255), finish[2], 0)
-      } else fin.push(...finish)
+        const [across, along, [x, y, z], wide = 1] = part.lock(q, m)
+        fin.push(Math.round(clamp(across) * FULL), Math.round(clamp(along) * FULL), finish[2], 0)
+        way.push(ca * x - sa * y, sa * x + ca * y, z, (wide - 1) / 7)
+      } else {
+        fin.push(...finish)
+        way.push(0, 0, 0, 0)
+      }
       const held = part
         .bind(p, q)
         .filter((h) => h[1] > 0.004)
@@ -209,6 +227,7 @@ export function sculptParts(parts: readonly Part[], far: boolean): BodyMesh {
         pos.push(-pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2])
         nor.push(-nor[i * 4], nor[i * 4 + 1], nor[i * 4 + 2], 0)
         col.push(col[i * 3], col[i * 3 + 1], col[i * 3 + 2])
+        way.push(-way[i * 4], way[i * 4 + 1], way[i * 4 + 2], way[i * 4 + 3])
         for (let k = 0; k < 4; k++) {
           fin.push(fin[i * 4 + k])
           bone.push(OTHER[bone[i * 4 + k]])
@@ -218,7 +237,7 @@ export function sculptParts(parts: readonly Part[], far: boolean): BodyMesh {
       for (let t = from; t < to; t += 3) idx.push(idx[t] + n, idx[t + 2] + n, idx[t + 1] + n)
     }
   }
-  return compact({ pos, nor, col, fin, bone, share, idx })
+  return compact({ pos, nor, col, fin, way, bone, share, idx })
 }
 
 type Lists = Record<keyof BodyMesh, number[]>
@@ -231,7 +250,8 @@ function compact(m: Lists): BodyMesh {
   const pos = new Float32Array(count * 3)
   const nor = new Int16Array(count * 4)
   const col = new Float32Array(count * 3)
-  const fin = new Uint8Array(count * 4)
+  const fin = new Uint16Array(count * 4)
+  const way = new Int8Array(count * 4)
   const bone = new Uint8Array(count * 4)
   const share = new Uint8Array(count * 4)
   for (let i = 0; i < n; i++) {
@@ -244,11 +264,12 @@ function compact(m: Lists): BodyMesh {
     for (let k = 0; k < 4; k++) {
       nor[j * 4 + k] = Math.round(clamp(m.nor[i * 4 + k], -1, 1) * 32767)
       fin[j * 4 + k] = m.fin[i * 4 + k]
+      way[j * 4 + k] = Math.round(clamp(m.way[i * 4 + k], -1, 1) * 127)
       bone[j * 4 + k] = m.bone[i * 4 + k]
       share[j * 4 + k] = m.share[i * 4 + k]
     }
   }
   const idx = count < 65536 ? new Uint16Array(m.idx.length) : new Uint32Array(m.idx.length)
   for (let t = 0; t < m.idx.length; t++) idx[t] = to[m.idx[t]]
-  return { pos, nor, col, fin, bone, share, idx }
+  return { pos, nor, col, fin, way, bone, share, idx }
 }

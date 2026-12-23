@@ -15,11 +15,12 @@ import { patched, SURFACE_GLSL } from './kit/surface'
 
 const FIN_PARS = /* glsl */ `
 varying vec4 vFin;
-varying vec3 vRest;`
+varying vec3 vRest;
+varying vec4 vWay;`
 
 /**
  * Knitted cloth and hair, close up. Stitches and ribs run around the trunk, the neck and the arms (vRest: the point on the
- * resting body); single hairs run along their lock (vFin.xy: across and along it) and catch the light one by one: hsHair is
+ * resting body); single hairs run along their lock (vFin.xy: across and along it, vWay.w how broad it is) and catch the light one by one: hsHair is
  * how far a hair stands out, from which the normal is bent below.
  */
 const CLOTH_GLSL = /* glsl */ `
@@ -27,10 +28,17 @@ float hsHair = 0.0;
 {
   float kind = floor( vFin.z * 8.0 + 0.5 );
   if ( kind > 3.5 ) {
-    float w = fwidth( vFin.x );
+    float u = vFin.x * 2.0 * ( 1.0 + 7.0 * vWay.w );
+    float w = fwidth( u );
     float s = vFin.y * 1.6;
-    hsHair = ( sfNoise( vec2( vFin.x * 9.0, s ) ) - 0.5 ) * 1.1 * sfFade( 9.0, w ) + ( sfNoise( vec2( vFin.x * 24.0, s * 1.7 + 9.0 ) ) - 0.5 ) * 0.9 * sfFade( 24.0, w ) + ( sfNoise( vec2( vFin.x * 70.0, s * 2.0 + 31.0 ) ) - 0.5 ) * 0.7 * sfFade( 70.0, w );
-    diffuseColor.rgb *= 1.0 + 0.3 * hsHair;
+    // Where one lock ends on another the two do not fit together: smooth there
+    float px = length( fwidth( vRest ) ) + 1e-7;
+    float calm = smoothstep( 95.0, 50.0, w / px ) * smoothstep( 32.0, 14.0, fwidth( vFin.y ) / px );
+    float clump = ( sfNoise( vec2( u * 4.0, s * 0.8 ) ) - 0.5 ) * calm;
+    float thin = ( sfNoise( vec2( u * 14.0, s * 1.4 + 9.0 ) ) - 0.5 ) * sfFade( 14.0, w ) * calm;
+    float single = ( sfNoise( vec2( u * 46.0, s * 2.0 + 31.0 ) ) - 0.5 ) * sfFade( 46.0, w ) * calm;
+    hsHair = clump * 2.2 + thin * 1.1 + single * 0.6;
+    diffuseColor.rgb *= 1.0 + 0.2 * clump + 0.17 * thin + 0.17 * single;
   } else if ( kind > 0.5 && kind < 2.5 ) {
     float px = length( fwidth( vRest ) );
     vec2 a = vec2( abs( vRest.x ) - ${(0.15).toFixed(3)}, vRest.y - ${SHOULDER_Y.toFixed(3)} );
@@ -69,13 +77,30 @@ if ( vFin.z > 0.45 ) {
   normal = normalize( abs( hD ) * normal - clamp( hG, - abs( hD ) * 1.2, abs( hD ) * 1.2 ) );
 }`
 
+/**
+ * Light on hair: a bright band across the locks (each hair is a thin cylinder that reflects in a cone around its own
+ * direction, vWay): a narrow one of the color of the light and a wider one of the color of the hair.
+ */
+const SHINE_GLSL = /* glsl */ `
+#if NUM_DIR_LIGHTS > 0
+if ( vFin.z > 0.45 ) {
+  vec3 sT = normalize( vWay.xyz + 1e-5 );
+  vec3 sH = normalize( directLight.direction + geometryViewDir );
+  float a = dot( normalize( sT + normal * ( 0.1 + 0.16 * hsHair ) ), sH );
+  float b = dot( normalize( sT - normal * ( 0.2 - 0.16 * hsHair ) ), sH );
+  float lit = saturate( dot( normal, directLight.direction ) * 0.7 + 0.3 );
+  reflectedLight.directSpecular += directLight.color * lit * ( 0.022 * pow( max( 0.0, 1.0 - a * a ), 40.0 ) + diffuseColor.rgb * 0.34 * pow( max( 0.0, 1.0 - b * b ), 12.0 ) );
+}
+#endif`
+
 /** Skin, cloth and hair of the people: colors, roughness and pattern come with the points of the mesh */
 export const bodyMaterial = patched(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0 }), 'human', (f) =>
   f
     .replace('#include <common>', `#include <common>\n${FIN_PARS}\n${SURFACE_GLSL}`)
     .replace('#include <color_fragment>', `#include <color_fragment>\n${CLOTH_GLSL}`)
-    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFin.z > 0.45 ? 0.54 : vFin.x;')
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFin.z > 0.45 ? 0.62 : vFin.x;')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${HAIR_GLSL}`)
+    .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${SHINE_GLSL}`)
     // Cloth catches light at its edge; so does skin, but warmer, as light passes through it there
     .replace(
       '#include <opaque_fragment>',
@@ -92,8 +117,9 @@ const withRest = bodyMaterial.onBeforeCompile
 bodyMaterial.onBeforeCompile = (shader, renderer) => {
   withRest.call(bodyMaterial, shader, renderer)
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', `#include <common>\nattribute vec4 fin;\n${FIN_PARS}`)
+    .replace('#include <common>', `#include <common>\nattribute vec4 fin;\nattribute vec4 way;\n${FIN_PARS}`)
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFin = fin;\nvRest = position;')
+    .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>\nvec4 hairWay = vec4( way.xyz, 0.0 );\n#ifdef USE_SKINNING\nhairWay = skinMatrix * hairWay;\n#endif\nvWay = vec4( normalMatrix * hairWay.xyz, way.w );`)
 }
 
 /** Things in the hands: plain vertex colors */

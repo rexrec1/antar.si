@@ -18,11 +18,11 @@ export interface Frame {
 }
 
 export const FRAMES: Record<Kind, Frame> = {
-  woman: { scale: 0.975, shoulder: 0.142, hip: 0.084, head: 1.12 },
-  man: { scale: 1.04, shoulder: 0.161, hip: 0.086, head: 1.1 },
-  girl: { scale: 0.905, shoulder: 0.132, hip: 0.078, head: 1.2 },
-  boy: { scale: 0.935, shoulder: 0.14, hip: 0.078, head: 1.2 },
-  child: { scale: 0.62, shoulder: 0.14, hip: 0.082, head: 1.56 },
+  woman: { scale: 0.975, shoulder: 0.142, hip: 0.077, head: 1.12 },
+  man: { scale: 1.04, shoulder: 0.161, hip: 0.079, head: 1.1 },
+  girl: { scale: 0.905, shoulder: 0.132, hip: 0.071, head: 1.2 },
+  boy: { scale: 0.935, shoulder: 0.14, hip: 0.072, head: 1.2 },
+  child: { scale: 0.62, shoulder: 0.14, hip: 0.077, head: 1.56 },
 }
 /** Height with hair at scale 1 */
 export const TALL = 1.7
@@ -44,7 +44,10 @@ export const HEAD_Z = TRUNK.neckZ + TRUNK.headZ
 export const SPREAD = 0.42
 
 /** Middle of the eyeballs from the joint of the head (for a head of size 1), and their radius */
-export const EYE = { x: 0.0345, y: 0.0985, z: 0.0595, r: 0.0225 }
+export const EYE = { x: 0.0345, y: 0.0985, z: 0.0565, r: 0.0228 }
+
+/** How far the lids are open: degrees above and below the middle of the eye */
+export const LIDS = { up: 33, down: 31 }
 
 /** Where a ponytail is tied, from the joint of the head (for a head of size 1) */
 export const TAIL = { y: 0.196, z: -0.106 }
