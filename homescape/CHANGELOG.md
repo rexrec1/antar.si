@@ -59,7 +59,8 @@
 - **Color of the walls**: every room can have its own (Edit > a room > Wall color).
 - **Home battery**: its charge in numbers, and a light that runs up while it charges and down while it gives power.
 - **Names** above people and pets no longer lie on each other.
-- The connection dialog, the plan history and the walk have larger buttons, and the guides describe the new version.
+- The top bar, the menus of homes and floors, the connection dialog, the plan history and the walk are easier to hit with a
+  finger, and the guides describe the new version.
 - Your plan is taken over as it is. Before it is saved in the new format for the first time, a copy stays in Home Assistant
   (home menu > Plan history). Older versions, 0.7.0 included, leave a plan in the new format alone until they are updated.
 

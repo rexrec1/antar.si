@@ -714,7 +714,11 @@ const stored = (key) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 
   await change('light.kitchen', 'off')
   await change('binary_sensor.front_door', 'on')
   await p.waitForTimeout(1200)
+  // Its contact is out of reach for a moment: the door still stands open
+  await change('binary_sensor.front_door', 'unavailable')
+  await p.waitForTimeout(2500)
   const outside = await sent()
+  await change('binary_sensor.front_door', 'on')
   await change('binary_sensor.front_door', 'off')
   await until(async () => (await sent()).length >= 3, 6000)
   const closed = await sent()
