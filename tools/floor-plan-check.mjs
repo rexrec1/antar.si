@@ -1808,13 +1808,32 @@ const labErrors = []
 lab.on('pageerror', (error) => labErrors.push(error.message))
 let workerMode = 'normal'
 let workerStarts = 0
+let held = null
 // The worker's own request; the page imports the same file under its plain name
 await lab.route(/floorPlanWorker\.ts\?.*worker_file/, async (route) => {
   workerStarts++
   if (workerMode === 'blocked') return route.abort()
-  if (workerMode === 'slow') await new Promise((resolve) => setTimeout(resolve, 5000))
+  // Until the check lets it go: a fixed delay would be over too soon on a busy computer
+  if (workerMode === 'held') await new Promise((resolve) => { held = resolve })
   return route.continue().catch(() => {})
 })
+const letWorkerGo = async () => {
+  for (const end = Date.now() + 9000; !held && Date.now() < end; ) await lab.waitForTimeout(50)
+  held?.()
+  held = null
+}
+/** The longest wait for a frame of the page within 700 ms */
+const frameGap = () => lab.evaluate(() => new Promise((resolve) => {
+  let last = performance.now(), gap = 0
+  const began = last
+  const tick = (now) => {
+    gap = Math.max(gap, now - last)
+    last = now
+    if (now - began < 700) requestAnimationFrame(tick)
+    else resolve(Math.round(gap))
+  }
+  requestAnimationFrame(tick)
+}))
 await lab.goto(BASE)
 await lab.waitForSelector('body[data-ready="1"]')
 await lab.evaluate(() => { window.__homescape.setMode('edit'); window.__homescape.getState().layout.addLevel({}) })
@@ -1876,26 +1895,18 @@ report(await lab.locator('[data-outdated="settings"]').isVisible() && (await lab
 await lab.locator('[data-wall-color="auto"]').click()
 await lab.locator(`[data-plan-type="${bestPreset}"]`).click()
 
-workerMode = 'slow'
+workerMode = 'held'
 const beforeCancel = await labSession()
+const calm = await frameGap()
 await lab.locator('[data-detect]').click()
 await lab.locator('[data-workspace-cancel]').waitFor()
-const ticks = await lab.evaluate(() => new Promise((resolve) => {
-  let last = performance.now(), gap = 0
-  const began = last
-  const tick = (now) => {
-    gap = Math.max(gap, now - last)
-    last = now
-    if (now - began < 700) requestAnimationFrame(tick)
-    else resolve(gap)
-  }
-  requestAnimationFrame(tick)
-}))
+const ticks = await frameGap()
 await lab.locator('[data-workspace-cancel]').click()
 await lab.locator('[data-workspace-cancel]').waitFor({ state: 'detached' })
-await lab.waitForTimeout(5300)
+await letWorkerGo()
+await lab.waitForTimeout(1500)
 const afterCancel = await labSession()
-report(ticks < 400 && JSON.stringify(afterCancel) === JSON.stringify(beforeCancel) && await lab.locator('[data-detect-error]').count() === 0, 'a running detection can be cancelled, without an error and without a late result')
+report(ticks < Math.max(400, calm * 2) && JSON.stringify(afterCancel) === JSON.stringify(beforeCancel) && await lab.locator('[data-detect-error]').count() === 0, `a running detection can be cancelled, without an error and without a late result (longest frame ${ticks} ms, before ${calm} ms)`)
 // Rename a room while detection runs: the new result must keep it
 await lab.locator('[data-detect]').click()
 await lab.locator('[data-workspace-cancel]').waitFor()
@@ -1903,6 +1914,7 @@ await goToLab('review')
 await lab.locator('[data-room-row]').first().click()
 await lab.locator('[data-step-panel="review"]').getByLabel('Room name').fill('Attic')
 await lab.locator('[data-step-panel="review"]').getByLabel('Room name').press('Enter')
+await letWorkerGo()
 await lab.locator('[data-workspace-cancel]').waitFor({ state: 'detached', timeout: 30000 })
 report((await labSession()).names.includes('Attic'), 'a room renamed while detection runs keeps its name in the new result')
 await goToLab('detect')
@@ -1913,6 +1925,7 @@ await goToLab('scale')
 await lab.locator('#reference-width').fill('16 m')
 await lab.locator('#reference-width').press('Enter')
 await goToLab('detect')
+await letWorkerGo()
 await lab.locator('[data-detect-error]').waitFor({ timeout: 30000 })
 const afterScale = await labSession()
 report(afterScale.rooms.length === steady.rooms.length && afterScale.history === steady.history && await lab.locator('[data-outdated="scale"]').isVisible(), 'a result for another scale is dropped and the reason is shown')
