@@ -588,7 +588,8 @@ function Chips() {
   const alarm = useHomeAlarm()
   const chip = (k: string, Icon: LucideIcon, label: string, value: string, tint?: string | false | null) => {
     const hidden = isHidden(dash, k)
-    if (hidden && !editing) return null
+    // A tile without a value (a home without a power meter) is only there while arranging
+    if ((hidden || value === '-') && !editing) return null
     return (
       <div key={k} data-dash-chip={k} className={`glass relative flex min-w-0 items-center gap-3 rounded-3xl py-3 pl-3 ${editing ? 'pr-12 pointer-coarse:pr-14' : 'pr-4'} ${hidden ? 'opacity-50' : ''}`}>
         <span className={`grid size-11 shrink-0 place-items-center rounded-full ${tint ? 'tinted' : 'bg-surface-2 text-ink-2'}`} style={tint ? ({ '--tint': tint } as CSSProperties) : undefined}>
