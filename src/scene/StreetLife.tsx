@@ -489,13 +489,19 @@ function Street({ level, net, night, rain, kinds }: { level: Level; net: StreetN
       if (!a.on || a.leaving) continue
       any = true
       a.leaving = true
-      // Leaves without finishing the current step: a stand up step when sitting, then walks to the entrance and fades out
-      const cur = a.queue[0]
-      a.queue = []
-      if (cur && cur.k === 'sit') a.queue.push({ ...cur, dur: Math.min(cur.dur, cur.t + 0.01) })
-      else if (cur && cur.k === 'bounce') a.queue.push({ ...cur, dur: cur.t + 0.01 }, { k: 'move', from: [cur.at.x, cur.y, cur.at.z], to: [cur.at.x + Math.sin(cur.heading) * 1.1, 0, cur.at.z + Math.cos(cur.heading) * 1.1], dur: 0.7, t: 0, heading: cur.heading })
-      else if (cur && cur.k === 'move') a.queue.push(cur)
-      a.queue.push({ k: 'walk', path: ent ? walkPath(level, { x: a.b.x, z: a.b.z }, ent) : [], speed: a.kid ? 1.5 : 1.2 }, { k: 'fade', out: true, t: 0 })
+      // First back to the ground beside the equipment (down the slide, off the trampoline, up from the seat): setting off in
+      // the middle of a game would lead right through it. Then to the entrance, where they fade out.
+      const down: Step[] = []
+      let from: P = { x: a.b.x, z: a.b.z }
+      for (const st of a.queue) {
+        if (st.k === 'walk') break
+        down.push(st.k === 'sit' || st.k === 'bounce' ? { ...st, dur: Math.min(st.dur, st.t + 0.01) } : st)
+        if (st.k === 'sit') from = st.app
+        else if (st.k === 'move' && st.to[1] === 0) from = { x: st.to[0], z: st.to[2] }
+        else continue
+        break
+      }
+      a.queue = [...down, { k: 'walk', path: ent ? walkPath(level, from, ent) : [], speed: a.kid ? 1.5 : 1.2 }, { k: 'fade', out: true, t: 0 }]
     }
     if (any) wake()
     return any
