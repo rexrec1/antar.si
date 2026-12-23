@@ -725,13 +725,6 @@ Rules:
 - **Lovelace card:** also distribute through HACS as a dashboard card.
 - **Rooms:** switching a room's furniture template in place.
 
-### In progress (23 December 2026, version 0.7.1)
-
-For the session that goes on with this work. Take a line out once it is done.
-
-- **To run on the final code:** every suite once, then `check:floor-plan`. The speed is measured and the pictures of the README are made.
-- **Counts of the checks** in section 2 for the suites that have grown.
-
 ---
 
 ## 11. References
