@@ -11,7 +11,7 @@
 //   FPS=12 npm run promo   quick preview at a lower frame rate
 import { chromium } from 'playwright'
 import { spawn } from 'node:child_process'
-import { mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, renameSync, statSync } from 'node:fs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 const FPS = Number(process.env.FPS ?? 30)
