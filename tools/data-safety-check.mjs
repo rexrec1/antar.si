@@ -203,7 +203,7 @@ const reloadWith = async (p, r) => {
   await addRoom(p, 'Storage full', 30)
   await p.waitForTimeout(400)
   ok(errors.length === n && (await rooms(p)).includes('Storage full'), 'With browser storage full an edit still works')
-  ok(/storage/i.test((await p.evaluate(() => document.querySelector('[role="status"]')?.textContent)) ?? ''), 'The user is told that this browser could not save')
+  ok(/storage/i.test((await p.evaluate(() => document.querySelector('[data-toast]')?.textContent)) ?? ''), 'The user is told that this browser could not save')
 }
 
 // --- All homes can be downloaded ---
@@ -237,11 +237,11 @@ const filePlan = (extra = {}) => ({
  * toast's timer, so it waits for the last toast to close first: otherwise a repeated message can vanish before it is read.
  */
 const importFile = async (p, body) => {
-  await p.waitForSelector('[role="status"]', { state: 'detached', timeout: 6000 }).catch(() => {})
+  await p.waitForSelector('[data-toast]', { state: 'detached', timeout: 6000 }).catch(() => {})
   await p.setInputFiles('#layout-import', { name: 'plan.json', mimeType: 'application/json', buffer: Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)) })
-  await p.waitForSelector('[role="status"]', { timeout: 3000 }).catch(() => {})
+  await p.waitForSelector('[data-toast]', { timeout: 3000 }).catch(() => {})
   await p.waitForTimeout(200)
-  return p.evaluate(() => document.querySelector('[role="status"]')?.textContent ?? '')
+  return p.evaluate(() => document.querySelector('[data-toast]')?.textContent ?? '')
 }
 const itemKinds = (p) => p.evaluate(() => window.__homescape.getState().layout.layout.levels[0].items.map((i) => `${i.kind}:${i.variant ?? ''}`))
 const NOT_PLAN = 'This file is not a Homescape plan.'

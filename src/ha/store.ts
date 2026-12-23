@@ -87,6 +87,8 @@ const RETRY_S = [3, 5, 10, 20, 30]
 let again: { run: () => void; timer: ReturnType<typeof setTimeout> } | null = null
 /** Counts the connections that were asked for: an older one that answers late is dropped */
 let asked = 0
+/** The connection is started once per page */
+let booted = false
 const stopRetry = () => {
   asked += 1
   if (again) clearTimeout(again.timer)
@@ -223,6 +225,9 @@ export const useHa = create<HaState>()((set, get) => {
     embedded: false,
 
     boot: async () => {
+      // Once per page: in development React runs effects twice, and the code of the login page works only once
+      if (booted) return
+      booted = true
       // Inside Home Assistant: the frontend's own connection (falls back to the usual ways if it fails)
       try {
         set({ status: 'connecting', error: null })

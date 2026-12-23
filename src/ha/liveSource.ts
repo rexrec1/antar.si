@@ -79,13 +79,28 @@ function mappedAreas(e: RegEntity): string[] {
   return map ? Object.keys(map).filter((area) => map[area]?.length) : []
 }
 
+/** Without a session this goes to Home Assistant's login page, which comes back with a code in the address */
+async function signIn(hassUrl: string) {
+  const ask = () => getAuth({ hassUrl, saveTokens, loadTokens })
+  if (!isAuthCallback()) return ask()
+  const dropCode = () => history.replaceState(null, '', location.pathname)
+  try {
+    const auth = await ask()
+    dropCode()
+    return auth
+  } catch (err) {
+    // Not reached: the next try needs the code
+    if (err !== ERR_INVALID_AUTH) throw err
+    // A code works once: a page opened again with its old address (a restored tab) goes on with the session saved then
+    dropCode()
+    if (!hasSavedTokens()) throw err
+    return ask()
+  }
+}
+
 export async function connectLive(opts: { hassUrl: string; token?: string }): Promise<HaSource> {
   const hassUrl = opts.hassUrl.replace(/\/$/, '')
-  const auth = opts.token
-    ? createLongLivedTokenAuth(hassUrl, opts.token)
-    : await getAuth({ hassUrl, saveTokens, loadTokens }) // without a session, redirects to Home Assistant's login page
-
-  if (isAuthCallback()) history.replaceState(null, '', location.pathname)
+  const auth = opts.token ? createLongLivedTokenAuth(hassUrl, opts.token) : await signIn(hassUrl)
 
   let conn
   try {
