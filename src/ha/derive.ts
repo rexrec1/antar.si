@@ -154,13 +154,25 @@ function hex(r: number, g: number, b: number) {
   return `#${c(r)}${c(g)}${c(b)}`
 }
 
-/** Approximate RGB from a color temperature (K). */
+/**
+ * White light from candle to daylight as somebody in the room sees it: the eye gets used to the light of lamps, so 2700 K is
+ * a soft warm white and not the orange that a camera set to daylight would show.
+ */
+const WHITES: [kelvin: number, r: number, g: number, b: number][] = [
+  [1800, 255, 184, 104],
+  [2200, 255, 199, 129],
+  [2700, 255, 214, 158],
+  [3500, 255, 228, 191],
+  [4500, 255, 241, 221],
+  [6500, 255, 255, 255],
+  [9000, 220, 232, 255],
+]
 export function kelvinToHex(k: number) {
-  const h = k / 100
-  const r = h <= 66 ? 255 : 329.7 * Math.pow(h - 60, -0.1332)
-  const g = h <= 66 ? 99.47 * Math.log(h) - 161.12 : 288.12 * Math.pow(h - 60, -0.0755)
-  const b = h >= 66 ? 255 : h <= 19 ? 0 : 138.52 * Math.log(h - 10) - 305.04
-  return hex(r, g, b)
+  const i = WHITES.findIndex(([at]) => at >= k)
+  if (i <= 0) return hex(...(WHITES[i ? WHITES.length - 1 : 0].slice(1) as [number, number, number]))
+  const [a, b] = [WHITES[i - 1], WHITES[i]]
+  const t = (k - a[0]) / (b[0] - a[0])
+  return hex(a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t)
 }
 
 const WARM = '#ffd29a'

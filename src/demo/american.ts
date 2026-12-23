@@ -199,6 +199,8 @@ function groundFloor(): Level {
   put('plant', -1.9, 0.5, 0)
   // The dog's home: bed and toy in the family room
   put('dogBed', -2.4, 1.85, 0, { body: '#9fb0e8' })
+  // On the TV unit, looking at the dog's bed
+  put('deskCamera', -6.28, 5.25, 2.29, { ...bind('camera.us_pet_camera'), y: 0.5, body: '#f4f4f6' })
   put('dog', -3.3, 4.05, PI, { variant: 'golden', name: 'Buddy' })
   put('petToy', -3.6, 1.6, 0, { variant: 'ball' })
 
@@ -707,7 +709,6 @@ function upperFloor(): Level {
   put('airQuality', 3.75, 4.72, PI, { ...bind('sensor.us_mia_pm25'), y: 0.75 })
   wall(mia, 'back', 1.85, 'wardrobeSingle', { top: '#f2b8c6', body: '#ffffff' })
   put('drawerUnit', 2.6, 0.33, 0, { top: '#ffffff', body: '#f2b8c6' })
-  put('deskCamera', 2.6, 0.33, 0, { ...bind('camera.us_mia_camera'), y: 0.72, body: '#f4f4f6' })
   wall(mia, 'front', 5.1, 'aquarium', { ...bind('light.us_mia_aquarium', 'sensor.us_aquarium_temperature'), body: '#ffffff' })
   put('catTree', 2, 1.45, 0, { body: '#f2b8c6' })
   put('catBed', 3.15, 0.65, 0, { body: '#f2b8c6' })
@@ -1056,7 +1057,7 @@ export function americanEntities(): HassEntity[] {
     ent('camera.us_porch', 'streaming', t('Porch Camera'), {}),
     ent('camera.us_garage', 'idle', t('Garage Camera'), {}),
     ent('camera.us_backyard', 'recording', t('Backyard Camera'), {}),
-    ent('camera.us_mia_camera', 'streaming', t('Mia Baby Camera'), {}),
+    ent('camera.us_pet_camera', 'streaming', t('Pet Camera'), {}),
     ent('siren.us_garage_siren', 'off', t('Garage Siren'), {}),
     ent('siren.us_upstairs_siren', 'off', t('Upstairs Siren'), {}),
     ent('event.us_bedside_button', ago(300), t('Bedside Button'), { event_type: 'single', event_types: ['single', 'double', 'long'] }),
