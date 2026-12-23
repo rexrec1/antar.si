@@ -408,7 +408,7 @@ function Player({ mini }: { mini: boolean }) {
   }, [])
   const frame = useRef<HTMLDivElement>(null)
   const near = useCompanions(cur)
-  const beside = (e: HassEntity) => nameBeside(friendlyName(e), cur?.e ? friendlyName(cur.e) : (cur?.name ?? ''))
+  const beside = (e: HassEntity) => nameBeside(friendlyName(e), cur?.name ?? '', ...(cur?.e ? [friendlyName(cur.e)] : []))
   const { close, setView } = useCameras.getState()
 
   const step = useCallback(

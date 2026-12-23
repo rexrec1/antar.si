@@ -113,6 +113,7 @@ ok(video && video.w > 0 && !video.paused && video.muted, `The video element has 
 await p.screenshot({ path: 'shots/cameras-live.png' })
 
 // --- Its spotlight and the pan button next to the picture ---
+const lamp = (await p.locator('[data-camera-switch="light.yard_spot"]').innerText()).split('\n')[0]
 await press('[data-camera-switch="light.yard_spot"]')
 // Pressed, then the finger slides off the button before it is lifted: the camera has to stop all the same
 const pad = await p.locator('[data-ptz="left"]').boundingBox()
@@ -124,7 +125,7 @@ await p.mouse.up()
 await p.waitForTimeout(200)
 let calls = await p.evaluate(() => window.__homescape.fakeLiveCalls())
 const turned = calls.filter((c) => c.service === 'press').map((c) => String(c.data.entity_id).split('_').at(-1))
-ok(calls.some((c) => c.domain === 'light' && c.data.entity_id === 'light.yard_spot') && turned.join() === 'levo,stop', `The camera's own light works from the window; it turns while its button is held and stops wherever the finger is lifted (${turned.join(', ')})`)
+ok(calls.some((c) => c.domain === 'light' && c.data.entity_id === 'light.yard_spot') && turned.join() === 'levo,stop' && lamp === 'Spotlight', `The camera's own light ("${lamp}") works from the window; it turns while its button is held and stops wherever the finger is lifted (${turned.join(', ')})`)
 
 // --- Small window: the same video goes on; the home can be used; a tap makes it large again ---
 await p.evaluate(() => (document.querySelector('video').dataset.same = '1'))

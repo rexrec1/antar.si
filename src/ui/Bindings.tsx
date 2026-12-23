@@ -300,7 +300,7 @@ export function BindingSummary({ item }: { item: Item }) {
   const main = useHa((s) => (item.entityId ? s.entities[item.entityId] : undefined))
   const [shown, setShown] = useState<string | null>(null)
   if (!extras.length) return null
-  const title = itemName(item, main)
+  const names = [itemName(item, main), ...(main ? [friendlyName(main)] : [])]
   // The program or the spin speed of a machine reads like a sensor, but it can be set
   const usable = (e: HassEntity) => !isReading(e) || isSettable(e)
   const readings = extras.filter((e) => !usable(e))
@@ -334,7 +334,7 @@ export function BindingSummary({ item }: { item: Item }) {
         </div>
       )}
       {actions.map((e) => (
-        <ExtraRow key={e.entity_id} e={e} item={item} name={nameBeside(friendlyName(e), title)} tag={socketLabel(item, e.entity_id) ?? ledTag(item, e.entity_id)} />
+        <ExtraRow key={e.entity_id} e={e} item={item} name={nameBeside(friendlyName(e), ...names)} tag={socketLabel(item, e.entity_id) ?? ledTag(item, e.entity_id)} />
       ))}
     </div>
   )
