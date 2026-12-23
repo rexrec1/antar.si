@@ -175,6 +175,8 @@ added.push(...Object.values(ids))
   let outside = 0
   let badCross = 0
   const dist = { cat: 0, dog: 0 }
+  // Each on its own: whoever arrives first may go on before the other is there
+  const there = { cat: false, dog: false }
   // On a slow computer they walk as slowly as the pictures come
   for (const end = Date.now() + 90_000; Date.now() < end; ) {
     d = await pets()
@@ -191,13 +193,12 @@ added.push(...Object.values(ids))
     }
     const c = d.pets.find((q) => q.id === ids.cat)
     const g = d.pets.find((q) => q.id === ids.dog)
-    if (c && g && Math.hypot(c.x - catTo.x, c.z - catTo.z) < 0.5 && Math.hypot(g.x - dogTo.x, g.z - dogTo.z) < 0.5 && !c.moving && !g.moving) break
+    for (const [q, to, room] of [[c, catTo, kitchen], [g, dogTo, bedroom]]) if (q?.roomId === room.id && Math.hypot(q.x - to.x, q.z - to.z) < 0.5) there[q.species] = true
+    if (there.cat && there.dog) break
     await p.waitForTimeout(250)
   }
-  const c = d.pets.find((q) => q.id === ids.cat)
-  const g = d.pets.find((q) => q.id === ids.dog)
   ok(dist.cat > 2 && dist.dog > 2 && d.busy === busy0 && d.ambient === 'full', `They walk their own paths (cat ${dist.cat.toFixed(1)} m, dog ${dist.dog.toFixed(1)} m), at ambient rate (without asking for a frame on every frame: ${d.busy - busy0})`)
-  ok(c.roomId === kitchen.id && g.roomId === bedroom.id, `The cat reached the kitchen (${c.roomId === kitchen.id}), the dog the bedroom (${g.roomId === bedroom.id}) through doors`)
+  ok(there.cat && there.dog, `The cat reached the kitchen (${there.cat}), the dog the bedroom (${there.dog}) through doors`)
   ok(outside === 0 && badCross === 0 && d.wallCross === 0, `Always inside the rooms (outside ${outside}), they do not pass through walls (room changes away from a door ${badCross}, counter ${d.wallCross})`)
 }
 
