@@ -28,14 +28,20 @@ export interface HaFloor {
 export interface HaRegistry {
   areas: HaArea[]
   floors?: HaFloor[]
-  /** Area of the entity: the entity's own area first, else its device's area */
+  /** Area of the entity: the entity's own area first, else its device's (a part of a device lies where the device is) */
   entityArea: Record<string, string | null>
   /** Hidden, disabled, or config/diagnostic category entities: not added to the plan automatically */
   skip: string[]
   /** Manufacturer and model of the entity's device ("Apple HomePod Mini"): tells the device type when the name does not */
   entityModel?: Record<string, string>
-  /** Device of the entity: entities of one device belong together (a camera with its siren, light and pan buttons) */
+  /** Device of the entity, the whole of it: entities of one device belong together (a camera with its siren, light and pan buttons) */
   entityDevice?: Record<string, string>
+  /** The part of its device an entity sits on, if it has any: a channel of a relay, a lens of a camera (ha/registry.ts) */
+  entityPart?: Record<string, string>
+  /** What stands in place of the start of an entity's name: "Output 0" says nothing without the name of its device (ha/names.ts) */
+  entityNames?: Record<string, [from: string, to: string]>
+  /** So many characters of an entity's id are only the name of its area (ha/names.ts) */
+  idAreas?: Record<string, number>
   /** Where Home Assistant keeps the texts of an entity's states: "integration.translation_key" (ha/words.ts) */
   entityWords?: Record<string, string>
   /** The integration of a media player: only players of the same one can play together (ui/MediaControl.tsx) */

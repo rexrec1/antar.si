@@ -1,3 +1,4 @@
+import { toRegistry, type RegLists } from '@/ha/registry'
 import { useHa } from '@/ha/store'
 import type { Entities, HaArea, HaFloor, HaMessage, HaSource, HassEntity } from '@/ha/types'
 
@@ -43,6 +44,8 @@ export const fakeHome = {
   skip: [] as string[],
   /** Areas a robot vacuum knows, by its entity */
   cleanAreas: {} as Record<string, string[]>,
+  /** Home Assistant's own lists of areas, devices and entities: read like those of a real connection (ha/registry.ts) in place of the above */
+  lists: null as RegLists | null,
   /** Stream kinds its cameras offer, as Home Assistant reports them; webrtc: whether the offered WebRTC stream works */
   camera: { types: ['web_rtc'] as string[], webrtc: true },
   /** Answers to other commands (a value, or a function of the command); a missing one fails like an unknown command */
@@ -153,6 +156,7 @@ export async function fakeLive(areas: HaArea[] = []) {
       if (reason) throw { code: 'home_assistant_error', message: reason }
     },
     async registry() {
+      if (fakeHome.lists) return toRegistry(fakeHome.lists)
       return { areas, floors: fakeHome.floors, entityArea: { ...fakeHome.areas }, skip: [...fakeHome.skip], entityDevice: { ...fakeHome.devices }, entityModel: { ...fakeHome.models }, entityWords: { ...fakeHome.words }, cleanAreas: { ...fakeHome.cleanAreas } }
     },
     async lengthUnit() {

@@ -10,6 +10,7 @@ import {
 } from 'home-assistant-js-websocket'
 import { t } from '@/i18n'
 import { hostConnection, servedByHomeAssistant } from './embed'
+import { toRegistry, type RegDevice, type RegEntity } from './registry'
 import { subscribeTo } from './subscription'
 import type { Entities, HaArea, HaFloor, HaRegistry, HaSource } from './types'
 
@@ -59,24 +60,6 @@ export function hasSavedTokens() {
 
 export function isAuthCallback() {
   return new URLSearchParams(location.search).has('auth_callback')
-}
-
-interface RegEntity {
-  entity_id: string
-  area_id: string | null
-  device_id: string | null
-  hidden_by: string | null
-  disabled_by: string | null
-  entity_category: string | null
-  platform?: string
-  translation_key?: string | null
-  options?: { vacuum?: { area_mapping?: Record<string, string[]> | null } } | null
-}
-
-/** Areas a robot vacuum can clean on their own (at least one room of its map belongs to them) */
-function mappedAreas(e: RegEntity): string[] {
-  const map = e.options?.vacuum?.area_mapping
-  return map ? Object.keys(map).filter((area) => map[area]?.length) : []
 }
 
 /** Without a session this goes to Home Assistant's login page, which comes back with a code in the address */
@@ -147,26 +130,14 @@ function sourceFromConnection(conn: Connection, label: string, owned: boolean, h
       await callService(conn, domain, service, data)
     },
     async registry(): Promise<HaRegistry> {
-      const [areas, ents, devices, floors] = await Promise.all([
+      const [areas, entities, devices, floors] = await Promise.all([
         conn.sendMessagePromise<HaArea[]>({ type: 'config/area_registry/list' }),
         conn.sendMessagePromise<RegEntity[]>({ type: 'config/entity_registry/list' }),
-        conn.sendMessagePromise<{ id: string; area_id: string | null; manufacturer?: string | null; model?: string | null }[]>({ type: 'config/device_registry/list' }),
+        conn.sendMessagePromise<RegDevice[]>({ type: 'config/device_registry/list' }),
         // Home Assistant has floors since 2024.4
         conn.sendMessagePromise<HaFloor[]>({ type: 'config/floor_registry/list' }).catch(() => []),
       ])
-      const deviceArea = new Map(devices.map((d) => [d.id, d.area_id]))
-      const deviceModel = new Map(devices.filter((d) => d.model).map((d) => [d.id, [d.manufacturer, d.model].filter(Boolean).join(' ')]))
-      return {
-        areas: areas.map(({ area_id, name, icon, floor_id }) => ({ area_id, name, icon, floor_id })),
-        floors: floors.map(({ floor_id, name, level }) => ({ floor_id, name, level })),
-        entityArea: Object.fromEntries(ents.map((e) => [e.entity_id, e.area_id ?? (e.device_id ? deviceArea.get(e.device_id) ?? null : null)])),
-        skip: ents.filter((e) => e.hidden_by || e.disabled_by || e.entity_category).map((e) => e.entity_id),
-        entityModel: Object.fromEntries(ents.flatMap((e) => (e.device_id && deviceModel.has(e.device_id) ? [[e.entity_id, deviceModel.get(e.device_id)!]] : []))),
-        entityDevice: Object.fromEntries(ents.flatMap((e) => (e.device_id ? [[e.entity_id, e.device_id]] : []))),
-        entityWords: Object.fromEntries(ents.flatMap((e) => (e.platform && e.translation_key && !e.disabled_by ? [[e.entity_id, `${e.platform}.${e.translation_key}`]] : []))),
-        playerPlatform: Object.fromEntries(ents.flatMap((e) => (e.platform && e.entity_id.startsWith('media_player.') ? [[e.entity_id, e.platform]] : []))),
-        cleanAreas: Object.fromEntries(ents.flatMap((e) => (mappedAreas(e).length ? [[e.entity_id, mappedAreas(e)]] : []))),
-      }
+      return toRegistry({ areas, entities, devices, floors })
     },
     async lengthUnit() {
       const config = await conn.sendMessagePromise<{ unit_system?: { length?: string } } | null>({ type: 'get_config' })

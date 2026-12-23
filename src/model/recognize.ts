@@ -1,8 +1,9 @@
 import { deviceClass, domainOf, friendlyName } from '@/ha/derive'
+import { idName } from '@/ha/names'
 import type { HassEntity } from '@/ha/types'
 import { keyName } from '@/ha/words'
 import { bindingsOf } from './bindings'
-import { plainName } from './doors'
+import { plainName, thingText } from './doors'
 import type { Item, ItemKind } from './types'
 
 /*
@@ -73,6 +74,7 @@ const NAMED: Named[] = [
   // Water, energy, network
   { kind: 'rainBarrel', words: /yagmur (suyu|varil|depo)|rain ?(barrel|water|tank)|regentonne|regenwasser|zisterne|agua de lluvia|aljibe|eau de pluie|recuperateur d'eau|acqua piovana|cisterna|regenton|regenwater|deszczowk|agua da chuva|dezevnic|cistern|дождев|雨水|빗물/, domains: ['sensor'] },
   { kind: 'well', words: /\bkuyu\b|\bwell (water|level|depth|temp)|water ?well|brunnen(pegel|stand|tiefe)|\bpozo\b|\bpuits\b|\bpozzo\b|waterput|studnia|\bpoco\b|vodnjak|скважин|колодец|井戸|우물|水井|कुआं/, domains: ['sensor'] },
+  { kind: 'waterPump', words: /sirkulasyon pomp|circulat(ion|ing|or) pump|umwalzpumpe|umwaelzpumpe|zirkulationspumpe|bomba (de )?(circulacion|circulacao|circuladora|recirculacion)|circulateur|pompa di (ri)?circol|circulatiepomp|pompa (obiegow|cyrkulacyj)|(obtocn|cirkulacijsk)[a-z]* crpalk|циркуляцион|循環ポンプ|순환 ?펌프|循环泵/, domains: ['switch', 'binary_sensor', 'sensor'], classes: ['power', 'running'], not: /pool|havuz|piscin|zwembad|basen|bazen|бассейн/ },
   { kind: 'waterPump', words: /su pompasi|hidrofor|water ?pump|well ?pump|sump ?pump|hauswasserwerk|wasserpumpe|brunnenpumpe|tauchpumpe|bomba (de agua|sumergible)|pompe (a eau|de puits|de relevage)|pompa (dell acqua|di pozzo|sommersa)|autoclave|waterpomp|dompelpomp|pompa (wody|glebinowa)|hydrofor|bomba de agua|vodna crpalka|crpalka (za )?(vod|vodnjak)|hidro ?pak|насос|給水ポンプ|井戸ポンプ|물 ?펌프|水泵|वाटर पंप/, domains: ['switch', 'binary_sensor', 'sensor'], classes: ['power', 'running', 'pressure'], not: /pool|havuz|piscin|zwembad|basen|bazen|heat|warme|calor|chaleur|ciepla|toplotn|теплов|бассейн/ },
   { kind: 'waterSoftener', words: /su yumusat|softener|enthart|enthaert|descalcificador|adoucisseur|addolcitore|waterontharder|zmiekczacz|amaciador|abrandador|mehcal|умягчител|軟水|연수기|软水|सॉफ्टनर/, domains: ['sensor', 'switch', 'binary_sensor'] },
   { kind: 'flowMeter', words: /./, domains: ['sensor'], classes: ['water', 'gas', 'volume_flow_rate'], not: /cost|price|today|yesterday|daily|monthly|weekly|yearly|(this|current) (day|week|month|year)|preis|kosten|heute|gestern|precio|coste|prix|cout|costo|prezzo|koszt|cena|strosek|danes|vceraj|mesec|teden|leto|last (day|week|month)|rain|yagmur|niederschlag|padavin|ha 7d|bottle|cup|toilet|irrigation|zone/ },
@@ -145,7 +147,7 @@ const NAMED: Named[] = [
   { kind: 'irBlaster', words: /broadlink|\bir (blaster|remote|hub|transmitter)|infrared|infrarot|infrarojo|infrarrojo|infrarouge|infrarosso|infrarood|podczerwie|infravermelh|infrardec|harmony|switchbot hub|инфракрасн|赤外線|적외선|红外/, domains: ['remote'] },
 ]
 
-const text = (e: HassEntity) => plainName(`${keyName(e.entity_id)} ${friendlyName(e)} ${e.entity_id.slice(e.entity_id.indexOf('.') + 1)}`)
+const text = (e: HassEntity) => thingText(plainName(`${keyName(e.entity_id)} ${friendlyName(e)} ${idName(e.entity_id)}`))
 const SENSOR = ['sensor', 'binary_sensor', 'event']
 /** A leak sensor under the washing machine is a leak sensor */
 const SAFETY = ['moisture', 'smoke', 'gas', 'carbon_monoxide', 'vibration', 'motion', 'occupancy', 'presence']
@@ -157,6 +159,8 @@ const SAFETY = ['moisture', 'smoke', 'gas', 'carbon_monoxide', 'vibration', 'mot
 export function namedKind(e: HassEntity): ItemKind | null | undefined {
   const d = domainOf(e.entity_id)
   const dc = deviceClass(e) ?? ''
+  // A blind is a blind, also in the driveway
+  if (d === 'cover' && ['blind', 'curtain', 'shade', 'shutter'].includes(dc)) return undefined
   const n = text(e)
   for (const r of NAMED) {
     if (!r.domains.includes(d) || !r.words.test(n) || r.not?.test(n)) continue

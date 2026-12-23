@@ -59,8 +59,9 @@ app's code, but not your data. Your entities, areas and plan are only loaded ove
 - **Opened directly from Home Assistant's address** (for example `http://homeassistant.local:8123/local/homescape/index.html`
   in a new tab), Homescape signs in through Home Assistant's own login page at that address.
 - **Anywhere else** (the development server, your own web server), use the connection button in the top right: sign in with
-  Home Assistant (OAuth, recommended) or paste a long-lived access token. When the app is served from another origin,
-  allow it in Home Assistant's `configuration.yaml`:
+  Home Assistant (OAuth, recommended) or paste a long-lived access token. When the app is served from another origin
+  (for example `https://homescape.example.com`), allow it in Home Assistant: **Settings > System > Network > HTTP server >
+  CORS allowed origins**. Older versions have this setting in `configuration.yaml` instead:
 
   ```yaml
   http:

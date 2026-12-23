@@ -1150,7 +1150,7 @@
  "Humidity {percent}%": "नमी {percent}%",
  "I have to leave before morning.": "मुझे सुबह होने से पहले निकलना होगा।",
  "Idle": "इडल",
- "If you connect from another address, add this page's address to the http > cors_allowed_origins list in Home Assistant's configuration.yaml.": "अगर आप किसी दूसरे पते से कनेक्ट करते हैं, तो इस पेज का पता Home Assistant की configuration.yaml में http > cors_allowed_origins सूची में जोड़ें।",
+ "If you connect from another address, add this page's address in Home Assistant under Settings > System > Network > HTTP server > CORS allowed origins (older versions: http > cors_allowed_origins in configuration.yaml).": "अगर आप किसी दूसरे पते से कनेक्ट करते हैं, तो इस पेज का पता Home Assistant में Settings > System > Network > HTTP server > CORS allowed origins में जोड़ें (पुराने संस्करण: configuration.yaml में http > cors_allowed_origins)।",
  "Ignore furniture": "फ़र्नीचर को अनदेखा करें",
  "Image": "छवि",
  "image": "छवि",

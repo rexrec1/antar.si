@@ -1150,7 +1150,7 @@
  "Humidity {percent}%": "Vlažnost {percent}%",
  "I have to leave before morning.": "Pred jutrom moram oditi.",
  "Idle": "V mirovanju",
- "If you connect from another address, add this page's address to the http > cors_allowed_origins list in Home Assistant's configuration.yaml.": "Če se povezujete z drugega naslova, v Home Assistantovi datoteki configuration.yaml dodajte naslov te strani na seznam http > cors_allowed_origins.",
+ "If you connect from another address, add this page's address in Home Assistant under Settings > System > Network > HTTP server > CORS allowed origins (older versions: http > cors_allowed_origins in configuration.yaml).": "Če se povezujete z drugega naslova, dodajte naslov te strani v Home Assistantu pod Nastavitve > Sistem > Omrežje > HTTP strežnik > Dovoljeni viri CORS (v starejših različicah: http > cors_allowed_origins v datoteki configuration.yaml).",
  "Ignore furniture": "Prezri pohištvo",
  "Image": "Slika",
  "image": "slika",

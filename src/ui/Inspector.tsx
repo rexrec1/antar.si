@@ -1634,13 +1634,14 @@ function useUnboundDevices() {
     const areaName = new Map((registry?.areas ?? []).map((a) => [a.area_id, a.name]))
     const items = (levels ?? []).flatMap((l) => l.items)
     const roles = rolesOf(registry, entities)
-    // Devices that came into the plan by another of their entities (the small picture of a camera)
-    const known = new Set(items.flatMap(bindingsOf).flatMap((id) => (['part', 'setting'].includes(roles.get(id)?.as ?? '') ? [registry?.entityDevice?.[id]] : [])))
+    // Devices that came into the plan by another of their entities (the small picture of a camera), or that part of them
+    const body = (id: string) => `${registry?.entityDevice?.[id]}|${registry?.entityPart?.[id] ?? ''}`
+    const known = new Set(items.flatMap(bindingsOf).flatMap((id) => (['part', 'setting'].includes(roles.get(id)?.as ?? '') ? [body(id)] : [])))
     return Object.values(entities)
       .filter((e) => !skipped.has(e.entity_id) && !boundAnywhere(items, e.entity_id))
       .flatMap((e) => {
         const role = roles.get(e.entity_id)
-        if (role && (role.as !== 'thing' || known.has(registry?.entityDevice?.[e.entity_id]))) return []
+        if (role && (role.as !== 'thing' || known.has(body(e.entity_id)))) return []
         const model = registry?.entityModel?.[e.entity_id] ?? ''
         const kind = role?.kind ?? kindFor(e, model)
         if (!kind) return []

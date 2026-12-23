@@ -7,6 +7,7 @@ import { servedByHomeAssistant } from './embed'
 import { followRegistry } from './followRegistry'
 import { gather } from './gather'
 import { clearSavedTokens, connectEmbedded, connectLive, hasSavedTokens, isAuthCallback } from './liveSource'
+import { learnNames } from './names'
 import type { Entities, HaRegistry, HaSource } from './types'
 import { loadWords } from './words'
 
@@ -186,16 +187,20 @@ export const useHa = create<HaState>()((set, get) => {
       () => {},
     )
     void loadWords(undefined)
+    learnNames(null)
     let known: HaRegistry | null = null
     const readRegistry = async () => {
       const registry = await source.registry()
       // Read again after a change in Home Assistant, which often is none of ours: everything built on it would be worked out again
       if (get().source !== source || (known && JSON.stringify(registry) === JSON.stringify(known))) return
       known = registry
-      // The keys of the integrations are there before anything reads the registry (keyName); the texts of the states come a
-      // moment later: what is on the screen already is drawn again with them
+      // The names of parts and the keys of the integrations are there before anything reads the registry (friendlyName,
+      // keyName); the texts of the states come a moment later: what is on the screen already is drawn again with them
+      const renamed = learnNames(registry).filter((id) => mainEntities[id])
       const words = loadWords(source.message, registry.entityWords)
+      if (renamed.length) mainEntities = { ...mainEntities, ...Object.fromEntries(renamed.map((id) => [id, { ...mainEntities[id] }])) }
       set({ registry })
+      if (renamed.length) merge()
       void words.then(
         (got) => {
           if (!got || get().source !== source) return

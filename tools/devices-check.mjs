@@ -192,6 +192,77 @@ const hold = async (sel, ms) => {
   )
 }
 
+// --- Home Assistant's own lists the way its newest versions fill them: devices with parts, areas in front of the ids ---
+{
+  /** [name, model, area, entities [domain, name, class, state], parts {name: [entities, area]}, connection]; an entity without a name is the device itself */
+  const devices = [
+    ['Kitchen relay', 'Shelly 2PM Gen3', 'Kitchen', [['sensor', 'Uptime', 'duration', '5', 'diagnostic']], { 'Output 0': [[['switch'], ['sensor', 'Power', 'power', '12']]], 'Output 1': [[['switch'], ['sensor', 'Power', 'power', '30']]] }],
+    ['Desk strip', 'Tapo P304M', 'Living room', [], { 'Channel 1': [[['switch', null, 'outlet']]], 'Channel 2': [[['switch', null, 'outlet']]], 'Channel 3': [[['switch', null, 'outlet']]] }],
+    ['Yard camera', 'Reolink Duo Floodlight', 'Garden', [['siren', 'Siren']], { 'Lens 0': [[['camera', 'Clear'], ['camera', 'Fluent'], ['binary_sensor', 'Person', 'occupancy']]], 'Lens 1': [[['camera', 'Clear'], ['camera', 'Fluent'], ['binary_sensor', 'Person', 'occupancy']]] }],
+    ['Compressor', 'Shelly Plug S', 'Garage', [['switch', null, 'outlet'], ['sensor', 'Power', 'power', '0']], {}, 'aa:01'],
+    ['shellyplug-s-77', 'FRITZ!Box Tracked device', null, [['device_tracker', null, undefined, 'home']], {}, 'aa:01'],
+    ['Big door', 'Shelly 1', 'Garage', [['cover', null, 'door', 'closed']], {}],
+    ['Ceiling light', 'Hue', 'Pool', [['light', null]], {}],
+    ['Laundry room thermometer', 'Aqara T1', 'Laundry room', [['sensor', 'Temperature', 'temperature', '21']], {}],
+    ['Heating', 'Viessmann Vitocal 200-S', 'Boiler room', [['climate', null, undefined, 'heat']], { 'Room 1': [[['climate', null, undefined, 'heat'], ['sensor', 'Temperature', 'temperature', '21.5']], 'Living room'] }],
+  ]
+  await p.evaluate(async (devices) => {
+    const H = window.__homescape
+    const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_')
+    const areas = [...new Set(devices.flatMap((d) => d[2] ?? []))].map((name) => ({ area_id: slug(name), name, floor_id: null }))
+    const lists = { areas, entities: [], devices: [], floors: [] }
+    const entities = {}
+    const unit = { power: 'W', temperature: '\u00b0C' }
+    const add = (device, area, words, name, list) => {
+      for (const [domain, own, device_class, state, entity_category = null] of list) {
+        const entity_id = `${domain}.${slug([area, ...words, own].filter(Boolean).join(' '))}`
+        lists.entities.push({ entity_id, area_id: null, device_id: device, hidden_by: null, disabled_by: null, entity_category, platform: 'test', translation_key: null, name: null, next_name_part: 'device' })
+        entities[entity_id] = { entity_id, state: state ?? 'off', attributes: { friendly_name: [name, own].filter(Boolean).join(' '), ...(device_class ? { device_class } : {}), ...(unit[device_class] ? { unit_of_measurement: unit[device_class] } : {}), ...(domain === 'climate' ? { hvac_modes: ['off', 'heat'] } : {}), ...(domain === 'device_tracker' ? { source_type: 'router' } : {}) }, last_changed: '2026-01-01T00:00:00+00:00' }
+      }
+    }
+    for (const [name, model, area, own, parts, mac] of devices) {
+      const device = { area_id: area && slug(area), model, name, name_by_user: null, parent_device_id: null, connections: mac ? [['mac', mac]] : [], identifiers: [['test', name]] }
+      lists.devices.push({ id: slug(name), ...device })
+      add(slug(name), area, [name], name, own)
+      for (const [part, [list, elsewhere]] of Object.entries(parts)) {
+        const id = slug(`${name} ${part}`)
+        lists.devices.push({ id, ...device, area_id: elsewhere ? slug(elsewhere) : null, model: null, name: part, parent_device_id: slug(name), identifiers: [['test', id]] })
+        add(id, elsewhere ?? area, elsewhere ? [part] : [name, part], part, list)
+      }
+    }
+    await H.fakeHome({ entities, lists })
+    await H.fakeLive([])
+    H.getState().layout.clearAll()
+  }, devices)
+  await p.waitForSelector('button:has-text("automatically from the Home Assistant areas")')
+  await p.click('button:has-text("automatically from the Home Assistant areas")')
+  await until(() => p.evaluate(() => window.__homescape.getState().layout.layout.levels[0].rooms.length > 0))
+  const got = await p.evaluate(() =>
+    window.__homescape
+      .getState()
+      .layout.layout.levels[0].items.filter((i) => i.entityId)
+      .map((i) => ({ kind: i.kind, name: i.name, size: i.variant, bound: [i.entityId, ...(i.extras ?? [])] })),
+  )
+  const of = (id) => got.find((i) => i.bound.includes(id))
+  const [out0, out1] = [0, 1].map((n) => of(`switch.kitchen_kitchen_relay_output_${n}`))
+  ok(
+    out0 && out1 && out0 !== out1 && out0.kind === 'plug' && out0.name === 'Kitchen relay Output 0' && out1.name === 'Kitchen relay Output 1' && out0.bound.includes('sensor.kitchen_kitchen_relay_output_0_power') && out1.bound.includes('sensor.kitchen_kitchen_relay_output_1_power'),
+    `Each output of a relay is a thing of its own with the power it measures, named with its device (${[out0, out1].map((i) => i && `${i.name}: ${i.bound.join(', ')}`).join(' | ')})`,
+  )
+  const strip = of('switch.living_room_desk_strip_channel_1')
+  ok(strip?.kind === 'powerStrip' && strip.size === '3' && ['1', '2', '3'].every((n, i) => strip.bound[i] === `switch.living_room_desk_strip_channel_${n}`), `The sockets of a strip are one power strip (${strip?.size} outlets: ${strip?.bound.join(', ')})`)
+  const lenses = got.filter((i) => i.kind === 'camera')
+  ok(
+    same(lenses.map((i) => i.name).sort(), ['Yard camera 1', 'Yard camera 2']) && lenses.every((i, k) => i.bound.some((id) => id.endsWith('_person') && id.includes(i.bound[0].match(/lens_\d/)[0])) && lenses.findIndex((x) => x.bound[0] === i.bound[0]) === k),
+    `A camera with two lenses is two cameras, each with what it sees (${lenses.map((i) => `${i.name}: ${i.bound.join(', ')}`).join(' | ')})`,
+  )
+  const kinds = { 'switch.garage_compressor': 'plug', 'cover.garage_big_door': 'garageDoor', 'light.pool_ceiling_light': 'ceilingLight', 'sensor.laundry_room_laundry_room_thermometer_temperature': 'tempSensor', 'climate.boiler_room_heating': 'heatPump', 'climate.living_room_room_1': 'radiator' }
+  const is = Object.fromEntries(Object.keys(kinds).map((id) => [id, of(id)?.kind ?? null]))
+  ok(same(is, kinds), `The area in front of an id and the name of a room do not make a device something else (${Object.entries(is).map(([id, kind]) => `${id}: ${kind}`).join(', ')})`)
+  ok(!got.some((i) => i.bound.some((id) => id.startsWith('device_tracker.'))), 'What the router knows about a plug is no device of its own')
+  await p.evaluate(() => window.__homescape.fakeHome({ lists: null }))
+}
+
 // --- The controls, on a small plan ---
 const COLOR = { supported_color_modes: ['color_temp', 'rgb'], min_color_temp_kelvin: 2000, max_color_temp_kelvin: 6500 }
 await p.evaluate(async (COLOR) => {

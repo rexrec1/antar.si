@@ -1,4 +1,5 @@
 import { deviceClass, domainOf, friendlyName, num } from '@/ha/derive'
+import { idName } from '@/ha/names'
 import type { HassEntity } from '@/ha/types'
 import { plainName } from './doors'
 import type { ItemKind } from './types'
@@ -25,7 +26,7 @@ export interface Thirst {
   thirsty: boolean
 }
 
-export const isSoil = (e: HassEntity) => domainOf(e.entity_id) === 'sensor' && String(e.attributes.unit_of_measurement ?? '') === '%' && (deviceClass(e) === 'moisture' || SOIL.test(plainName(`${friendlyName(e)} ${e.entity_id}`)))
+export const isSoil = (e: HassEntity) => domainOf(e.entity_id) === 'sensor' && String(e.attributes.unit_of_measurement ?? '') === '%' && (deviceClass(e) === 'moisture' || SOIL.test(plainName(`${friendlyName(e)} ${idName(e.entity_id)}`)))
 
 /** Whether the plant with these entities wants water; null when none of them knows */
 export function thirstOf(entities: HassEntity[]): Thirst | null {

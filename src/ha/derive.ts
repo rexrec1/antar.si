@@ -1,5 +1,6 @@
 import { currentLang, formatNumber, t, tn } from '@/i18n'
 import { momentOf, rangeOf } from './helpers'
+import { fullName } from './names'
 import type { HassEntity } from './types'
 import { haWord, wordOf } from './words'
 
@@ -14,7 +15,7 @@ export function num(v: unknown): number | null {
 
 export function friendlyName(e?: HassEntity) {
   const n = e?.attributes.friendly_name
-  return typeof n === 'string' ? n.trim() : (e?.entity_id ?? '')
+  return typeof n === 'string' ? fullName(e!.entity_id, n.trim()) : (e?.entity_id ?? '')
 }
 
 export function isUnavailable(e?: HassEntity) {

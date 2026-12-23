@@ -32,6 +32,30 @@ export const plainName = (s: string) =>
 /** A name for keyword matching, folded and plain: a word of the tables matches written with or without its accents */
 export const nameText = (s: string) => `${foldName(s)} | ${plainName(s)}`
 
+/** Rooms called after a machine or a garden (with and without accents, like nameText): laundry, boiler room, TV room, winter garden */
+const MACHINE_ROOMS = keywords(
+  new RegExp(
+    [
+      /\b(laundry|boiler|tv|television|media|cinema|fireplace|plant|pump|heating|furnace|drying|game|gaming) ?rooms?\b/,
+      /[cç]ama[sş][ıi]r ?(odas[ıi]|hane(si)?)\b|\bkazan (dairesi|odas[ıi])\b|\b(tv|televizyon|[sş][oö]mine) odas[ıi]\b/,
+      /\b(pralnic|su[sš]ilnic|kurilnic|kotlovnic|strojnic)[aeio]\b|\b(tv|televizijsk[aeio]|kamin(sk[aeio])?) sob[aeio]\b|\bzimsk(i|ega|em) vrtu?a?\b/,
+      /\bwasch(k[uü]che|kueche|keller|raum)\b|\bheiz(ungs)?(raum|keller)\b|\bkessel(raum|haus)\b|\btrocken(raum|keller)\b|\b(tv|fernseh|kamin)[- ]?(zimmer|raum)\b|\bwintergarten\b/,
+      /\b(sala|cuarto|habitaci[oó]n|quarto|stanza|locale|vano|salle|local|pi[eè]ce) (d[aei][a-z]* )?(la |las |l')?(calderas?|caldeiras?|caldaia|chaudi[eè]res?|lavado|lavadora|lavatrice|m[aá]quinas|tele|tv|t[eé]l[eé]|televis[a-zãó]+|t[eé]l[eé]vision)(?![a-z])/,
+      /\bcasa d(as|e) (caldeiras?|m[aá]quinas)\b|\bcentrale termica\b|\bcamera (matrimoniale|padronale|singola|doppia|ospiti|bimb[aio]|bambin[aio]|ragazz[aio]|d(a|i|el|ella|ei|egli|elle) [a-z]+)\b/,
+      /\b(tv|televisie|cv|ketel|stook|was|droog)[- ]?(kamer|ruimte|hok)\b|\b(suszarni|kot[lł]owni)[aeięą]?(?![a-z])|\bpralni[aeęą](?![a-z])|\b(w|do) pralni\b|\bpok[oó]j (tv|telewizyjny)\b/,
+      /(прачечн|котельн|бойлерн)[а-я]*|(тв|телевизионн[а-я]+|каминн[а-я]+) (комнат|зал)[а-я]*/,
+      /洗濯室|ランドリールーム|ボイラー室|テレビ(室|部屋|ルーム)|세탁실|보일러실|(tv|티비|텔레비전) ?(방|룸|실)|洗衣(房|间|室)|锅炉房|电视(房|间|室)|लॉन्ड्री( रूम)?|(टीवी|बॉयलर) (कमरा|रूम)/,
+    ]
+      .map((r) => r.source)
+      .join('|'),
+    'g',
+  ),
+)
+/** Italian: the camera with a lamp or a socket is a bedroom */
+const ITALIAN_ROOM = /\b(pres[ae]|luc[ei]|lampad(a|e|ario)|interruttore|ventilatore|ciabatta|comodino|termosifone) camera\b/g
+/** The text of a thing (nameText, plainName) without such rooms: the thermometer of the laundry is no washing machine, the plug of the TV room no TV */
+export const thingText = (s: string) => s.replace(/_/g, ' ').replace(MACHINE_ROOMS, ' ').replace(ITALIAN_ROOM, '$1')
+
 /**
  * Room kinds recognized from room and area names (as nameText; also used by generate.ts > roomType). Keywords are data,
  * not UI text: Turkish and English, then common words in de, es, fr, it, nl, pl, pt, sl, ru, ja, ko, zh, hi.

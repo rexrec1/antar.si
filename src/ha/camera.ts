@@ -1,5 +1,6 @@
 import { num } from './derive'
 import { fullAddress } from './media'
+import { together } from './names'
 import { isSimulated } from './store'
 import type { HaRegistry, HaSource, HassEntity } from './types'
 import { keyName } from './words'
@@ -260,11 +261,10 @@ export function startHls(source: HaSource, entityId: string, video: HTMLVideoEle
 
 /** Other entities of the camera's device: siren, spotlight, privacy switch, battery, pan and zoom buttons */
 export function deviceMates(registry: HaRegistry | null, entities: Record<string, HassEntity>, id: string): HassEntity[] {
-  const device = registry?.entityDevice?.[id]
-  if (!device) return []
-  return Object.entries(registry.entityDevice!)
-    .filter(([other, d]) => d === device && other !== id)
-    .map(([other]) => entities[other])
+  if (!registry?.entityDevice?.[id]) return []
+  return Object.keys(registry.entityDevice)
+    .filter((other) => other !== id && together(registry, id, other))
+    .map((other) => entities[other])
     .filter((e): e is HassEntity => Boolean(e))
 }
 

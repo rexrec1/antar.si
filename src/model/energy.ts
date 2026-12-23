@@ -1,4 +1,5 @@
 import { deviceClass, domainOf, friendlyName, num, watts } from '@/ha/derive'
+import { idName } from '@/ha/names'
 import { ofClass } from '@/ha/states'
 import type { Entities, HassEntity } from '@/ha/types'
 import { keyName } from '@/ha/words'
@@ -45,7 +46,7 @@ const PART = /\b(phase|phasen?|fase|faza|faz|l) ?[123abc]\b|\bl[123]\b|\bstring 
 const roles = new Map<string, Role | null>()
 
 /** All that names the sensor: the key of its integration, its name, its id */
-const said = (e: HassEntity) => `${keyName(e.entity_id)} ${friendlyName(e)} ${e.entity_id.slice(e.entity_id.indexOf('.') + 1)}`
+const said = (e: HassEntity) => `${keyName(e.entity_id)} ${friendlyName(e)} ${idName(e.entity_id)}`
 
 /** What a power sensor measures; null for everything that is no power sensor */
 export function powerRole(e: HassEntity): Role | null {

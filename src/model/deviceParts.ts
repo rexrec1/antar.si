@@ -1,9 +1,10 @@
 import { deviceClass, domainOf, friendlyName } from '@/ha/derive'
+import { idName } from '@/ha/names'
 import { countOf } from '@/ha/states'
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
 import { keyName } from '@/ha/words'
 import { TV_BACKLIGHT } from './bindings'
-import { plainName } from './doors'
+import { plainName, thingText } from './doors'
 import { isSoil } from './plants'
 import { machineOf } from './recognize'
 import type { Item, ItemKind } from './types'
@@ -46,6 +47,8 @@ interface Device {
   /** Manufacturer and model (plainName) */
   model: string
   kind: (e: HassEntity) => ItemKind | null
+  /** The part of the device an entity sits on, if it has any: a channel, a lens (HaRegistry.entityPart) */
+  part: (e: HassEntity) => string | undefined
 }
 
 /** What goes to a thing: a domain, its device class, words of its name or a test, and how many of them (1 unless told) */
@@ -57,12 +60,14 @@ interface Found {
   /** Entities that are things of their own beside these */
   own?: (e: HassEntity) => boolean
   carried?: true
+  /** Its parts are no things of their own: the lenses of a camera, the work areas of a mower. Otherwise each part is judged by itself */
+  whole?: boolean
 }
 
 /** An item takes this many entities of its device beside the main one */
 const MOST = 7
 
-const text = (e: HassEntity) => plainName(`${keyName(e.entity_id)} ${friendlyName(e)} ${e.entity_id.slice(e.entity_id.indexOf('.') + 1)}`)
+const text = (e: HassEntity) => thingText(plainName(`${keyName(e.entity_id)} ${friendlyName(e)} ${idName(e.entity_id)}`))
 const isA = (e: HassEntity, domain: string, ...classes: string[]) => domainOf(e.entity_id) === domain && (!classes.length || classes.includes(deviceClass(e) ?? ''))
 const matches = (e: HassEntity, [domain, what]: Part) =>
   domainOf(e.entity_id) === domain && (what === undefined || (typeof what === 'string' ? deviceClass(e) === what : typeof what === 'function' ? what(e) : what.test(text(e))))
@@ -143,23 +148,24 @@ const contacts = (d: Device, classes: string[]) => d.list.filter((e) => isA(e, '
 
 /** The rules in the order they are tried; the first that knows the device decides about all its entities */
 const RULES: ((d: Device) => Found | null)[] = [
-  (d) => (NO_BODY.test(d.model) ? { things: [] } : null),
+  (d) => (NO_BODY.test(d.model) ? { whole: true, things: [] } : null),
   // The readings of a plant are gathered by plants.ts > potsOf
   (d) => (d.list.some((e) => isA(e, 'plant') || isSoil(e)) ? { things: [], own: () => true } : null),
   // Robots first: some know where they are, like a phone
   (d) => {
     const robots = domain(d, 'vacuum', 'lawn_mower')
     if (robots.length && (LITTER.test(d.model) || robots.some((e) => LITTER.test(text(e)))))
-      return { things: [{ e: robots[0], kind: 'litterBox', extra: { variant: 'robot' } }], parts: [['sensor', /waste|drawer|\bbin\b|abfall|odpad/], ['sensor', /litter (level|amount)|sand/], ['sensor', 'weight'], ['sensor', 'enum']] }
-    return robots.length ? { things: robots.map((e) => ({ e })), parts: [['sensor', 'battery']] } : null
+      return { whole: true, things: [{ e: robots[0], kind: 'litterBox', extra: { variant: 'robot' } }], parts: [['sensor', /waste|drawer|\bbin\b|abfall|odpad/], ['sensor', /litter (level|amount)|sand/], ['sensor', 'weight'], ['sensor', 'enum']] }
+    return robots.length ? { whole: true, things: robots.map((e) => ({ e })), parts: [['sensor', 'battery']] } : null
   },
   // Something that moves about with a position: a vehicle, else a phone, a watch, the collar of a cat
   (d) => {
     const tracker = d.list.find((e) => isA(e, 'device_tracker') && !['router', 'bluetooth', 'bluetooth_le'].includes(String(e.attributes.source_type)))
-    if (!tracker) return d.all.filter((e) => PHONE.test(text(e))).length > 1 ? { things: [], carried: true } : null
+    if (!tracker) return d.all.filter((e) => PHONE.test(text(e))).length > 1 ? { whole: true, things: [], carried: true } : null
     const kind = d.kind({ ...tracker, attributes: { ...tracker.attributes, friendly_name: `${friendlyName(tracker)} ${d.model}` } })
-    if (!kind || !VEHICLES.includes(kind)) return { things: [], carried: true }
+    if (!kind || !VEHICLES.includes(kind)) return { whole: true, things: [], carried: true }
     return {
+      whole: true,
       things: [{ e: tracker, kind }],
       parts: [['lock'], ['binary_sensor', 'battery_charging'], ['binary_sensor', 'plug'], ['sensor', 'battery'], ['sensor', 'distance', 2], ['climate'], ['switch', /charg|laden|laad|polnj|sarj/], ['sensor', 'temperature'], ['binary_sensor', 'door']],
     }
@@ -168,7 +174,7 @@ const RULES: ((d: Device) => Found | null)[] = [
   (d) => {
     if (!d.all.some((e) => /kiosk|screen ?saver|maintenance mode/.test(text(e))) && !/fully/.test(d.model)) return null
     const e = pick(d.list, ['switch', /screen$|screen on/], ['media_player'], ['light', /screen/], ['sensor', 'battery'])
-    return { things: e ? [{ e, kind: 'wallPanel' }] : [], parts: [['sensor', 'battery'], ['binary_sensor', 'plug'], ['media_player']] }
+    return { whole: true, things: e ? [{ e, kind: 'wallPanel' }] : [], parts: [['sensor', 'battery'], ['binary_sensor', 'plug'], ['media_player']] }
   },
   (d) => {
     const all = `${d.model} ${d.all.map(text).join(' | ')}`
@@ -177,6 +183,7 @@ const RULES: ((d: Device) => Found | null)[] = [
     const e = pick(d.list, ['sensor', /(print|printer|current)? ?(status|state|stage)$/], ['sensor', 'enum'], ['binary_sensor', /printing/], ['sensor', /progress/], ['sensor'], ['binary_sensor'])
     if (!e) return null
     return {
+      whole: true,
       things: [{ e, kind: 'printer', extra: solid ? { variant: '3d' } : undefined }],
       parts: solid ? [['sensor', /progress/], ['sensor', /remaining|time left|end time/], ['camera'], ['sensor', /nozzle|hotend|extruder/], ['sensor', /bed/], ['light']] : [['sensor', INK, 6]],
     }
@@ -195,6 +202,8 @@ const RULES: ((d: Device) => Found | null)[] = [
     const e = pick(mine, ['sensor', 'enum'], ['sensor', /status|state$|stanje/], ['binary_sensor', 'running'], ['binary_sensor', 'door'], ['binary_sensor', 'opening'], ['climate'], ['sensor', 'temperature'], ['sensor', 'power'], ['fan'], ['switch', /power|plug|vticni/], ['switch'], ['binary_sensor'], ['light'])
     if (!e) return null
     return {
+      // Not the machine behind one channel of a relay
+      whole: mine.some((x) => !d.part(x)),
       things: [{ e, kind }],
       parts: [
         ['sensor', 'enum'], ['sensor', /remaining|time left|finish|end time|restzeit|preostal|konec/], ['binary_sensor', 'running'], ['binary_sensor', 'door', 3], ['binary_sensor', 'opening', 2],
@@ -206,7 +215,7 @@ const RULES: ((d: Device) => Found | null)[] = [
   (d) => {
     if (!CHARGER.test(d.model) && !d.all.some((e) => CHARGER.test(text(e)))) return null
     const e = pick(d.list, ['binary_sensor', 'battery_charging'], ['switch', /charg|laden|laad|polnj|sarj/], ['sensor', 'enum'], ['sensor', /status|state$|stanje/], ['switch'], ['sensor', 'power'])
-    return e ? { things: [{ e, kind: 'evCharger' }], parts: [['sensor', 'power'], ['switch', /charg|laden|laad|polnj|sarj/], ['sensor', 'enum'], ['sensor', 'energy'], ['binary_sensor', 'plug']] } : null
+    return e ? { whole: true, things: [{ e, kind: 'evCharger' }], parts: [['sensor', 'power'], ['switch', /charg|laden|laad|polnj|sarj/], ['sensor', 'enum'], ['sensor', 'energy'], ['binary_sensor', 'plug']] } : null
   },
   // The panel of an alarm and what is wired to it: every contact and every siren is where it is
   (d) => {
@@ -227,7 +236,10 @@ const RULES: ((d: Device) => Found | null)[] = [
     if (!cams.length) return null
     // The key of the integration tells its pictures apart in every language: "main" and "snapshots_sub" are one camera, "sub_lens_1" is its second lens
     const device = d.all.map(split).reduce(common).join(' ')
+    const lenses = [...new Set(cams.flatMap((e) => d.part(e) ?? []))]
     const stem = (e: HassEntity) => {
+      const part = d.part(e)
+      if (part && lenses.length > 1) return device ? `${device} ${lenses.indexOf(part) + 1}` : d.all.filter((x) => d.part(x) === part).map(split).reduce(common).join(' ')
       const key = keyName(e.entity_id)
       const rest = key.replace(/(^|_)(main|sub|ext|snapshots)(?=_|$)/g, '')
       if (device && rest !== key) {
@@ -245,11 +257,12 @@ const RULES: ((d: Device) => Found | null)[] = [
     const ring = d.all.some((e) => isA(e, 'event', 'doorbell') || /doorbell|turklingel|zvonec|sonnette|timbre|campanello/.test(text(e)))
     const lamps = domain(d, 'light').filter((e) => !STATUS_LIGHT.test(text(e)))
     return {
+      whole: true,
       things: [
         ...[...best].map(([name, e], i) => ({ e, ...(best.size > 1 || name !== friendlyName(e) ? { name } : {}), ...(ring && i === 0 && d.kind(e) === 'camera' ? { kind: 'doorbell' as const } : {}) })),
         ...lamps.map((e) => ({ e, ...(d.kind(e) === 'pendant' ? { kind: 'floodlight' as const } : {}) })),
       ],
-      parts: [['event', 'doorbell'], ['binary_sensor', /person|human|oseb|mensch|humain|visitor|ringing/], ['binary_sensor', 'motion'], ['sensor', 'battery'], ['lock'], ['siren']],
+      parts: [['event', 'doorbell'], ['binary_sensor', /person|human|oseb|mensch|humain|visitor|ringing/, best.size], ['binary_sensor', 'motion', best.size], ['sensor', 'battery'], ['lock'], ['siren']],
       own: (e) => isA(e, 'media_player') || isA(e, 'cover'),
     }
   },
@@ -265,28 +278,36 @@ const RULES: ((d: Device) => Found | null)[] = [
     if (!own.length && !(heatPump && tank.length)) return null
     if (heatPump && !/air ?con|split|klima/.test(d.model))
       return {
+        // Its heating circuits may be parts of it
+        whole: ![...own, ...tank].some((e) => !d.part(e)),
         things: [...own.slice(0, 1).map((e) => ({ e, kind: 'heatPump' as const })), ...tank.map((e) => ({ e }))],
         parts: [['sensor', 'power'], ['binary_sensor', 'running'], ['sensor', OUTDOORS], ['sensor', 'temperature', 2], ['climate']],
       }
     if (!own.length) return null
     return { things: [...own, ...tank].map((e) => ({ e })), parts: [['sensor', 'temperature'], ['sensor', 'humidity'], ['sensor', 'power'], ['sensor', 'battery']], own: (e) => !isA(e, 'media_player') && besides(own[0])(e) }
   },
-  // Inverter, battery, meter: several things of one box; its switches set it up
-  (d) => (d.list.some((e) => ENERGY.includes(d.kind(e)!) && isA(e, 'sensor')) ? { things: [], own: (e) => ENERGY.includes(d.kind(e)!) || (isA(e, 'switch') && CHANNEL.test(text(e))) } : null),
+  // Inverter, battery, meter: several things of one box; its switches set it up. The phases of a meter and the strings of an
+  // inverter are in its total
+  (d) => {
+    const mine = d.list.filter((e) => ENERGY.includes(d.kind(e)!))
+    if (!mine.some((e) => isA(e, 'sensor'))) return null
+    const total = mine.some((e) => !d.part(e))
+    return { whole: true, things: [], own: (e) => (mine.includes(e) && !(total && d.part(e))) || (isA(e, 'switch') && CHANNEL.test(text(e))) }
+  },
   (d) => {
     if (!NAS.test(d.model) && !d.all.some((e) => NAS.test(text(e)))) return null
     const e = pick(d.list, ['sensor', /volume used|storage|disk usage|space|used/], ['sensor', /cpu|processor/], ['binary_sensor', 'connectivity'], ['sensor'], ['binary_sensor'], ['switch'])
-    return e && !isA(e, 'switch') ? { things: [{ e, kind: 'nas' }], parts: [['sensor', /cpu (util|usage|load)|processor/], ['sensor', /memory/], ['sensor', 'temperature'], ['binary_sensor', 'problem'], ['switch', /\bhome mode\b/]] } : null
+    return e && !isA(e, 'switch') ? { whole: true, things: [{ e, kind: 'nas' }], parts: [['sensor', /cpu (util|usage|load)|processor/], ['sensor', /memory/], ['sensor', 'temperature'], ['binary_sensor', 'problem'], ['switch', /\bhome mode\b/]] } : null
   },
   (d) => {
     if (!ACCESS_POINT.test(d.model) && !d.all.some((e) => d.kind(e) === 'accessPoint')) return null
     const e = pick(d.list, ['sensor', /clients|connected|stations/], ['device_tracker'], ['binary_sensor', 'connectivity'], ['sensor', /uptime/], ['update'], ['sensor'])
-    return e ? { things: [{ e, kind: 'accessPoint' }] } : null
+    return e ? { whole: true, things: [{ e, kind: 'accessPoint' }] } : null
   },
   (d) => {
     if (!ROUTER.test(d.model) && !d.all.some((e) => ROUTER.test(plainName(friendlyName(e))))) return null
     const e = pick(d.list, ['binary_sensor', 'connectivity'], ['sensor', 'data_rate'], ['sensor', /uptime|clients|connected/], ['sensor'])
-    return e ? { things: [{ e, kind: 'router' }], parts: [['sensor', 'data_rate', 2], ['switch', /guest|gast|invit|ospit|gosc|gost|misafir/], ['sensor', /clients|connected devices/]] } : null
+    return e ? { whole: true, things: [{ e, kind: 'router' }], parts: [['sensor', 'data_rate', 2], ['switch', /guest|gast|invit|ospit|gosc|gost|misafir/], ['sensor', /clients|connected devices/]] } : null
   },
   // A fan with a lamp hangs from the ceiling; a purifier shows the air it cleans
   (d) => {
@@ -335,7 +356,7 @@ const RULES: ((d: Device) => Found | null)[] = [
   (d) => {
     const seen = contacts(d, MOVEMENT)
     const e = seen[0]
-    return e ? { things: [{ e }], parts: [...MOVEMENT.map((c): Part => ['binary_sensor', c, 3]), ...AIR.slice(0, 2), ['sensor', 'illuminance'], ['sensor', 'battery']], own: besides(e) } : null
+    return e ? { whole: d.list.every((x) => seen.includes(x) || isA(x, 'sensor')), things: [{ e }], parts: [...MOVEMENT.map((c): Part => ['binary_sensor', c, 3]), ...AIR.slice(0, 2), ['sensor', 'illuminance'], ['sensor', 'battery']], own: besides(e) } : null
   },
   (d) => {
     const all = contacts(d, [...CONTACTS, 'moisture'])
@@ -379,10 +400,15 @@ const common = (a: string[], b: string[]) => {
   return a.slice(0, n)
 }
 
-function rolesOfDevice(d: Device, areas: Set<string>, out: Map<string, DeviceRole>) {
-  let found: Found | null = null
-  for (const rule of RULES) if ((found = rule(d))) break
-  if (!found) return
+function judge(d: Device) {
+  for (const rule of RULES) {
+    const found = rule(d)
+    if (found) return found
+  }
+  return null
+}
+
+function giveRoles(d: Device, found: Found, areas: Set<string>, out: Map<string, DeviceRole>) {
   const { things, parts = [], own } = found
   const isThing = new Set(things.map((x) => x.e))
   // What all names have in common names the only thing of the device, unless that is just the room it is in
@@ -401,9 +427,9 @@ function rolesOfDevice(d: Device, areas: Set<string>, out: Map<string, DeviceRol
     for (const e of rest) {
       if (!left) break
       if (taken.has(e) || own?.(e) || !matches(e, p)) continue
-      // The thing it shares most of its name with
+      // The thing on the same part of the device, else the one it shares most of its name with
       const at = things
-        .map((x) => ({ id: x.e.entity_id, n: common(plainName(friendlyName(x.e)).split(' '), plainName(friendlyName(e)).split(' ')).length }))
+        .map((x) => ({ id: x.e.entity_id, n: (d.part(e) && d.part(e) === d.part(x.e) ? 99 : 0) + common(plainName(friendlyName(x.e)).split(' '), plainName(friendlyName(e)).split(' ')).length }))
         .sort((a, b) => b.n - a.n)
         .find((x) => room.get(x.id)! > 0)
       if (!at) break
@@ -442,11 +468,32 @@ export function deviceRoles(registry: HaRegistry | null | undefined, entities: E
     else devices.set(key, [e])
   }
   const areas = new Set(registry.areas.map((a) => plainName(a.name)))
-  for (const all of devices.values()) {
-    const list = all.filter((e) => !skip.has(e.entity_id))
-    if (!list.length) continue
-    const model = registry.entityModel?.[all[0].entity_id] ?? ''
-    rolesOfDevice({ all, list, model: plainName(model), kind: (e) => kindOf(e, model) }, areas, roles)
+  const part = (e: HassEntity) => registry.entityPart?.[e.entity_id]
+  const bodies = new Set([...devices].flatMap(([key, list]) => (list.some((e) => !part(e)) ? [key.split('|')[0]] : [])))
+  const device = (all: HassEntity[], model: string): Device => ({ all, list: all.filter((e) => !skip.has(e.entity_id)), model: plainName(model), kind: (e) => kindOf(e, model), part })
+  for (const [key, all] of devices) {
+    const body = all.find((e) => !part(e))
+    // The model says what the device is, not what its parts in other rooms are: the thermostats of a heat pump
+    const model = body || !bodies.has(key.split('|')[0]) ? (registry.entityModel?.[(body ?? all[0]).entity_id] ?? '') : ''
+    const d = device(all, model)
+    if (!d.list.length) continue
+    const found = judge(d)
+    const pieces = new Set(all.map(part))
+    if (found?.whole || pieces.size < 2) {
+      if (found) giveRoles(d, found, areas, roles)
+      continue
+    }
+    // Several channels, sockets, boards: each by itself
+    const plugs: string[] = []
+    for (const p of pieces) {
+      const piece = device(all.filter((e) => part(e) === p), p && body ? '' : model)
+      const own = piece.list.length ? judge(piece) : null
+      if (!own) continue
+      giveRoles(piece, own, areas, roles)
+      if (p && own.things.length === 1 && isA(own.things[0].e, 'switch', 'outlet')) plugs.push(own.things[0].e.entity_id)
+    }
+    // Sockets side by side are one power strip
+    if (plugs.length > 1) for (const id of plugs) roles.set(id, { ...roles.get(id)!, kind: 'powerStrip' })
   }
   known.set(registry, { count, roles })
   return roles

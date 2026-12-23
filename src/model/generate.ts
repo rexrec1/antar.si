@@ -1,12 +1,13 @@
 import { domainOf, friendlyName } from '@/ha/derive'
+import { idName } from '@/ha/names'
 import type { Entities, HaArea, HaFloor, HaRegistry, HassEntity } from '@/ha/types'
 import { keyName } from '@/ha/words'
 import { lower, t } from '@/i18n'
-import { bindingsOf, TV_BACKLIGHT, withBinding } from './bindings'
+import { bindingsOf, isSocketEntity, TV_BACKLIGHT, withBinding } from './bindings'
 import { CATALOG, CONSOLE_LEN, garageDoorWidth, isWallOpening, OPENING_FULL_H, STANDARD_DOOR_WALL_MIN, STRIP_SIZES, stripWidth } from './catalog'
 import { APERTURE_INSET, doorSides, frontDoor, inRoom, isAperture, isOutdoor, rectBounds, shiftRoom, WALL_IN, wallRuns, type Side, type WallRun } from './geometry'
 import { deviceRoles, partsOf } from './deviceParts'
-import { connectRooms, doorAt, doorOn, foldName, keywords as kw, nameText, plainName, ROOM_WORDS, sharedWalls } from './doors'
+import { connectRooms, doorAt, doorOn, foldName, keywords as kw, nameText, plainName, ROOM_WORDS, sharedWalls, thingText } from './doors'
 import { isHomeStore, powerRole } from './energy'
 import { planHouse, type FloorWish, type Wish } from './housePlan'
 import { isSoil, plantName, potsOf } from './plants'
@@ -148,7 +149,7 @@ const AC = kw(/klima|air ?con|airco|acondicionado|condicionado|climatiz|climatis
 const WALL_SWITCH =
   kw(/duvar anahtar|wall switch|lichtschalter|wandschalter|interruptor de pared|interruptor de parede|interrupteur mural|interruttore a muro|wandschakelaar|lichtschakelaar|włącznik światła|wlacznik swiatla|выключатель|壁スイッチ|벽 스위치|墙壁开关|दीवार स्विच|stensk[aoi] stikal|\bstikal/)
 const VALVE = kw(/\btrv\b|vana|valve|ventil\b|v[aá]lvula|valvol|vanne|zaw[oó]r|głowica|glowica|клапан|вентиль|バルブ|밸브|阀|वाल्व|termostatsk[aei] glav|\bglavic/)
-const WATER = kw(/su|water|wasser|agua|água|\beau\b|acqua|woda|wody|вод|水|물|पानी|\bvod[aeo]\b|\bvodn/)
+const WATER = kw(/\bsu(yu)?\b|water|wasser|agua|água|\beau\b|acqua|woda|wody|вод|水|물|पानी|\bvod[aeo]\b|\bvodn/)
 const MAIN = kw(/ana vana|main|haupt|principal|hoofd|główny|glowny|главн|元栓|메인|总阀|मुख्य|glavn/)
 const MOTORCYCLE = kw(/motosiklet|motor(?!ola)|scooter|vespa|\bmoto\b|motocic|motocykl|roller|skuter|мотоцикл|скутер|байк|バイク|オートバイ|오토바이|스쿠터|摩托|मोटरसाइकिल|स्कूटर/)
 const SCOOTER = kw(/scooter|vespa|roller|skuter|скутер|スクーター|스쿠터|踏板|स्कूटर/)
@@ -747,11 +748,13 @@ const ownName = (e: HassEntity) => nameText(friendlyName(e).replace(/\s*\S+$/, '
  */
 export function kindFor(e: HassEntity, model = ''): ItemKind | null {
   const d = domainOf(e.entity_id)
-  const n = nameText(`${keyName(e.entity_id)} ${friendlyName(e)} ${e.entity_id}`)
+  const n = thingText(nameText(`${keyName(e.entity_id)} ${friendlyName(e)} ${d}.${idName(e.entity_id)}`))
+  // A door in the garage, as its name and its area say it
+  const bigDoor = OPENER.test(n) && GARAGE.test(nameText(e.entity_id))
   const dc = String(e.attributes.device_class ?? '')
   // Settings of a device that look like one
   if (d === 'light' && /segment/.test(n)) return null
-  if (d === 'switch' && /adguard|alarm|permit|dreamview|music mode|zigbee|bridge|güncelle|update|sonoff_10023|do not disturb|child lock|auto.?update|led indicator|internet ?(access|zugang)|wake on lan|\bwol\b|\bpoe\b|port ?forward|parental|\bwi ?fi\b|\bwlan\b|\bvpn\b/.test(n)) return null
+  if (d === 'switch' && /adguard|alarm|permit|dreamview|music mode|zigbee|bridge|güncelle|update|sonoff 10023|do not disturb|child lock|auto.?update|led indicator|internet ?(access|zugang)|wake on lan|\bwol\b|\bpoe\b|port ?forward|parental|\bwi ?fi\b|\bwlan\b|\bvpn\b/.test(n)) return null
   // Machines and special devices by name (recognize.ts)
   const named = namedKind(e)
   if (named !== undefined) return named
@@ -793,7 +796,7 @@ export function kindFor(e: HassEntity, model = ''): ItemKind | null {
       if (EV_CHARGER.test(n)) return 'evCharger'
       if (FLOOR_HEATING.test(n)) return 'thermostat'
       // A garage door opener: the name says door, or nothing but garage. The garage's light, pump and sockets are not its door
-      if (GARAGE.test(n) && (OPENER.test(n) || !/\s/.test(friendlyName(e).trim())) && !any(LAMP, OUTLET, FAN, SPACE_HEATER, HEATER, COMPUTER, SPEAKER, SIREN).test(n)) return 'garageDoor'
+      if ((bigDoor || (GARAGE.test(nameText(friendlyName(e))) && !/\s/.test(friendlyName(e)))) && !any(LAMP, OUTLET, FAN, SPACE_HEATER, HEATER, COMPUTER, SPEAKER, SIREN).test(n)) return 'garageDoor'
       // The boiler hangs on the wall with its own model; radiators are grouped with it
       if (BOILER.test(n)) return 'boiler'
       // Towel warmer before radiator: a "towel radiator" is a towel warmer
@@ -892,7 +895,7 @@ export function kindFor(e: HassEntity, model = ''): ItemKind | null {
     case 'cover':
       // "Screens" are also fabric shades in front of windows
       if (PROJECTOR.test(n) || (SCREEN.test(n) && !['shade', 'blind', 'curtain', 'shutter', 'awning'].includes(dc))) return 'projectorScreen'
-      if (dc === 'garage' || (GARAGE.test(n) && !['window', 'shutter', 'blind', 'shade', 'curtain'].includes(dc))) return 'garageDoor'
+      if (dc === 'garage' || ((bigDoor || GARAGE.test(n)) && !['window', 'shutter', 'blind', 'shade', 'curtain'].includes(dc))) return 'garageDoor'
       if (dc === 'gate' || GATE.test(n)) return 'drivewayGate'
       if (dc === 'awning' || AWNING.test(n)) return 'awning'
       if (dc === 'window' && ROOF_WINDOW.test(n)) return 'skylight'
@@ -937,7 +940,7 @@ const GATE_LIKE = kw(/garage ?door|garagentor|garazn[aei]|porton|porte de garage
 
 /** Model of the kind as told by the entity: HomePod mini or HomePod ("mini" in the model or the name), and so on. */
 export function variantFor(kind: ItemKind, e: HassEntity, model = ''): string | undefined {
-  const s = foldName(`${model} ${friendlyName(e)} ${e.entity_id}`)
+  const s = foldName(`${model} ${friendlyName(e)} ${idName(e.entity_id)}`)
   if (kind === 'homepod') return /mini/.test(s) ? 'mini' : 'full'
   if (kind === 'console') return /xbox/.test(s) ? 'xbox-v' : 'ps5-v'
   if (kind === 'computer') return /mac ?mini/.test(s) ? 'mini' : LAPTOP.test(s) ? 'laptop' : /imac/.test(s) ? 'imac' : 'tower'
@@ -1410,7 +1413,7 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
   const skip = new Set(registry.skip)
   // Power strip item → common stem of its outlets (entity_id without the trailing number)
   const stripStem = new Map<string, string>()
-  const stemOf = (id: string) => id.replace(/[_-]?\d+$/, '')
+  const stemOf = (id: string) => (registry.entityPart?.[id] && registry.entityDevice?.[id]) || id.replace(/[_-]?\d+$/, '')
 
   // What only sets a device up stays out, what goes to its item follows at the end
   const roles = rolesOf(registry, entities)
@@ -1505,7 +1508,7 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
       continue
     }
     const tvHere = here.find((i) => i.kind === 'tv')
-    if (tvHere && domainOf(e.entity_id) === 'light' && (TV_BACKLIGHT.test(`${name} ${e.entity_id}`) || (kind === 'ledStrip' && TV.test(lname)))) {
+    if (tvHere && domainOf(e.entity_id) === 'light' && (TV_BACKLIGHT.test(`${name} ${idName(e.entity_id)}`) || (kind === 'ledStrip' && TV.test(lname)))) {
       tvHere.extras = [...(tvHere.extras ?? []), e.entity_id]
       tvHere.led = 'back'
       continue
@@ -1654,7 +1657,8 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
   for (const it of everything()) {
     if (it.kind !== 'powerStrip' || !it.entityId) continue
     const ids = [it.entityId, ...(it.extras ?? [])].sort((a, b) => outletNo(a) - outletNo(b))
-    const n = STRIP_SIZES.find((k) => k >= ids.length) ?? STRIP_SIZES[STRIP_SIZES.length - 1]
+    const sockets = ids.filter(isSocketEntity).length
+    const n = STRIP_SIZES.find((k) => k >= sockets) ?? STRIP_SIZES[STRIP_SIZES.length - 1]
     Object.assign(it, { entityId: ids[0], extras: ids.slice(1), variant: String(n), len: stripWidth(n) })
   }
 

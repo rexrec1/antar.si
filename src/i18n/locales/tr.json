@@ -1150,7 +1150,7 @@
  "Humidity {percent}%": "Nem {percent}%",
  "I have to leave before morning.": "Sabah olmadan gitmem gerekiyor.",
  "Idle": "Boşta",
- "If you connect from another address, add this page's address to the http > cors_allowed_origins list in Home Assistant's configuration.yaml.": "Farklı bir adresten bağlanıyorsan HA'nın configuration.yaml dosyasında http > cors_allowed_origins listesine bu sayfanın adresini eklemen gerekir.",
+ "If you connect from another address, add this page's address in Home Assistant under Settings > System > Network > HTTP server > CORS allowed origins (older versions: http > cors_allowed_origins in configuration.yaml).": "Başka bir adresten bağlanıyorsanız bu sayfanın adresini Home Assistant'ta Ayarlar > Sistem > Ağ > HTTP sunucusu > CORS için izin verilen kaynaklar bölümüne ekleyin (eski sürümlerde: configuration.yaml içinde http > cors_allowed_origins).",
  "Ignore furniture": "Mobilyaları yok say",
  "Image": "Görsel",
  "image": "görsel",

@@ -44,7 +44,10 @@
   the sun and the weather too.
 - **Any language**: Home Assistant names devices in the language of your home. Machines, sensors and the buttons of a camera are
   now recognized by what their integration calls them, so a washing machine is one under any name. A switch called "enabled" is
-  no longer an LED strip.
+  no longer an LED strip, and the thermometer of the laundry room no washing machine.
+- **Ready for Home Assistant 2026.12**: its newest versions split a device into parts and put the room in front of the ids.
+  Each output of a relay is a thing of its own with a name that tells which, the sockets of a strip are one power strip, a
+  camera with two lenses is two cameras, and a compressor in the garage is not taken for the garage door.
 - **Doorbell**: somebody who only walks past it is no ring. Next to a camera's picture its own buttons have short names.
 - **Sleeping people** in the 3D home are no longer woken by a cat in front of the sensor in the garden.
 - **Signing in** through Home Assistant's login page works at the first try, and a tab the browser opens again goes on without

@@ -2,6 +2,7 @@ import { Check, ChevronDown, Plus, Search, Star, TriangleAlert, X } from 'lucide
 import { useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { deviceClass, domainOf, friendlyName, isActive, isReading, isUnavailable, roleLabel, stateLabel } from '@/ha/derive'
+import { together } from '@/ha/names'
 import { needsHold } from '@/ha/guard'
 import { isSettable } from '@/ha/helpers'
 import { useHa } from '@/ha/store'
@@ -142,8 +143,7 @@ function BoundRow({ item, id, main, e }: { item: Item; id: string; main: boolean
 
 function EntityPicker({ item, room, onClose }: { item: Item; room?: Room; onClose: () => void }) {
   const entities = useHa((s) => s.entities)
-  const entityArea = useHa((s) => s.registry?.entityArea)
-  const entityDevice = useHa((s) => s.registry?.entityDevice)
+  const registry = useHa((s) => s.registry)
   const items = useLayout((s) => activeLevel(s)?.items)
   const [q, setQ] = useState('')
   const bound = bindingsOf(item)
@@ -159,11 +159,11 @@ function EntityPicker({ item, room, onClose }: { item: Item; room?: Room; onClos
   }, [items, item.id])
 
   const scored = useMemo(() => {
-    const devices = new Set(bindingsOf(item).flatMap((id) => entityDevice?.[id] ?? []))
+    const mine = bindingsOf(item)
     return Object.values(entities)
-      .map((e) => ({ e, s: suggestScore(item.kind, e, room?.areaId, entityArea ?? {}, devices.has(entityDevice?.[e.entity_id] ?? '')) }))
+      .map((e) => ({ e, s: suggestScore(item.kind, e, room?.areaId, registry?.entityArea ?? {}, mine.some((id) => together(registry, id, e.entity_id))) }))
       .sort((a, b) => b.s - a.s || friendlyName(a.e).localeCompare(friendlyName(b.e), currentLang()))
-  }, [entities, entityArea, entityDevice, item, room?.areaId])
+  }, [entities, registry, item, room?.areaId])
   const hasSuggestions = scored.some((x) => x.s > 0)
   const [all, setAll] = useState(!hasSuggestions)
 

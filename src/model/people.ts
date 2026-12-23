@@ -1,7 +1,8 @@
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
 import { bindingsOf, itemLightIds } from './bindings'
 import { seenOf } from './cameras'
-import { domainOf, isActive, isBusy, num } from '@/ha/derive'
+import { domainOf, friendlyName, isActive, isBusy, num } from '@/ha/derive'
+import { idName } from '@/ha/names'
 import { ofDomain } from '@/ha/states'
 import { CATALOG, sizeOf } from './catalog'
 import { counterSink } from './counter'
@@ -549,7 +550,7 @@ export function desksInUse(level: Level, entities: Entities, registry: HaRegistr
   }
   for (const e of ofDomain(entities, 'binary_sensor')) {
     if (!isPing(e) || e.state !== 'on' || seen.has(e.entity_id)) continue
-    if (!COMPUTER_NAME.test(`${String(e.attributes.friendly_name ?? '')} ${e.entity_id}`)) continue
+    if (!COMPUTER_NAME.test(`${friendlyName(e)} ${idName(e.entity_id)}`)) continue
     const room = level.rooms.find((r) => r.id === sensorRoom(level, registry, e.entity_id))
     if (!room) continue
     const inside = itemsIn(level, room)

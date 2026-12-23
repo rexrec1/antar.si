@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { deviceClass, domainOf, friendlyName } from '@/ha/derive'
+import { together } from '@/ha/names'
 import { ofDomain } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import type { Entities, HaRegistry } from '@/ha/types'
@@ -64,9 +65,8 @@ export function ringCamera(id: string, entities: Entities, registry: HaRegistry 
   const items = allItems(layout)
   const here = items.find((i) => bindingsOf(i).includes(id) && cameraIdOf(i))
   if (here) return cameraIdOf(here)
-  const device = registry?.entityDevice?.[id]
   const cams = ofDomain(entities, 'camera').map((c) => c.entity_id)
-  const mate = device ? cams.find((c) => registry?.entityDevice?.[c] === device) : undefined
+  const mate = cams.find((c) => together(registry, id, c))
   if (mate) return mate
   const bell = items.find((i) => (i.kind === 'doorbell' || i.kind === 'intercom') && cameraIdOf(i))
   if (bell) return cameraIdOf(bell)

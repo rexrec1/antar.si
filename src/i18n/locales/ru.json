@@ -1150,7 +1150,7 @@
  "Humidity {percent}%": "Влажность {percent}%",
  "I have to leave before morning.": "Мне нужно уйти до утра.",
  "Idle": "Бездействует",
- "If you connect from another address, add this page's address to the http > cors_allowed_origins list in Home Assistant's configuration.yaml.": "Если вы подключаетесь с другого адреса, добавьте адрес этой страницы в список http > cors_allowed_origins в файле configuration.yaml Home Assistant.",
+ "If you connect from another address, add this page's address in Home Assistant under Settings > System > Network > HTTP server > CORS allowed origins (older versions: http > cors_allowed_origins in configuration.yaml).": "Если вы подключаетесь с другого адреса, добавьте адрес этой страницы в Home Assistant: Настройки > Система > Сеть > HTTP-сервер > Разрешённые источники CORS (в старых версиях: http > cors_allowed_origins в configuration.yaml).",
  "Ignore furniture": "Не учитывать мебель",
  "Image": "Изображение",
  "image": "изображение",

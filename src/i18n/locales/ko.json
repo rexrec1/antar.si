@@ -1150,7 +1150,7 @@
  "Humidity {percent}%": "습도 {percent}%",
  "I have to leave before morning.": "아침이 오기 전에 떠나야 해.",
  "Idle": "대기 중",
- "If you connect from another address, add this page's address to the http > cors_allowed_origins list in Home Assistant's configuration.yaml.": "다른 주소에서 연결하는 경우, 이 페이지의 주소를 Home Assistant의 configuration.yaml에 있는 http > cors_allowed_origins 목록에 추가하세요.",
+ "If you connect from another address, add this page's address in Home Assistant under Settings > System > Network > HTTP server > CORS allowed origins (older versions: http > cors_allowed_origins in configuration.yaml).": "다른 주소에서 연결하는 경우, Home Assistant의 설정 > 시스템 > 네트워크 > HTTP 서버 > CORS 허용 오리진에 이 페이지의 주소를 추가하세요(이전 버전: configuration.yaml의 http > cors_allowed_origins).",
  "Ignore furniture": "가구 무시",
  "Image": "이미지",
  "image": "이미지",

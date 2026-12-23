@@ -30,7 +30,7 @@ const OUTSIDE = /outdoor|outside|exterior|\bausse?n|draussen|zunaj|zunanj|\bdis 
 const cache = new Map<string, ItemKind | null | undefined>()
 /** The machine a sensor belongs to by its name (remembered: asked again on every state change) */
 function kindByName(e: HassEntity) {
-  const key = `${e.entity_id}|${e.attributes.friendly_name ?? ''}|${deviceClass(e) ?? ''}|${keyName(e.entity_id)}`
+  const key = `${e.entity_id}|${friendlyName(e)}|${deviceClass(e) ?? ''}|${keyName(e.entity_id)}`
   if (!cache.has(key)) cache.set(key, namedKind(e))
   return cache.get(key)
 }

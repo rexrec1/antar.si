@@ -1,4 +1,5 @@
 import { friendlyName } from '@/ha/derive'
+import { idName } from '@/ha/names'
 import { ofDomain } from '@/ha/states'
 import type { Entities, HassEntity } from '@/ha/types'
 import { keyName } from '@/ha/words'
@@ -41,8 +42,7 @@ const sees = new Map<string, Seen | null>()
  * name ("Yard Person"): the first word is where it is, and the motion sensor of the "Cat room" is for people.
  */
 export function seenOf(e: HassEntity): Seen | null {
-  const id = e.entity_id.slice(e.entity_id.indexOf('.') + 1)
-  const text = [keyName(e.entity_id), friendlyName(e).replace(/^\S+/, ''), id.replace(/^[^_]+/, '')].join(' | ')
+  const text = [keyName(e.entity_id), friendlyName(e).replace(/^\S+/, ''), idName(e.entity_id).replace(/^[^_]+/, '')].join(' | ')
   let found = sees.get(text)
   if (found === undefined) {
     const plain = plainName(text)

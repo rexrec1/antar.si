@@ -58,7 +58,7 @@ export default function ConnectDialog({ onClose, welcome = false }: { onClose: (
             <span className="text-[11.5px] leading-relaxed text-ink-3">
               {viaProxy
                 ? t('The development server is a proxy to {target}; there is no need to change this address.', { target: PROXY_TARGET })
-                : t("If you connect from another address, add this page's address to the http > cors_allowed_origins list in Home Assistant's configuration.yaml.")}
+                : t("If you connect from another address, add this page's address in Home Assistant under Settings > System > Network > HTTP server > CORS allowed origins (older versions: http > cors_allowed_origins in configuration.yaml).")}
             </span>
           </label>
 

@@ -1150,7 +1150,7 @@
  "Humidity {percent}%": "Wilgotność {percent}%",
  "I have to leave before morning.": "Muszę wyjść przed świtem.",
  "Idle": "Bezczynny",
- "If you connect from another address, add this page's address to the http > cors_allowed_origins list in Home Assistant's configuration.yaml.": "Jeśli łączysz się z innego adresu, dodaj adres tej strony do listy http > cors_allowed_origins w pliku configuration.yaml w Home Assistant.",
+ "If you connect from another address, add this page's address in Home Assistant under Settings > System > Network > HTTP server > CORS allowed origins (older versions: http > cors_allowed_origins in configuration.yaml).": "Jeśli łączysz się z innego adresu, dodaj adres tej strony w Home Assistant w Ustawienia > System > Sieć > Serwer HTTP > Dozwolone źródła CORS (starsze wersje: http > cors_allowed_origins w configuration.yaml).",
  "Ignore furniture": "Ignoruj meble",
  "Image": "Obraz",
  "image": "obraz",

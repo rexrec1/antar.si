@@ -1150,7 +1150,7 @@
  "Humidity {percent}%": "湿度 {percent}%",
  "I have to leave before morning.": "朝までに出発しなくちゃ。",
  "Idle": "待機中",
- "If you connect from another address, add this page's address to the http > cors_allowed_origins list in Home Assistant's configuration.yaml.": "別のアドレスから接続する場合は、このページのアドレスをHome Assistantのconfiguration.yamlにあるhttp > cors_allowed_originsのリストに追加してください。",
+ "If you connect from another address, add this page's address in Home Assistant under Settings > System > Network > HTTP server > CORS allowed origins (older versions: http > cors_allowed_origins in configuration.yaml).": "別のアドレスから接続する場合は、Home Assistantの「設定 > システム > ネットワーク > HTTP server > CORSで許可されているオリジン」にこのページのアドレスを追加してください（以前のバージョンではconfiguration.yamlのhttp > cors_allowed_origins）。",
  "Ignore furniture": "家具を無視",
  "Image": "画像",
  "image": "画像",
