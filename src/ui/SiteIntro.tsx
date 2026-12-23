@@ -1,25 +1,23 @@
-import { Code, House, Shapes, ShieldCheck, Sparkles, X } from 'lucide-react'
+import { Code, Download, House, Shapes, ShieldCheck, Sparkles, Tablet, X } from 'lucide-react'
 import { t } from '@/i18n'
-import { ADD_TO_HA_URL, REPO_URL } from '@/site'
+import { INSTALL_URL, REPO_URL } from '@/site'
 import { closeSiteIntro as close, useSiteIntro } from './siteIntroState'
 
-/* Intro card of the public demo site (src/site.ts): what Homescape is, that it runs fully local, and how to get it. */
+/* Intro card of the public demo site (src/site.ts): what Moj dom 3D is, that it runs fully local, and the button that installs it. */
 const point = 'flex items-start gap-3 rounded-xl bg-surface-2 px-3 py-2.5 leading-relaxed text-ink-2'
-const button = 'flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-[13px] font-semibold'
+const button = 'flex h-11 touch-manipulation items-center justify-center gap-2 rounded-full px-4 text-[13px] font-semibold'
 
 export default function SiteIntro() {
   const open = useSiteIntro((s) => s.open)
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/25 p-4" onClick={close}>
-      <div id="site-intro" className="glass max-h-[calc(100dvh-2rem)] w-full max-w-[520px] overflow-y-auto rounded-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Homescape">
+      <div id="site-intro" className="glass max-h-[calc(100dvh-2rem)] w-full max-w-[520px] overflow-y-auto rounded-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Moj dom 3D">
         <div className="flex items-start justify-between gap-3 px-5 pb-2 pt-5">
           <div className="flex items-center gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand text-on-brand shadow-sm">
-              <House size={22} strokeWidth={2.2} />
-            </span>
+            <img src="./favicon.svg" alt="" className="size-12 shrink-0" />
             <div>
-              <h2 className="text-[20px] font-bold tracking-tight">Homescape</h2>
+              <h2 className="text-[20px] font-bold tracking-tight">Moj dom 3D</h2>
               <p className="text-[13px] text-ink-2">{t('Your Home Assistant home as a live, interactive 3D dollhouse.')}</p>
             </div>
           </div>
@@ -36,6 +34,10 @@ export default function SiteIntro() {
             {t('At home it runs inside Home Assistant, in the sidebar, with your own devices.')}
           </p>
           <p className={point}>
+            <Tablet size={16} className="mt-0.5 shrink-0 text-brand" />
+            {t('Made for the tablet on the wall: the whole home, its cameras and its people on one screen.')}
+          </p>
+          <p className={point}>
             <ShieldCheck size={16} className="mt-0.5 shrink-0 text-ok" />
             {t('Fully local: no cloud, no account, no tracking. It works on your home network even without internet.')}
           </p>
@@ -49,14 +51,15 @@ export default function SiteIntro() {
           </p>
         </div>
         <div className="grid gap-2 px-5 pb-5 pt-1 sm:grid-cols-2">
-          <button type="button" id="site-intro-explore" onClick={close} className={`${button} bg-brand text-on-brand hover:bg-brand-600 sm:col-span-2`}>
+          <a id="site-intro-install" href={INSTALL_URL} target="_blank" rel="noopener" className={`${button} h-13 bg-brand text-[15px] text-on-brand hover:bg-brand-600 sm:col-span-2`}>
+            <Download size={18} />
+            {t('Install in Home Assistant')}
+          </a>
+          <p className="-mt-0.5 pb-1 text-center text-[11.5px] leading-relaxed text-ink-3 sm:col-span-2">{t('Opens the app in your own Home Assistant, with its install button.')}</p>
+          <button type="button" id="site-intro-explore" onClick={close} className={`${button} bg-surface-2 text-ink-2 hover:text-ink`}>
             {t('Explore the demo')}
           </button>
-          <a id="site-intro-install" href={ADD_TO_HA_URL} target="_blank" rel="noopener" className={`${button} border border-line bg-surface text-ink hover:bg-surface-2`}>
-            <House size={15} />
-            {t('Add to Home Assistant')}
-          </a>
-          <a id="site-intro-github" href={REPO_URL} target="_blank" rel="noopener" className={`${button} border border-line bg-surface text-ink hover:bg-surface-2`}>
+          <a id="site-intro-github" href={REPO_URL} target="_blank" rel="noopener" className={`${button} bg-surface-2 text-ink-2 hover:text-ink`}>
             <Code size={15} />
             GitHub
           </a>

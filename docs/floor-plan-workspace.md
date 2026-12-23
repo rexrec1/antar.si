@@ -18,7 +18,7 @@ The 2D workspace is a presentation layer over the existing reference-image detec
 `ui/usePlanUpload.ts` opens images, PDFs, SVGs and project files that are chosen, pasted or dropped, and the sample plan. All of them take the same way: the file is checked, replacing a plan asks first, and a copy of it is kept. Paste and drop work anywhere in the window while the floor plan panel is there.
 
 - Only files are taken, one at a time. Pasted or dropped links and text are ignored, so nothing is ever fetched from another site.
-- Dragging a file is always handled, also when it cannot be opened right now: the browser would otherwise leave Homescape to show the file.
+- Dragging a file is always handled, also when it cannot be opened right now: the browser would otherwise leave Moj dom 3D to show the file.
 - In a text field, copied text that comes with a picture (as Office programs copy it) stays text.
 - The side panel opens for the question or an error. On narrow screens they are shown over an open surface instead (`PlanUploadMessages` is rendered in one place only).
 
@@ -33,12 +33,12 @@ PDF.js is only loaded when a PDF is opened: always import `floorPlanPdf.ts` dyna
 A PDF can come from anyone:
 
 - It is read in a worker of its own, which ends with the document. Opening and drawing have time limits, and errors of the worker are caught. Closing never waits longer than a second for a worker that hangs. Leaving the floor while choosing closes the PDF and opens nothing.
-- Scripts never run: only the viewer of PDF.js runs them, and Homescape does not use it. Links are never opened. Never add the viewer, its scripting sandbox (`pdf.sandbox`, `quickjs`) or XFA forms.
-- PDF.js can only load the files listed in `FILES`, all served by Homescape itself: two decoders for scanned pages and the character maps for Chinese, Japanese and Korean text. `useWorkerFetch` stays off, so every request goes through that list. Nothing in a file is ever loaded from another server.
+- Scripts never run: only the viewer of PDF.js runs them, and Moj dom 3D does not use it. Links are never opened. Never add the viewer, its scripting sandbox (`pdf.sandbox`, `quickjs`) or XFA forms.
+- PDF.js can only load the files listed in `FILES`, all served by Moj dom 3D itself: two decoders for scanned pages and the character maps for Chinese, Japanese and Korean text. `useWorkerFetch` stays off, so every request goes through that list. Nothing in a file is ever loaded from another server.
 - File size, page size and the pixels of a single picture are limited. PDF.js leaves a picture out that is too large. A page that stays empty is therefore refused with a reason (`isBlank`).
-- PDFs with a password are refused. Homescape never asks for the password.
+- PDFs with a password are refused. Moj dom 3D never asks for the password.
 
-`@napi-rs/canvas`, an optional part of `pdfjs-dist` for drawing outside the browser, is in `package-lock.json` because `npm ci` fails without it. Homescape never uses it, and it is not part of any build.
+`@napi-rs/canvas`, an optional part of `pdfjs-dist` for drawing outside the browser, is in `package-lock.json` because `npm ci` fails without it. Moj dom 3D never uses it, and it is not part of any build.
 
 ### SVG files
 
@@ -74,7 +74,7 @@ Images are checked before decoding: `imageHeaderSize` reads the PNG, JPEG, WebP,
 
 AVIF and HEIC files are made of the same boxes (`heifHeader.ts`). They can hold several pictures, such as tiles and a preview: the largest `ispe` size counts. Animations, damaged boxes and files with more than one `meta` box are refused. The size is what the file claims. The size inside the compressed picture is not read, so the browser's own limits apply to that. Chrome scales such a picture to the claimed size, and a check makes sure that the result is never larger than that.
 
-There is no HEIC decoder in Homescape. `createImageBitmap` opens HEIC where the browser can (Safari), and otherwise the message says what to do. The file field does not list HEIC on purpose: Safari on iPhones and iPads then turns photos into JPEG by itself, also in versions that cannot decode HEIC on a page. This behavior still has to be tested on real devices.
+There is no HEIC decoder in Moj dom 3D. `createImageBitmap` opens HEIC where the browser can (Safari), and otherwise the message says what to do. The file field does not list HEIC on purpose: Safari on iPhones and iPads then turns photos into JPEG by itself, also in versions that cannot decode HEIC on a page. This behavior still has to be tested on real devices.
 
 Tests read this state through `window.__homescape.floorPlan()`. They never import the stores: after a hot reload an import can be a second, empty copy.
 
@@ -171,7 +171,7 @@ The page stays usable meanwhile, so a result is only used when the image (`id`, 
 
 `npm run bench:floor-plan` measures detection on plans with known answers (dev server running). It scores the first choice of the automatic plan type, as the user gets it: rooms, doors and windows of the generated plan. `tools/floor-plan-bench.mjs` lists its options, such as `--save`, `--compare` and `--sheets`.
 
-`tools/floor-plan-set.mjs` draws the plans at random from a seed: layouts, wall styles, door and window symbols, furniture, texts and noise. A seed always gives exactly the same plan (whole-number random generator, drawn by the processor), which a check makes sure of. Changing the generator changes every plan, so results from before and after cannot be compared. They are drawn by Homescape, so they can be shared, unlike most plans found online.
+`tools/floor-plan-set.mjs` draws the plans at random from a seed: layouts, wall styles, door and window symbols, furniture, texts and noise. A seed always gives exactly the same plan (whole-number random generator, drawn by the processor), which a check makes sure of. Changing the generator changes every plan, so results from before and after cannot be compared. They are drawn by Moj dom 3D, so they can be shared, unlike most plans found online.
 
 - **Tuning group** (the default): use it to find out what goes wrong and to choose values.
 - **Test group** (`--set test`): only to confirm a finished change. Its images and single plans are never shown. Do not choose values by its score.
@@ -217,10 +217,10 @@ A floor plan is saved in the browser (IndexedDB `homescape-floor-plans`, one dra
 - Data is checked with `readProject` before it is saved too, so nothing is stored that could not be opened again. When you add a field, give it a range that covers every value the app can produce. To change the format, raise `PROJECT_VERSION` and convert older versions when reading. Version 2 stores `toSource` as a projection; version 1 (six numbers) is converted when it is opened. Version 3 adds the room types garage and balcony and `areaId`. Older data is saved as the current version with the next change.
 - Before a floor plan is replaced or removed, a copy of it is stored (`keepBeforeRemoving`, key `removed:`). Replacing makes the copy only after the new file was opened, and replaces nothing when the copy fails. Removing then asks once more whether to go on without a copy. The newest five of these copies stay. Copies from a conflict (`kept:`) are never deleted on their own.
 - Images are stored once, in their own store (`images`), since a draft changes often and its image never does. A draft and its image are always written in one transaction, so storage that runs full leaves neither. The image is only encoded when it is not stored yet. Copies share it. It is deleted only in the transaction that removes its last draft or copy (`dropUnused`, counted with an index). A draft whose image is missing counts as unreadable.
-- Version 1 of the database had the image inside every draft. Such drafts still open and change with their next save; copies stay as they are. Older versions of Homescape cannot open version 2, so they report that drafts cannot be read and write nothing. Raise `DB_VERSION` only when the stores change.
+- Version 1 of the database had the image inside every draft. Such drafts still open and change with their next save; copies stay as they are. Older versions of Moj dom 3D cannot open version 2, so they report that drafts cannot be read and write nothing. Raise `DB_VERSION` only when the stores change.
 - A draft is deleted only when its reference is removed (two clicks). A plan that moves to another floor is stored there before its old draft is deleted. Drafts of removed floors and kept copies are under "Other saved drafts".
 
-Browsers may delete stored data, for example when space is low. After an upload, Homescape asks for persistent storage (`requestPersistence`; some browsers ask the user, so never without an upload). The browser can refuse, and the request is not available on pages without HTTPS; the panel then recommends a project file.
+Browsers may delete stored data, for example when space is low. After an upload, Moj dom 3D asks for persistent storage (`requestPersistence`; some browsers ask the user, so never without an upload). The browser can refuse, and the request is not available on pages without HTTPS; the panel then recommends a project file.
 
 Everything that is read back is untrusted: a project file can come from anyone. Every field is checked for type and range, region paths may only contain the detector's own rectangles with a bounded area, all rooms and excluded regions together may cover the image at most three times (real ones never overlap; saving uses the same check, so a limit must never refuse real work), and images must be embedded PNGs whose header size is checked before decoding. The mask is used as an image address, so any other address is refused and opening a file never loads anything from elsewhere.
 
@@ -293,7 +293,7 @@ After the preview is made, `suggestItems` looks for other things on the plan. So
 
 - **Finding stairs** (`floorPlanStairs.ts`): at least six thin lines as long as a flight is wide (0.65 to 1.6 m), evenly spaced by 20 to 36 cm, that end at the same places, with little in between. At most one line may run along the flight (the arrow). More of them are tiles.
 - A line only has to be darker than both of its sides, not than everything around it: walls at the ends of pale treads would hide them.
-- **Placing them:** always Homescape's straight stairs of 1 × 3.2 m, whatever the drawn size. The 3D model has only this size, so with another one it would no longer match the space it takes and the hole in the floor above. They may move up to 60 cm along the flight and 20 cm across it, and have to pass the normal placement rules, which are checked again when they are added. Without enough room the list says so.
+- **Placing them:** always Moj dom 3D's straight stairs of 1 × 3.2 m, whatever the drawn size. The 3D model has only this size, so with another one it would no longer match the space it takes and the hole in the floor above. They may move up to 60 cm along the flight and 20 cm across it, and have to pass the normal placement rules, which are checked again when they are added. Without enough room the list says so.
 - The drawing does not always show which end is up. The arrow in the preview points up, and the user can turn the stairs around.
 - Two flights beside each other are one staircase with a landing. Which way it turns is not known, so it is not suggested. Steps outside are not suggested either.
 
@@ -309,7 +309,7 @@ The inspector reports raw door, window and manual wall-opening component counts 
 
 Detected regions can be classified in Room actions as room, garage, balcony, patio, garden or lawn. Until the user chooses a type (or an outdoor boundary sets one), it follows the room's name (`spaceOf`): garage and outdoor names in the app's languages (garden, jardín, bahçe, balcony, terraza, rasen...) are matched on Unicode word edges. The type is not stored with the name, so renaming a room changes it again. Always use `spaceOf` and `isOutdoorSpace`, never `spaceType` alone.
 
-Indoor rooms get the floor the automatic plan would give a room of that name (`generate.ts > indoorFloor`: tile in a kitchen or bathroom, carpet in a bedroom). A garage gets a concrete floor and the native type `garage`; a balcony gets a deck and the native type `balcony`, with a railing. In a flat above the street, native rooms of type `garden` are drawn down on that street (`apartment.ts > dropFloors`). A patio is therefore generated as a `terrace` there (`aboveStreet`), while a garden or lawn belongs to the street; Review says so. Changing the building floor clears the preview. Patio uses paving; garden and lawn use grass. These three generate using Homescape's native open `garden` room type, so they have no walls or roof while an adjacent indoor room retains its exterior wall.
+Indoor rooms get the floor the automatic plan would give a room of that name (`generate.ts > indoorFloor`: tile in a kitchen or bathroom, carpet in a bedroom). A garage gets a concrete floor and the native type `garage`; a balcony gets a deck and the native type `balcony`, with a railing. In a flat above the street, native rooms of type `garden` are drawn down on that street (`apartment.ts > dropFloors`). A patio is therefore generated as a `terrace` there (`aboveStreet`), while a garden or lawn belongs to the street; Review says so. Changing the building floor clears the preview. Patio uses paving; garden and lawn use grass. These three generate using Moj dom 3D's native open `garden` room type, so they have no walls or roof while an adjacent indoor room retains its exterior wall.
 
 ## Home Assistant areas
 

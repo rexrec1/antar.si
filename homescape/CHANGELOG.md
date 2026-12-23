@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.0
+
+- **A new name: Moj dom 3D** ("my home in 3D"). The app was called Homescape until now and is still a modified version of
+  [Homescape](https://github.com/muratozturkdev/homescape) by Murat Öztürk. It updates as usual: your plan, your settings and the
+  place in the sidebar stay as they are; only the name and the icon change.
+- **New people**: women and men are drawn anew, with friendly faces, real hairstyles and modern clothes, from knitted sweaters and
+  hoodies to blazers and denim jackets. They bend softly at every joint, lie under their blanket and bring the cup to their mouth.
+  Every member of the family looks different.
+- **Teenagers**: in the household everyone can now be a woman, a man, a teenage girl or a teenage boy. Teenagers are a little
+  smaller than the grown-ups and dress like teenagers. Teenagers walk by on the street too.
+- **Install with one press**: the button on the project's page opens your own Home Assistant right at the app, ready to install.
+  The same button is on the demo page and in the settings of an app that is not connected yet.
+- **Installed in seconds**: Home Assistant downloads the ready-made app instead of building it for minutes on your device.
+- **The demo page** opens with the big sample home and says what the app is: https://rexrec1.github.io/antar.si/
+
 ## 0.7.1
 
 - **A house, not a list of rooms**: "Set up automatically" now lays out a whole house from your Home Assistant areas. The

@@ -1,12 +1,12 @@
-# Contributing to Homescape
+# Contributing to Moj dom 3D
 
-Homescape aims to stay a browser-only app: no server, no account, every object drawn in code, and careful with the home
+Moj dom 3D aims to stay a browser-only app: no server, no account, every object drawn in code, and careful with the home
 plans people spend hours on. Contributions are welcome and are accepted under the GNU General Public License v3.0 or
 later ([LICENSE](LICENSE)).
 
 ## Ways to help
 
-- **Bug reports:** open an issue with your Home Assistant version, how you run Homescape (app, files in `/config/www` or
+- **Bug reports:** open an issue with your Home Assistant version, how you run Moj dom 3D (app, files in `/config/www` or
   standalone), the browser and device, the steps that show the problem, and a screenshot or console errors if you have
   them.
 - **Fixes, new device models and item kinds, translations and docs:** open a pull request.
@@ -105,7 +105,7 @@ pull request). Then run the browser suites for what you changed, with the dev se
 - A new check should fail without your change and pass with it.
 - A visual change is done when a screenshot confirms it (`npm run shot`): the day and night overview, a room in Edit
   mode and a phone. Add before and after images to the pull request.
-- Say what you actually verified: browser, device, Home Assistant version and how Homescape ran (app, `/config/www` or
+- Say what you actually verified: browser, device, Home Assistant version and how Moj dom 3D ran (app, `/config/www` or
   standalone), and what you could not test.
 
 ## Pull requests
@@ -138,17 +138,22 @@ tn(count, '{count} light', '{count} lights')
 
 ## Security
 
-Please report vulnerabilities privately to [hello@muratozturk.dev](mailto:hello@muratozturk.dev), not in a public issue.
-Homescape talks to people's Home Assistant instances, so anything that could leak a token or send a command without the
+Please do not describe a vulnerability in a public issue. Open one that only says that you have found something, and the
+maintainer answers how to send the details. If the original [Homescape](https://github.com/muratozturkdev/homescape) has the same
+problem, tell its author too.
+
+Moj dom 3D talks to people's Home Assistant instances, so anything that could leak a token or send a command without the
 user's action matters.
 
 ## Releases (maintainers)
 
-- The Home Assistant app builds the default branch of this repository when it is installed or updated (`HOMESCAPE_REF` in
-  `homescape/Dockerfile` is empty; put a tag there to build a fixed release). The demo page is published from the default
-  branch too.
+- A push to the default branch publishes the demo page and, next to it, the ready-made files of the app
+  (`.github/workflows/pages.yml`, `npm run build:pages`: `app/homescape-<version>.tar.gz`). Whoever installs or updates the app in
+  Home Assistant gets this package (`homescape/get-files.sh`); without one of this version it is built from the default branch on
+  the user's device (`HOMESCAPE_REF` in `homescape/Dockerfile`: a branch or tag to build instead).
 - Before a release: CI is green and `npm run check` passes against the dev server.
-- Raise the version in `package.json` and `homescape/config.yaml` (Home Assistant offers an update only when this
-  version changes) and add the notes to `homescape/CHANGELOG.md`, all in the same commit as what is new.
+- Raise the version in `package.json`, `package-lock.json` and `homescape/config.yaml` (Home Assistant offers an update only when
+  this version changes) and add the notes to `homescape/CHANGELOG.md`, all in the same commit as what is new.
+  `npm run release:check` compares them, and the addresses in the install links.
 - With tags: tag `vX.Y.Z` (annotated) on that commit and push the tag before the branch (the app must never point to a
   missing tag). Never move a published tag; fix forward with a new version.

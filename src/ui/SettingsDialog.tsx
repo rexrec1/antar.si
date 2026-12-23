@@ -1,8 +1,9 @@
-import { AppWindow, Bell, BellRing, Check, ChevronDown, Clock, Eye, House, Images, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Palette, Radar, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Users, Vibrate, WashingMachine, Wifi, X, type LucideIcon } from 'lucide-react'
+import { AppWindow, Bell, BellRing, Check, ChevronDown, Clock, Code, Download, Eye, House, Images, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Palette, Radar, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Users, Vibrate, WashingMachine, Wifi, X, type LucideIcon } from 'lucide-react'
 import { createElement, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { version } from '../../package.json'
 import { deviceClass, friendlyName } from '@/ha/derive'
+import { servedByHomeAssistant } from '@/ha/embed'
 import { countOf } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import { currentLang, LANGUAGES, type Lang, msg, savedLang, setLang, t, tn } from '@/i18n'
@@ -10,6 +11,7 @@ import { levelName, type Theme, useLayout } from '@/model/layoutStore'
 import { BEDTIME } from '@/model/people'
 import { useView } from '@/scene/camera'
 import type { Quality } from '@/scene/quality'
+import { INSTALL_URL, ORIGIN, REPO_URL } from '@/site'
 import { useAwake } from './awake'
 import { useDoorbellSetting } from './doorbell'
 import { tick } from './haptics'
@@ -139,7 +141,7 @@ function Pin() {
 /** How the screen is kept on, honestly: some browsers and addresses do not allow it */
 function awakeHint(on: boolean, how: string) {
   if (!on) return t('A tablet otherwise turns its screen off after a while.')
-  if (how === 'lock') return t('The screen stays on while Homescape is open.')
+  if (how === 'lock') return t('The screen stays on while Moj dom 3D is open.')
   if (how === 'kiosk') return t('Fully Kiosk Browser keeps the screen on; its own settings decide.')
   if (how === 'video') return t('A tiny silent video keeps the screen on, because the address is not https. If the tablet still sleeps, turn its screen timeout off in Android.')
   return t('This browser does not allow it here. Touch the screen once, or turn the screen timeout off in the settings of the tablet.')
@@ -359,6 +361,7 @@ function HomePage({ onConnect }: { onConnect: () => void }) {
   const source = useHa((s) => s.source)
   const offline = useHa((s) => s.offline)
   const live = source?.kind === 'live'
+  const inside = useHa((s) => s.embedded) || servedByHomeAssistant()
   const count = useHa((s) => countOf(s.entities))
   const button = 'flex h-11 touch-manipulation items-center justify-center gap-2 rounded-xl px-4 text-[13px] font-semibold'
   return (
@@ -372,12 +375,24 @@ function HomePage({ onConnect }: { onConnect: () => void }) {
           {live ? t('Connection') : t('Connect')}
         </button>
       </Row>
-      <Row Icon={RotateCcw} title={t('Load the app again')} hint={t('After an update of Homescape, or when something looks wrong. The plan stays.')}>
+      {!live && !inside && (
+        <Row Icon={Download} title={t('Install in Home Assistant')} hint={t('Opens the app in your own Home Assistant, with its install button.')}>
+          <a id="settings-install" href={INSTALL_URL} target="_blank" rel="noopener" className={`${button} bg-surface-2 text-ink-2 hover:text-ink`}>
+            {t('Install')}
+          </a>
+        </Row>
+      )}
+      <Row Icon={RotateCcw} title={t('Load the app again')} hint={t('After an update of Moj dom 3D, or when something looks wrong. The plan stays.')}>
         <button type="button" onClick={() => location.reload()} className={`${button} bg-surface-2 text-ink-2 hover:text-ink`}>
           {t('Reload')}
         </button>
       </Row>
       <Row Icon={Smartphone} title={t('Version {version}', { version })} hint={t('These settings belong to this device only; the plan of the home is shared through Home Assistant.')} />
+      <Row Icon={Code} title={t('Source code on GitHub')} hint={t('Free software under the GPL-3.0 license, based on {name} by {author}.', { name: ORIGIN.name, author: ORIGIN.author })}>
+        <a id="settings-source" href={REPO_URL} target="_blank" rel="noopener" className={`${button} bg-surface-2 text-ink-2 hover:text-ink`}>
+          GitHub
+        </a>
+      </Row>
     </div>
   )
 }

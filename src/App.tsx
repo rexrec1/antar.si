@@ -79,10 +79,10 @@ function askStandalone() {
   }
 }
 
-/** Demo site (src/site.ts): every visit opens the sample home */
+/** Demo site (src/site.ts): every visit opens the sample home, except for whoever signed in to their own Home Assistant there */
 function useSiteStart() {
   useEffect(() => {
-    if (SITE && !isAmericanLayout(useLayout.getState().layout)) openDemoHome('american')
+    if (SITE && useHa.getState().settings.mode === 'demo' && !isAmericanLayout(useLayout.getState().layout)) openDemoHome('american')
   }, [])
 }
 
@@ -472,7 +472,7 @@ function usePresence(on: boolean, ms: number) {
 }
 
 export default function App() {
-  // Homescape opened from the home screen has storage separate from the browser (iPadOS), so the Home Assistant connection
+  // Moj dom 3D opened from the home screen has storage separate from the browser (iPadOS), so the Home Assistant connection
   // is missing there: without a connection (demo) the connection dialog opens by itself on first start and says why. Once
   // closed, it is not asked again (connect from the top bar).
   const [welcome, setWelcome] = useState(() => !SITE && askStandalone())

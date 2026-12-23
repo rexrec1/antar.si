@@ -2,7 +2,7 @@ import { t } from '@/i18n'
 import { formatLength, type Units } from './units'
 
 /*
- * A floor plan to try the import with, drawn here like everything else in Homescape. One length is labeled, so the scale
+ * A floor plan to try the import with, drawn here like everything else in Moj dom 3D. One length is labeled, so the scale
  * step can be tried too. Positions are in metres from the top left corner of the house.
  */
 

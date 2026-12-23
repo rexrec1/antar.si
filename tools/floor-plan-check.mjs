@@ -3286,7 +3286,7 @@ for (const granted of [false, true]) {
   report(!messages.length && /under 50 MB/.test(tooLarge), `PDFs that cannot be used say why ${messages.join('; ')}`)
   const scan = await open(scannedPdf(), [[.3, .5], [.9, .9]])
   const japanese = await open(japanesePdf(), points)
-  report(scan.colors === '0,255' && japanese.colors === plain.colors && loaded.sort().join() === '90ms-RKSJ-H.bcmap,Adobe-Japan1-UCS2.bcmap,jbig2.wasm', `scanned pages and Japanese text use the decoders and character maps that come with Homescape (${scan.error ?? scan.colors}; ${japanese.error ?? ''}; ${loaded.join()})`)
+  report(scan.colors === '0,255' && japanese.colors === plain.colors && loaded.sort().join() === '90ms-RKSJ-H.bcmap,Adobe-Japan1-UCS2.bcmap,jbig2.wasm', `scanned pages and Japanese text use the decoders and character maps that come with Moj dom 3D (${scan.error ?? scan.colors}; ${japanese.error ?? ''}; ${loaded.join()})`)
   await tab.waitForTimeout(1500)
   const workers = tab.workers().filter((worker) => /pdf[.]worker/.test(worker.url())).length
   await tab.route(/pdf[.]worker/, (route) => route.abort())
@@ -3441,7 +3441,7 @@ for (const granted of [false, true]) {
   const twice = await open(Buffer.concat([avif, avif.subarray(32, meta)]), false)
   report(broken.failed === 0 && broken.cutRead === 0 && [animated, many, twice].every((file) => file.header === null), `damaged, animated and unusual AVIF and HEIC files are refused safely (${JSON.stringify(broken)})`)
 
-  /** What Homescape makes of an SVG: the size and some colors (shares of the image), or the message */
+  /** What Moj dom 3D makes of an SVG: the size and some colors (shares of the image), or the message */
   const svg = (text, points = [], page = tab) => page.evaluate(async ({ text, points }) => {
     const { isSvg, svgImage } = await import('/src/model/floorPlanSvg.ts')
     const file = new File([text], 'House.svg'), known = await isSvg(file), start = performance.now()

@@ -6,7 +6,7 @@
 @custom-variant low (@media (max-height: 719px));
 
 /*
- * Homescape UI tokens. The single source of truth is DESIGN.md.
+ * Moj dom 3D UI tokens. The single source of truth is DESIGN.md.
  * Neutral glass over the 3D home: white frosted cards by day, graphite at night (main[data-night]); color belongs to the
  * devices (warm light, blue cold, green safe, red alarm).
  */

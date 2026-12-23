@@ -18,4 +18,28 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run i18n:check
+      - run: npm run release:check
       - run: npm run build
+
+  # What Home Assistant does when someone installs the app: build its image, start it and open it through the ingress proxy
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:app
+      - run: docker build --build-arg BUILD_VERSION=test --build-arg BUILD_ARCH=amd64 -t homescape homescape
+      - name: Open the page as Home Assistant's proxy does, and be refused as anybody else
+        run: |
+          docker network create --subnet 172.30.32.0/23 hassio
+          docker run -d --name app --network hassio --ip 172.30.33.7 homescape
+          sleep 3
+          get() { docker run --rm --network hassio --ip "$1" curlimages/curl -s -o /dev/null -w '%{http_code}' "http://172.30.33.7:8099/$2"; }
+          test "$(get 172.30.32.2 '')" = 200
+          test "$(get 172.30.32.2 manifest.webmanifest)" = 200
+          test "$(get 172.30.32.9 '')" = 403
+          docker logs app

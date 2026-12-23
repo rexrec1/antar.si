@@ -35,7 +35,7 @@ async function look(mine: string) {
     fresh = theirs
     if (told || isWall(useTablet.getState())) return
     told = true
-    useHa.setState({ notice: t('Homescape was updated. Reload the page to use the new version.') })
+    useHa.setState({ notice: t('Moj dom 3D was updated. Reload the page to use the new version.') })
   } catch {
     // Offline, or the page is not served by itself: the next hour
   }

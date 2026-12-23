@@ -1,6 +1,6 @@
 name: Stats
 
-# Counts Home Assistant installs of the app once a day and publishes them for the README badge
+# Counts Home Assistant installs of this app once a day and publishes them for a badge
 # (stats branch, installs.json in the shields.io endpoint format).
 on:
   schedule:
@@ -21,7 +21,7 @@ jobs:
           # spellings of the URL are added up.
           curl -sf https://analytics.home-assistant.io/addons.json -o addons.json
           total=0
-          for url in https://github.com/muratozturkdev/homescape https://github.com/muratozturkdev/homescape.git https://github.com/muratozturkdev/homescape/; do
+          for url in https://github.com/rexrec1/antar.si https://github.com/rexrec1/antar.si.git https://github.com/rexrec1/antar.si/; do
             slug="$(printf '%s' "$url" | tr '[:upper:]' '[:lower:]' | sha1sum | cut -c1-8)_homescape"
             n=$(jq -r --arg s "$slug" '.[$s].total // 0' addons.json)
             echo "$slug: $n"

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
 /*
- * Homescape on a tablet on the wall: what this one device does by itself. The screen stays on, a clock takes over while
+ * Moj dom 3D on a tablet on the wall: what this one device does by itself. The screen stays on, a clock takes over while
  * nobody touches it, the whole home is back after a while, a PIN keeps the plan and the settings from guests and children.
  * Every choice belongs to the device (this browser), never to the home: a phone and a wall tablet need different ones.
  * The settings window is ui/SettingsDialog.tsx; idle time is watched in ui/idle.ts. No three.js here.
@@ -10,7 +10,7 @@ import { create } from 'zustand'
 export type SaverLook = 'clock' | 'photos' | 'home'
 
 export interface TabletSettings {
-  /** Keep the screen on while Homescape is open (ui/awake.ts) */
+  /** Keep the screen on while Moj dom 3D is open (ui/awake.ts) */
   awake: boolean
   /** Minutes without a touch until the clock shows; 0: never */
   saver: number

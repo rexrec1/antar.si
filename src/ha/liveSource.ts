@@ -106,7 +106,7 @@ const hostLabel = (hassUrl: string) => {
 
 /**
  * Inside the Home Assistant frontend (app panel or Webpage dashboard, ha/embed.ts): uses the frontend's own connection,
- * so there is no sign-in. Returns null when Homescape is not shown inside Home Assistant.
+ * so there is no sign-in. Returns null when Moj dom 3D is not shown inside Home Assistant.
  */
 export async function connectEmbedded(): Promise<HaSource | null> {
   const host = hostConnection()

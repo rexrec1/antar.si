@@ -134,7 +134,7 @@ export function isPlan(v: unknown): v is Layout {
   return dashboard(v.dashboard) && optNum(v.up) && (v.apartment == null || (isObj(v.apartment) && num(v.apartment.floor))) && household(v.household) && look(v.look)
 }
 
-/** A plan from a newer Homescape: a higher Layout version */
+/** A plan from a newer Moj dom 3D: a higher Layout version */
 const newerPlan = (v: unknown) => isObj(v) && typeof v.version === 'number' && v.version > 1
 
 /** Reads parsed JSON from a plan file. Checks the format first, so a file from a newer version says so. */

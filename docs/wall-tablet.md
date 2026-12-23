@@ -1,4 +1,4 @@
-# Homescape on a wall tablet
+# Moj dom 3D on a wall tablet
 
 An Android tablet on the wall can run the whole home: the screen stays on, a clock takes over while nobody touches it, open
 cards close by themselves, and a PIN keeps children and guests out of the settings. All of it is one switch, and every
@@ -17,7 +17,7 @@ part can be changed.
 Any size works. On a tablet of 8 inches or more that hangs on its side, the card of a device or room stands beside the home;
 on an upright one it opens from below, and the home moves up.
 
-First [install Homescape in Home Assistant](home-assistant.md) and draw your home once on a computer: the plan is stored in
+First [install Moj dom 3D in Home Assistant](home-assistant.md) and draw your home once on a computer: the plan is stored in
 Home Assistant, so the tablet has it as soon as it signs in with **the same Home Assistant user**. (Another user starts with
 an empty plan. To give the tablet its own user, use **Plan history > Download all homes** and open that file on the tablet in
 **Edit**.)
@@ -26,18 +26,18 @@ an empty plan. To give the tablet its own user, use **Plan history > Download al
 
 | | Good for | Know that |
 | --- | --- | --- |
-| **Home Assistant app** (Play Store) | The simplest way: already signed in, Homescape is in the sidebar | Turn on **Settings > Companion app > Other settings > Keep screen on**, and hide the sidebar in your Home Assistant profile. Assist can be typed to, not spoken to. |
-| **Fully Kiosk Browser** | A tablet that shows nothing else: starts by itself, no bars, wakes when its camera sees motion | Some functions belong to its paid Plus license, among them **Advanced Web Settings > Enable JavaScript Interface**, which lets Homescape dim the real screen at night and use the tablet's own motion detection. |
-| **Chrome** | Trying it out | Choose **Add to Home screen** in the menu: from that icon Homescape opens without the address bar. |
+| **Home Assistant app** (Play Store) | The simplest way: already signed in, Moj dom 3D is in the sidebar | Turn on **Settings > Companion app > Other settings > Keep screen on**, and hide the sidebar in your Home Assistant profile. Assist can be typed to, not spoken to. |
+| **Fully Kiosk Browser** | A tablet that shows nothing else: starts by itself, no bars, wakes when its camera sees motion | Some functions belong to its paid Plus license, among them **Advanced Web Settings > Enable JavaScript Interface**, which lets Moj dom 3D dim the real screen at night and use the tablet's own motion detection. |
+| **Chrome** | Trying it out | Choose **Add to Home screen** in the menu: from that icon Moj dom 3D opens without the address bar. |
 
 Address for Fully Kiosk and Chrome:
 
 - with the files in `/config/www` ([option 2](home-assistant.md#option-2-files-in-configwww-and-a-webpage-dashboard)):
-  `http://homeassistant.local:8123/local/homescape/index.html`. Only Homescape shows, without Home Assistant around it.
-- with the Homescape app ([option 1](home-assistant.md#option-1-app)): open Homescape from Home Assistant's sidebar once and
+  `http://homeassistant.local:8123/local/homescape/index.html`. Only Moj dom 3D shows, without Home Assistant around it.
+- with the Moj dom 3D app ([option 1](home-assistant.md#option-1-app)): open Moj dom 3D from Home Assistant's sidebar once and
   use the address you see then.
 
-The first time, Home Assistant's own login page asks for the user and password; Homescape never sees them.
+The first time, Home Assistant's own login page asks for the user and password; Moj dom 3D never sees them.
 
 ## Turning the wall tablet on
 
@@ -59,7 +59,7 @@ camera, the clock and the way back wait at least 15 minutes.
 
 ## Keeping the screen on
 
-How it works depends on where Homescape runs; the setting says which of these it is:
+How it works depends on where Moj dom 3D runs; the setting says which of these it is:
 
 - **https address:** the browser is asked to keep the screen on. This is the reliable way.
 - **http address** (usual at home): browsers do not offer that call there, so a tiny silent video plays instead. This works
@@ -91,7 +91,7 @@ random order, a new one every 45 seconds. A small clock, the weather and the thr
 
 1. In Home Assistant, open **Media** in the sidebar, then **My media**, and add your photos. A folder of its own ("Family")
    keeps them apart from other files. Albums of photo services you have connected to Home Assistant work too.
-2. In Homescape, under **What it shows > Photos**, press **Change**, open that folder and press **Show the photos in this
+2. In Moj dom 3D, under **What it shows > Photos**, press **Change**, open that folder and press **Show the photos in this
    folder**. Folders inside it are included.
 
 JPEG, PNG, WebP and AVIF work. Photos an iPhone saves as HEIC cannot be shown by most tablets and are skipped: export them as
@@ -188,7 +188,7 @@ and the tablet shows the dark clock.
 
 ## If the tablet is slow
 
-Homescape measures how fast the tablet draws and lowers the picture quality by itself (**Settings > Appearance > Picture
+Moj dom 3D measures how fast the tablet draws and lowers the picture quality by itself (**Settings > Appearance > Picture
 quality > Auto**). **Lite** draws no shadows and no constant animation. **Large clock** instead of **Living home** lets the
 tablet rest and stay cool. A tablet with Android 10 or newer and an up-to-date Chrome (or Android System WebView) is a good
 start; very old ones may not draw 3D at all: the app then says so, with what to try.

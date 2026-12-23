@@ -1,7 +1,9 @@
-import { KeyRound, LogIn, LogOut, X } from 'lucide-react'
+import { Download, KeyRound, LogIn, LogOut, X } from 'lucide-react'
 import { useState } from 'react'
+import { servedByHomeAssistant } from '@/ha/embed'
 import { PROXY_TARGET, useHa } from '@/ha/store'
 import { t } from '@/i18n'
+import { INSTALL_URL } from '@/site'
 
 /*
  * Connection dialog. The password is never typed into this app:
@@ -39,7 +41,7 @@ export default function ConnectDialog({ onClose, welcome = false }: { onClose: (
           {welcome && (
             <p id="standalone-welcome" className="rounded-2xl bg-brand-50 px-4 py-3 leading-relaxed text-ink">
               {t(
-                'Homescape on the home screen uses storage separate from the browser (an iPadOS rule), so the connection and sign-in from the browser do not carry over. Sign in with Home Assistant here once; the home plan you saved on the computer then comes from Home Assistant by itself.',
+                'Moj dom 3D on the home screen uses storage separate from the browser (an iPadOS rule), so the connection and sign-in from the browser do not carry over. Sign in with Home Assistant here once; the home plan you saved on the computer then comes from Home Assistant by itself.',
               )}
             </p>
           )}
@@ -49,7 +51,7 @@ export default function ConnectDialog({ onClose, welcome = false }: { onClose: (
           </p>
           {error && <p className="rounded-2xl bg-miss-50 px-4 py-3 font-medium text-miss">{error}</p>}
           {/* Inside Home Assistant the frontend's own login is used (ha/embed.ts): nothing to set up */}
-          {embedded && <p id="embedded-connection" className="leading-relaxed text-ink-2">{t('Homescape is running inside Home Assistant and uses your Home Assistant login. There is nothing to set up.')}</p>}
+          {embedded && <p id="embedded-connection" className="leading-relaxed text-ink-2">{t('Moj dom 3D is running inside Home Assistant and uses your Home Assistant login. There is nothing to set up.')}</p>}
 
           <div className={embedded ? 'hidden' : 'contents'}>
           <label className="grid gap-1.5">
@@ -103,6 +105,16 @@ export default function ConnectDialog({ onClose, welcome = false }: { onClose: (
               </button>
             )}
           </div>
+          {/* A page outside Home Assistant often may not reach it (CORS, http from https); as an app of Home Assistant it always can */}
+          {source?.kind !== 'live' && !servedByHomeAssistant() && (
+            <div className="grid gap-3 border-t border-line pt-4">
+              <p className="leading-relaxed text-ink-2">{t('Easier: install the app in Home Assistant. There it opens from the sidebar and is signed in already.')}</p>
+              <a id="connect-install" href={INSTALL_URL} target="_blank" rel="noopener" className="flex h-12 touch-manipulation items-center justify-center gap-2.5 rounded-full bg-surface-2 px-4 text-[14px] font-semibold text-ink">
+                <Download size={17} />
+                {t('Install in Home Assistant')}
+              </a>
+            </div>
+          )}
           </div>
         </div>
       </div>

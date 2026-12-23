@@ -6,7 +6,7 @@ import { t } from '@/i18n'
 /*
  * Fullscreen. On desktop: the browser's fullscreen UI (Fullscreen API). On iPad (and iPhone) the OS always shows the status
  * bar and its own X button on a fullscreen page and the page cannot hide them, so the button opens the "Add to Home Screen"
- * guide (ui/HomeScreenGuide.tsx); Homescape opened from the home screen icon runs without the address bar, tabs and X, and
+ * guide (ui/HomeScreenGuide.tsx); Moj dom 3D opened from the home screen icon runs without the address bar, tabs and X, and
  * the status bar takes the app's color (index.html, public/manifest.webmanifest, App > theme-color). The guide also offers
  * "Fullscreen anyway". When opened from the home screen the button is hidden.
  */
@@ -23,7 +23,7 @@ export const isStandalone = () =>
   matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
 
 const HINT = t(
-  'This browser cannot open the page in fullscreen. On iPad: tap the share icon in the address bar and choose "Add to Home Screen"; opened with the Homescape icon on the home screen, it runs fullscreen without the address bar.',
+  'This browser cannot open the page in fullscreen. On iPad: tap the share icon in the address bar and choose "Add to Home Screen"; opened with the Moj dom 3D icon on the home screen, it runs fullscreen without the address bar.',
 )
 
 /** iPad / iPhone (also the iPad's desktop identity: it looks like a Mac but has touch) */
@@ -51,7 +51,7 @@ export async function toggleFullscreen() {
     else if (el.webkitRequestFullscreen && d.webkitFullscreenEnabled !== false) el.webkitRequestFullscreen()
     else throw new Error('unsupported')
   } catch {
-    useHa.setState({ notice: isStandalone() ? t('Homescape is already open from the home screen, without the address bar.') : HINT })
+    useHa.setState({ notice: isStandalone() ? t('Moj dom 3D is already open from the home screen, without the address bar.') : HINT })
     return
   }
   // Some browsers fail without an error: if it is still not fullscreen a moment later, the notice explains how to do it

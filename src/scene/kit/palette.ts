@@ -13,7 +13,7 @@ export const C = {
   tile: '#e6e3dd',
   concrete: '#c4c2be',
 
-  // Homescape's own blue: selection, guides and handles, never furniture
+  // Moj dom 3D's own blue: selection, guides and handles, never furniture
   brand: '#3f56e0',
   brandDark: '#2f42b8',
   brandLight: '#8f9ef0',

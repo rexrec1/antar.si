@@ -69,7 +69,7 @@ function ConnectButton({ onOpen }: { onOpen: () => void }) {
   )
 }
 
-/** Demo site (src/site.ts): instead of the connection, how to get Homescape and the source on GitHub */
+/** Demo site (src/site.ts): instead of the connection, how to install Moj dom 3D and the source on GitHub */
 function SiteLinks() {
   return (
     <div className="flex items-center gap-2">
@@ -78,10 +78,10 @@ function SiteLinks() {
         id="site-intro-open"
         onClick={openSiteIntro}
         className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-brand px-3 text-[12.5px] font-semibold text-on-brand hover:bg-brand-600"
-        title={t('About Homescape and how to install it')}
+        title={t('About Moj dom 3D and how to install it')}
       >
         <Download size={15} />
-        <span className="hidden 2xl:inline">{t('Get Homescape')}</span>
+        <span className="hidden xl:inline">{t('Install')}</span>
       </button>
       <a
         id="site-github"
@@ -227,7 +227,7 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
                 }}
               >
                 <Download size={16} className="text-brand" />
-                {t('Get Homescape')}
+                {t('Get Moj dom 3D')}
               </button>
               <a href={REPO_URL} target="_blank" rel="noopener" className={row}>
                 <Code size={16} className="text-ink-3" />
@@ -298,7 +298,7 @@ export default function TopBar({ onConnect }: { onConnect: () => void }) {
     // so they fit; below 1024 px (portrait tablets too) sound, theme and settings move into the "More" menu
     <header className="pointer-events-none relative z-40 flex h-16 items-center gap-1.5 px-2 sm:gap-2.5 sm:px-4">
       <div className="glass pointer-events-auto flex h-12 items-center gap-0.5 rounded-full pl-1 pr-1">
-        <div className="hidden size-10 place-items-center rounded-full bg-ink text-surface sm:grid" title="Homescape">
+        <div className="hidden size-10 place-items-center rounded-full bg-ink text-surface sm:grid" title="Moj dom 3D">
           <House size={19} strokeWidth={2.3} />
         </div>
         <HomeSwitcher />

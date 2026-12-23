@@ -138,7 +138,7 @@ export function usePlanUpload(planKey: string): PlanUploadState {
     const hasFiles = (event: DragEvent) => Boolean(event.dataTransfer?.types.includes('Files'))
     const over = (event: DragEvent) => {
       if (!hasFiles(event)) return
-      // Always, or the browser would leave Homescape to show the file
+      // Always, or the browser would leave Moj dom 3D to show the file
       event.preventDefault()
       event.dataTransfer!.dropEffect = ready() ? 'copy' : 'none'
       setDragging(ready())

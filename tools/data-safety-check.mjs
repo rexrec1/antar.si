@@ -80,7 +80,7 @@ const reloadWith = async (p, r) => {
   await p.waitForTimeout(300)
   await addRoom(p, 'Second edit', 26)
   await p.waitForTimeout(SAVE)
-  ok((await remote(p)).schema === 99 && !(await rooms(p)).includes('nothing'), 'A plan saved by a newer Homescape version is not overwritten by this version')
+  ok((await remote(p)).schema === 99 && !(await rooms(p)).includes('nothing'), 'A plan saved by a newer Moj dom 3D version is not overwritten by this version')
   const newerFormat = { ...r, v: 2 }
   await put(p, newerFormat)
   await p.waitForTimeout(300)
@@ -244,7 +244,7 @@ const importFile = async (p, body) => {
   return p.evaluate(() => document.querySelector('[data-toast]')?.textContent ?? '')
 }
 const itemKinds = (p) => p.evaluate(() => window.__homescape.getState().layout.layout.levels[0].items.map((i) => `${i.kind}:${i.variant ?? ''}`))
-const NOT_PLAN = 'This file is not a Homescape plan.'
+const NOT_PLAN = 'This file is not a Moj dom 3D plan.'
 {
   const p = await device()
   await addRoom(p, 'Mine', 20)
@@ -434,7 +434,7 @@ const NOT_PLAN = 'This file is not a Homescape plan.'
   await q.goto(BASE)
   const failed = await q.waitForSelector('#boot-failed', { timeout: 15000 }).then(() => true, () => false)
   const message = failed ? await q.locator('#boot-failed').innerText() : ''
-  ok(failed && message.includes('Homescape could not start in this browser'), `When the app's code cannot load the page says so instead of staying blank (${message.split('\n').pop()})`)
+  ok(failed && message.includes('Moj dom 3D could not start in this browser'), `When the app's code cannot load the page says so instead of staying blank (${message.split('\n').pop()})`)
   await ctx2.close()
 }
 

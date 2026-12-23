@@ -5,7 +5,7 @@ import { toggleFullscreen, useFsGuide } from './fullscreen'
 
 /*
  * Fullscreen guide for iPad (ui/fullscreen.ts). In fullscreen iPadOS always shows the status bar and its own X button; the
- * way to open without the address bar, tabs and X is to add Homescape to the home screen. The home screen app has storage
+ * way to open without the address bar, tabs and X is to add Moj dom 3D to the home screen. The home screen app has storage
  * separate from the browser: the home plan comes from Home Assistant (ha/planSync.ts), and the HA sign-in is done once.
  */
 
@@ -39,7 +39,7 @@ export default function HomeScreenGuide() {
         </div>
         <p className="mt-3 text-[13px] leading-relaxed text-ink-2">
           {t(
-            'iPadOS does not let a page that goes fullscreen in the browser hide the status bar at the top and its own X button. Homescape opened from the icon on the home screen opens without the address bar, tabs and X; the status bar takes the color of the app.',
+            'iPadOS does not let a page that goes fullscreen in the browser hide the status bar at the top and its own X button. Moj dom 3D opened from the icon on the home screen opens without the address bar, tabs and X; the status bar takes the color of the app.',
           )}
         </p>
         <ol className="mt-3 grid gap-2 text-[13px] text-ink">
@@ -57,7 +57,7 @@ export default function HomeScreenGuide() {
           </li>
           <li className={step}>
             <span className={num}>3</span>
-            <span>{t('Open it with the Homescape icon on the home screen. Sign in to Home Assistant there once: your home plan comes from Home Assistant.')}</span>
+            <span>{t('Open it with the Moj dom 3D icon on the home screen. Sign in to Home Assistant there once: your home plan comes from Home Assistant.')}</span>
           </li>
         </ol>
         <div className="mt-4 flex flex-wrap gap-2">

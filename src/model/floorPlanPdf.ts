@@ -12,7 +12,7 @@ import { UserError } from './userError'
  *
  * - It is read in a worker of its own, which is ended when the document is closed, hangs or crashes.
  * - Its scripts never run: PDF.js only runs them in its viewer, which is not used here. Links in it are never opened.
- * - It cannot load anything: PDF.js gets the files below and nothing else, all from Homescape itself.
+ * - It cannot load anything: PDF.js gets the files below and nothing else, all from Moj dom 3D itself.
  */
 
 const MAX_FILE_MB = 50
@@ -36,7 +36,7 @@ const FILES: Record<string, string> = {
 
 class OwnFiles {
   async fetch({ filename }: { filename: string }): Promise<Uint8Array> {
-    if (!Object.hasOwn(FILES, filename)) throw new Error(`Not part of Homescape: ${filename}`)
+    if (!Object.hasOwn(FILES, filename)) throw new Error(`Not part of Moj dom 3D: ${filename}`)
     const response = await fetch(FILES[filename])
     if (!response.ok) throw new Error(`${filename}: ${response.status}`)
     return new Uint8Array(await response.arrayBuffer())

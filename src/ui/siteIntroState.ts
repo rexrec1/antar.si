@@ -2,7 +2,7 @@ import { create } from 'zustand'
 
 /*
  * Open state of the demo site's intro card (ui/SiteIntro.tsx, src/site.ts): open by itself on the first visit, again
- * from the "Get Homescape" button in the top bar.
+ * from the "Get Moj dom 3D" button in the top bar.
  */
 const SEEN = 'homescape-site-intro'
 

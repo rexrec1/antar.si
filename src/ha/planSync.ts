@@ -359,7 +359,7 @@ function block(why: BlockReason) {
 }
 export const blockText = (why: BlockReason) =>
   why === 'newer'
-    ? t('Home Assistant has a plan saved by a newer version of Homescape. Update Homescape on this device; until then changes stay on this device.')
+    ? t('Home Assistant has a plan saved by a newer version of Moj dom 3D. Update Moj dom 3D on this device; until then changes stay on this device.')
     : t('The plan in Home Assistant could not be read. It was left untouched and changes stay on this device.')
 
 /** Compares what Home Assistant holds with this device and decides which one stays */
@@ -488,11 +488,11 @@ export async function importPlanFile(file: File) {
   try {
     data = JSON.parse(text)
   } catch {
-    throw new PlanFileError(t('This file is not a Homescape plan.'))
+    throw new PlanFileError(t('This file is not a Moj dom 3D plan.'))
   }
   const read = readPlanFile(data)
-  if (read.kind === 'newer') throw new PlanFileError(t('This file was saved by a newer version of Homescape.'))
-  if (read.kind === 'invalid') throw new PlanFileError(t('This file is not a Homescape plan.'))
+  if (read.kind === 'newer') throw new PlanFileError(t('This file was saved by a newer version of Moj dom 3D.'))
+  if (read.kind === 'invalid') throw new PlanFileError(t('This file is not a Moj dom 3D plan.'))
   const schema = read.schema ?? FIRST_SCHEMA
   if (read.kind === 'homes') return restorePlan({ homes: read.homes, schema })
   keepBackup(localHomes())

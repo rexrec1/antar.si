@@ -1,4 +1,4 @@
-# Homescape: DESIGN.md
+# Moj dom 3D: DESIGN.md
 
 The single source of truth for visual and interface decisions. In code: UI tokens in `src/index.css`, device colors in `src/ui/tints.ts`, 3D colors in `src/scene/kit/palette.ts`, the house from outside in `src/model/houseLook.ts`.
 
@@ -114,7 +114,7 @@ Scripts outside the bundled subsets (for example Cyrillic in the UI font, Devana
 - **Settings:** one dialog with pages (Wall tablet, Appearance, Sounds and messages, Home Assistant) in a list on the left (on phones a row on top), rows of a name, one short explanation and the switch or choice on the right.
 - **Home and floor menus:** rows with a check on the active one, a pencil and a bin at the end; floors have a badge (ground, 1, 2, B1). Below: add a floor or a basement, show the lower floors, the roof.
 - **Lost connection:** a glass pill with a red icon under the top bar says so after four seconds, with "Try now"; the house keeps its last states.
-- **Demo site** (homescape.muratozturk.dev): instead of the connection a filled "Get Homescape" button and "GitHub"; on the first visit a centered intro card.
+- **Demo page** (https://rexrec1.github.io/antar.si/): instead of the connection a filled "Get Moj dom 3D" button and "GitHub"; on the first visit a centered intro card whose main button installs the app in Home Assistant.
 
 ### View cards
 
@@ -172,7 +172,7 @@ A graphite gradient with a cool light in one corner, nearly black at night. The 
 - **Plants and garden:** leaves with a slight stir, grass that breaks into tufts from up close, water with moving caustics, trees in two greens, flowers as the strongest color outside.
 - **Vehicles:** modern shapes with dark glass, light strips front and back; a translucent ghost while the car is away.
 - **Roof:** tiled, metal or flat; gutters, ridge caps, a chimney for a fireplace, solar panels that shimmer while they produce.
-- **People:** stylized game characters, about 1.66 m tall: large heads and eyes, modern everyday clothes in warm, unsaturated colors, soft shadows. They walk, sit, type, cook, read, watch TV, sleep; they never stand in the way of a press. Home Assistant's people have their names (and photos in the lists).
+- **People:** friendly figures between a game character and a real person: women (1.66 m), men (1.77 m), teenage girls (1.54 m) and boys (1.59 m), each with a slightly larger head and eyes than in life, a small nose and a calm smile. Bodies and clothes are soft, continuous shapes, never assembled boxes: knits with stitches, hoodies, open shirts and blazers over a tee, denim, wide trousers, sneakers; hair in locks that catch the light. Clothes are in warm, unsaturated colors, teenagers may wear one brighter piece. They walk, sit, type, cook, read, watch TV, sleep; they never stand in the way of a press. Home Assistant's people have their names (and photos in the lists).
 - **Pets, passing cars, pedestrians and birds** make the house live, quietly: nothing outside is louder or brighter than what happens in the house.
 - **An alarm** turns every room red and pulses, with a red edge around the screen and a band to disarm it.
 

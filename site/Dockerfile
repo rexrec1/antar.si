@@ -1,4 +1,5 @@
-# The public demo site (homescape.muratozturk.dev): the app built in site mode (src/site.ts), served by nginx.
+# The demo page (https://rexrec1.github.io/antar.si/) for a server of your own: the app built in site mode (src/site.ts), served
+# by nginx.
 # Build from the repository root: docker build -f site/Dockerfile .
 FROM node:22-alpine AS build
 WORKDIR /app

@@ -48,7 +48,7 @@ export function DraftStatusLine({ planKey }: { planKey: string }) {
     failed: t('This draft could not be saved in this browser; storage may be full or turned off. Save a project file to keep your work.'),
     conflict: t('There is another version of this draft, for example from another tab. Choose which one to use; the other stays under Other saved drafts.'),
     unreadable: t('The draft saved for this floor cannot be read. It has not been changed, and new work here is not saved until you choose to replace it.'),
-    newer: t('The draft saved for this floor comes from a newer version of Homescape. It has not been changed, and new work here is not saved until you choose to replace it.'),
+    newer: t('The draft saved for this floor comes from a newer version of Moj dom 3D. It has not been changed, and new work here is not saved until you choose to replace it.'),
   }[status]
   return (
     <div data-draft-status={status} role="alert" className="grid gap-2 rounded-lg border border-warn/60 p-2 text-xs">
