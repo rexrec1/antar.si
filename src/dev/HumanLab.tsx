@@ -48,7 +48,7 @@ function Person({ x, z, i, slot, look, still, lie }: { x: number; z: number; i: 
     const t = still ?? clock.elapsedTime
     const s: AnimState = {
       t: t + i * 3,
-      walk: slot.walk ? 1 : 0,
+      walk: slot.walk && !lie ? 1 : 0,
       phase: t * 6 + i,
       pace: 1,
       sit: slot.sit,
@@ -56,7 +56,7 @@ function Person({ x, z, i, slot, look, still, lie }: { x: number; z: number; i: 
       seatY: lie ? 0.56 : slot.seatY,
       lean: slot.lean,
       activity: lie ? 'sleep' : slot.activity,
-      act: slot.walk ? 0 : 1,
+      act: slot.walk && !lie ? 0 : 1,
       actAge: t % 6,
       reach: 0.5 + ((i * 0.33) % 1.05),
       lookYaw: still == null ? 0.2 * Math.sin(t * 0.5 + i) : 0,

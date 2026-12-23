@@ -570,7 +570,7 @@ function topParts(look: Look, g: Figure, S: V3): Part[] {
   const r = style === 'tee' ? opening(g, 0.032, 0.013) : opening(g, 0.021, 0.0105)
   // The band around the neck covers the edge of the hole
   const banded = style === 'knit' || style === 'sweat' || style === 'tee'
-  const hole = neckHole(banded ? (f) => r(f) - (style === 'tee' ? 0.0055 : 0.0075) - 0.003 * Math.max(0, Math.cos(f)) : r)
+  const hole = neckHole(banded ? (f) => r(f) - (style === 'tee' ? 0.0012 + 0.0045 * Math.max(0, Math.cos(f)) ** 2 : 0.0075) - 0.003 * Math.max(0, Math.cos(f)) : r)
   // The collar of a roll neck closes the opening
   const holes = style === 'roll' ? [] : [hole]
   const blobs = [...body, ...right.flatMap(both), ...holes]

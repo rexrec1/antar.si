@@ -94,22 +94,28 @@ const ETHAN = 'us-u-bed-2'
   ok(r.join() === 'sleep 0,sleep 0,home 1,home 2,home 1', `A cat in the garden at night wakes nobody; someone up inside may go out, and by day the garden counts (${r.join(', ')})`)
 }
 
-// --- Looks by gender ---
+// --- Looks: women, men, teenage girls and boys ---
 {
-  const r = await p.evaluate(() =>
-    import('/src/scene/humanModel.ts').then((m) => {
-      const def = m.residentLooks(['female', 'female', 'male', 'male'], 6)
-      const mixed = m.residentLooks(['male', 'female', 'male'], 6)
-      return {
-        same: def.slice(0, 4).every((l, i) => l === m.LOOKS[i]),
-        mixed: mixed.slice(0, 3).map((l) => l.hairStyle),
-        guests: mixed.slice(3).map((l) => l.hairStyle),
-        unique: new Set(mixed).size,
-      }
-    }),
-  )
+  const r = await p.evaluate(async () => {
+    const m = await import('/src/scene/humanLook.ts')
+    const { FRAMES } = await import('/src/scene/humanFrame.ts')
+    const of = (text) => text.split(' ').map((k) => ({ gender: k === 'man' || k === 'boy' ? 'male' : 'female', ...(k === 'girl' || k === 'boy' ? { age: 'teen' } : {}) }))
+    const def = m.residentLooks(of('woman woman man man'), 6)
+    const family = m.residentLooks(of('man woman girl boy girl'), 8)
+    const full = m.residentLooks(of('girl girl girl girl girl girl'), 6)
+    return {
+      same: def.slice(0, 4).every((l, i) => l === m.LOOKS[i]),
+      kinds: family.slice(0, 5).map((l) => l.kind).join(),
+      guests: family.slice(5).map((l) => l.kind).join(),
+      unique: new Set(family).size,
+      girls: new Set(full).size,
+      size: Object.fromEntries(Object.entries(FRAMES).map(([k, f]) => [k, f.scale])),
+    }
+  })
   ok(r.same, 'The default household keeps the looks it always had')
-  ok(/^(spiky|tousled),(bun|ponytail),(spiky|tousled)$/.test(r.mixed.join()) && r.unique === 6, `Men get the spiky or tousled hair, women the bun or ponytail; nobody shares a look (${r.mixed}; guests ${r.guests})`)
+  ok(r.kinds === 'man,woman,girl,boy,girl' && /^(woman|man)(,(woman|man)){2}$/.test(r.guests) && r.unique === 8 && r.girls === 6, `Everyone looks like who they are, guests are grown up, nobody shares a look (${r.kinds}; guests ${r.guests})`)
+  const { woman, man, girl, boy, child } = r.size
+  ok(girl < woman && boy < man && girl > woman * 0.88 && boy > man * 0.86 && child < girl * 0.75, `Teenagers are a little smaller than grown-ups and much taller than children (${JSON.stringify(r.size)})`)
 }
 
 // --- Plan files: a household is checked like the rest of the plan ---
@@ -119,10 +125,11 @@ const ETHAN = 'us-u-bed-2'
       const L = window.__homescape.getState().layout.layout
       const good = { ...L, household: { people: [{ id: 'a', name: 'Ana', gender: 'female', bed: 'x' }] } }
       const bad = { ...L, household: { people: [{ id: 'a', name: 'Ana', gender: 'robot' }] } }
-      return { good: m.isPlan(good), bad: m.isPlan(bad), none: m.isPlan(L) }
+      const teen = { ...L, household: { people: [{ id: 'a', name: 'Ana', gender: 'female', age: 'teen' }] } }
+      return { good: m.isPlan(good) && m.isPlan(teen), bad: m.isPlan(bad), none: m.isPlan(L) }
     }),
   )
-  ok(r.good && !r.bad && r.none, `A plan file with a household reads, one with an unknown gender does not (${r.good}, ${r.bad}, ${r.none})`)
+  ok(r.good && !r.bad && r.none, `A plan file with a household (and a teenager in it) reads, one with an unknown gender does not (${r.good}, ${r.bad}, ${r.none})`)
 }
 
 // --- The household editor in the People panel ---
@@ -156,6 +163,15 @@ const pick = async (sel, text) => {
   const undone = (await layout()).household?.people ?? []
   ok(undone[2]?.bed === undefined && undone[2]?.name === 'Luka', `Undo takes back one change (Luka's bed: ${undone[2]?.bed})`)
   await p.evaluate(() => window.__homescape.getState().layout.redo())
+  // A teenage boy, a teenage girl, and grown up again
+  const who = async (id) => {
+    await p.click(`#resident-${id}-2`)
+    await p.waitForTimeout(150)
+    const q = (await layout()).household.people[2]
+    return `${q.gender}${q.age ? ` ${q.age}` : ''}${(await p.getAttribute(`#resident-${id}-2`, 'aria-pressed')) === 'true' ? '' : ' (not pressed)'}`
+  }
+  const ages = [await who('boy'), await who('girl'), await who('male')].join()
+  ok(ages === 'male teen,female teen,male', `A person of the household can be a teenage boy or girl, and grown up again (${ages})`)
   const full = await p.$$eval('#household-editor [id^="resident-name-"]', (els) => els.length)
   for (let k = full; k < 6; k++) await p.click('#resident-add')
   ok((await p.isDisabled('#resident-add')) && ((await layout()).household?.people.length ?? 0) === 6, 'At most six people')
@@ -253,8 +269,10 @@ await p.evaluate(() => {
 })
 await p.evaluate(() => window.__homescape.loadDemo('american', true))
 await p.waitForTimeout(500)
-const rebuilt = ((await layout()).household?.people ?? []).map((q) => q.name).join()
-ok(family === 'Emma,James,Ethan,Mia' && rebuilt === family, `The sample home comes with its family and is rebuilt with it, without the test household (${rebuilt})`)
+const again = (await layout()).household?.people ?? []
+const rebuilt = again.map((q) => q.name).join()
+const teens = again.filter((q) => q.age === 'teen').map((q) => q.name).join()
+ok(family === 'Emma,James,Ethan,Mia' && rebuilt === family && teens === 'Ethan,Mia', `The sample home comes with its family, two of them teenagers, and is rebuilt with it, without the test household (${rebuilt}; ${teens})`)
 
 // --- Phones and tablets: no tool column, so the People panel opens from the "More" menu as a sheet ---
 for (const [name, size] of [

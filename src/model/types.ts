@@ -533,7 +533,7 @@ export interface HouseLook {
   solar?: 'none' | 'sun' | 'all'
 }
 
-/** Gender of a household member: picks their look (hair, clothes) in scene/humanModel.ts > residentLooks */
+/** Gender of a household member: picks their look (hair, clothes) in scene/humanLook.ts > residentLooks, together with their age */
 export type Gender = 'female' | 'male'
 
 /** A person living in the home (Layout.household) */

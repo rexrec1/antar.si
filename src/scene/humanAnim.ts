@@ -222,7 +222,7 @@ function sit(s: AnimState, k: number): Pose {
 function lie(s: AnimState, k: number): Pose {
   const p = zero()
   p.bdX = -Math.PI / 2
-  p.bdY = s.seatY / k + 0.115
+  p.bdY = s.seatY / k + 0.102
   p.bdZ = 0.88
   p.hipY = HIP_Y
   p.arNZ = -0.17
@@ -386,7 +386,7 @@ const pressing = (s: AnimState) => (s.actAge < 3.2 ? 1 : Math.max(0, 1 - (s.actA
 
 /**
  * Where the hands are in an activity. In the space of the chest: its joint is the origin, the shoulders are 0.165 above it,
- * the mouth is at [0, 0.34, 0.1], the lap of someone seated around y -0.2.
+ * the mouth is at [0, 0.31, 0.1] (the fingers end about 0.12 beyond the wrist, which is what is placed here), the lap of someone seated around y -0.2.
  */
 function hands(s: AnimState, k: number, wide: number): Hands {
   const t = s.t
@@ -413,7 +413,7 @@ function hands(s: AnimState, k: number, wide: number): Hands {
       const sip = s.activity === 'tv' ? now(wave(0.32), 0.75) : now(wave(0.55), 0.55)
       const rest: Grasp = seated ? { at: [-0.13, -0.135, 0.235], thumb: [0.05, 1, 0.08] } : { at: [-0.13, -0.03, 0.25], thumb: [0.05, 1, 0.05] }
       return {
-        right: mixG(rest, { at: [-0.084, 0.3, 0.178], thumb: [0, 0.9, -0.42 * sip], elbow: [-0.75, -1, 0.1] }, sip),
+        right: mixG(rest, { at: [-0.066, 0.236, 0.165], thumb: [0, 0.9, -0.42 * sip], elbow: [-1, -0.6, 0] }, sip),
         left: { at: [wide + 0.0, -0.225, 0.2], thumb: [-1, 0.25, 0.1] }, leftOn: seated ? 1 : 0, gripN: 0.85, gripP: 0.1,
       }
     }
@@ -423,7 +423,7 @@ function hands(s: AnimState, k: number, wide: number): Hands {
       const y = seated ? -0.17 : -0.04
       return {
         right: { at: [-0.095, y, 0.2], thumb: [-0.9, 0.1, 0.35] },
-        left: mixG({ at: [0.1, y + 0.13, 0.225], thumb: [-0.6, 0.7, 0.2] }, { at: [0.095, 0.29, 0.165], thumb: [-0.4, 0.75, -0.4], elbow: [0.8, -1, 0.1] }, bite), gripN: 0.15, gripP: 0.7,
+        left: mixG({ at: [0.1, y + 0.13, 0.225], thumb: [-0.6, 0.7, 0.2] }, { at: [0.088, 0.232, 0.168], thumb: [-0.4, 0.75, -0.4], elbow: [0.8, -1, 0.1] }, bite), gripN: 0.15, gripP: 0.7,
       }
     }
     case 'type': {
@@ -439,7 +439,7 @@ function hands(s: AnimState, k: number, wide: number): Hands {
       // hands on the table; now and then the right one brings a bite to the mouth
       const bite = now(wave(1.3), 0.55)
       return {
-        right: mixG(floor([-0.17, 0.815, 0.32], [0.75, 0.6, 0.1], k), { at: [-0.1, 0.285, 0.18], thumb: [0.45, 0.75, -0.35], elbow: [-0.8, -1, 0.1] }, bite),
+        right: mixG(floor([-0.17, 0.815, 0.32], [0.75, 0.6, 0.1], k), { at: [-0.09, 0.23, 0.18], thumb: [0.45, 0.75, -0.35], elbow: [-0.8, -1, 0.1] }, bite),
         left: floor([0.18, 0.81, 0.3], [-0.85, 0.45, 0.1], k), gripN: 0.75, gripP: 0.35,
       }
     }
@@ -459,7 +459,7 @@ function hands(s: AnimState, k: number, wide: number): Hands {
     }
     case 'brush': {
       const rub = 0.011 * wave(9)
-      return { right: { at: [-0.148 + rub, 0.305, 0.16 + rub * 0.4], thumb: [0.9, 0.12, -0.34], elbow: [-0.7, -1, 0.15] }, left: floor([0.17, 0.92, 0.3], [-0.95, 0.2, 0.2], k), gripN: 0.95, gripP: 0.2 }
+      return { right: { at: [-0.1 + rub, 0.232, 0.212], thumb: [0.1, 0.1, -1], elbow: [-1, -0.6, 0] }, left: floor([0.17, 0.92, 0.3], [-0.95, 0.2, 0.2], k), gripN: 0.95, gripP: 0.2 }
     }
     case 'fridge': {
       // the right hand holds the door, the left reaches in and back

@@ -6,7 +6,7 @@ import * as THREE from 'three'
  */
 
 const W = 0.42
-const [TOP, FOOT] = [-0.36, 0.99]
+const [TOP, FOOT] = [-0.36, 1.01]
 const NX = 26
 const NZ = 40
 
@@ -20,9 +20,9 @@ const edge = (v: number) => {
 function height(x: number, z: number) {
   const a = Math.abs(x)
   // The trunk, two legs, the feet standing up at the end
-  const trunk = 0.2 * Math.exp(-((a / 0.24) ** 4)) * edge((0.5 - z) / 0.62)
-  const legs = 0.145 * (bump(a, 0.095, 0.085) + 0.35 * bump(a, 0, 0.09)) * edge((z + 0.1) / 0.3)
-  const feet = 0.09 * bump(z, 0.8, 0.09) * bump(a, 0.09, 0.09)
+  const trunk = 0.226 * Math.exp(-((a / 0.25) ** 4)) * edge((0.5 - z) / 0.62)
+  const legs = 0.166 * Math.min(1, bump(a, 0.1, 0.105) + 0.3 * bump(a, 0, 0.09)) * edge((z + 0.1) / 0.3)
+  const feet = 0.125 * bump(z, 0.87, 0.12) * bump(a, 0.09, 0.1)
   const folds = 0.006 * Math.sin(x * 26 + z * 9) * Math.sin(z * 17 - x * 7) + 0.004 * Math.sin(z * 41 + x * 19)
   return 0.03 + Math.max(trunk, legs) + feet + folds
 }

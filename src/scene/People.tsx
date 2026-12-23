@@ -25,7 +25,7 @@ import { usePeoplePlan } from './peoplePlan'
  * People in the home (logic in model/people.ts): one person per spot of the plan; when the spot changes they walk through
  * the doors and, on arrival, sit, lie down or stand. In view mode and when enabled (useView.people). Six person slots are
  * always drawn: slot i is person i of the household (Layout.household with Home Assistant's people in it, model/persons.ts:
- * their look by gender and their name above the head), guests after them; visibility and position are set every frame
+ * their look by gender and age and their name above the head), guests after them; visibility and position are set every frame
  * through refs (no React state). Clicks pass through. Someone who comes home enters through the front door, someone who
  * leaves walks out of it (or to the stairs when they are on another floor) and is gone there.
  * Motion: they speed up when walking and slow down in bends and on arrival, the body turns smoothly toward the heading
