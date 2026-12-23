@@ -169,11 +169,14 @@ const lastCall = async () => (await calls()).at(-1)
 const selected = () => p.evaluate(() => window.__homescape.getState().layout.selection?.id ?? null)
 const select = (id) => p.evaluate((x) => window.__homescape.select(x ? { type: 'item', id: x } : null), id)
 const idle = (min) => p.evaluate((m) => window.__homescape.idle(m), min)
+/** Changes a state and waits until it is on the screen: the readings of a home are gathered for a moment (src/ha/gather.ts) */
 const change = (id, state, attributes) =>
   p.evaluate(
-    ([id, state, attributes]) => {
-      const e = window.__homescape.entity(id)
-      return window.__homescape.fakeEntity({ ...e, state, attributes: { ...e.attributes, ...attributes }, last_changed: new Date().toISOString() })
+    async ([id, state, attributes]) => {
+      const H = window.__homescape
+      const e = H.entity(id)
+      await H.fakeEntity({ ...e, state, attributes: { ...e.attributes, ...attributes }, last_changed: new Date().toISOString() })
+      for (let i = 0; H.entity(id) === e && i < 100; i++) await new Promise((r) => setTimeout(r, 20))
     },
     [id, state, attributes ?? {}],
   )

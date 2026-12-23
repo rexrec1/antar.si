@@ -107,7 +107,14 @@ const until = async (test, ms = 12000) => {
     await p.waitForTimeout(100)
   }
 }
-const set = (e) => p.evaluate((e) => window.__homescape.fakeEntity(e), e)
+/** Changes an entity and waits until it is on the screen: the readings of a home are gathered for a moment (src/ha/gather.ts) */
+const set = (e) =>
+  p.evaluate(async (e) => {
+    const H = window.__homescape
+    const was = H.entity(e.entity_id)
+    await H.fakeEntity(e)
+    for (let i = 0; H.entity(e.entity_id) === was && i < 100; i++) await new Promise((r) => setTimeout(r, 20))
+  }, e)
 const slots = (v) => v.persons.map((q) => q.slot).join()
 const household = () => p.evaluate(() => window.__homescape.getState().layout.layout.household ?? null)
 

@@ -46,7 +46,14 @@ const made = async (act, ms = 4000) => {
 }
 const select = (id, type = 'item') => p.evaluate(([type, id]) => window.__homescape.select(id ? { type, id } : null), [type, id])
 const selection = () => p.evaluate(() => window.__homescape.getState().layout.selection)
-const entity = (e) => p.evaluate((x) => window.__homescape.fakeEntity({ ...window.__homescape.entity(x.entity_id), ...x, last_changed: new Date().toISOString() }), e)
+/** Changes an entity and waits until it is on the screen: the readings of a home are gathered for a moment (src/ha/gather.ts) */
+const entity = (e) =>
+  p.evaluate(async (x) => {
+    const H = window.__homescape
+    const was = H.entity(x.entity_id)
+    await H.fakeEntity({ ...was, ...x, last_changed: new Date().toISOString() })
+    for (let i = 0; H.entity(x.entity_id) === was && i < 100; i++) await new Promise((r) => setTimeout(r, 20))
+  }, e)
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 /** Presses and holds */
 const hold = async (sel, ms) => {
