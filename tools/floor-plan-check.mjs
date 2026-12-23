@@ -16,6 +16,14 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsa
 const SLOW = 120_000
 /** For what has to come: on a busy computer it comes late, and only a failure waits this long */
 const PATIENT = 45_000
+/** Asks until the answer is right, or for as long as PATIENT; gives the last answer */
+const until = async (ask, right) => {
+  for (const end = Date.now() + PATIENT; ; ) {
+    const answer = await ask()
+    if (right(answer) || Date.now() > end) return answer
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+}
 const newContext = browser.newContext.bind(browser)
 browser.newContext = async (options) => {
   const context = await newContext(options)
@@ -2658,9 +2666,9 @@ const removeButton = tabG.locator('[data-remove-reference]')
 await removeButton.click()
 const stillThere = await tabG.locator('[data-reference-plan] [data-guide-step]').count() > 0
 await removeButton.click()
-await tabG.waitForTimeout(1300)
-const afterRemove = await records(tabG)
-report(stillThere && !afterRemove.some((record) => record.key === draftKey) && afterRemove.some((record) => record.key.startsWith('kept:')), 'removing a floor plan takes two clicks and leaves the kept copies alone')
+const hasDraft = (all) => all.some((record) => record.key === draftKey)
+const afterRemove = await until(() => records(tabG), (all) => !hasDraft(all))
+report(stillThere && !hasDraft(afterRemove) && afterRemove.some((record) => record.key.startsWith('kept:')), 'removing a floor plan takes two clicks and leaves the kept copies alone')
 report(afterRemove.filter((record) => record.key.startsWith('removed:')).length === 1, 'a removed floor plan stays as a copy')
 const copies = afterRemove.length
 await tabG.locator('[data-other-drafts] summary').click()
@@ -2669,9 +2677,8 @@ await tabG.locator('[data-other-drafts] [role="alert"], [data-reference-plan] [d
 const opened = tabG.locator('[data-reference-plan] [data-guide-step]')
 if (!await opened.count()) await tabG.locator('[data-other-drafts] [data-draft-open]').nth(1).click()
 await opened.first().waitFor()
-await tabG.waitForTimeout(1300)
-const afterOpen = await records(tabG)
-report(afterOpen.length === copies && afterOpen.some((record) => record.key === draftKey), 'a kept copy can be opened on this floor and becomes its draft')
+const afterOpen = await until(() => records(tabG), (all) => all.length === copies && hasDraft(all))
+report(afterOpen.length === copies && hasDraft(afterOpen), 'a kept copy can be opened on this floor and becomes its draft')
 
 // Replacing: the old plan stays as a copy, unless the new file cannot be opened
 {
@@ -2714,8 +2721,8 @@ report(afterOpen.length === copies && afterOpen.some((record) => record.key === 
   const asksAgain = await tabG.locator('[data-remove-reference="no-copy"]').waitFor({ timeout: PATIENT }).then(() => true, () => false)
   const stillOpen = await planName(tabG) === 'plan-6.png'
   await tabG.locator('[data-remove-reference="no-copy"]').click()
-  await tabG.waitForTimeout(1300)
-  report(asksAgain && stillOpen && await planName(tabG) === undefined && !(await records(tabG)).some((record) => record.key === draftKey), 'removing without a copy needs another decision')
+  const left = await until(() => records(tabG), (all) => !hasDraft(all))
+  report(asksAgain && stillOpen && await planName(tabG) === undefined && !hasDraft(left), 'removing without a copy needs another decision')
 }
 await context.close()
 
@@ -2750,8 +2757,10 @@ await context.close()
     if (!await tab.locator('#reference-width').isVisible()) await tab.locator('[data-image-next], [data-guide-step="scale"]').first().click()
     await tab.locator('#reference-width').fill(value)
     await tab.locator('#reference-width').press('Enter')
-    await tab.waitForTimeout(1300)
+    await until(() => stored(tab), (state) => state.drafts.some((draft) => draft.width === parseFloat(value)))
   }
+  const shape = (state) => `${state.drafts.map((draft) => draft.key.split(':')[0] === 'removed' ? 'copy' : 'draft').join('+')} ${state.images.length}`
+  const storedAs = (tab, wanted) => until(() => stored(tab), (state) => shape(state) === wanted)
   const context = await browser.newContext({ locale: 'en-GB' })
   await context.addInitScript(() => {
     // How often an image was written
@@ -2767,7 +2776,7 @@ await context.close()
   })
   const tab = await open(context)
   await tab.getByLabel('Upload reference image').setInputFiles(png)
-  await tab.waitForTimeout(1300)
+  await storedAs(tab, 'draft 1')
   for (const width of ['11 m', '12 m', '13 m']) await setWidth(tab, width)
   const first = await stored(tab), writes = await tab.evaluate(() => window.imageWrites)
   await tab.reload()
@@ -2781,30 +2790,26 @@ await context.close()
   // A copy shares the image; it goes with the last one that uses it
   await tab.locator('[data-remove-reference]').click()
   await tab.locator('[data-remove-reference]').click()
-  await tab.waitForTimeout(1500)
-  const removed = await stored(tab)
+  const removed = await storedAs(tab, 'copy 1')
   await tab.locator('[data-other-drafts] summary').click()
   await tab.locator('[data-draft-open]').click()
-  await tab.waitForTimeout(1500)
-  const back = await stored(tab)
+  const back = await storedAs(tab, 'draft 1')
   await tab.locator('[data-remove-reference]').click()
   await tab.locator('[data-remove-reference]').click()
-  await tab.waitForTimeout(1500)
+  await storedAs(tab, 'copy 1')
   if (!await tab.locator('[data-draft-delete]').isVisible()) await tab.locator('[data-other-drafts] summary').click()
   await tab.locator('[data-draft-delete]').click()
   await tab.locator('[data-draft-delete]').click()
-  await tab.waitForTimeout(800)
-  const gone = await stored(tab)
-  const shape = (state) => `${state.drafts.map((draft) => draft.key.split(':')[0] === 'removed' ? 'copy' : 'draft').join('+')} ${state.images.length}`
+  const gone = await storedAs(tab, ' 0')
   report(shape(removed) === 'copy 1' && removed.images.join() === first.images.join() && shape(back) === 'draft 1' && back.images.join() === first.images.join() && shape(gone) === ' 0', `copies share the image, and it is deleted with the last of them (${shape(removed)}; ${shape(back)};${shape(gone)})`)
   // The sixth copy pushes out the oldest one with its image
   for (let round = 0; round < 6; round++) {
     await tab.getByLabel('Upload reference image').setInputFiles({ ...png, name: `copy-${round}.png` })
     await tab.locator('[data-image-next]').waitFor()
-    await tab.waitForTimeout(1100)
+    await until(() => stored(tab), (state) => state.drafts.some((draft) => !draft.key.startsWith('removed:')))
     await tab.locator('[data-remove-reference]').click()
     await tab.locator('[data-remove-reference]').click()
-    await tab.waitForTimeout(1300)
+    await until(() => stored(tab), (state) => state.drafts.every((draft) => draft.key.startsWith('removed:')))
   }
   const many = await stored(tab)
   report(many.drafts.length === 5 && many.images.length === 5 && many.drafts.every((draft) => many.images.includes(draft.image)) && !many.drafts.some((draft) => draft.name === 'copy-0.png'), `old copies leave no images behind (${many.drafts.length} copies, ${many.images.length} images)`)
@@ -3135,7 +3140,6 @@ for (const granted of [false, true]) {
   await tab.locator('[data-reference-plan] [data-replace-plan]').getByRole('button', { name: 'Cancel' }).click()
 
   // The sample, after removing this plan
-  await tab.waitForTimeout(1200)
   await tab.locator('[data-remove-reference]').click()
   await tab.locator('[data-remove-reference]').click()
   await tab.locator('[data-plan-help] summary').click()
