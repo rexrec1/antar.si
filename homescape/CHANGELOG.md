@@ -50,7 +50,8 @@
   few times a second, only what really changed is drawn again, and a press on the doorbell that lasts an instant still gets
   through.
 - **Always up to date**: a tablet that stays open notices by itself what you add, rename, move to another area or hide in Home
-  Assistant. After a restart of Home Assistant the forecast goes on, and a live camera starts again. A camera that turns stops
+  Assistant. After a restart of Home Assistant the forecast goes on, and a live camera starts again. When Android took the
+  graphics away while the tablet slept, the 3D home is drawn again by itself; it used to stay dark. A camera that turns stops
   wherever you lift the finger.
 - **People in the 3D home** no longer sit down in front of a television that is off because its power meter says something, nor
   walk to a washing machine every time its meter counts.

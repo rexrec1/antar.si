@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { t } from '@/i18n'
+import { KEPT } from '../graphicsLoss'
 import { Glow, useAmbient, useEased, useLitMaterial, useWaterClock } from './effects'
 import { C, shadeOf, STREET_LAMP_AUTO } from './palette'
 import { PergolaVine } from './plants'
@@ -115,7 +116,7 @@ function canvasTexture(key: string, w: number, h: number, draw: (g: CanvasRender
     const c = document.createElement('canvas')
     c.width = w
     c.height = h
-    draw(c.getContext('2d')!)
+    draw(c.getContext('2d', KEPT)!)
     const tex = new THREE.CanvasTexture(c)
     tex.colorSpace = THREE.SRGBColorSpace
     tex.anisotropy = 4

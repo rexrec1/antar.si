@@ -35,6 +35,7 @@ import { isWeak, STEPS, useAuto } from './quality'
 import { QualityWatch } from './QualityWatch'
 import { LabelProjector } from './LabelProjector'
 import { Ghost } from './Ghost'
+import { loadAgain, watchGraphics } from './graphicsLoss'
 import { AMBIENT_FPS, ambientActive, ambientCount, markShadows, slowAmbientActive, registerInvalidate, sceneRef, takeShadowFrame } from './frame'
 import { perf } from './perf'
 import { AlarmFlash } from './AlarmFlash'
@@ -857,6 +858,10 @@ function ClockKeeper() {
   return null
 }
 
+/** Graphics taken away twice within this time (ms), and so many times in all */
+const AGAIN = 3 * 60_000
+const MOST = 8
+
 export default function Scene() {
   const plan = useView((s) => s.plan)
   const lite = useView((s) => s.lite)
@@ -867,6 +872,19 @@ export default function Scene() {
   // Standard: at most 1.5x instead of 2x on Retina screens nearly halves the pixel count, the difference is hard to see
   const most = quality === 'high' ? 2 : quality === 'auto' && step != null ? (STEPS[step] ?? 1) : 1.5
   const dpr: [number, number] = CAPTURE ? [2, 2] : lite ? [1, 1] : [Math.min(1, most), most]
+  // The graphics memory was taken away and is back (scene/graphicsLoss.ts): the scene is built again
+  const [round, setRound] = useState(0)
+  const lost = useRef({ at: -AGAIN, times: 0 })
+  const back = () => {
+    const l = lost.current
+    const now = performance.now()
+    // Again after a short time: the device has too little of it for this picture
+    if (useView.getState().quality === 'auto' && now - l.at < AGAIN) useAuto.getState().setStep(Math.min(STEPS.length, (useAuto.getState().step ?? 1) + 2))
+    l.at = now
+    l.times += 1
+    // The shapes all scenes share still know the ones before, which takes some memory: once in a while the page starts anew
+    if (l.times < MOST || useLayout.getState().mode !== 'view' || !loadAgain()) setRound((n) => n + 1)
+  }
   // Under the clock of a wall tablet (ui/Saver.tsx) nothing is drawn; the home is up to date again before the clock is gone
   const resting = useResting()
   useEffect(() => {
@@ -878,7 +896,7 @@ export default function Scene() {
   return (
     <Canvas
       // Lite mode changes the shadow setting, so the canvas is rebuilt (materials are recompiled).
-      key={lite ? 'lite' : 'full'}
+      key={`${lite ? 'lite' : 'full'} ${round}`}
       frameloop={resting ? 'never' : 'demand'}
       shadows={lite ? false : 'percentage'}
       dpr={dpr}
@@ -888,6 +906,7 @@ export default function Scene() {
         gl.toneMapping = THREE.NeutralToneMapping
         gl.toneMappingExposure = 1
         setEvents({ filter: onlyShown })
+        watchGraphics(gl.domElement, back)
       }}
     >
       <ClockKeeper />

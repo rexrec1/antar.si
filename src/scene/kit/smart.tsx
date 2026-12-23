@@ -6,6 +6,7 @@ import { currentLang, formatNumber } from '@/i18n'
 import { batteryFlow } from '@/model/energy'
 import { WALL_H } from '@/model/geometry'
 import { markShadows } from '../frame'
+import { KEPT } from '../graphicsLoss'
 import { entitiesOf, isUp, planeG, useLine } from './common'
 import { Airflow, Glow, Mist, MusicNotes, Ripple, Spin, useAmbient, useEased, useLitMaterial } from './effects'
 import { Fire } from './fire'
@@ -87,7 +88,7 @@ function textTexture(key: string, w: number, h: number, draw: (g: CanvasRenderin
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
-  draw(c.getContext('2d')!)
+  draw(c.getContext('2d', KEPT)!)
   t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
   t.anisotropy = 4
@@ -258,7 +259,7 @@ function perforated() {
   if (perfTex) return perfTex
   const c = document.createElement('canvas')
   c.width = c.height = 128
-  const g = c.getContext('2d')!
+  const g = c.getContext('2d', KEPT)!
   g.fillStyle = '#ffffff'
   g.fillRect(0, 0, 128, 128)
   g.fillStyle = 'rgba(40, 44, 64, 0.5)'
@@ -961,7 +962,7 @@ function dashboardTexture() {
   const c = document.createElement('canvas')
   c.width = W
   c.height = H
-  const g = c.getContext('2d')!
+  const g = c.getContext('2d', KEPT)!
   g.fillStyle = '#10152e'
   g.fillRect(0, 0, W, H)
   const tile = (x: number, y: number, w: number, h: number, fill: string) => {

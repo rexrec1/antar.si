@@ -13,6 +13,7 @@ import type { Activity } from '@/model/people'
 import type { Item, Level } from '@/model/types'
 import { type StreetKinds, useView } from './camera'
 import { markShadows } from './frame'
+import { KEPT } from './graphicsLoss'
 import { Human } from './Human'
 import { animateHuman, type AnimState, type HumanRefs } from './humanAnim'
 import type { Look } from './humanModel'
@@ -196,7 +197,7 @@ function beamTexture() {
   const c = document.createElement('canvas')
   c.width = 64
   c.height = 128
-  const g = c.getContext('2d')!
+  const g = c.getContext('2d', KEPT)!
   const img = g.createImageData(64, 128)
   for (let y = 0; y < 128; y++)
     for (let x = 0; x < 64; x++) {

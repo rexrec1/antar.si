@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { FloorMaterial } from '@/model/types'
+import { KEPT } from '../graphicsLoss'
 
 /* All textures are drawn on a 2D canvas at runtime; no files are loaded. */
 
@@ -8,7 +9,7 @@ const cache = new Map<string, THREE.CanvasTexture>()
 function canvas(size: number) {
   const c = document.createElement('canvas')
   c.width = c.height = size
-  return [c, c.getContext('2d')!] as const
+  return [c, c.getContext('2d', KEPT)!] as const
 }
 
 function base(key: string, draw: (g: CanvasRenderingContext2D, size: number) => void, size = 256) {
@@ -115,7 +116,7 @@ export function markedFloor(kind: FloorMaterial, w: number, d: number, flow: 'x'
     const c = document.createElement('canvas')
     c.width = alongX ? P : A
     c.height = alongX ? A : P
-    const g = c.getContext('2d')!
+    const g = c.getContext('2d', KEPT)!
     // With the long side on z the lengthwise axis is the canvas vertical: the drawing turns 90° (x' -> down, y' -> left)
     if (!alongX) {
       g.translate(A, 0)
@@ -426,7 +427,7 @@ export function rugTexture(shape: string, color: string, w: number, d: number) {
   const c = document.createElement('canvas')
   c.width = W
   c.height = H
-  const g = c.getContext('2d')!
+  const g = c.getContext('2d', KEPT)!
   const m = W / Math.max(0.1, w)
   let seed = 11
   const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280

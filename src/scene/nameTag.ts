@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { kick } from './frame'
+import { KEPT } from './graphicsLoss'
 
 /*
  * Name tags above the people and pets (scene/People.tsx, scene/Pets.tsx): a small dark pill with the name in white, for
@@ -13,7 +14,7 @@ const H = 64
 
 function draw(name: string, photo: HTMLImageElement | null) {
   const cv = document.createElement('canvas')
-  const g = cv.getContext('2d')!
+  const g = cv.getContext('2d', KEPT)!
   g.font = FONT
   const text = name.length > 24 ? `${name.slice(0, 23)}…` : name
   // The photo's circle at the start of the pill

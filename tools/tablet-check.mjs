@@ -947,6 +947,43 @@ const stored = (key) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 
   await size(1280, 800)
 }
 
+// --- Android takes the graphics memory away from a page that slept, and gives it back: the home is drawn again by itself ---
+{
+  await p.evaluate(async () => {
+    const c = document.querySelector('canvas')
+    const memory = c.getContext('webgl2').getExtension('WEBGL_lose_context')
+    c.dataset.before = '1'
+    document.body.dataset.ready = ''
+    memory.loseContext()
+    await new Promise((r) => setTimeout(r, 500))
+    memory.restoreContext()
+  })
+  const again = await until(() => p.evaluate(() => document.body.dataset.ready === '1' && document.querySelectorAll('canvas:not([data-before])').length > 0 && !document.querySelector('canvas[data-before]')), 60000)
+  ok(again, 'Its graphics taken away and given back, the home is drawn again by itself')
+  const calls = await p.evaluate(async () => {
+    const { watchGraphics } = await import('/src/scene/graphicsLoss.ts')
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+    const c = document.body.appendChild(document.createElement('canvas'))
+    const done = { back: 0, loaded: 0 }
+    watchGraphics(c, () => (done.back += 1), 80, () => (done.loaded += 1))
+    const say = (type) => c.dispatchEvent(new Event(type))
+    say('webglcontextlost')
+    await wait(20)
+    say('webglcontextrestored')
+    await wait(200)
+    const soon = { ...done }
+    say('webglcontextlost')
+    await wait(300)
+    const never = { ...done }
+    c.remove()
+    say('webglcontextlost')
+    await wait(200)
+    return { soon, never, removed: done }
+  })
+  const is = (x, back, loaded) => x.back === back && x.loaded === loaded
+  ok(is(calls.soon, 1, 0) && is(calls.never, 1, 1) && is(calls.removed, 1, 1), `When they do not come back the page is loaded again; a scene that is taken down loses nothing (${JSON.stringify(calls)})`)
+}
+
 ok(errors.length === 0, `No page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`)
 console.log(`\n${failures ? `${failures} checks failed` : 'All checks passed'}`)
 await b.close()

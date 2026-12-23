@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Rect } from '@/model/types'
+import { KEPT } from '../graphicsLoss'
 
 /*
  * Road markings as a road network. Painting each road piece on its own made the arms of L and T roads cut across each
@@ -322,7 +323,7 @@ export function roadTexture(own: Rect[], pieces: NetPiece[]): RoadTexture {
   const c = document.createElement('canvas')
   c.width = Math.max(4, Math.round(w * mpx))
   c.height = Math.max(4, Math.round(d * mpx))
-  const g = c.getContext('2d')!
+  const g = c.getContext('2d', KEPT)!
   g.fillStyle = ASPHALT
   g.fillRect(0, 0, c.width, c.height)
   // Grain (seeded)

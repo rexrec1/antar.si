@@ -10,6 +10,7 @@ import { islandParts, SINK_W, SLOT_W } from '@/model/counter'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { isSectional, sectionalArm, SOFA_D, sofaSeats } from '@/model/sofa'
 import { markShadows } from '../frame'
+import { KEPT } from '../graphicsLoss'
 import { Glow, Mist, StripGlow, useEased, useLitMaterial, Wash } from './effects'
 import { BOOK_COLORS, C, shadeOf } from './palette'
 import { bladeLeaves, leafCloud, Leaves } from './foliage'
@@ -406,7 +407,7 @@ function doormatTexture(kind: string, color: string, w: number, d: number) {
   const c = document.createElement('canvas')
   c.width = Math.max(32, Math.round(w * P))
   c.height = Math.max(32, Math.round(d * P))
-  const g = c.getContext('2d')!
+  const g = c.getContext('2d', KEPT)!
   const W = c.width
   const H = c.height
   let k = 11

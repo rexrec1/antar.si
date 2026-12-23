@@ -44,6 +44,7 @@ import { useQuick } from '@/ui/quickState'
 import { clickSlop, pointerKind, useView } from './camera'
 import { fpsDebug } from './FpsControls'
 import { ambientEnter, ambientLeave } from './frame'
+import { KEPT } from './graphicsLoss'
 import { useAmbient } from './kit/effects'
 import { peopleDebug } from './People'
 import { PetBody } from './PetBody'
@@ -98,7 +99,7 @@ function bubbleTexture(text: string, hearts: boolean, sleep = false) {
   const cv = document.createElement('canvas')
   cv.width = W
   cv.height = H
-  const g = cv.getContext('2d')!
+  const g = cv.getContext('2d', KEPT)!
   if (sleep) {
     g.fillStyle = '#8f7cff'
     g.font = `800 64px "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif`
