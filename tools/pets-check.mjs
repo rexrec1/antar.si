@@ -403,18 +403,23 @@ for (const kind of ['dog', 'birds', 'cat']) {
 // --- Performance: while asleep they do not ask for frames themselves (only the slow ambient rate), draw cost ---
 {
   await p.evaluate(() => window.__homescape.pets().then((d) => d.setHour(2)))
-  // On a slow computer the way to bed takes its time
-  for (const end = Date.now() + 90_000; Date.now() < end; ) {
-    await p.waitForTimeout(500)
-    const d = await pets()
-    if (d.ambient === 'slow' && d.pets.every((q) => q.action === 'sleep' && !q.moving)) break
+  // One of them may get up in between (a sip of water, another place to sleep): then it is measured again
+  let b0, f0, f1, d
+  for (let i = 0; i < 4; i++) {
+    // On a slow computer the way to bed takes its time
+    for (const end = Date.now() + 90_000; Date.now() < end; ) {
+      await p.waitForTimeout(500)
+      d = await pets()
+      if (d.ambient === 'slow' && d.pets.every((q) => q.action === 'sleep' && !q.moving)) break
+    }
+    await p.waitForTimeout(2500)
+    b0 = (await pets()).busy
+    f0 = await perfOf()
+    await p.waitForTimeout(4000)
+    f1 = await perfOf()
+    d = await pets()
+    if (d.ambient === 'slow') break
   }
-  await p.waitForTimeout(2500)
-  const b0 = (await pets()).busy
-  const f0 = await perfOf()
-  await p.waitForTimeout(4000)
-  const f1 = await perfOf()
-  const d = await pets()
   const fps = (f1.frames - f0.frames) / 4
   console.log(`INFO  idle (pets asleep, including people and other ambient animations) ${fps.toFixed(1)} frames/s; draw calls ${f1.calls} (${before.calls} at startup without pets), triangles ${f1.triangles} (${before.triangles})`)
   ok(d.busy - b0 === 0 && d.ambient === 'slow', `While asleep the pets do not ask for a frame on every frame (${d.busy - b0} frames), ambient rate ${d.ambient} (half rate)`)
