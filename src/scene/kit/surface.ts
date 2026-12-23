@@ -45,13 +45,14 @@ export type Finish = keyof typeof FINISH
 
 /*
  * The outside of the house: a wall piece's seed (aSurf.w) says which of its faces looks outwards, whether the cladding of
- * the entrance covers it, and how its two ends are cut. The outer face is drawn as the facade (Layout.look,
+ * the entrance covers it, how its two ends are cut, and whether it is a sleeve: open above and below, where other walls
+ * reach into it. The outer face is drawn as the facade (Layout.look,
  * model/houseLook.ts), the others as the room's wall.
  */
 export const OUTER_SIDE = { back: 0, front: 1, left: 2, right: 3 } as const
 /** The end of a wall piece: straight, or cut at 45 degrees where it meets the next wall at an outer corner or at one that points into the room */
 export type WallEnd = 0 | 1 | 2
-export const outerSeed = (side: keyof typeof OUTER_SIDE, accent: boolean, start: WallEnd, end: WallEnd) => 2 + OUTER_SIDE[side] + (accent ? 4 : 0) + 8 * (start + 3 * end)
+export const outerSeed = (side: keyof typeof OUTER_SIDE, accent: boolean, start: WallEnd, end: WallEnd, sleeve = false) => 2 + OUTER_SIDE[side] + (accent ? 4 : 0) + 8 * (start + 3 * end) + (sleeve ? 72 : 0)
 const ACCENT = { none: 0, wood: 1, stone: 2, panel: 3 } as const
 const facade = {
   sfFacade: { value: new THREE.Color('#f1efea') },
@@ -83,7 +84,8 @@ export const facadeUniforms = facade
  * Vertex function for the pieces of outer walls (seed in aSurf.w, outerSeed). bFace: 1 on a top face, 2 on the face that
  * looks outwards. bEnd: 1 on the two ends. bCut: how far this corner of the box moves, so that two walls meet at a corner of
  * the house like the sides of a picture frame: none of their faces lies in the other's plane or runs into it. bGone: 1 on
- * those slanted ends while no wall is cut (sfWhole): nobody sees them then, except for single pixels along the corner.
+ * those slanted ends while no wall is cut (sfWhole): nobody sees them then, except for single pixels along the corner. A
+ * sleeve never has a top and a bottom.
  */
 export const WALL_GLSL = /* glsl */ `
 uniform float sfWhole;
@@ -95,6 +97,10 @@ void wallPart( inout vec3 n ) {
   bFace = step( 0.5, normal.y );
   if ( aSurf.w < 1.5 ) return;
   float k = aSurf.w - 2.0;
+  if ( k > 71.5 ) {
+    k -= 72.0;
+    if ( abs( normal.y ) > 0.5 ) bGone = 1.0;
+  }
   float side = mod( k, 4.0 );
   float ends = floor( k / 8.0 + 0.01 );
   bool alongX = side < 1.5;
@@ -692,11 +698,18 @@ export function floorMaterial(floor: FloorMaterial): THREE.MeshStandardMaterial 
 }
 
 /** Slab of a floor part; the top face's uv are meters from the origin (the room's corner), so parts continue each other's pattern and it moves with the room */
+const LAP = 0.0006
 export function floorSlab(rect: Rect, ox: number, oz: number, thick = 0.12) {
   const g = new THREE.BoxGeometry(rect.w, thick, rect.d)
   const pos = g.attributes.position as THREE.BufferAttribute
   const uv = g.attributes.uv as THREE.BufferAttribute
-  // Box faces: +x, -x, +y, -y, +z, -z with 4 vertices each
-  for (let i = 8; i < 12; i++) uv.setXY(i, pos.getX(i) + rect.x + rect.w / 2 - ox, pos.getZ(i) + rect.z + rect.d / 2 - oz)
+  // Box faces: +x, -x, +y, -y, +z, -z with 4 vertices each. The top laps over its neighbor by a hair and the sides end just
+  // below it: in one plane with the neighbor's top they would show as a dotted line
+  for (let i = 0; i < 24; i++) if ((i < 8 || i > 15) && pos.getY(i) > 0) pos.setY(i, pos.getY(i) - 0.002)
+  for (let i = 8; i < 12; i++) {
+    pos.setX(i, pos.getX(i) + Math.sign(pos.getX(i)) * LAP)
+    pos.setZ(i, pos.getZ(i) + Math.sign(pos.getZ(i)) * LAP)
+    uv.setXY(i, pos.getX(i) + rect.x + rect.w / 2 - ox, pos.getZ(i) + rect.z + rect.d / 2 - oz)
+  }
   return g
 }

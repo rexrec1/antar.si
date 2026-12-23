@@ -1,9 +1,11 @@
-// README screenshots of the sample home in docs/screenshots: overview.png (the Home Assistant app page shows it too,
-// homescape/README.md), night.png, dashboard.png, cameras.png and clock.png (README.md). Run with a dev server that has no
-// HA_URL (automated browsers use the sample data anyway): `npm run media`; `npm run media -- night clock` takes only
-// these. The README video comes from `npm run promo:x` (tools/promo-x.mjs).
+// Pictures of the sample home in docs/screenshots: overview.png (the Home Assistant app page shows it too,
+// homescape/README.md), night.png, dashboard.png, cameras.png, clock.png, people.png and winter.png (README.md) and
+// social-preview.png (what a link to the demo page shows: og.png, vite.config.ts). Run with a dev server that was just
+// started and has no HA_URL (automated browsers use the sample data anyway): `npm run media`; `npm run media -- night
+// clock` takes only these. The README video comes from `npm run promo:x` (tools/promo-x.mjs).
 import { chromium } from 'playwright'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { errors, openStage } from './stage.mjs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 const DIR = 'docs/screenshots'
@@ -12,9 +14,84 @@ const wanted = (name) => !only.length || only.includes(name)
 
 mkdirSync(DIR, { recursive: true })
 const b = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
-const errors = []
 
-const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1, locale: 'en-US' })
+/** Drawn at twice the size and made smaller: thin wires, fences and roof edges stay whole lines */
+async function save(page, name) {
+  const { width, height } = page.viewportSize()
+  const scale = (await page.evaluate(() => devicePixelRatio)) / 2
+  const big = await page.screenshot()
+  const q = await b.newPage({ viewport: { width, height }, deviceScaleFactor: scale })
+  await q.setContent(`<body style="margin:0"><img src="data:image/png;base64,${big.toString('base64')}" style="display:block;width:${width}px;height:${height}px">`)
+  await q.locator('img').evaluate((img) => img.decode())
+  await q.screenshot({ path: `${DIR}/${name}.png` })
+  await q.close()
+  console.log(`${DIR}/${name}.png`)
+}
+
+/* ---------- the scene alone, on a clock that stands still ---------- */
+
+async function picture(name, options, make) {
+  if (!wanted(name)) return
+  const s = await openStage(b, { base: BASE, scale: 2.5, ...options })
+  await s.p.evaluate(() => document.body.toggleAttribute('data-bare', true))
+  await make(s)
+  await s.p.evaluate(() => window.__shadows(4))
+  for (let i = 0; i < 3; i++) await s.step()
+  await save(s.p, name)
+  await s.close()
+}
+
+// The whole family in front of the television
+await picture('people', { time: '2026-10-27T18:45:00', names: true }, async (s) => {
+  await s.quiet()
+  await s.set('person.us_james', 'home')
+  for (const id of ['light.us_office_track', 'light.us_office_desk_lamp', 'switch.us_office_monitor', 'binary_sensor.us_office_motion', 'binary_sensor.us_office_pc', 'binary_sensor.us_family_motion']) await s.set(id, 'off')
+  // Until everyone has sat down, the dog beside the table
+  await s.wait(16)
+  await s.p.evaluate(async () => {
+    const h = await window.__homescape.pets()
+    h.command(h.pets.find((x) => x.species === 'dog').id, 'sit', -3.6, 4.2)
+  })
+  for (let i = 0; i < 24; i++) {
+    await s.wait(1)
+    if (await s.p.evaluate(async () => (await window.__homescape.pets()).pets.some((x) => x.species === 'dog' && x.pose === 'sit' && Math.abs(x.x + 3.6) < 0.3))) break
+  }
+  await s.visit()
+  await s.look([-8.8, 2.15, 4.5, -4.35, 0.82, 2.4])
+  // The wall behind the camera goes down
+  for (let i = 0; i < 40; i++) await s.step(true)
+})
+
+// Snow in the evening, light in the windows
+await picture('winter', { roof: 'on' }, async (s) => {
+  await s.hook('weatherPreview', 'snow', true)
+  await s.set('valve.us_front_sprinkler', 'closed')
+  await s.pass(1)
+  await s.look([-9.5, 9.5, 29, 1.6, 2.2, 4])
+})
+
+// What a link to the project shows: the name beside the open house
+await picture('social-preview', { width: 1280, height: 640, scale: 2 }, async (s) => {
+  await s.quiet()
+  await s.wait(3)
+  await s.look([8.5, 15.5, 25, -4.4, 0, 2.2])
+  await s.p.evaluate((logo) => {
+    const e = document.createElement('div')
+    e.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:22px;padding-left:64px;color:#fff;background:linear-gradient(90deg,rgba(14,18,28,.94) 0,rgba(14,18,28,.86) 27%,rgba(14,18,28,0) 56%)'
+    e.innerHTML = `${logo.replace('<svg', '<svg style="width:112px;height:112px;border-radius:27px;box-shadow:0 14px 40px rgba(0,0,0,.45)"')}<b style="font-size:68px;line-height:1;letter-spacing:-.03em;font-weight:800">Moj dom 3D</b><p style="margin:0;width:400px;font-size:28px;line-height:1.32;letter-spacing:-.012em;font-weight:600;color:#d5dbe8">Your Home Assistant home as a live 3D dollhouse</p>`
+    document.getElementById('promo').prepend(e)
+  }, readFileSync('public/favicon.svg', 'utf8'))
+})
+
+/* ---------- with the interface, as it is ---------- */
+
+if (only.length && !only.some((name) => ['overview', 'night', 'dashboard', 'cameras', 'clock'].includes(name))) {
+  await b.close()
+  if (errors.length) console.log(`Page errors: ${errors.join(' | ')}`)
+  process.exit()
+}
+
+const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 2, locale: 'en-US' })
 p.on('pageerror', (e) => errors.push(e.message))
 await p.clock.install({ time: new Date('2026-10-27T13:00:00') })
 // The best picture, whatever this computer would choose for itself
@@ -22,10 +99,7 @@ await p.addInitScript(() => localStorage.setItem('homescape-quality', 'high'))
 await p.goto(BASE)
 await p.waitForSelector('body[data-ready="1"]')
 await p.evaluate(() => window.__homescape.loadDemo('american', true))
-const shot = async (name) => {
-  await p.screenshot({ path: `${DIR}/${name}.png` })
-  console.log(`${DIR}/${name}.png`)
-}
+const shot = (name) => save(p, name)
 const theme = (t) => p.evaluate((x) => window.__homescape.setTheme(x), t)
 await theme('day')
 // The notice "Sample home opened" goes away after 4.5 s

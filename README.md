@@ -29,8 +29,9 @@ automatically from your Home Assistant areas and devices; you shape it further d
 
 | | |
 | --- | --- |
-| ![The sample home at night: lamps light their rooms and shine out of the windows](docs/screenshots/night.png) | ![Dashboard with a card per room, security, timers and the calendar](docs/screenshots/dashboard.png) |
-| ![All cameras side by side](docs/screenshots/cameras.png) | ![The clock of a wall tablet with the weather and what needs a look](docs/screenshots/clock.png) |
+| ![The sample home at night: lamps light their rooms and shine out of the windows](docs/screenshots/night.png) | ![A family of four with their names in front of the television, the dog beside them](docs/screenshots/people.png) |
+| ![Dashboard with a card per room, security, timers and the calendar](docs/screenshots/dashboard.png) | ![All cameras side by side](docs/screenshots/cameras.png) |
+| ![The closed house in the evening: snow lies on the roof, the trees and the garden](docs/screenshots/winter.png) | ![The clock of a wall tablet with the weather and what needs a look](docs/screenshots/clock.png) |
 
 ## Features
 

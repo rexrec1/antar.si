@@ -68,6 +68,8 @@ interface Piece {
 const BASE_H = 0.14
 /** The base and the wall between two floors lap over the walls by 5 mm; this far behind their faces, in one plane both would show as a dotted line (m) */
 const BAND_BACK = 0.002
+/** The wall between two floors stands this far in front of them, open above and below (m): behind them, the dark top of the lower wall showed as a line */
+const BAND_OUT = 0.0015
 /** The pieces above and below an opening reach this far into the wall beside it: edges that only touch let single pixels of the background through */
 const LAP = 0.004
 /** The two halves of a wall between rooms reach this far over its middle (m): halves that only touch let a dotted light line through along the top */
@@ -489,8 +491,18 @@ function subTex(t: THREE.Texture, full: Rect, r: Rect) {
   return t
 }
 
-/** Floor slab of a part. Overlapping parts are raised a millimeter each so they do not z-fight. full: the whole part when split by a hole */
-function Floor({ rect, full, origin, floor, index, handlers, still, flow, road }: { rect: Rect; full?: Rect; origin: Rect; floor: Room['floor']; index: number; handlers: ThreeElements['mesh']; still: boolean; flow?: 'x' | 'z' | null; road?: RoadTexture | null }) {
+/** A part that overlaps an earlier one of its room lies a millimeter higher (they would z-fight); parts that only touch lie in one plane, or the side of the higher one would show as a line */
+function liftsOf(rects: Rect[]) {
+  const lifts: number[] = []
+  const inside = (a: number, w: number, b: number, v: number) => Math.min(a + w, b + v) - Math.max(a, b) > 0.001
+  rects.forEach((r, i) => lifts.push(Math.max(0, ...rects.slice(0, i).map((q, j) => (inside(r.x, r.w, q.x, q.w) && inside(r.z, r.d, q.z, q.d) ? lifts[j] + 1 : 0)))))
+  return lifts
+}
+
+/** The sides of a slab: seen edge on they count as lying deeper, or single pixels of them come through the floor next to them */
+const slabSide = new THREE.MeshStandardMaterial({ color: C.concrete, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 })
+/** Floor slab of a part. lift: how many parts lie under it; full: the whole part when split by a hole */
+function Floor({ rect, full, origin, floor, index, lift, handlers, still, flow, road }: { rect: Rect; full?: Rect; origin: Rect; floor: Room['floor']; index: number; lift: number; handlers: ThreeElements['mesh']; still: boolean; flow?: 'x' | 'z' | null; road?: RoadTexture | null }) {
   // Road, crosswalk and parking: a canvas texture with the markings; on a road it comes from the room's road network canvas
   // (kit/roads.ts), of which the part samples its own region. Every other floor is drawn by a shader (kit/surface.ts)
   const surface = floorMaterial(floor)
@@ -511,8 +523,8 @@ function Floor({ rect, full, origin, floor, index, handlers, still, flow, road }
   const slab = useMemo(() => floorSlab({ x: ox, z: oz, w, d }, 0, 0), [ox, oz, w, d])
   useEffect(() => () => slab.dispose(), [slab])
   const water = floor === 'water'
-  const top = (water ? WATER_Y : 0) + index * 0.001
-  const side = mat(C.concrete)
+  const top = (water ? WATER_Y : 0) + lift * 0.001
+  const side = slabSide
   return (
     <>
       <mesh position={[x + w / 2, top - 0.06, z + d / 2]} geometry={slab} receiveShadow {...handlers}>
@@ -711,13 +723,14 @@ export const RoomMesh = memo(function RoomMesh({ room, level: fixed, still: stil
     },
   }
 
+  const lifts = liftsOf(rects)
   return (
     <group>
       {rects.map((r, i) => {
         const pieces = wells.length && !road ? subtractRects(r, wells.map((w) => w.r)) : null
         if (!pieces || (pieces.length === 1 && pieces[0].w === r.w && pieces[0].d === r.d))
-          return <Floor key={i} rect={road?.rects[i] ?? r} origin={rects[0]} floor={room.floor} index={i} handlers={handlers} still={still} flow={flows[i]} road={road} />
-        return pieces.map((p, k) => <Floor key={`${i}-${k}`} rect={p} full={r} origin={rects[0]} floor={room.floor} index={i} handlers={handlers} still={still} flow={flows[i]} road={null} />)
+          return <Floor key={i} rect={road?.rects[i] ?? r} origin={rects[0]} floor={room.floor} index={i} lift={lifts[i]} handlers={handlers} still={still} flow={flows[i]} road={road} />
+        return pieces.map((p, k) => <Floor key={`${i}-${k}`} rect={p} full={r} origin={rects[0]} floor={room.floor} index={i} lift={lifts[i]} handlers={handlers} still={still} flow={flows[i]} road={null} />)
       })}
       {/* Stairwell railing (except the arrival end and edges along a wall) */}
       {wells
@@ -741,16 +754,17 @@ export const RoomMesh = memo(function RoomMesh({ room, level: fixed, still: stil
           .filter((r) => !r.interior && !(stacked && r.half))
           .map((r) => {
             const [start, end] = r.ends ?? PLAIN
-            const a0 = r.a0 - start.ext + (start.cut ? BAND_BACK : 0)
-            const a1 = r.a1 + end.ext - (end.cut ? BAND_BACK : 0)
+            const back = stacked ? -BAND_OUT : BAND_BACK
+            const a0 = r.a0 - start.ext + (start.cut ? back : 0)
+            const a1 = r.a1 + end.ext - (end.cut ? back : 0)
             const mid = (a0 + a1) / 2
             const band = stacked ? FLOOR_H - WALL_H + 0.01 : BASE_H
-            const thick = WALL_T - 2 * BAND_BACK
+            const thick = WALL_T - 2 * back
             return (
               <mesh
                 key={`b${r.side}${r.line.toFixed(3)}${r.a0.toFixed(3)}${start.cut}${end.cut}`}
                 ref={batch?.add}
-                userData={{ seed: outerSeed(r.side, false, start.cut, end.cut) }}
+                userData={{ seed: outerSeed(r.side, false, start.cut, end.cut, stacked) }}
                 geometry={unitBox}
                 material={mat(C.wall)}
                 position={r.horizontal ? [mid, -band / 2 + 0.005, r.line] : [r.line, -band / 2 + 0.005, mid]}

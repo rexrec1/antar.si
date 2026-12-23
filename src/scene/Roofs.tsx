@@ -265,7 +265,7 @@ export function Roofs() {
       if (k > 0.5) covered = true
     }
     // The eaves shade the top of the walls below them: those of the top floor
-    setEaves(style === 'concrete' ? 0 : ease(a), (Math.max(e0, ...entries.map((en) => en.elevation)) - e0) * FLOOR_H - 0.1)
+    setEaves(style === 'concrete' ? 0 : ease(a), (Math.max(e0, ...entries.map((en) => en.elevation)) - e0) * FLOOR_H + 1)
     const snow = Math.round(weatherLight.snow * 200) / 200
     if (snowShown.current?.entries !== entries || snowShown.current.snow !== snow) {
       snowShown.current = { entries, snow }

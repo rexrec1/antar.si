@@ -1400,7 +1400,8 @@ function HingedDoor({ v }: P) {
       <group ref={tall}>
         <Box size={[0.07, 2.2, 0.13]} position={[-width / 2 - 0.005, 1.1, EDGE_Z]} color={frame} />
         <Box size={[0.07, 2.2, 0.13]} position={[width / 2 + 0.005, 1.1, EDGE_Z]} color={frame} />
-        <Box size={[width + 0.08, 0.07, 0.13]} position={[0, 2.185, EDGE_Z]} color={frame} />
+        {/* From the top of the leaf to the top of the opening: no gap to look through */}
+        <Box size={[width + 0.08, 0.103, 0.13]} position={[0, 2.1845, EDGE_Z]} color={frame} />
         <Mirror x={v.hingeRight} z={v.swingOut}>
           <group ref={leaf} position={[-half, 0, LEAF_Z]}>
             {front ? (

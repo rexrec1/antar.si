@@ -45,6 +45,13 @@ const SHARE_NEAR = 0.24
 const SHARE_FAR = 0.19
 const _at = new THREE.Vector3()
 
+/** A body takes on a shape; until it has one there is nothing to see */
+function wear(mesh: THREE.Mesh, shape: THREE.BufferGeometry) {
+  if (mesh.geometry === shape) return
+  mesh.geometry = shape
+  mesh.visible = true
+}
+
 export const Human = memo(function Human({ look, register }: { look: Look; register: (r: HumanRefs | null) => void }) {
   const rig = useMemo(() => makeRig(look), [look])
   const props = propParts()
@@ -86,9 +93,7 @@ export const Human = memo(function Human({ look, register }: { look: Look; regis
     if (share > SHARE_NEAR) near.current = true
     else if (share < SHARE_FAR) near.current = false
     const shape = (near.current && humanShape(look, false, invalidate)) || humanShape(look, true, invalidate)
-    if (!shape || rig.mesh.geometry === shape) return
-    rig.mesh.geometry = shape
-    rig.mesh.visible = true
+    if (shape) wear(rig.mesh, shape)
   })
 
   return (
