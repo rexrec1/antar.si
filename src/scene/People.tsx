@@ -16,7 +16,7 @@ import { seenFromAbove } from './enterRoom'
 import { markShadows } from './frame'
 import { Human } from './Human'
 import { animateHuman, type HumanRefs } from './humanAnim'
-import { residentLooks, type Look } from './humanModel'
+import { residentLooks, type Look, type Person } from './humanLook'
 import { useAmbient } from './kit/effects'
 import { nameTagMaterial, placeNameTag } from './nameTag'
 import { usePeoplePlan } from './peoplePlan'
@@ -143,8 +143,8 @@ function newWalker(s: Spot, start: { x: number; z: number }, seated: boolean, i:
   return w
 }
 
-/** One person's motion for this frame; true while moving or transitioning. */
-function step(w: Walker, dt: number, t: number): boolean {
+/** One person's motion for this frame (`size`: how large they are, for their steps); true while moving or transitioning. */
+function step(w: Walker, dt: number, t: number, size: number): boolean {
   const T = w.target
   const seated = w.sit > 0.001 || w.lie > 0.001
   const leaving = seated && (w.path.length > 0 || !w.seat || Math.abs(w.seat.x - T.x) > 0.01 || Math.abs(w.seat.z - T.z) > 0.01)
@@ -181,7 +181,7 @@ function step(w: Walker, dt: number, t: number): boolean {
       w.z += (dz / d) * move
     }
     if (d - move < 1e-3) w.path.shift()
-    w.stride += (move / STRIDE) * Math.PI * 2
+    w.stride += (move / (STRIDE * size)) * Math.PI * 2
     w.walk = Math.min(1, w.walk + dt * 5)
     w.act = Math.max(0, w.act - dt * 4)
     return true
@@ -375,7 +375,7 @@ function Crowd({ plan, level, apartment, stairs, looks, names }: { plan: PeopleP
         if (tags.current[i]) tags.current[i]!.visible = false
         return
       }
-      moving = step(w, dt, t) || moving
+      moving = step(w, dt, t, r.scale) || moving
       if (w.leaving && !w.path.length && w.sit === 0 && w.lie === 0) {
         walkers.current[i] = null
         r.root.visible = false
@@ -394,7 +394,10 @@ function Crowd({ plan, level, apartment, stairs, looks, names }: { plan: PeopleP
       const tag = tags.current[i]
       if (tag) {
         const lying = ease(w.lie)
-        const headTop = (1.98 - 0.48 * ease(w.sit)) * (1 - lying) + ((w.seat?.y ?? 0.56) + 0.5) * lying
+        const seat = w.seat?.y ?? 0.45
+        const sitting = ease(w.sit)
+        // On a seat only the trunk and the head are above it (a little more than half of the person)
+        const headTop = ((r.tall + 0.22) * (1 - sitting) + (seat + r.tall * 0.52 + 0.2) * sitting) * (1 - lying) + ((w.seat?.y ?? 0.56) + 0.5) * lying
         // Not on the roof of the closed house: the name comes and goes with the one it belongs to
         const seen = seenFromAbove(level.rooms, w.x, w.z)
         tagMats[i].opacity = seen
@@ -468,8 +471,11 @@ export function People() {
   const mode = useLayout((s) => s.mode)
   const { plan, level, apartment, people, stairs, nameKey } = usePeoplePlan()
   const showNames = useView((s) => s.names)
-  const genders = people.map((p) => p.gender).join()
-  const looks = useMemo(() => residentLooks(genders ? (genders.split(',') as ('female' | 'male')[]) : [], MAX), [genders])
+  const who = people.map((p) => `${p.gender} ${p.age ?? ''}`).join()
+  const looks = useMemo(() => {
+    const list = who ? who.split(',').map((k) => k.split(' ')) : []
+    return residentLooks(list.map(([gender, age]) => ({ gender, age: age || undefined }) as Person), MAX)
+  }, [who])
   // Names, with the photo of Home Assistant's people
   const photoKey = useWhereabouts()
     .map((w) => w.photo ?? '')

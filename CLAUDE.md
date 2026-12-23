@@ -721,6 +721,8 @@ Rules:
 
 ## 10. Roadmap
 
+- **In progress for 0.8.0** (the owner's request, 23 December 2026; take this entry out when it is released): (1) new, more modern people and teenagers in the household (`scene/sculpt.ts`, `humanFrame/Look/Parts/Body/Hair/Shape.ts`, `Resident.age`): polishing, tests and docs remain; (2) the app's visible name becomes "Moj dom 3D" everywhere (internal ids, storage keys and the app slug `homescape` stay, so installed copies keep updating; the credit to Homescape by Murat Öztürk stays); (3) every link to `rexrec1/antar.si`, installation in Home Assistant with one press; (4) a new video and pictures; (5) version 0.8.0, a pull request from `claude/peaceful-pasteur-9cmkn7` into the default branch and its merge (the owner said yes to it).
+
 - **App:** publish prebuilt images for the app in `homescape/` (it builds from the repository on first install today).
 - **Lovelace card:** also distribute through HACS as a dashboard card.
 - **Rooms:** switching a room's furniture template in place.

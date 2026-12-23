@@ -810,8 +810,8 @@ export function americanLayout(): Layout {
 const FAMILY: Resident[] = [
   { id: 'us-res-1', name: 'Emma', gender: 'female', bed: 'us-u-bed-1', entity: 'person.us_emma' },
   { id: 'us-res-2', name: 'James', gender: 'male', bed: 'us-u-bed-1', entity: 'person.us_james' },
-  { id: 'us-res-3', name: 'Ethan', gender: 'male', bed: 'us-u-bed-2', entity: 'person.us_ethan' },
-  { id: 'us-res-4', name: 'Mia', gender: 'female', bed: 'us-u-bed-3', entity: 'person.us_mia' },
+  { id: 'us-res-3', name: 'Ethan', gender: 'male', age: 'teen', bed: 'us-u-bed-2', entity: 'person.us_ethan' },
+  { id: 'us-res-4', name: 'Mia', gender: 'female', age: 'teen', bed: 'us-u-bed-3', entity: 'person.us_mia' },
 ]
 
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()

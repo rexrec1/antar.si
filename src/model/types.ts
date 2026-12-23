@@ -541,6 +541,8 @@ export interface Resident {
   id: string
   name: string
   gender: Gender
+  /** A teenager: a little smaller and younger than a woman or a man; grown up when not set */
+  age?: 'teen'
   /** Id of the bed (a `bed` item on any floor) they sleep in; any free bed when not set or when that bed is gone */
   bed?: string
   /** Their person entity in Home Assistant (person.*): they are drawn only while it says they are home */
