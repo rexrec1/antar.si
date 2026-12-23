@@ -1,7 +1,8 @@
 /*
  * Current weather values in the scene (scene/Weather.tsx writes them smoothly every frame, so a change in Home Assistant
  * blends in over 2-3 s). Readers: Scene > Lights (clouds dim the sun, the sky turns grey, lightning flashes), Scene >
- * FogRange (fog closes in), EditLayer > Ground (wet ground darkens, snow whitens it), Roofs (snow whitens the roofs).
+ * FogRange (fog closes in), EditLayer > Ground (wet ground darkens, snow whitens it), Roofs (snow whitens the roofs),
+ * outside.ts (snow and rain on everything under the open sky).
  * No three.js here.
  */
 export const weatherLight = {
@@ -11,7 +12,7 @@ export const weatherLight = {
   fog: 0,
   /** Lightning flash (0-1, short) */
   flash: 0,
-  /** Snow cover on the ground and the roofs (0-1; builds up while it snows, melts when it stops) */
+  /** Snow cover outdoors (0-1; builds up while it snows, melts when it stops) */
   snow: 0,
   /** Wetness (0-1; the ground darkens in the rain and dries when it stops) */
   wet: 0,

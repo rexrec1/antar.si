@@ -96,6 +96,8 @@ const lay = (locks: Lock[], k = 0.01, n = 5): Hairy[] =>
     })
     return ribbon(free, w, t, C, { k, n, out })
   })
+/** A flat lock along a parting at x, under where the locks of both sides start: a fine line stays between them, but no hole */
+const seam = (at: number, up = 0): Lock => [[[at, 0.236 + up, -0.05], [at, 0.2385 + up, -0.012], [at, 0.234 + up, 0.026], [at, 0.2225 + up, 0.052], [at, 0.206 + up, 0.072]], [0.012, 0.016, 0.017, 0.016, 0.009], [0.005, 0.0062, 0.0066, 0.006, 0.0028]]
 const flipped = (l: Lock[]): Lock[] => l.map(([p, w, t, f]) => [p.map((q): V3 => [-q[0], q[1], q[2]]), w, t, f && [-f[0], f[1], f[2]]])
 const pair = (l: Lock[]): Lock[] => l.flatMap((x) => [x, ...flipped([x])])
 /** The same lock on the other side, with the hairs on it */
@@ -186,7 +188,7 @@ const STYLES: Record<HairStyle, () => Hair> = {
       [wavy([[0.024, 0.234, 0.024], [0.06, 0.216, 0.052], [0.091, 0.164, 0.056], [0.105, 0.1, 0.042], [0.108, 0.034, 0.045], [0.102, -0.03, 0.066], [0.1, -0.09, 0.091], [0.085, -0.15, 0.107]], 0.0095, 2.6), [0.013, 0.027, 0.034, 0.036, 0.034, 0.035, 0.032, 0.018], [0.0055, 0.0105, 0.0125, 0.0125, 0.0125, 0.012, 0.01, 0.003], [0.25, 0.1, 1]],
       [wavy([[0.0245, 0.213, 0.064], [0.043, 0.206, 0.08], [0.069, 0.169, 0.082], [0.0885, 0.115, 0.07], [0.0955, 0.056, 0.065], [0.092, 0.0, 0.077], [0.0885, -0.046, 0.081]], 0.0065, 0.6), [0.011, 0.0185, 0.02, 0.0185, 0.018, 0.017, 0.011], [0.0045, 0.0082, 0.0092, 0.0092, 0.009, 0.008, 0.004], [0.4, 0, 1]],
     ]
-    return { base: [cap(0.009, LONG, parted(0.022)), behind(-0.15)], locks: lay([...back(-0.18, 0.009, 0.096), right[0], left[0], right[1], left[1], right[2], left[2]]) }
+    return { base: [cap(0.009, LONG, parted(0.022)), behind(-0.15)], locks: lay([seam(0.0225), ...back(-0.18, 0.009, 0.096), right[0], left[0], right[1], left[1], right[2], left[2]]) }
   },
   long: () => {
     // Straight and sleek, parted in the middle, a shorter strand framing the face
@@ -196,7 +198,7 @@ const STYLES: Record<HairStyle, () => Hair> = {
       [[[0.001, 0.213, 0.066], [0.023, 0.213, 0.0885], [0.055, 0.184, 0.0935], [0.0805, 0.135, 0.079], [0.0935, 0.078, 0.066], [0.0965, 0.02, 0.066], [0.094, -0.036, 0.076], [0.092, -0.082, 0.079]], [0.012, 0.021, 0.0225, 0.021, 0.019, 0.018, 0.017, 0.011], [0.0045, 0.0085, 0.0095, 0.0095, 0.009, 0.0088, 0.008, 0.004], [0.4, 0, 1]],
     ]
     const [a, b, c] = side.map((l) => pair([l]))
-    return { base: [cap(0.008, LONG, parted(0)), behind(-0.17)], locks: lay([...back(-0.21, 0.0015, 0.098), ...a, ...b, ...c]) }
+    return { base: [cap(0.008, LONG, parted(0)), behind(-0.17)], locks: lay([seam(0), ...back(-0.21, 0.0015, 0.098), ...a, ...b, ...c]) }
   },
   bob: () => {
     // To the chin, turned in at the ends, the fringe swept to one side
@@ -363,7 +365,7 @@ const STYLES: Record<HairStyle, () => Hair> = {
       [[[0.003, 0.24, 0.02], [0.022, 0.237, 0.062], [0.05, 0.213, 0.086], [0.075, 0.171, 0.085], [0.0895, 0.122, 0.069]], [0.011, 0.021, 0.0235, 0.0215, 0.009], [0.005, 0.0102, 0.0112, 0.0095, 0.0035]],
       [[[0.001, 0.214, 0.066], [0.018, 0.2165, 0.092], [0.043, 0.196, 0.1035], [0.0655, 0.161, 0.0985], [0.0805, 0.12, 0.081]], [0.012, 0.0205, 0.0215, 0.0185, 0.007], [0.0045, 0.0095, 0.0105, 0.009, 0.003]],
     ]
-    return { base: [cap(0.007, PARTED, parted(0))], locks: lay(pair(side), 0.0075) }
+    return { base: [cap(0.007, PARTED, parted(0))], locks: lay([seam(0, 0.0065), ...pair(side)], 0.0075) }
   },
   fluffy: () => {
     // Full and soft on top, falling onto the forehead; the sides short

@@ -601,7 +601,12 @@ export default function App() {
       street: () => import('@/scene/streetPlan').then((m) => m.streetDebug),
       roof: () => import('@/scene/camera').then((m) => ({ ...m.roofView })),
       weather: () => import('@/scene/weatherState').then((m) => ({ ...m.weatherDebug, light: { ...m.weatherLight } })),
-      weatherPreview: (sky) => import('@/ha/weather').then((m) => m.useWeatherPref.getState().setPreview((sky ?? null) as never)),
+      weatherPreview: async (sky, settled) => {
+        const { FX, useWeatherPref } = await import('@/ha/weather')
+        useWeatherPref.getState().setPreview((sky ?? null) as never)
+        const fx = FX[sky as keyof typeof FX]
+        if (settled && fx) Object.assign((await import('@/scene/weatherState')).weatherLight, { cloud: fx.cloud, fog: fx.fog, snow: fx.snow > 0 ? 1 : 0, wet: fx.rain > 0 ? 1 : 0 })
+      },
       fakeLive: (areas) => import('@/dev/fakeLive').then((m) => m.fakeLive(areas)),
       doorTraffic: () => import('@/scene/doorTraffic').then((m) => Object.keys(m.useDoorTraffic.getState().open)),
       fakeLiveCalls: () => import('@/dev/fakeLive').then((m) => [...m.fakeCalls]),

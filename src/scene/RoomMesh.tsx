@@ -19,7 +19,7 @@ import { useAmbient, WholeCtx } from './kit/effects'
 import { asUnit, BatchCtx, type Unit } from './kit/batch'
 import { C } from './kit/palette'
 import { mat, rng } from './kit/primitives'
-import { floorMaterial, floorSlab, outerSeed, setWhole, type WallEnd } from './kit/surface'
+import { floorMaterial, floorSlab, outerSeed, PATH, setWhole, type WallEnd } from './kit/surface'
 import { markedFloor } from './kit/textures'
 import { roadSub, roadTexture, type NetPiece, type RoadTexture } from './kit/roads'
 import { StairwellRail } from './kit/outdoor'
@@ -518,7 +518,7 @@ function Floor({ rect, full, origin, floor, index, handlers, still, flow, road }
       <mesh position={[x + w / 2, top - 0.06, z + d / 2]} geometry={slab} receiveShadow {...handlers}>
         <primitive object={side} attach="material-0" />
         <primitive object={side} attach="material-1" />
-        {surface ? <primitive object={surface} attach="material-2" /> : <meshStandardMaterial attach="material-2" map={tex} roughness={0.85} />}
+        {surface ? <primitive object={surface} attach="material-2" /> : <meshStandardMaterial attach="material-2" map={tex} roughness={0.85} defines={PATH} />}
         <primitive object={side} attach="material-3" />
         <primitive object={side} attach="material-4" />
         <primitive object={side} attach="material-5" />

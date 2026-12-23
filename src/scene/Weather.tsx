@@ -9,8 +9,9 @@ import { isApartment } from '@/model/apartment'
 import type { Layout, Level, RoofStyle } from '@/model/types'
 import { useHouseLook } from '@/ui/useHouseLook'
 import { roofView, useView } from './camera'
-import { floorY } from './floors'
+import { floorY, lidRise } from './floors'
 import { useAmbient } from './kit/effects'
+import { drawSky, setOutside } from './outside'
 import { ROOF_MAX, ROOF_PITCH } from './roof'
 import { useNight } from './useNight'
 import { weatherDebug, weatherLight } from './weatherState'
@@ -24,7 +25,8 @@ import { weatherDebug, weatherLight } from './weatherState'
  *   rises from the eaves inwards, on a concrete roof it is the slab); when the roof lifts (looking inside) the drops over
  *   the house fade out and it only rains outside. Drops right in front of the camera fade too (so they do not cover the screen). Drops are at
  *   least 1.5-2 px wide so the rain shows from afar. Wind tilts the precipitation. Lite mode draws no precipitation.
- * - Clouds and fog live in Lights and FogRange (weatherLight), snow cover and wetness on the ground and the roofs.
+ * - Clouds and fog live in Lights and FogRange (weatherLight), snow cover and wetness on the ground, the roofs and everything
+ *   under the open sky (outside.ts); not in edit mode and the plan view, where the surfaces of the garden have to be told apart.
  * - Lightning (thunder, thunderstorm): every 6-28 s two or three short flashes (ambient light and sky); the thunder follows
  *   0.7-2.2 s after the flash.
  * Changing weather blends in over 2-3 s.
@@ -295,6 +297,11 @@ export function Weather({ ground: bottom }: { ground: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [roomsSig, level?.id, style],
   )
+  useEffect(() => {
+    if (level) drawSky(storeysOf(useLayout.getState().layout, level))
+    invalidate()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomsSig, level?.id, invalidate])
   const f = weather.fx
   const wet = f.rain > 0 || f.snow > 0 || f.hail > 0
   useAmbient(wet || f.lightning)
@@ -329,6 +336,8 @@ export function Weather({ ground: bottom }: { ground: number }) {
     // Snow cover builds up over 90 s and melts over 2 min; wetness comes in 20 s and dries in 1 min
     L.snow = Math.max(0, Math.min(1, L.snow + (f.snow > 0 ? (dt / 90) * f.snow : -dt / 120)))
     L.wet = Math.max(0, Math.min(1, L.wet + (f.rain > 0 ? (dt / 20) * f.rain : -dt / 60)))
+    const plain = useLayout.getState().mode === 'edit' || useView.getState().plan
+    setOutside(plain ? 0 : L.snow, plain ? 0 : L.wet, lidRise())
     // Lightning: two or three short flashes; the thunder a little later
     const now = state.clock.elapsedTime
     const fl = flash.current

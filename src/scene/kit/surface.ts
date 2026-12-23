@@ -306,6 +306,7 @@ export interface WaterLook {
  */
 export function waterMaterial(o: WaterLook) {
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.06, emissive: o.glow ?? '#000000', emissiveIntensity: o.glow ? (o.level ?? 1) : 0 })
+  m.defines = { ...m.defines, HS_DRY: '' }
   const uniforms = { wtA: { value: new THREE.Color(o.a) }, wtB: { value: new THREE.Color(o.b) }, wtHalf: { value: new THREE.Vector3(o.half[0], o.half[1], o.round ? 1 : 0) }, wtTiles: { value: o.tiles ? 1 : 0 }, wtTime: o.time }
   m.onBeforeCompile = (shader, renderer) => {
     THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(m, shader, renderer)
@@ -390,6 +391,7 @@ const ROOF_GLSL: Record<'tile' | 'metal' | 'concrete', string> = {
 export function roofMaterial(style: 'tile' | 'metal' | 'concrete', color: string, snow: { value: number }) {
   const look = { tile: { roughness: 0.62, metalness: 0 }, metal: { roughness: 0.42, metalness: 0.45 }, concrete: { roughness: 0.95, metalness: 0 } }[style]
   const m = new THREE.MeshStandardMaterial({ color, ...look, flatShading: true, transparent: true })
+  m.defines = { ...m.defines, HS_DRY: '' }
   m.onBeforeCompile = (shader, renderer) => {
     THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(m, shader, renderer)
     shader.uniforms.rfSnow = snow
@@ -661,6 +663,10 @@ function patchFloor(shader: { vertexShader: string; fragmentShader: string }, pa
     .replace('#include <opaque_fragment>', `${SHEEN_GLSL}#include <opaque_fragment>`)
 }
 
+/** Snow is cleared from these (roomLights.ts > FRAG_WEATHER), and from the roads with their markings */
+const PATHS: FloorMaterial[] = ['paving', 'sidewalk', 'gravel', 'concrete', 'deck']
+export const PATH = { STANDARD: '', HS_PATH: '' }
+
 const floors = new Map<FloorMaterial, THREE.MeshStandardMaterial>()
 
 /** Material of a floor's top face (shared by all rooms with it); null for road surfaces */
@@ -670,6 +676,8 @@ export function floorMaterial(floor: FloorMaterial): THREE.MeshStandardMaterial 
   let m = floors.get(floor)
   if (!m) {
     const made = new THREE.MeshStandardMaterial({ color: '#ffffff' })
+    if (floor === 'water') made.defines = { ...made.defines, HS_DRY: '' }
+    else if (PATHS.includes(floor)) made.defines = PATH
     const uniforms = { colA: { value: new THREE.Color(look.a) }, colB: { value: new THREE.Color(look.b) }, colC: { value: new THREE.Color(look.c ?? look.a) }, sfTime: surfaceTime }
     made.onBeforeCompile = (shader, renderer) => {
       THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(made, shader, renderer)

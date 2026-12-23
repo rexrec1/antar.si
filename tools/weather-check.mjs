@@ -86,6 +86,63 @@ await p.waitForTimeout(400)
   await shot('snow')
 }
 
+// --- Snow lies on everything under the open sky and not indoors; in edit mode the garden keeps its colors ---
+{
+  // Beside the names of the rooms
+  const spots = await p.evaluate(() => {
+    const s = window.__homescape.getState().layout
+    const id = s.addRoom({ name: 'Snow lawn', floor: 'grass', type: 'garden', x: -4, z: 60, w: 8, d: 8 })
+    s.addRoom({ name: 'Snow room', floor: 'walnut', x: 5, z: 60, w: 5, d: 5 })
+    window.__homescape.focusRoom(id)
+    return { lawn: [-2, 0, 62], room: [6.2, 0, 63.8] }
+  })
+  /** Mean color of a small patch of the picture around a point of the home */
+  const color = async ([x, y, z]) => {
+    const at = await p.evaluate(([x, y, z]) => window.__homescape.project(x, y, z), [x, y, z])
+    const png = await p.screenshot({ clip: { x: at.x - 12, y: at.y - 12, width: 24, height: 24 } })
+    return p.evaluate(async (b64) => {
+      const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob())
+      const g = Object.assign(document.createElement('canvas'), { width: bmp.width, height: bmp.height }).getContext('2d')
+      g.drawImage(bmp, 0, 0)
+      const d = g.getImageData(0, 0, bmp.width, bmp.height).data
+      const sum = [0, 0, 0]
+      for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += d[i + k]
+      return sum.map((v) => Math.round((v / d.length) * 4))
+    }, png.toString('base64'))
+  }
+  const look = async (sky) => {
+    await p.evaluate((sky) => window.__homescape.weatherPreview(sky, true), sky)
+    await p.waitForTimeout(2500)
+    return { lawn: await color(spots.lawn), room: await color(spots.room) }
+  }
+  await p.waitForTimeout(1500)
+  const bare = await look('cloudy')
+  const wet = await look('rain')
+  const white = await look('snow')
+  await shot('snow-cover')
+  const spread = (c) => Math.max(...c) - Math.min(...c)
+  const light = (c) => (c[0] + c[1] + c[2]) / 3
+  ok(spread(bare.lawn) > 40 && spread(white.lawn) < 25 && light(white.lawn) > light(bare.lawn) + 40, `The lawn turns white under the snow (${bare.lawn} -> ${white.lawn})`)
+  ok(light(wet.lawn) < light(bare.lawn) - 6, `Rain makes it darker (${wet.lawn})`)
+  ok(spread(white.room) > 25 && Math.abs(light(white.room) - light(bare.room)) < 30, `No snow on the floor of a room (${bare.room} -> ${white.room})`)
+  await p.evaluate(() => window.__homescape.setMode('edit'))
+  await p.waitForTimeout(1500)
+  await p.evaluate(() => window.__homescape.focusRoom(window.__homescape.getState().layout.layout.levels.flatMap((l) => l.rooms).find((r) => r.name === 'Snow lawn').id))
+  await p.waitForTimeout(2000)
+  const edit = await color(spots.lawn)
+  ok(spread(edit) > 40, `In edit mode the lawn stays green (${edit})`)
+  await p.evaluate(() => {
+    const s = window.__homescape.getState().layout
+    for (const r of s.layout.levels.flatMap((l) => l.rooms).filter((r) => r.name.startsWith('Snow '))) s.deleteRoom(r.id)
+    window.__homescape.setMode('view')
+    window.__homescape.weatherPreview('clear', true)
+  })
+  await p.waitForTimeout(600)
+  await p.evaluate(() => window.__homescape.weatherPreview(null))
+  await p.evaluate(() => window.__homescape.focusRoom(null))
+  await p.waitForTimeout(1500)
+}
+
 // --- Storm: heavy rain, wind, lightning and a little later thunder ---
 {
   await setWeather('weather.home', 'lightning-rainy', { temperature: 16, wind_speed: 20 })

@@ -460,6 +460,7 @@ export function petParts(look: PetLook) {
 
 /** Shared material of the animals: vertex colors, matte like soft fur (room lights light it too). */
 export const petMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 })
+petMaterial.defines = { ...petMaterial.defines, HS_DRY: '' }
 
 /* ---------- outdoor visitors: bird, squirrel, butterfly ---------- */
 

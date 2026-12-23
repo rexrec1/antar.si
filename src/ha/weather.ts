@@ -85,7 +85,7 @@ export interface WeatherFx {
   lightning: boolean
 }
 const fx = (p: Partial<WeatherFx>): WeatherFx => ({ rain: 0, snow: 0, hail: 0, cloud: 0, fog: 0, wind: 0.1, lightning: false, ...p })
-const FX: Record<Sky, WeatherFx> = {
+export const FX: Record<Sky, WeatherFx> = {
   clear: fx({}),
   partly: fx({ cloud: 0.35 }),
   cloudy: fx({ cloud: 0.75, wind: 0.2 }),

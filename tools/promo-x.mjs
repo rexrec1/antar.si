@@ -1,9 +1,10 @@
-// The promo video of the sample home (1920x1080 MP4 with music, 48 s) for the README, the demo page and feeds: hard cuts on
+// The promo video of the sample home (1920x1080 MP4 with music, 52 s) for the README, the demo page and feeds: hard cuts on
 // the beat of the music and a caption on every shot, since feeds play videos without sound.
 //
 // Every shot is recorded by itself, frame by frame on a clock that stands still in between (page.clock), so it is smooth
-// however slowly the scene is drawn; a computer without a graphics card needs about an hour for all of them. Captions, music
-// and sounds are added at the end: a new text needs no new recording. The music and the sounds are the app's own
+// however slowly the scene is drawn; a computer without a graphics card needs about an hour for all of them. What is touched
+// is really touched: the app does what the video shows. Captions, music and sounds are added at the end: a new text needs
+// no new recording. The music and the sounds are the app's own
 // (public/sounds). Run it against a dev server that was just started and has no HA_URL (automated browsers use the sample
 // data anyway); needs ffmpeg.
 //
@@ -31,34 +32,32 @@ const MUSIC = { file: 'public/sounds/music-4.m4a', from: 0.964 }
 
 const TEXT = {
   en: {
-    open: 'Your Home Assistant, as a living 3D home',
-    lamps: 'Tap a lamp: the real one turns on',
-    camera: 'Tap a camera: its live picture',
+    open: 'Your Home Assistant as a living 3D home',
+    lamps: 'Tap a lamp and the real one turns on',
+    camera: 'Tap a camera and see it live',
     family: 'Your family moves in by itself, teenagers too',
     color: 'Every light in every color',
-    weather: 'The weather outside, live',
-    walk: 'Walk through your home',
+    weather: 'The weather outside is the real one',
+    walk: 'Walk through your own home',
     build: 'Build and furnish it like in a game',
-    night: '“Good night”: one press for the whole home',
-    name: 'Moj dom 3D',
-    claim: 'Your home in 3D, on the tablet on your wall',
+    night: '“Good night”: one press for the whole house',
+    claim: 'Your home in 3D on the tablet on your wall',
     install: 'Install in Home Assistant',
-    press: 'one press, free and open source',
+    free: 'Free and open source',
   },
   sl: {
     open: 'Tvoj Home Assistant kot živ 3D-dom',
-    lamps: 'Dotik v hiši prižge pravo luč',
-    camera: 'Dotik kamere odpre živo sliko',
+    lamps: 'Dotakni se luči in prižge se prava',
+    camera: 'Dotakni se kamere in glej v živo',
     family: 'Družina se doda sama, tudi najstniki',
     color: 'Vsaka luč v vsaki barvi',
     weather: 'Zunaj je pravo vreme',
     walk: 'Sprehodi se po svojem domu',
     build: 'Zgradi in opremi ga kot v igri',
     night: '»Lahko noč«: en pritisk za vso hišo',
-    name: 'Moj dom 3D',
     claim: 'Tvoj dom v 3D na tablici na steni',
     install: 'Namesti v Home Assistant',
-    press: 'en pritisk, brezplačno in odprtokodno',
+    free: 'Brezplačno in odprtokodno',
   },
 }
 const SITE = 'rexrec1.github.io/antar.si'
@@ -67,20 +66,35 @@ const say = TEXT[LANG] ?? TEXT.en
 const mix = (a, b, t) => a + (b - a) * t
 const clamp = (x) => Math.min(1, Math.max(0, x))
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
-const smooth = (t) => t * t * (3 - 2 * t)
+
+/** The values at time t on a smooth curve through the points [t, ...values]; two points at the same time are a cut */
+function curve(points, t) {
+  const i = Math.max(0, points.findLastIndex(([at]) => at <= t))
+  const [before, a, b, after] = [points[i - 1], points[i], points[i + 1], points[i + 2]]
+  if (!b || b[0] === a[0]) return a.slice(1)
+  const [d, u] = [b[0] - a[0], (t - a[0]) / (b[0] - a[0])]
+  return a.slice(1).map((v, j) => {
+    const slope = (p, q) => (q[j + 1] - p[j + 1]) / (q[0] - p[0])
+    const s = slope(a, b)
+    const from = before && before[0] < a[0] ? (slope(before, a) + s) / 2 : s
+    const to = after && after[0] > b[0] ? (s + slope(b, after)) / 2 : s
+    return v * (1 + 2 * u) * (1 - u) ** 2 + from * d * u * (1 - u) ** 2 + b[j + 1] * u * u * (3 - 2 * u) + to * d * u * u * (u - 1)
+  })
+}
 
 /* ---------- the stage: the app on a clock of its own ---------- */
 
 const errors = []
 
-async function openStage(browser, { time = '2026-10-27T18:40:00', theme = 'night', roof = 'off', panel = false, rest = 3 }) {
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: SCALE, locale: LANG, timezoneId: 'UTC' })
+async function openStage(browser, { time = '2026-10-27T18:40:00', theme = 'night', roof = 'off', panel = false, names = false, edit = false, css = '' }) {
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: SCALE, locale: LANG, timezoneId: 'UTC', hasTouch: true })
   const p = await ctx.newPage()
   p.on('pageerror', (e) => errors.push(e.message))
-  await p.clock.install({ time: new Date(time + 'Z') })
+  await p.clock.install({ time: new Date(`${time}Z`) })
   await p.addInitScript(
-    ([lang, scale, roof, panel]) => {
-      for (const [k, v] of Object.entries({ lang, 'hint-controls': '1', labels: '0', names: '1', quality: 'high', capture: scale, 'roof-v2': roof, panel: JSON.stringify({ open: panel }) })) localStorage.setItem(`homescape-${k}`, String(v))
+    ([lang, scale, roof, panel, names]) => {
+      const kept = { lang, 'hint-controls': '1', labels: '0', names, quality: 'high', capture: scale, 'roof-v2': roof, panel: JSON.stringify({ open: panel }) }
+      for (const [k, v] of Object.entries(kept)) localStorage.setItem(`homescape-${k}`, String(v))
       // One picture for every frame of the video: what waits for the next frame runs when the recorder says so
       const waiting = new Map()
       let n = 0
@@ -114,7 +128,7 @@ async function openStage(browser, { time = '2026-10-27T18:40:00', theme = 'night
         }
       }
     },
-    [LANG, SCALE, roof, panel],
+    [LANG, SCALE, roof, panel, names ? '1' : '0'],
   )
   await p.goto(BASE)
   await p.waitForSelector('body[data-ready="1"]', { timeout: 120_000 })
@@ -124,18 +138,21 @@ async function openStage(browser, { time = '2026-10-27T18:40:00', theme = 'night
     const camera = await import('/src/scene/camera.ts')
     window.__cam = camera.cameraApi
     window.__view = camera.useView
+    window.__plan = (await import('/src/model/layoutStore.ts')).useLayout
     window.__shadows = (await import('/src/scene/frame.ts')).markShadows
     window.__shapes = (await import('/src/scene/humanShape.ts')).shapesPending
     window.__homescape.loadDemo('american', true)
+    // Its flag would hang in front of the house
+    window.__plan.getState().deleteItemAnywhere('us-g-flagpole-1')
   })
   await hook('setTheme', theme)
   await p.addStyleTag({
     content: `body[data-bare] *{visibility:hidden}
 body[data-bare] canvas,body[data-bare] #promo,body[data-bare] #promo *{visibility:visible}
-nav[aria-label="Rooms"],nav[aria-label="Prostori"],[data-toast]{display:none!important}
-#promo-touch{position:fixed;left:0;top:0;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.92) 0,rgba(255,255,255,.7) 62%,rgba(255,255,255,.25) 100%);box-shadow:0 0 0 2px rgba(20,24,40,.18),0 6px 22px rgba(0,0,0,.4);opacity:0}
+#promo{position:fixed;inset:0;pointer-events:none;z-index:2147483647;font-family:var(--font-sans)}
+#promo-touch{position:fixed;left:0;top:0;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,255,255,.62);border:2.5px solid #fff;box-shadow:0 0 0 1px rgba(20,24,40,.2),0 8px 24px rgba(0,0,0,.4);opacity:0}
 #promo-ring{position:fixed;left:0;top:0;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;border:4px solid #fff;box-shadow:0 0 18px rgba(255,255,255,.6);opacity:0}
-#promo{position:fixed;inset:0;pointer-events:none;z-index:2147483647;font-family:var(--font-sans)}`,
+${css}`,
   })
   await p.evaluate(() => {
     const o = document.createElement('div')
@@ -143,15 +160,22 @@ nav[aria-label="Rooms"],nav[aria-label="Prostori"],[data-toast]{display:none!imp
     o.innerHTML = '<div id="promo-ring"></div><div id="promo-touch"></div>'
     document.body.append(o)
   })
-  // People take their places, their shapes are made, the notice about the sample home goes
-  await p.waitForTimeout(rest * 1000)
+  if (edit) {
+    // The build bar draws a picture of every card first
+    await hook('setMode', 'edit')
+    await p.waitForFunction(() => window.__plan.getState().mode === 'edit')
+    await p.waitForFunction(() => [...document.querySelectorAll('[data-wheel-row="cards"] img')].length > 8, null, { timeout: 300_000 })
+  }
+  // People take their places, their shapes are made
+  await p.waitForTimeout(3000)
   await p.waitForFunction(() => !window.__shapes(), null, { timeout: 120_000 })
-  await p.clock.pauseAt(new Date(await p.evaluate(() => Date.now() + 50)))
+  await p.clock.pauseAt(new Date(await p.evaluate(() => Date.now() + 2000)))
   await p.evaluate(() => window.__own())
+  const cdp = await ctx.newCDPSession(p)
 
   let clock = 0
   let frames = 0
-  const s = { p, hook }
+  const s = { p, hook, seen: {} }
   /** The clock goes on by one frame of the video */
   s.step = async (dry = false) => {
     frames += 1
@@ -166,103 +190,120 @@ nav[aria-label="Rooms"],nav[aria-label="Prostori"],[data-toast]{display:none!imp
     await p.evaluate(() => window.__shadows(4))
     for (let i = 0; i < 3; i++) await s.step()
   }
-  s.bare = (on) => p.evaluate((x) => document.body.toggleAttribute('data-bare', x), on)
-  s.look = (from, to) => p.evaluate((c) => window.__cam.look(...c), [...from, ...to])
-  s.at = (x, y, z) => hook('project', x, y, z)
-  s.middle = async (selector, dx = 0.5, dy = 0.5) => {
-    const b = await p.locator(selector).first().boundingBox()
-    return { x: b.x + b.width * dx, y: b.y + b.height * dy }
+  /** Until an element is there: parts of the app are only loaded when they are opened, and nothing happens while the clock stands still */
+  s.until = async (selector) => {
+    for (let i = 0; i < 400; i++) {
+      if (await p.locator(selector).count()) return
+      await s.step(true)
+      await p.evaluate(() => new Promise((ok) => new MessageChannel().port1.postMessage(ok())))
+    }
+    throw new Error(`${selector} did not come`)
   }
-  s.call = (domain, service, entity_id, data = {}) => hook('call', domain, service, { entity_id, ...data })
-  s.lights = () => p.evaluate(() => window.__homescape.entityIds().filter((e) => e.startsWith('light.us_')))
+  s.look = (c) => p.evaluate((c) => window.__cam.look(...c), c)
+  s.view = (fn, ...a) => p.evaluate(([f, a]) => window.__view.getState()[f](...a), [fn, a])
+  s.plan = (fn, ...a) => p.evaluate(([f, a]) => void window.__plan.getState()[f](...a), [fn, a])
+  s.press = (selector) => p.evaluate((q) => document.querySelector(q).click(), selector)
+  s.call = (domain, service, id, data = {}) => hook('call', domain, service, { entity_id: id, ...data })
+  s.set = (id, state, attributes) =>
+    p.evaluate(([id, state, attributes]) => {
+      const e = window.__homescape.entity(id)
+      window.__homescape.setEntity({ ...e, state, attributes: { ...e.attributes, ...attributes }, last_changed: new Date().toISOString() })
+    }, [id, state, attributes ?? {}])
+  s.lights = (on, ids) => Promise.all(ids.map((id) => s.call('light', on ? 'turn_on' : 'turn_off', `light.us_${id}`)))
+  /** Where something is on the screen: a point of the home [x, y, z], an element, or worked out */
+  s.at = async (to) => {
+    if (Array.isArray(to)) return hook('project', ...to)
+    if (typeof to === 'function') return to(s)
+    // What was pressed may be gone by now
+    const b = (await p.locator(to).count()) && (await p.locator(to).first().boundingBox())
+    if (b) s.seen[to] = { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+    return s.seen[to]
+  }
+  /** A tap of a finger. Both halves at once: a picture takes longer to draw than a long press */
+  s.tap = async ({ x, y }) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
   s.close = () => ctx.close()
   return s
 }
 
 /* ---------- recording ---------- */
 
-/** The camera at time t on its way through the points [t, from, to] */
-function way(points, t) {
-  const i = points.findIndex(([at], k) => k === points.length - 1 || points[k + 1][0] >= t)
-  const [a, b] = [points[i], points[Math.min(i + 1, points.length - 1)]]
-  const u = b === a ? 0 : smooth(clamp((t - a[0]) / (b[0] - a[0])))
-  return [1, 2].map((k) => a[k].map((x, j) => mix(x, b[k][j], u)))
-}
-
-/** How the finger moves: from touch to touch, it lies on the glass while it drags (touches: { at, to, along?, hold?, real? }) */
+/**
+ * The finger at time t. touches: { at, to } a tap, { at, to, hold, along } a drag of so many seconds: along(s, k) is where the
+ * finger is after the share k of it; { still: true } only shows the finger.
+ */
 async function finger(s, touches, t) {
-  if (!touches?.length) return null
+  if (!touches) return null
   const last = touches.at(-1)
-  const [from, until] = [touches[0].at - 0.45, last.at + (last.hold ?? 0) + 0.35]
+  const [from, until] = [touches[0].at - 0.45, last.at + (last.hold ?? 0) + 0.4]
   if (t < from || t > until) return { alpha: 0 }
-  const i = touches.findLastIndex((x) => t >= x.at)
-  const now = touches[i]
-  const next = touches[i + 1]
-  const spot = async (x, k = 1) => (x.along && k > 0 ? x.along(s, k) : typeof x.to === 'function' ? x.to(s) : x.to)
   const alpha = clamp((t - from) / 0.2) * clamp((until - t) / 0.2)
+  const spot = (x, k) => (x.along ? x.along(s, k) : s.at(x.to))
+  const i = touches.findLastIndex((x) => t >= x.at)
+  const [now, next] = [touches[i], touches[i + 1]]
   if (!now) {
-    const q = await spot(touches[0], 0)
-    const u = ease(clamp((t - from) / 0.45))
+    const [q, u] = [await spot(touches[0], 0), ease(clamp((t - from) / 0.45))]
     return { x: q.x + 60 * (1 - u), y: q.y + 90 * (1 - u), alpha }
   }
-  const held = now.at + (now.hold ?? 0)
-  if (t <= held) return { ...(await spot(now, now.hold ? ease(clamp((t - now.at) / now.hold)) : 1)), alpha, down: true, press: t - now.at }
-  const a = await spot(now)
-  if (!next) return { ...a, alpha, press: t - now.at }
-  const b = await spot(next, 0)
-  const u = ease(clamp((t - held - 0.08) / (next.at - held - 0.08)))
-  return { x: mix(a.x, b.x, u), y: mix(a.y, b.y, u), alpha, press: t - now.at }
+  const press = t - now.at
+  const end = now.at + (now.hold ?? 0.12)
+  if (t <= end) return { ...(await spot(now, now.hold ? ease(clamp(press / now.hold)) : 1)), alpha, press, down: now }
+  const a = await spot(now, 1)
+  if (!next) return { ...a, alpha, press }
+  const [b, u] = [await spot(next, 0), ease(clamp((t - end) / (next.at - end)))]
+  return { x: mix(a.x, b.x, u), y: mix(a.y, b.y, u), alpha, press }
 }
 
 async function record(browser, id, file) {
   const shot = SHOTS[id]
-  const s = await openStage(browser, shot.stage ?? {})
-  await s.bare(!shot.ui)
-  if (shot.camera) await s.look(...way(shot.camera, 0))
+  const s = await openStage(browser, { ...shot.stage, css: `${(shot.show ?? []).map((q) => `body[data-bare] ${q},body[data-bare] ${q} *{visibility:visible}`).join('\n')}\n${shot.css ?? ''}` })
+  await s.p.evaluate((x) => document.body.toggleAttribute('data-bare', x), !shot.whole)
+  if (shot.camera) await s.look(curve(shot.camera, 0))
   await shot.before?.(s)
   await s.pass(shot.rest ?? 0.5)
   const tmp = file.replace('.mp4', '.tmp.mp4')
-  const ffmpeg = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(FPS / EVERY), '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '10', '-pix_fmt', 'yuv420p', tmp], { stdio: ['pipe', 'inherit', 'inherit'] })
+  const args = ['-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(FPS / EVERY), '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '10', '-pix_fmt', 'yuv420p', tmp]
+  const ffmpeg = spawn('ffmpeg', ['-y', '-loglevel', 'error', ...args], { stdio: ['pipe', 'inherit', 'inherit'] })
   const done = new Promise((ok, bad) => ffmpeg.on('close', (code) => (code ? bad(new Error(`ffmpeg ended with ${code}`)) : ok())))
-  const n = Math.round(shot.seconds * FPS)
   const events = [...(shot.events ?? [])]
-  let down = null
-  for (let k = 0; k < n; k++) {
+  let held = null
+  let pressed = null
+  for (let k = 0; k < Math.round(shot.seconds * FPS); k++) {
     const t = k / FPS
-    if (shot.camera) await s.look(...way(shot.camera, t))
-    await shot.each?.(s, t, k)
     while (events.length && t >= events[0][0]) await events.shift()[1](s)
+    if (shot.camera) await s.look(curve(shot.camera, t))
+    await shot.each?.(s, t)
     const f = await finger(s, shot.touches, t)
-    // The real pointer goes along where the interface is pressed
-    const touch = shot.touches?.findLast((x) => t >= x.at)
-    if (f?.down && down !== touch) {
-      down = touch
-      if (touch.real) {
-        await s.p.mouse.move(f.x, f.y)
-        await s.p.mouse.down()
-      }
-      if (touch.real && !touch.hold) await s.p.mouse.up()
-      await touch.do?.(s)
-    } else if (down?.real && down.hold) {
-      if (f?.down) await s.p.mouse.move(f.x, f.y)
-      else if (!down.over) {
-        down.over = true
-        await s.p.mouse.up()
-        await s.p.mouse.move(W - 4, H - 4)
-      }
+    if (held && f?.down !== held) {
+      held = null
+      await s.p.mouse.up()
+      await s.p.mouse.move(W - 2, H / 2)
+    }
+    if (f?.down && !f.down.still) {
+      if (f.down !== pressed) {
+        pressed = f.down
+        if (!pressed.hold) await s.tap(f)
+        else {
+          held = pressed
+          await s.p.mouse.move(f.x, f.y)
+          await s.p.mouse.down()
+        }
+      } else if (held) await s.p.mouse.move(f.x, f.y)
     }
     const kept = k % EVERY === 0
-    if (f)
+    if (f && kept)
       await s.p.evaluate((f) => {
         const [dot, ring] = ['promo-touch', 'promo-ring'].map((x) => document.getElementById(x))
         dot.style.opacity = f.alpha
-        if (f.x !== undefined) dot.style.transform = `translate(${f.x}px, ${f.y}px) scale(${f.down ? 0.82 : 1})`
-        const r = f.press === undefined ? 1 : Math.min(1, f.press / 0.45)
-        if (f.press !== undefined && f.press < 0.05) ring.dataset.at = `translate(${f.x}px, ${f.y}px)`
+        if (f.x === undefined) return void (ring.style.opacity = 0)
+        dot.style.transform = `translate(${f.x}px, ${f.y}px) scale(${f.down ? 0.84 : 1})`
+        const r = f.press === undefined ? 1 : Math.min(1, f.press / 0.5)
         ring.style.opacity = f.alpha * 0.9 * (1 - r)
-        ring.style.transform = `${ring.dataset.at ?? ''} scale(${0.6 + r * 0.9})`
-      }, f)
-    await s.step(!kept)
+        ring.style.transform = `translate(${f.x}px, ${f.y}px) scale(${0.6 + r})`
+      }, { ...f, down: Boolean(f.down) })
+    await s.step(!kept && !shot.wet)
     if (kept) {
       const picture = await s.p.screenshot({ type: 'jpeg', quality: 96 })
       if (!ffmpeg.stdin.write(picture)) await new Promise((r) => ffmpeg.stdin.once('drain', r))
@@ -276,53 +317,256 @@ async function record(browser, id, file) {
 
 /* ---------- the shots ---------- */
 
-const LIVING = 'us-g-living'
-const PORCH_LIGHTS = /porch|garden|path|lantern|street|yard|deck|pool|pergola|flood|string|driveway/
+const DAY = { time: '2026-10-27T10:30:00', theme: 'day' }
 
-/** Seconds (a bar of the music is 2 s), the camera's way, what is touched and what happens; ui: the interface is in the picture */
+/**
+ * seconds (a bar of the music is 2 s); stage: how the app starts; camera: [time, from x y z, to x y z]; touches: what the
+ * finger does; events: [time, what happens]; sounds: [time, name in samples.json, loudness, seconds of a loop]. show: parts
+ * of the interface that are in the picture (whole: all of it); such a shot is recorded for every language.
+ */
 const SHOTS = {
   // The closed house in the evening: its windows light up one after another, then it opens like a dollhouse
   open: {
     seconds: 6,
-    stage: { roof: 'on', rest: 4 },
+    stage: { roof: 'on' },
     camera: [
-      [0, [-8, 6.2, 25.5], [1.8, 2.6, 5]],
-      [2, [-3.5, 7.6, 25], [2.2, 2.2, 4.6]],
-      [6, [12, 14.5, 21.5], [2.6, 0.2, 4.2]],
+      [0, -4.5, 4.9, 26.5, 0.6, 2.9, 5],
+      [2.1, 0.6, 6, 27, 1.4, 2.4, 5],
+      [6, 11.5, 15, 21.5, 2.6, 0.2, 4.2],
     ],
     before: async (s) => {
-      const lamps = (await s.lights()).filter((e) => !PORCH_LIGHTS.test(e))
-      for (const e of lamps) await s.call('light', 'turn_off', e)
-      s.lamps = lamps
+      s.dark = await s.p.evaluate(() => window.__homescape.entityIds().filter((e) => e.startsWith('light.us_') && !/porch|garden|street|deck|pool/.test(e)).map((e) => e.slice(9)))
+      s.lit = await s.p.evaluate((ids) => ids.filter((e) => window.__homescape.entity(`light.us_${e}`).state === 'on'), s.dark)
+      await s.lights(false, s.dark)
     },
-    each: async (s, t) => {
-      // Two lamps on every half beat
-      const due = Math.min(s.lamps.length, Math.floor((t - 0.25) / 0.25 + 1) * 2)
-      for (let i = s.done ?? 0; i < due; i++) await s.call('light', 'turn_on', s.lamps[i])
-      s.done = Math.max(s.done ?? 0, due)
-    },
-    events: [[2, (s) => s.p.evaluate(() => window.__view.getState().setRoof('off'))]],
-    sounds: [[0.25, 'click', 0.5], [0.75, 'click', 0.5], [1.25, 'click', 0.5], [1.75, 'click', 0.5]],
+    events: [
+      [0.25, (s) => s.lights(true, ['living_floor_lamp', 'living_table_lamp', 'living_downlights'])],
+      [0.5, (s) => s.lights(true, ['office_track', 'office_desk_lamp'])],
+      [0.75, (s) => s.lights(true, ['master_headboard', 'master_bedside_left', 'master_fan_light'])],
+      [1, (s) => s.lights(true, ['ethan_rgb', 'ethan_led', 'ethan_panels'])],
+      [1.25, (s) => s.lights(true, ['reading_lamp', 'upstairs_hall', 'stairs', 'foyer_chandelier'])],
+      [1.5, (s) => s.lights(true, ['bonus', 'bonus_neon'])],
+      [1.75, (s) => s.lights(true, s.lit)],
+      [2, (s) => s.view('setRoof', 'off')],
+    ],
+    sounds: [[0.25, 'click', 0.5], [0.5, 'click', 0.5], [0.75, 'click', 0.5], [1, 'click', 0.5], [1.25, 'click', 0.5], [1.5, 'click', 0.5], [1.75, 'click', 0.5]],
   },
 
-  // The living room: one touch after another lights it up
+  // The living room: every tap lights another lamp
   lamps: {
     seconds: 4,
     camera: [
-      [0, [-5.6, 5.4, 14.2], [-4.9, 0.4, 7.7]],
-      [4, [-3.6, 5.0, 13.6], [-4.7, 0.5, 7.7]],
+      [0, -5.8, 5.2, 14.3, -4.9, 0.5, 7.8],
+      [4, -3.8, 4.8, 13.7, -4.7, 0.6, 7.8],
     ],
-    before: async (s) => {
-      for (const e of ['floor_lamp', 'table_lamp', 'downlights']) await s.call('light', 'turn_off', `light.us_living_${e}`)
-      await s.call('light', 'turn_off', 'light.us_foyer_chandelier')
-    },
+    before: (s) => s.lights(false, ['living_floor_lamp', 'living_table_lamp', 'living_downlights', 'foyer_chandelier']),
     touches: [
-      { at: 0.5, to: (s) => s.at(-3.55, 1.4, 9.4), do: (s) => s.call('light', 'turn_on', 'light.us_living_floor_lamp') },
-      { at: 1.5, to: (s) => s.at(-6.55, 0.8, 9.45), do: (s) => s.call('light', 'turn_on', 'light.us_living_table_lamp') },
-      { at: 2.5, to: (s) => s.at(-4, 2.55, 7), do: (s) => s.call('light', 'turn_on', 'light.us_living_downlights') },
+      { at: 0.5, to: [-3.55, 1.45, 9.4] },
+      { at: 1.5, to: [-6.55, 0.8, 9.45] },
+      { at: 2.5, to: [-4, 2.58, 9] },
     ],
     sounds: [[0.5, 'click', 1], [1.5, 'click', 1], [2.5, 'click', 1]],
   },
+
+  // The camera at the front door
+  camera: {
+    seconds: 4,
+    stage: { ...DAY, roof: 'on' },
+    show: ['.cam-shade'],
+    camera: [
+      [0, -4.6, 2.6, 17.6, -0.9, 1.9, 10.2],
+      [1.5, -3.6, 2.5, 15.6, -1.4, 2, 10.2],
+      [4, -3.6, 2.5, 15.6, -1.4, 2, 10.2],
+    ],
+    // The pictures of the cameras are drawn a little later than the home
+    wet: true,
+    touches: [{ at: 1, to: [-2.1, 2.27, 10.12] }],
+    sounds: [[1, 'button', 1], [1.4, 'birds', 0.5, 2.6]],
+  },
+
+  // Everybody of the family: James comes home, Emma works, Mia cooks, Ethan watches a film
+  family: {
+    seconds: 8,
+    stage: { names: true },
+    camera: [
+      [0, -0.5, 1.9, 5.7, 0.5, 1.15, 9.8],
+      [2, -0.4, 1.8, 5.9, 0.7, 1.15, 9.4],
+      [2, 6, 2.2, 8.5, 4.2, 0.95, 8.1],
+      [4, 5.8, 2.1, 7.9, 4.2, 0.98, 8.1],
+      [4, 2.9, 1.75, 1.9, 0.5, 1.1, 0.95],
+      [6, 2.5, 1.7, 1.75, 0.5, 1.1, 0.95],
+      [6, -3.6, 2.2, 5, -5.3, 0.9, 2.1],
+      [8, -4.1, 1.9, 4.7, -5.35, 0.95, 2],
+    ],
+    before: (s) => s.set('person.us_james', 'home'),
+    sounds: [[0.1, 'door-open', 0.8], [0.6, 'step-wood', 0.7], [1.1, 'step-wood', 0.7], [1.6, 'step-wood', 0.7], [2, 'typing', 0.9, 2], [4, 'sizzle', 0.5, 2], [6, 'tv-show', 0.35, 2]],
+  },
+
+  // The color wheel of the light in Ethan's room
+  color: {
+    seconds: 4,
+    stage: { panel: true },
+    show: ['#side-panel'],
+    camera: [
+      [0, 1.9, 4.6, 12.9, 5.3, 0.9, 7.6],
+      [4, 2.7, 4.3, 12.6, 5.3, 0.9, 7.6],
+    ],
+    before: async (s) => {
+      await s.plan('setLevel', 'us-lvl-1')
+      await s.plan('select', { type: 'item', id: 'us-u-ceilingStrip-1' })
+    },
+    touches: [
+      {
+        at: 0.5,
+        hold: 3,
+        along: async (s, k) => {
+          const b = await s.p.locator('[data-color-wheel]').boundingBox()
+          const a = ((265 + 330 * k) * Math.PI) / 180
+          return { x: b.x + b.width * (0.5 + 0.4 * Math.cos(a)), y: b.y + b.height * (0.5 + 0.4 * Math.sin(a)) }
+        },
+      },
+    ],
+    sounds: [[0.5, 'button', 0.8]],
+  },
+
+  // Thunder and rain, then snow
+  weather: {
+    seconds: 4,
+    stage: { roof: 'on' },
+    camera: [
+      [0, 9.5, 6.6, 25.5, 1.8, 2.5, 5],
+      [2, 8.2, 6.2, 25, 1.7, 2.5, 5],
+      [2, -6.6, 5.4, 25, 0.8, 2.6, 5],
+      [4, -5.2, 5.2, 24.5, 0.8, 2.6, 5],
+    ],
+    before: async (s) => {
+      await s.hook('weatherPreview', 'storm', true)
+      await s.pass(1)
+    },
+    events: [
+      [
+        2,
+        async (s) => {
+          await s.hook('weatherPreview', 'snow', true)
+          await s.pass(1)
+        },
+      ],
+    ],
+    sounds: [[0, 'rain-heavy', 0.7, 2], [0.4, 'thunder', 0.8], [2, 'wind', 0.5, 2]],
+  },
+
+  // First person: through the hall into the kitchen
+  walk: {
+    seconds: 4,
+    stage: { ...DAY, names: true },
+    path: [
+      [0, 0.25, 9.6, 0.12, -0.04],
+      [2, 0.42, 5.9, -0.05, -0.05],
+      [3, 0.45, 4.6, -0.35, -0.08],
+      [4, 0.35, 3.7, -0.8, -0.1],
+    ],
+    before: async (s) => {
+      await s.view('setFps', true)
+      await s.pass(0.5)
+      await s.hook('fpsTeleport', ...curve(SHOTS.walk.path, 0))
+    },
+    each: (s, t) => s.hook('fpsTeleport', ...curve(SHOTS.walk.path, t)),
+    sounds: [0.2, 0.7, 1.2, 1.7, 2.2, 2.7, 3.2, 3.7].map((at) => [at, 'step-wood', 0.7]),
+  },
+
+  // A room and its furniture from the cards of the build bar
+  build: {
+    seconds: 6,
+    stage: { ...DAY, edit: true },
+    show: ['nav[aria-label]', '.ring-ok'],
+    camera: [
+      [0, -7.6, 8, 17.2, -4, 0, 8],
+      [6, -6.2, 7.6, 16.6, -4, 0, 8],
+    ],
+    before: (s) => s.plan('deleteRoom', 'us-g-living'),
+    touches: [
+      { at: 0.5, hold: 0.9, along: drop('room', 3, [-4, 0, 7.5]) },
+      { at: 2, to: '[data-wheel-row="tabs"] button:nth-of-type(10)' },
+      { at: 2.5, hold: 0.9, along: drop('sofa', 0, [-5.3, 0, 6.1]) },
+      { at: 4, hold: 0.9, along: drop('rug', 4, [-5.2, 0, 7.7]) },
+    ],
+    sounds: [[1.4, 'place-room', 1], [2, 'button', 0.8], [3.4, 'place', 1], [4.9, 'place', 1]],
+  },
+
+  // One press on "Good night"
+  night: {
+    seconds: 4,
+    stage: { panel: true },
+    show: ['#routine'],
+    css: '#routine{translate:330px 0;box-shadow:0 30px 80px rgba(0,0,0,.5)}',
+    camera: [
+      [0, 12, 15.5, 21, 5.4, 0.2, 5],
+      [4, 11, 15.2, 21.4, 5.4, 0.2, 5],
+    ],
+    before: async (s) => {
+      await s.press('[data-routine="night"]')
+      await s.until('#routine-go')
+      await s.pass(0.6)
+    },
+    touches: [{ at: 0.75, to: '#routine-go' }],
+    sounds: [[0.75, 'button', 1], [0.95, 'click', 0.8], [1.5, 'lock', 0.9], [2, 'motor-blinds', 0.35, 1.6]],
+  },
+
+  // The whole app becomes a tablet on the wall; its name and how to get it
+  outro: {
+    seconds: 8,
+    whole: true,
+    stage: { panel: true },
+    camera: [
+      [0, 16.5, 19.5, 26.5, 2.4, 0.2, 4.6],
+      [8, 12.5, 19, 28, 2.4, 0.2, 4.6],
+    ],
+    css: `body{background:linear-gradient(105deg,#ded8cd,#d0c8bc 48%,#b7afa2)!important}
+body::before{content:'';position:fixed;inset:0;background:linear-gradient(112deg,transparent 52%,rgba(255,248,232,.42) 52.4% 63%,transparent 63.4% 65.4%,rgba(255,248,232,.42) 65.8% 77%,transparent 77.4%)}
+#root{position:fixed;inset:0;overflow:hidden;transform-origin:0 0;background:#11141a}
+#promo-end{position:fixed;left:862px;top:0;width:372px;height:720px;display:flex;flex-direction:column;justify-content:center;gap:20px;color:#1c2230}
+#promo-end>*{opacity:0}
+#promo-end svg.logo{width:104px;height:104px;border-radius:25px;box-shadow:0 18px 40px rgba(40,34,24,.3)}
+#promo-end b{font-size:54px;line-height:1.05;letter-spacing:-.03em;font-weight:800;white-space:nowrap}
+#promo-end p{margin:0;font-size:25px;line-height:1.32;letter-spacing:-.012em;font-weight:600;color:#454b5a}
+#promo-install{display:flex;align-items:center;justify-content:center;gap:12px;height:68px;border-radius:22px;background:#3355ff;color:#fff;font-size:23px;font-weight:700;letter-spacing:-.012em;white-space:nowrap;box-shadow:0 16px 34px rgba(51,85,255,.36)}
+#promo-end small{font-size:19px;line-height:1.5;font-weight:600;color:#5b6170}`,
+    before: (s) =>
+      s.p.evaluate(
+        ([logo, claim, install, free, site]) => {
+          const e = document.createElement('div')
+          e.id = 'promo-end'
+          e.innerHTML = `${logo.replace('<svg', '<svg class="logo"')}<b>Moj dom 3D</b><p>${claim}</p><div id="promo-install"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>${install}</div><small>${free}<br>${site}</small>`
+          document.getElementById('promo').prepend(e)
+        },
+        [readFileSync('public/favicon.svg', 'utf8'), say.claim, say.install, say.free, SITE],
+      ),
+    each: (s, t) =>
+      s.p.evaluate(
+        ([k, shown, down]) => {
+          const [root, end] = [document.getElementById('root'), document.getElementById('promo-end')]
+          const scale = 1 + (0.575 - 1) * k
+          root.style.transform = k ? `translate(${62 * k}px, ${153 * k}px) scale(${scale})` : 'none'
+          root.style.borderRadius = `${40 * k}px`
+          root.style.boxShadow = k ? `0 0 0 ${24 * k}px #0b0d12, 0 0 0 ${27 * k}px #2c3038, 0 ${70 * k}px ${130 * k}px rgba(48,40,28,${0.55 * k})` : 'none'
+          for (const [i, el] of [...end.children].entries()) {
+            el.style.opacity = shown[i]
+            el.style.transform = `translateY(${(1 - shown[i]) * 22}px)${el.id === 'promo-install' ? ` scale(${1 - 0.05 * down})` : ''}`
+          }
+        },
+        [ease(clamp((t - 0.5) / 1.4)), [1.5, 1.7, 2.1, 3, 3.6].map((at) => 1 - (1 - clamp((t - at) / 0.5)) ** 3), clamp((t - 4.4) / 0.1) * clamp((4.95 - t) / 0.25)],
+      ),
+    touches: [{ at: 4.5, to: '#promo-install', still: true }],
+    sounds: [[4.5, 'button', 1]],
+  },
+}
+
+/** A card of the build bar dragged to a point of the home */
+function drop(_what, n, to) {
+  return async (s, k) => {
+    const [a, b] = [await s.at(`[data-wheel-row="cards"] button >> nth=${n}`), await s.at(to)]
+    return { x: mix(a.x, b.x, k), y: mix(a.y, b.y, k) - 60 * Math.sin(Math.PI * k) }
+  }
 }
 
 /* ---------- captions, music, sounds ---------- */
@@ -394,7 +638,7 @@ function join(ids) {
 
 /* ---------- */
 
-const fileOf = (id) => `${DIR}/${SHOTS[id].ui ? LANG : 'all'}-${id}.mp4`
+const fileOf = (id) => `${DIR}/${SHOTS[id].show || SHOTS[id].whole ? LANG : 'all'}-${id}.mp4`
 const asked = process.argv.slice(2)
 const unknown = asked.filter((id) => !SHOTS[id])
 if (unknown.length) throw new Error(`No such shot: ${unknown.join(', ')} (there are ${Object.keys(SHOTS).join(', ')})`)

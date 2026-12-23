@@ -50,6 +50,9 @@ export function addStorey(s: Storey) {
   }
 }
 
+/** How far the floors above the open one are lifted now (m) */
+export const lidRise = () => lid.rise
+
 /** Moves the floors above the open one (Roofs.tsx, together with their roofs) */
 export function moveLid(down: number, rise: number) {
   lid.down = down

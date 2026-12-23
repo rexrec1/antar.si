@@ -77,8 +77,17 @@ export const hsContact = {
   hsAoBox: { value: new THREE.Vector4() },
   hsAoOn: { value: 0 },
 }
+/** Weather on what lies under the open sky (scene/outside.ts): snow cover and wetness (0-1), the height at every point below which it stays dry, where that picture lies, how far the lid of the house is lifted */
+export const hsOutside = {
+  hsSnow: { value: 0 },
+  hsWet: { value: 0 },
+  hsSky: { value: null as THREE.Texture | null },
+  hsSkyBox: { value: new THREE.Vector4() },
+  hsSkyRise: { value: 0 },
+}
 const hsUniforms = {
   ...hsContact,
+  ...hsOutside,
   hsCount: { value: 0 },
   hsTex: { value: hsTex },
   /** Highlights of the lamps on glossy surfaces (floors, metal, glass): 0 off (lite mode), 1 full */
@@ -111,7 +120,26 @@ uniform float hsGloss;
 uniform sampler2D hsAo;
 uniform vec4 hsAoBox;
 uniform float hsAoOn;
+uniform float hsSnow;
+uniform float hsWet;
+uniform sampler2D hsSky;
+uniform vec4 hsSkyBox;
+uniform float hsSkyRise;
 varying vec3 vHsWorld;
+float hsHash( vec2 p ) {
+  vec3 q = fract( vec3( p.xyx ) * 0.1031 );
+  q += dot( q, q.yzx + 33.33 );
+  return fract( ( q.x + q.y ) * q.z );
+}
+/** Soft noise, freq cycles per meter; finer than a pixel (px) it is its average */
+float hsNoise( vec2 p, float freq, float px ) {
+  p *= freq;
+  vec2 i = floor( p );
+  vec2 f = fract( p );
+  f = f * f * ( 3.0 - 2.0 * f );
+  float n = mix( mix( hsHash( i ), hsHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( hsHash( i + vec2( 0.0, 1.0 ) ), hsHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
+  return mix( n, 0.5, smoothstep( 0.35, 0.95, freq * px ) );
+}
 #define hsAt( c, i ) texelFetch( hsTex, ivec2( c, i ), 0 )
 // How much light still arrives here: 1 open, less where furniture and walls close it in (scene/contact.ts)
 float hsOpen( vec3 n ) {
@@ -129,6 +157,37 @@ float hsOpen( vec3 n ) {
   float behind = clamp( ( m.g - 0.35 ) * 1.5, 0.0, 1.0 ) * ( 1.0 - smoothstep( 0.3, 1.1, y ) );
   return ( 1.0 - 0.32 * corner ) * ( 1.0 - 0.5 * behind ) * ( 1.0 - 0.24 * exp( - max( y, 0.0 ) * 10.0 ) );
 }`
+
+/** Snow lies on what faces up, first in patches; rain darkens it, makes it shine and stands in puddles on flat ground. HS_DRY: a material the weather leaves alone. HS_PATH: a road or a path. */
+const FRAG_WEATHER = /* glsl */ `
+#ifndef HS_DRY
+if ( hsSnow + hsWet > 0.004 ) {
+  float px = max( length( dFdx( vHsWorld ) ), length( dFdy( vHsWorld ) ) );
+  float up = inverseTransformDirection( nonPerturbedNormal, viewMatrix ).y;
+  float snow = hsSnow;
+  float rain = hsWet;
+  #ifdef HS_PATH
+    // Somebody has cleared it: a little snow stays, below it is wet
+    snow = min( hsSnow, 0.22 );
+    rain = max( hsWet, 0.7 * smoothstep( 0.1, 0.5, hsSnow ) );
+  #endif
+  if ( up > 0.2 && vHsWorld.y > textureLod( hsSky, ( vHsWorld.xz - hsSkyBox.xy ) * hsSkyBox.zw, 0.0 ).r + hsSkyRise ) {
+    float a = hsNoise( vHsWorld.xz, 0.6, px );
+    float b = hsNoise( vHsWorld.xz + 7.0, 2.7, px );
+    float c = hsNoise( vHsWorld.xz + 3.0, 15.0, px );
+    float lay = smoothstep( 0.0, 0.3, snow * 1.7 * smoothstep( 0.3, 0.8, up ) - 0.7 * ( 1.0 - 0.35 * a - 0.35 * b - 0.3 * c ) );
+    float damp = rain * smoothstep( 0.55, 0.95, up ) * ( 1.0 - lay );
+    float pool = damp * smoothstep( 0.55, 0.62, 0.65 * a + 0.35 * b ) * step( 0.99, up ) * step( roughnessFactor, 0.97 );
+    diffuseColor.rgb *= 1.0 - 0.3 * damp - 0.2 * pool;
+    roughnessFactor = mix( mix( roughnessFactor, roughnessFactor * 0.6, damp ), 0.06, pool );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.87, 0.905, 0.955 ) * ( 0.95 + 0.1 * a ), lay );
+    roughnessFactor = mix( roughnessFactor, 0.92, lay );
+    metalnessFactor *= 1.0 - lay;
+    normal = normalize( mix( normal, nonPerturbedNormal, max( lay * 0.8, pool ) ) + lay * 0.12 * ( viewMatrix * vec4( b - 0.5, 0.0, c - 0.5, 0.0 ) ).xyz );
+  }
+}
+#endif
+#include <lights_physical_fragment>`
 
 const FRAG_MAIN = /* glsl */ `
 vec3 hsN = inverseTransformDirection( normal, viewMatrix );
@@ -273,20 +332,18 @@ if ( hsCount > 0 ) {
 THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (shader) {
   Object.assign(shader.uniforms, hsUniforms)
   shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${VERT_DECL}`).replace('#include <worldpos_vertex>', `#include <worldpos_vertex>${VERT_MAIN}`)
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>${FRAG_DECL}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${FRAG_MAIN}`)
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>${FRAG_DECL}`).replace('#include <lights_physical_fragment>', FRAG_WEATHER).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${FRAG_MAIN}`)
 }
 
-/** Room lights and contact shadows are turned off while drawing thumbnails (objects at the origin could fall inside a room). */
+/** Room lights, contact shadows and the weather are turned off while drawing thumbnails (objects at the origin could fall inside a room). */
 export function withoutRoomLights(fn: () => void) {
-  const n = hsUniforms.hsCount.value
-  const ao = hsContact.hsAoOn.value
-  hsUniforms.hsCount.value = 0
-  hsContact.hsAoOn.value = 0
+  const off = [hsUniforms.hsCount, hsContact.hsAoOn, hsOutside.hsSnow, hsOutside.hsWet]
+  const were = off.map((u) => u.value)
+  for (const u of off) u.value = 0
   try {
     fn()
   } finally {
-    hsUniforms.hsCount.value = n
-    hsContact.hsAoOn.value = ao
+    off.forEach((u, i) => (u.value = were[i]))
   }
 }
 

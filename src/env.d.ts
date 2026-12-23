@@ -39,7 +39,8 @@ interface Window {
     /** Weather in the scene (scene/weatherState.ts): sky, preview or not, visible precipitation, wind, lightning count; values applied to the light */
     weather: () => Promise<{ sky: string; preview: boolean; rain: number; snow: number; hail: number; wind: number; windVec: [number, number]; flashes: number; drawn: boolean; light: { cloud: number; fog: number; flash: number; snow: number; wet: number } }>
     /** Weather preview (ha/weather.ts): 'rain', 'snow', 'storm'... or null (from Home Assistant) */
-    weatherPreview: (sky: string | null) => Promise<void>
+    /** settled: as if it had been like that for a while (snow cover, puddles) */
+    weatherPreview: (sky: string | null, settled?: boolean) => Promise<void>
     /** Doors opened by walkers (scene/doorTraffic.ts): door position keys "x,z" */
     doorTraffic: () => Promise<string[]>
     /** Source that imitates a live Home Assistant connection (dev/fakeLive.ts); received service calls in fakeLiveCalls(); demo() goes back */

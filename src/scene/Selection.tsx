@@ -269,11 +269,13 @@ export function ItemSelection({ item, mode, bad, target, frame }: { item: Item; 
   })
   const rects = useMemo(() => localFootprints(item), [item])
   if (!show || !data) return null
+  // A light strip along all walls of a room: a box around it would be a box around the room and lie over everything in it
+  const whole = item.kind === 'ceilingStrip' && mode === 'single' && !bad
   const baseY = Math.max(0.012, data.box.min.y + 0.012)
   return (
     <group>
       {/* footprint: the rules' collision rectangles */}
-      {rects.map((r, i) => (
+      {(whole ? [] : rects).map((r, i) => (
         <group key={i} position={[r.cx, baseY, r.cz]}>
           <mesh rotation-x={-Math.PI / 2} renderOrder={18} userData={{ selectionAid: true }}>
             <planeGeometry args={[r.w, r.d]} />
@@ -298,7 +300,7 @@ export function ItemSelection({ item, mode, bad, target, frame }: { item: Item; 
         </group>
       ))}
       {handles && <MountHandle item={item} side={data.box.max.x} mid={(data.box.min.y + data.box.max.y) / 2} front={data.box.max.z} />}
-      {strong && (
+      {strong && !whole && (
         <Line
           points={boxEdges(data.box)}
           segments
