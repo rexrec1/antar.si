@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="https://rexrec1.github.io/antar.si/promo.mp4"><img src="docs/media/promo.webp" alt="Moj dom 3D in 52 seconds: a tap lights the lamps, a camera opens its live picture, the father comes home to his teenagers, a lamp changes its color, snow falls on the house, a room is built and furnished, and Good night turns everything off" width="880"></a>
+  <a href="https://rexrec1.github.io/antar.si/promo.mp4"><img src="docs/media/promo.webp" alt="Moj dom 3D: the roof lifts off a lit house, a tap lights the lamps, a camera opens its live picture, the father comes home to his teenagers, a lamp changes its color, snow falls on the house, and a walk leads into the kitchen. A press opens the whole video." width="880"></a>
 </p>
 
 Moj dom 3D draws your home in 3D in the browser and keeps it in sync with Home Assistant: lights glow in their rooms, the

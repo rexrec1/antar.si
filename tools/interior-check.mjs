@@ -127,11 +127,20 @@ const tv = L.items.find((i) => i.kind === 'tv' && i.entityId?.startsWith('media_
 const ambient = async () => (await p.evaluate(() => window.__homescape.perf())).ambient
 const e0 = await p.evaluate((id) => window.__homescape.entity(id), tv.entityId)
 await p.evaluate((e) => window.__homescape.setEntity({ ...e, state: 'off' }), e0)
-await p.waitForTimeout(400)
-const a0 = await ambient()
+// Until the number stands still: a busy computer takes longer to draw the screen off
+let a0 = -1
+for (let i = 0, same = 0; i < 30 && same < 3; i++) {
+  await p.waitForTimeout(400)
+  const now = await ambient()
+  same = now === a0 ? same + 1 : 0
+  a0 = now
+}
 await p.evaluate((e) => window.__homescape.setEntity({ ...e, state: 'playing' }), e0)
-await p.waitForTimeout(400)
-const a1 = await ambient()
+let a1 = a0
+for (let i = 0; i < 20 && a1 <= a0; i++) {
+  await p.waitForTimeout(400)
+  a1 = await ambient()
+}
 ok(a1 > a0, `A moving picture on the screen while the TV plays (ambient animation ${a0} -> ${a1})`)
 // A movie on the screen (user feedback, 9 Oct 2026: "show a picture as if a movie is playing on the TV,
 // only boxes are visible"): the screen texture is a movie drawn on a canvas; the letterbox bars are black, the picture changes from frame

@@ -42,7 +42,7 @@ const TEXT = {
     weather: 'The weather outside is the real one',
     walk: 'Walk through your own home',
     build: 'Build and furnish it like in a game',
-    night: '“Good night”: one press for the whole house',
+    night: '“Good night” with a single press',
     claim: 'Your home in 3D on the tablet on your wall',
     install: 'Install in Home Assistant',
     free: 'Free and open source',
@@ -53,7 +53,7 @@ const TEXT = {
     camera: 'Dotakni se kamere in glej v živo',
     family: 'Družina se doda sama, tudi najstniki',
     color: 'Vsaka luč v vsaki barvi',
-    weather: 'Zunaj je pravo vreme',
+    weather: 'Dežuje in sneži tako kot zunaj',
     walk: 'Sprehodi se po svojem domu',
     build: 'Zgradi in opremi ga kot v igri',
     night: '»Lahko noč«: en pritisk za vso hišo',
@@ -465,7 +465,9 @@ html,body{margin:0;background:transparent}
 #c{display:inline-block;margin:30px;padding:15px 30px 17px;border-radius:22px;background:rgba(13,16,26,.84);color:#fff;font:700 34px/1.2 J;letter-spacing:-.018em;white-space:nowrap;box-shadow:0 10px 26px rgba(0,0,0,.3)}
 </style><div id="w" style="display:inline-block"><div id="c"></div></div>`)
   for (const id of ids) {
-    await p.evaluate((x) => ((document.getElementById('c').textContent = x), document.fonts.ready.then(() => null)), say[id])
+    const width = await p.evaluate((x) => ((document.getElementById('c').textContent = x), document.fonts.ready.then(() => document.getElementById('c').offsetWidth)), say[id])
+    const { x = 0.5 } = SHOTS[id].caption ?? {}
+    if (width / 2 + 16 > Math.min(x, 1 - x) * W) throw new Error(`The caption of "${id}" (${LANG}) is too long for its place: ${width} px`)
     await p.locator('#w').screenshot({ path: `${DIR}/caption-${LANG}-${id}.png`, omitBackground: true })
   }
   await p.close()

@@ -104,11 +104,23 @@ await p.waitForSelector('body[data-ready="1"]')
 await p.evaluate(() => window.__homescape.loadDemo('american', true))
 const shot = (name) => save(p, name)
 const theme = (t) => p.evaluate((x) => window.__homescape.setTheme(x), t)
+/** Until what was asked for is really on the screen: reading a pixel waits for the graphics, which a busy computer leaves far behind */
+const drawn = async () => {
+  for (let i = 0; i < 4; i++)
+    await p.evaluate(async () => {
+      const gl = [...document.querySelectorAll('canvas')].sort((x, y) => y.width * y.height - x.width * x.height)[0].getContext('webgl2')
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
+    })
+}
 await theme('day')
 // The notice "Sample home opened" goes away after 4.5 s
 await p.waitForTimeout(5500)
 
-if (wanted('overview')) await shot('overview')
+if (wanted('overview')) {
+  await drawn()
+  await shot('overview')
+}
 
 if (wanted('night')) {
   // The open house: without its roof the lamps show what they light; no room names over it
@@ -119,8 +131,9 @@ if (wanted('night')) {
   await p.mouse.move(520, 440)
   await p.mouse.wheel(0, -240)
   await lid(0)
-  // A computer without a graphics card draws a frame for seconds
-  await p.waitForTimeout(20_000)
+  // Until the camera and the light have come to rest
+  await p.waitForTimeout(10_000)
+  await drawn()
   await shot('night')
   await theme('day')
   await p.click('#labels-toggle')
@@ -143,7 +156,7 @@ if (wanted('cameras')) {
   // Every camera draws its picture from the 3D home
   await p.click('#kpi-cameras')
   await p.waitForSelector('#camera-grid')
-  await p.waitForFunction(() => !document.querySelector('#camera-grid .animate-spin'), null, { timeout: 120_000 })
+  await p.waitForFunction(() => !document.querySelector('#camera-grid .animate-spin'), null, { timeout: 600_000 })
   await p.waitForTimeout(3000)
   await shot('cameras')
   await p.keyboard.press('Escape')
