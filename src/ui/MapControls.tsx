@@ -53,7 +53,7 @@ function Help({ onClose }: { onClose: () => void }) {
     <div className="glass pop-in absolute right-[calc(100%+8px)] top-0 max-h-[calc(100dvh-10.5rem)] w-[320px] overflow-y-auto overscroll-contain rounded-3xl p-4">
       <div className="mb-2 flex items-center justify-between">
         <p className="text-[13px] font-semibold">{t('Controls')}</p>
-        <button type="button" onClick={onClose} className="grid size-10 place-items-center rounded-full text-ink-2 hover:bg-surface-2" title={t('Close')}>
+        <button type="button" onClick={onClose} className="grid size-11 place-items-center rounded-full text-ink-2 hover:bg-surface-2" title={t('Close')}>
           <X size={17} />
         </button>
       </div>
@@ -116,7 +116,7 @@ function PeoplePanel({ onClose, sheet = false }: { onClose: () => void; sheet?: 
     >
       <div className="flex items-center justify-between">
         <p className="text-[13px] font-semibold">{t('People')}</p>
-        <button type="button" id="people-close" onClick={onClose} className="grid size-10 place-items-center rounded-full text-ink-2 hover:bg-surface-2" title={t('Close')} aria-label={t('Close')}>
+        <button type="button" id="people-close" onClick={onClose} className="grid size-11 place-items-center rounded-full text-ink-2 hover:bg-surface-2" title={t('Close')} aria-label={t('Close')}>
           <X size={17} />
         </button>
       </div>

@@ -26,7 +26,7 @@ const THEMES: { id: Theme; label: string; Icon: typeof Sun }[] = [
 ]
 
 /** Icon button of the header: no frame of its own, the pill around the group is the frame */
-export const ghost = 'size-10 shrink-0 touch-manipulation place-items-center rounded-full text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink'
+export const ghost = 'reach size-10 shrink-0 touch-manipulation place-items-center rounded-full text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink'
 
 /** State of the Home Assistant connection in a word and a color: the dot on the settings button, the row in the "More" menu */
 function useConnection() {
@@ -44,7 +44,7 @@ function useConnection() {
 function SettingsButton() {
   const { dot, text } = useConnection()
   return (
-    <button type="button" id="settings-open" onClick={() => useSettings.getState().show()} className={`${ghost} relative hidden lg:grid`} title={`${t('Settings')} · ${text}`} aria-label={t('Settings')}>
+    <button type="button" id="settings-open" onClick={() => useSettings.getState().show()} className={`${ghost} hidden lg:grid`} title={`${t('Settings')} · ${text}`} aria-label={t('Settings')}>
       <Settings size={18} />
       {dot && <span className={`absolute right-1.5 top-1.5 size-2 rounded-full ring-2 ring-surface ${dot}`} />}
     </button>
@@ -321,7 +321,7 @@ export default function TopBar({ onConnect }: { onConnect: () => void }) {
             aria-label={label}
             title={label}
             onClick={() => pick(id)}
-            className={`flex touch-manipulation items-center gap-2 rounded-full px-3 text-[13.5px] font-semibold transition-colors sm:px-4 ${tab === id ? 'bg-ink text-surface' : 'text-ink-2 hover:text-ink'}`}
+            className={`reach flex touch-manipulation items-center gap-2 rounded-full px-3 text-[13.5px] font-semibold transition-colors sm:px-4 ${tab === id ? 'bg-ink text-surface' : 'text-ink-2 hover:text-ink'}`}
           >
             <Icon size={17} />
             {/* Between phone and laptop widths only the active tab is labelled (longer languages fit the bar) */}
@@ -347,7 +347,7 @@ export default function TopBar({ onConnect }: { onConnect: () => void }) {
             useView.getState().setFps(on)
           }}
           aria-pressed={fps}
-          className={fps ? 'flex h-10 shrink-0 touch-manipulation items-center gap-1.5 whitespace-nowrap rounded-full bg-brand px-3 text-[13px] font-semibold text-on-brand' : `${ghost} grid`}
+          className={fps ? 'reach flex h-10 shrink-0 touch-manipulation items-center gap-1.5 whitespace-nowrap rounded-full bg-brand px-3 text-[13px] font-semibold text-on-brand' : `${ghost} grid`}
           title={fps ? t('Exit first-person walk (Esc)') : t('First-person walk: explore the home through the eyes of a person and control devices')}
         >
           <PersonStanding size={18} />

@@ -231,7 +231,8 @@ function look() {
   const { entities } = useHa.getState()
   const now = Date.now()
   let exit = run.exit
-  if (exit?.door) {
+  // A contact that does not answer for a moment says nothing: the door may stand open
+  if (exit?.door && !isUnavailable(entities[exit.door])) {
     if (isActive(entities[exit.door])) exit = { ...exit, opened: true, at: now + EXIT_SENSOR_S * 1000 }
     else if (exit.opened) exit = { at: now + LATCH_MS, door: null, opened: false }
   }

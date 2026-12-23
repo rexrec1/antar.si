@@ -48,7 +48,7 @@ export default function SyncPrompt() {
             type="button"
             id="sync-use-remote"
             onClick={() => resolveConflict('remote')}
-            className="flex min-h-10 flex-1 touch-manipulation items-center justify-center gap-2 rounded-xl bg-brand px-3 text-[13px] font-semibold text-on-brand hover:bg-brand-600"
+            className="flex min-h-11 flex-1 touch-manipulation items-center justify-center gap-2 rounded-xl bg-brand px-3 text-[13px] font-semibold text-on-brand hover:bg-brand-600"
           >
             <CloudDownload size={16} />
             {t('Use the one in Home Assistant')}
@@ -57,7 +57,7 @@ export default function SyncPrompt() {
             type="button"
             id="sync-use-local"
             onClick={() => resolveConflict('local')}
-            className="flex min-h-10 flex-1 touch-manipulation items-center justify-center gap-2 rounded-xl border border-line bg-surface px-3 text-[13px] font-semibold text-ink hover:bg-surface-2"
+            className="flex min-h-11 flex-1 touch-manipulation items-center justify-center gap-2 rounded-xl border border-line bg-surface px-3 text-[13px] font-semibold text-ink hover:bg-surface-2"
           >
             <CloudUpload size={16} />
             {t('Save the one on this device')}

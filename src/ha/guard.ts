@@ -3,9 +3,9 @@ import { deviceClass, domainOf } from './derive'
 import type { HassEntity } from './types'
 
 /*
- * What a stray touch must not do on a tablet on the wall: unlock or open the way into the house, set or disarm the alarm (set
- * by accident it sounds the siren on whoever is still at home), open a main valve. These wait for a held button (ui/HoldButton.tsx), and a tap on the item in the 3D home opens its card
- * instead of switching it.
+ * What a stray touch must not do on a tablet on the wall: unlock or open the way into the house, set or disarm the alarm
+ * (set by accident it sounds the siren on whoever is still at home), open a main valve. These wait for a held button
+ * (ui/HoldButton.tsx), and a tap on the item in the 3D home opens its card instead of switching it.
  */
 
 /** Covers that let someone (or a car) in; curtains, blinds and awnings are harmless */

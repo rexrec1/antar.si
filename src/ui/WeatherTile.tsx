@@ -48,7 +48,7 @@ export function WeatherPicker({ onPick }: { onPick?: () => void }) {
                 type="button"
                 data-weather-entity={id}
                 onClick={() => setEntity(pick === id ? null : id)}
-                className="flex min-h-10 items-center gap-2 rounded-xl px-2.5 text-left text-[12.5px] text-ink hover:bg-surface-2"
+                className="flex min-h-11 items-center gap-2 rounded-xl px-2.5 text-left text-[12.5px] text-ink hover:bg-surface-2"
               >
                 <Check size={15} className={`shrink-0 ${on ? 'text-brand' : 'text-transparent'}`} />
                 <span className="min-w-0 flex-1 truncate">{name}</span>

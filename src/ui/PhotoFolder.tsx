@@ -17,7 +17,7 @@ export function PhotoFolder() {
       <div className="flex h-12 min-w-0 items-center gap-3 rounded-2xl bg-surface-2 pl-4 pr-1.5">
         <Images size={18} className="shrink-0 text-ink-2" />
         <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{photos?.name ?? t('All photos of Home Assistant')}</span>
-        <button type="button" id="photos-change" aria-expanded={open} onClick={() => (tick(), setOpen(!open))} className="h-10 shrink-0 touch-manipulation rounded-xl bg-surface px-3.5 text-[13px] font-semibold text-ink-2 hover:text-ink">
+        <button type="button" id="photos-change" aria-expanded={open} onClick={() => (tick(), setOpen(!open))} className="reach h-10 shrink-0 touch-manipulation rounded-xl bg-surface px-3.5 text-[13px] font-semibold text-ink-2 hover:text-ink">
           {open ? t('Cancel') : t('Change')}
         </button>
       </div>

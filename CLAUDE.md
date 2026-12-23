@@ -627,7 +627,7 @@ All HA access goes through the `HaSource` interface: `subscribe`, `callService`,
 
 Details in `DESIGN.md`. HA entity names are shown as they are; in a card or list of one room without the room's name in front ("Living Room TV" is "TV", `ui/shortName.ts > nameIn`).
 
-Required accessibility: `title`/`aria-label` on icon buttons, `:focus-visible`, `prefers-reduced-motion`. Touch targets are at least 44 px (`h-11`), since the home is run from a tablet on the wall.
+Required accessibility: `title`/`aria-label` on icon buttons, `:focus-visible`, `prefers-reduced-motion`. Touch targets are at least 44 px (`h-11`), since the home is run from a tablet on the wall; a button drawn lower inside a pill gets the class `reach` (`index.css`), which stretches its touch area to the pill's edge.
 
 - **Colors:** the tokens are in `src/index.css` (day, and night under `data-night`). What a device does has one color everywhere (`ui/tints.ts > tintOf`, `tintIn`): lights warm yellow, heating orange, cooling blue, covers teal, media purple, moving air cyan, safe green, alarm red. Components take `var(--tint)` and the class `.tinted`, never a hex value.
 - **Building blocks:** `BigSlider` (the whole bar is the control), `Switch`, `Segments`, `HoldButton`, `Popover` (a portal, so a scrolling row cannot cut it), `CardHeader`, `DeviceTile`, `Chip` (`chip.ts`). Values the user is changing stay on the screen until the device answers (`useLive.ts`).

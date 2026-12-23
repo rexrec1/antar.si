@@ -415,6 +415,15 @@ body[data-glass='0'] .pop-in {
  * their own columns.
  */
 @layer components {
+  /* A button drawn a little lower than a fingertip (44 px) inside a pill: its touch area reaches to the pill's edge */
+  .reach {
+    position: relative;
+  }
+  .reach::before {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
+  }
   /* Rows keep their full height: one that scrolls sideways (the scenes) counts as empty for an automatic row and was squeezed to nothing in a short window */
   .panel-body {
     overflow-x: hidden;
