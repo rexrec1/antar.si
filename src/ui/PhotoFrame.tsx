@@ -14,6 +14,9 @@ import { useTablet } from './tablet'
 const STAY = 45_000
 /** After so many that cannot be shown in a row the clock takes over */
 const GIVE_UP = 8
+/** With a photo on the screen there is time: Home Assistant may be starting again. Asked again after LATER, for as long as PATIENCE */
+const LATER = 20_000
+const PATIENCE = 10 * 60_000
 /** A photo is cut to fill the screen when it loses at most this share of itself */
 const CUT = 0.3
 
@@ -92,8 +95,8 @@ const KNOWN = 3_600_000
 
 const layer = 'absolute inset-0 size-full transition-opacity duration-[1600ms] ease-in-out'
 
-/** onEmpty: there is nothing to show (no photos, no connection) */
-export function PhotoFrame({ onEmpty }: { onEmpty: () => void }) {
+/** onEmpty: there is nothing to show; later: not now (no connection, no answer), but there may be photos */
+export function PhotoFrame({ onEmpty }: { onEmpty: (later: boolean) => void }) {
   const source = useHa((s) => s.source)
   const folder = useTablet((s) => s.photos?.id ?? MY_MEDIA)
   const first = useRef<HTMLCanvasElement>(null)
@@ -105,7 +108,7 @@ export function PhotoFrame({ onEmpty }: { onEmpty: () => void }) {
     empty.current = onEmpty
   })
   useEffect(() => {
-    if (!source) return empty.current()
+    if (!source) return empty.current(true)
     const canvases = [first, second]
     const known = album?.source === source && album.folder === folder && Date.now() - album.at < KNOWN ? album : null
     const mine: Album = known ?? { source, folder, at: Date.now(), all: [], next: [] }
@@ -114,7 +117,9 @@ export function PhotoFrame({ onEmpty }: { onEmpty: () => void }) {
     let waiting = true
     let searching = !known
     let shown = -1
-    let bad = 0
+    let since = 0
+    // Those that could not be opened since the last one that could: once another opens it was their own fault
+    let failed: string[] = []
     let last: HTMLImageElement | null = null
     const step = async () => {
       if (!mine.next.length) mine.next = shuffled(mine.all)
@@ -124,11 +129,19 @@ export function PhotoFrame({ onEmpty }: { onEmpty: () => void }) {
       const img = await load(source, id).catch(() => null)
       if (ended) return
       if (!img) {
-        mine.all = mine.all.filter((x) => x !== id)
-        if (++bad >= GIVE_UP || (!mine.all.length && !searching)) return empty.current()
-        return void step()
+        failed.push(id)
+        if (shown < 0) {
+          if (failed.length >= GIVE_UP || (failed.length >= mine.all.length && !searching)) return empty.current(true)
+          return void step()
+        }
+        if (failed.length < 3 && !useHa.getState().offline) return void step()
+        if (Date.now() - since > PATIENCE) return empty.current(true)
+        timer = window.setTimeout(() => void step(), LATER)
+        return
       }
-      bad = 0
+      mine.all = mine.all.filter((x) => !failed.includes(x))
+      failed = []
+      since = Date.now()
       const to = shown === 0 ? 1 : 0
       const canvas = canvases[to].current
       if (canvas) paint(canvas, img)
@@ -153,9 +166,9 @@ export function PhotoFrame({ onEmpty }: { onEmpty: () => void }) {
           if (ended) return
           searching = false
           if (mine.all.length) album = mine
-          else empty.current()
+          else empty.current(false)
         })
-        .catch(() => !ended && empty.current())
+        .catch(() => !ended && empty.current(true))
     }
     // The tablet was turned
     const again = () => {

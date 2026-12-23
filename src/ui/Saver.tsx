@@ -197,7 +197,7 @@ function SmallClock({ now, sky, night, className }: { now: Date; sky: { icon: Sk
 }
 
 /** Photos of the family with a small clock and what is worth knowing right now (ui/PhotoFrame.tsx) */
-function PhotoFace({ onEmpty }: { onEmpty: () => void }) {
+function PhotoFace({ onEmpty }: { onEmpty: (later: boolean) => void }) {
   const now = useClock()
   const w = useWeather()
   const night = useNight()
@@ -231,6 +231,8 @@ function useAsleep() {
 /** How dark the clock is at night, and the real screen of a tablet with Fully Kiosk Browser (0-255) */
 const DIM = 0.42
 const DIM_SCREEN = 12
+/** Home Assistant did not answer (it was starting again): so long after it is back the photos are tried once more (ms) */
+const PHOTOS_AGAIN = 5 * 60_000
 
 export default function Saver() {
   const on = useSaver((s) => s.on)
@@ -241,8 +243,14 @@ export default function Saver() {
   // Dark while the home sleeps, not already after sunset: a winter evening is long, and everyone is up
   const asleep = useAsleep()
   // Without a photo to show, and while it should be dark, the clock takes their place
-  const [none, setNone] = useState(false)
-  if (none && !on) setNone(false)
+  const [none, setNone] = useState<'empty' | 'later' | null>(null)
+  if (none && !on) setNone(null)
+  const offline = useHa((s) => Boolean(s.offline))
+  useEffect(() => {
+    if (none !== 'later' || offline) return
+    const timer = window.setTimeout(() => setNone(null), PHOTOS_AGAIN)
+    return () => window.clearTimeout(timer)
+  }, [none, offline])
   const look = chosen === 'photos' && (none || (dim && asleep)) ? 'clock' : chosen
   const dark = on && !leaving && dim && asleep && look === 'clock'
   // The interface under a see-through clock fades away (index.css)
@@ -297,7 +305,7 @@ export default function Saver() {
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="h-full transition-opacity duration-1000" style={{ opacity: dark ? DIM : 1 }}>
-        {look === 'clock' ? <ClockFace /> : look === 'photos' ? <PhotoFace onEmpty={() => setNone(true)} /> : <HomeFace />}
+        {look === 'clock' ? <ClockFace /> : look === 'photos' ? <PhotoFace onEmpty={(later) => setNone(later ? 'later' : 'empty')} /> : <HomeFace />}
       </div>
     </div>,
     document.body,

@@ -123,7 +123,11 @@ const start = () =>
             [LOCAL]: folder(LOCAL, 'My media', [folder(`${LOCAL}/local/family`, 'Family'), photo('IMG_1.HEIC', 'image/heic'), media(`${LOCAL}/local/film.mp4`, 'film.mp4', 'video', { can_play: true })]),
             [`${LOCAL}/local/family`]: folder(`${LOCAL}/local/family`, 'Family', Object.keys(PHOTOS).map((x) => photo(x))),
           })[m.media_content_id],
-        'media_source/resolve_media': (m) => ({ url: PHOTOS[m.media_content_id.split('/').at(-1)], mime_type: 'image/svg+xml' }),
+        'media_source/resolve_media': (m) => {
+          window.__asked = (window.__asked ?? 0) + 1
+          if (window.__starting) throw new Error('Unknown command')
+          return { url: PHOTOS[m.media_content_id.split('/').at(-1)], mime_type: 'image/svg+xml' }
+        },
         'media_player/browse_media': (m) =>
           m.media_content_id === 'media-source://radio'
             ? folder(m.media_content_id, 'Radio', stations)
@@ -262,6 +266,14 @@ const stored = (key) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 
   const words = await p.locator('#saver').innerText()
   ok(/\d:\d\d/.test(words) && /21°/.test(words) && /Front door/i.test(words), 'The photo carries the time, the weather and what needs a look')
   await p.screenshot({ path: 'shots/tablet-photos.png' })
+  // Home Assistant starts again: the photo waits for it, and the next one comes when it answers
+  await p.evaluate(() => Object.assign(window, { __starting: true, __asked: 0 }))
+  await p.waitForFunction(() => window.__asked >= 3, null, { timeout: 70_000 })
+  await p.waitForTimeout(1500)
+  const waits = await p.evaluate(() => ({ look: document.querySelector('#saver')?.dataset.look, front: document.querySelector('[data-photo-frame]')?.dataset.photoFrame, asked: window.__asked }))
+  await p.evaluate(() => (window.__starting = false))
+  const goes = await p.waitForSelector('[data-photo-frame="1"]', { timeout: 40_000 }).then(() => true, () => false)
+  ok(waits.look === 'photos' && waits.front === '0' && waits.asked === 3 && goes, `While Home Assistant starts again the photo stays, and the next one comes when it answers (${JSON.stringify(waits)}, ${goes})`)
   await p.mouse.click(600, 400)
   await gone('#saver')
 
