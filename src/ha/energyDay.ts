@@ -101,12 +101,13 @@ export function useEnergyDay(): EnergyDay | null {
   const [day, setDay] = useState<EnergyDay | null>(null)
   useEffect(() => {
     let ended = false
-    const load = () =>
+    const load = (first = false) =>
       loadEnergyDay().then(
         (d) => !ended && setDay(d),
-        () => !ended && setDay(null),
+        // Home Assistant is starting: what was read before still holds
+        () => !ended && first && setDay(null),
       )
-    void load()
+    void load(true)
     const timer = setInterval(() => !document.hidden && void load(), EVERY)
     return () => {
       ended = true

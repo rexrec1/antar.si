@@ -787,6 +787,34 @@ const stored = (key) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 
   const told = await p.waitForSelector('#connection-lost', { timeout: 8000 }).then(() => true, () => false)
   await p.evaluate(() => window.__homescape.fakeStatus('ready'))
   ok(patient && told && (await gone('#connection-lost')), `A lost connection is told after a few seconds and the notice goes away by itself (waited ${patient}, told ${told})`)
+  // A Home Assistant that has just started does not know its weather yet: the forecast is asked for until it does
+  const again = await p.evaluate(async () => {
+    const { subscribeTo } = await import('/src/ha/subscription.ts')
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+    const on = { disconnected: new Set(), ready: new Set() }
+    const home = { knows: true, asked: 0, ended: 0 }
+    const conn = {
+      addEventListener: (type, f) => on[type].add(f),
+      removeEventListener: (type, f) => on[type].delete(f),
+      subscribeMessage: async (cb) => {
+        home.asked += 1
+        if (!home.knows) throw { code: 'invalid_entity_id' }
+        cb(home.asked)
+        return async () => void (home.ended += 1)
+      },
+    }
+    const seen = []
+    const end = await subscribeTo(conn, { type: 'weather/subscribe_forecast' }, (e) => seen.push(e), false, 60)
+    home.knows = false
+    for (const type of ['disconnected', 'ready']) for (const f of on[type]) f()
+    await wait(150)
+    const without = seen.length
+    home.knows = true
+    await wait(400)
+    end()
+    return { without, seen: seen.length, ended: home.ended, left: on.ready.size + on.disconnected.size }
+  })
+  ok(again.without === 1 && again.seen === 2 && again.ended === 1 && again.left === 0, `After a restart of Home Assistant its forecast is taken up again, as soon as it knows the weather (${JSON.stringify(again)})`)
 }
 
 // --- The settings stay; the app opens with the Dashboard if wanted ---

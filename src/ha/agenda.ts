@@ -75,11 +75,13 @@ export function useEvents(days = 7): AgendaEvent[] {
     if (!ids || !connection) return
     let ended = false
     const load = () =>
-      void Promise.all(ids.split(',').map((id) => read(id, days).catch(() => NONE))).then((all) => {
+      void Promise.all(ids.split(',').map((id) => read(id, days).catch(() => null))).then((all) => {
+        // Home Assistant is starting: what was read before still holds
+        if (all.every((list) => !list)) return
         // The same event on two calendars (shared ones) shows once
         const seen = new Set<string>()
         const events = all
-          .flat()
+          .flatMap((list) => list ?? NONE)
           .sort((a, b) => a.start - b.start)
           .filter((e) => {
             const key = `${e.title}|${e.start}|${e.end}`

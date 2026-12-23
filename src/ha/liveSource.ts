@@ -10,6 +10,7 @@ import {
 } from 'home-assistant-js-websocket'
 import { t } from '@/i18n'
 import { hostConnection, servedByHomeAssistant } from './embed'
+import { subscribeTo } from './subscription'
 import type { Entities, HaArea, HaFloor, HaRegistry, HaSource } from './types'
 
 /*
@@ -164,10 +165,7 @@ function sourceFromConnection(conn: Connection, label: string, owned: boolean, h
       }
     },
     message: (msg) => conn.sendMessagePromise(msg),
-    async listen(msg, cb, once = false) {
-      const off = await conn.subscribeMessage(cb, msg, { resubscribe: !once })
-      return () => void off().catch(() => {})
-    },
+    listen: (msg, cb, once) => subscribeTo(conn, msg, cb, once),
     onStatus(cb) {
       const lost = () => cb('lost')
       const ready = () => cb('ready')
@@ -199,8 +197,7 @@ function sourceFromConnection(conn: Connection, label: string, owned: boolean, h
       },
       async subscribe(key, cb) {
         try {
-          const off = await conn.subscribeMessage<{ value?: unknown } | null>((m) => cb(m?.value ?? null), { type: 'frontend/subscribe_user_data', key })
-          return () => void off().catch(() => {})
+          return await subscribeTo<{ value?: unknown } | null>(conn, { type: 'frontend/subscribe_user_data', key }, (m) => cb(m?.value ?? null))
         } catch {
           return null
         }

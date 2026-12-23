@@ -33,13 +33,15 @@ export function useForecast(type: ForecastType): ForecastStep[] {
   const pick = useWeatherPref((s) => s.entity)
   const id = useHa((s) => weatherEntity(s.entities, pick)?.entity_id ?? null)
   const bits = useHa((s) => (id ? num(s.entities[id]?.attributes.supported_features) : null))
+  // While Home Assistant starts, or its weather service is loaded again, there is nothing to ask yet
+  const there = useHa((s) => id != null && s.entities[id]?.state !== 'unavailable')
   // A new connection asks again
   const connection = useHa((s) => s.source)
   const [got, setGot] = useState<{ key: string; steps: ForecastStep[] } | null>(null)
   const key = `${id}|${type}`
   const can = bits == null || (bits & BIT[type]) !== 0
   useEffect(() => {
-    if (!id || !can || !connection) return
+    if (!id || !there || !can || !connection) return
     let off: (() => void) | null = null
     let ended = false
     void sourceOf(id)
@@ -55,6 +57,6 @@ export function useForecast(type: ForecastType): ForecastStep[] {
       ended = true
       off?.()
     }
-  }, [id, can, type, key, connection])
+  }, [id, there, can, type, key, connection])
   return got?.key === key ? got.steps : []
 }
