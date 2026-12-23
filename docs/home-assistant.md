@@ -98,6 +98,16 @@ driveway. A smaller home is laid out in rows. Move, resize and turn everything i
 To lay it out again after you have changed the areas, empty the plan in **Edit** (the eraser in the toolbar; a copy is kept) and
 press **Or set it up automatically from the Home Assistant areas**.
 
+## Who lives here
+
+The people of Home Assistant (**Settings > People**) move in by themselves, with their names and photos. They are in the 3D home
+while Home Assistant says they are home, leave through the front door and come back through it. When a sensor knows the room
+somebody is in (Bermuda, ESPresense), they are in that room.
+
+Home Assistant does not know what anybody looks like. The button with the figures in the column on the right (on a phone **People
+and pets** in the menu with the three dots) shows the household: give everyone a look, **Woman**, **Man**, **Teen girl** or **Teen
+boy**, and a bed for the night, add people who have no account in Home Assistant, and cats and dogs.
+
 ## Where your data lives
 
 Moj dom 3D has no server and no account, and your home stays in your network. To start from a picture of your home, see

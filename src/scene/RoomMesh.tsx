@@ -723,7 +723,8 @@ export const RoomMesh = memo(function RoomMesh({ room, level: fixed, still: stil
     },
   }
 
-  const lifts = liftsOf(rects)
+  // As drawn: the slabs of a road reach over small gaps between its parts
+  const lifts = liftsOf(rects.map((r, i) => road?.rects[i] ?? r))
   return (
     <group>
       {rects.map((r, i) => {
