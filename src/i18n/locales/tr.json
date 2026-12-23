@@ -1776,7 +1776,6 @@
  "Place furniture and devices and bind Home Assistant entities. You can place a device straight from the list below.": "Mobilya ve cihazları yerleştir, Home Assistant varlıklarını bağla. Aşağıdaki listeden bir cihazı doğrudan yerleştirebilirsin.",
  "Place it (green fits, red does not)": "Yerleştir (yeşil uygun, kırmızı değil)",
  "Placement": "Yerleşim",
- "place|Home": "Ev",
  "Plan cleared. Drag a room from the Rooms tab below or draw one on the ground with Free draw.": "Plan temizlendi. Alttaki Odalar sekmesinden bir oda sürükle ya da Serbest çiz ile zemine çiz.",
  "Plan history": "Plan geçmişi",
  "Plan imported.": "Plan içe aktarıldı.",

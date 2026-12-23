@@ -1776,7 +1776,6 @@
  "Place furniture and devices and bind Home Assistant entities. You can place a device straight from the list below.": "Расставляйте мебель и устройства и привязывайте объекты Home Assistant. Устройство можно поставить прямо из списка ниже.",
  "Place it (green fits, red does not)": "Поставить (зелёный: подходит, красный: нет)",
  "Placement": "Размещение",
- "place|Home": "Дом",
  "Plan cleared. Drag a room from the Rooms tab below or draw one on the ground with Free draw.": "План очищен. Перетащите комнату со вкладки «Комнаты» внизу или нарисуйте её на земле кнопкой «Рисовать свободно».",
  "Plan history": "История плана",
  "Plan imported.": "План импортирован.",

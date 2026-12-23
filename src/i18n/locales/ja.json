@@ -1776,7 +1776,6 @@
  "Place furniture and devices and bind Home Assistant entities. You can place a device straight from the list below.": "家具やデバイスを配置し、Home Assistantのエンティティを紐付けます。下のリストからデバイスを直接配置することもできます。",
  "Place it (green fits, red does not)": "配置(緑は配置可能、赤は不可)",
  "Placement": "設置方法",
- "place|Home": "家",
  "Plan cleared. Drag a room from the Rooms tab below or draw one on the ground with Free draw.": "間取りをクリアしました。下の「部屋」タブから部屋をドラッグするか、「自由に描く」で地面に描きます。",
  "Plan history": "プランの履歴",
  "Plan imported.": "間取りをインポートしました。",

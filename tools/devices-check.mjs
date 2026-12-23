@@ -164,6 +164,34 @@ const hold = async (sel, ms) => {
   ok(/\b2$/.test(cameras), `Two cameras with two streams each are two in the list of cameras ("${cameras}")`)
 }
 
+// --- Nobody has made areas in Home Assistant yet: the usual rooms, a device in the one its name tells, else where its kind belongs ---
+{
+  const at = { 'light.kitchen_lamp': 'Kitchen', 'light.spalnica': 'Bedroom', 'media_player.tv': 'Living room', 'switch.washer': 'Bathroom', 'light.lamp_7': null }
+  await p.evaluate(async () => {
+    const H = window.__homescape
+    const e = (entity_id, friendly_name, attributes = {}) => [entity_id, { entity_id, state: 'off', attributes: { friendly_name, ...attributes }, last_changed: '2026-01-01T00:00:00+00:00' }]
+    const entities = Object.fromEntries([e('light.kitchen_lamp', 'Kitchen lamp'), e('light.spalnica', 'Lu\u010d spalnica'), e('media_player.tv', 'Television', { device_class: 'tv' }), e('switch.washer', 'Washing machine'), e('light.lamp_7', 'Lamp 7')])
+    await H.fakeHome({ entities, devices: {}, areas: {}, models: {}, words: {} })
+    await H.fakeLive([])
+    H.getState().layout.clearAll()
+  })
+  await p.waitForSelector('button:has-text("automatically from the Home Assistant areas")')
+  await p.click('button:has-text("automatically from the Home Assistant areas")')
+  await until(() => p.evaluate(() => window.__homescape.getState().layout.layout.levels[0].rooms.length > 0))
+  const got = await p.evaluate((ids) => {
+    const l = window.__homescape.getState().layout.layout.levels[0]
+    const roomOf = (id) => {
+      const it = l.items.find((i) => i.entityId === id)
+      return it ? l.rooms.find((r) => it.x >= r.x && it.x <= r.x + r.w && it.z >= r.z && it.z <= r.z + r.d)?.name : null
+    }
+    return { rooms: l.rooms.map((r) => r.name).sort(), areas: l.rooms.filter((r) => r.areaId).length, at: Object.fromEntries(ids.map((id) => [id, roomOf(id)])) }
+  }, Object.keys(at))
+  ok(
+    same(got.rooms, ['Bathroom', 'Bedroom', 'Hallway', 'Kitchen', 'Living room']) && !got.areas && same(got.at, at),
+    `Without areas in Home Assistant the plan gets the usual rooms (${got.rooms.join(', ')}), and a device the one its name or kind tells (${Object.entries(got.at).map(([id, room]) => `${id}: ${room ?? 'by hand'}`).join(', ')})`,
+  )
+}
+
 // --- The controls, on a small plan ---
 const COLOR = { supported_color_modes: ['color_temp', 'rgb'], min_color_temp_kelvin: 2000, max_color_temp_kelvin: 6500 }
 await p.evaluate(async (COLOR) => {

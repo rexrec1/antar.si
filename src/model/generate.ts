@@ -1,7 +1,7 @@
 import { domainOf, friendlyName } from '@/ha/derive'
 import type { Entities, HaArea, HaFloor, HaRegistry, HassEntity } from '@/ha/types'
 import { keyName } from '@/ha/words'
-import { lower, t, tc } from '@/i18n'
+import { lower, t } from '@/i18n'
 import { bindingsOf, TV_BACKLIGHT, withBinding } from './bindings'
 import { CATALOG, CONSOLE_LEN, garageDoorWidth, isWallOpening, OPENING_FULL_H, STANDARD_DOOR_WALL_MIN, STRIP_SIZES, stripWidth } from './catalog'
 import { APERTURE_INSET, doorSides, inRoom, isAperture, isOutdoor, rectBounds, shiftRoom, WALL_IN, wallRuns, type Side, type WallRun } from './geometry'
@@ -1024,6 +1024,8 @@ const HOME_OF: [ItemKind[], (RegExp | RoomType)[]][] = [
   [['washer', 'dryer', 'ironingBoard'], [LAUNDRY, 'bathroom', TECH_ROOM, 'other', 'kitchen']],
   [['fridge', 'freezer', 'wineFridge', 'oven', 'stove', 'rangeHood', 'dishwasher', 'microwave', 'coffeeMachine', 'kettle', 'airFryer', 'blender', 'toaster', 'multicooker', 'standMixer', 'waterDispenser', 'smartGarden'], ['kitchen']],
   [['toothbrush', 'bathScale', 'towelWarmer', 'exhaustFan'], ['bathroom']],
+  [['robotVacuum'], ['living', 'entrance', 'other']],
+  [['stickVacuum'], [TECH_ROOM, LAUNDRY, 'entrance', 'other', 'kitchen']],
   [['plant'], ['living', 'office', 'other', 'bedroom']],
   [['alarmPanel', 'doorbell', 'intercom', 'keypad', 'chime', 'accessPoint'], ['entrance', 'other', 'living']],
   [['acUnit', 'radiator', 'thermostat', 'tv', 'avReceiver', 'subwoofer', 'soundbar', 'voiceAssistant', 'irBlaster', 'router', 'woodStove', 'fireplace', 'turntable'], ['living']],
@@ -1351,8 +1353,12 @@ function layRows(typed: Typed[], withDoor: (area: HaArea) => boolean): Laid {
   return { floors: [{ id: uid('lvl'), name: '', elevation: 0, rooms, items: front ? [front] : [] }], types, keep: new Set() }
 }
 
+/** Home Assistant without areas: the rooms of a small home. A device finds its own by the room in its name, else by its kind. */
+const usualRooms = (): HaArea[] =>
+  Object.entries({ living_room: t('Living room'), kitchen: t('Kitchen'), bedroom: t('Bedroom'), bathroom: t('Bathroom'), hallway: t('Hallway') }).map(([area_id, name]) => ({ area_id, name, icon: null }))
+
 export function generateLayout(registry: HaRegistry, entities: Entities): GenerateResult {
-  const areas = registry.areas.length ? registry.areas : [{ area_id: 'home', name: tc('place', 'Home'), icon: null }]
+  const areas = registry.areas.length ? registry.areas : usualRooms()
   const typed = areas
     .map((a): Typed => ({ area: a, type: roomType(a) }))
     .sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type))
@@ -1434,6 +1440,8 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     // Room: the HA area first, else a room name in the entity name, else a sensible room for the kind.
     let room = roomByArea.get(registry.entityArea[e.entity_id] ?? '')
     if (!room) room = all.find((r) => lname.includes(foldName(r.name)))
+    // The usual rooms are named in the language of the app, the devices maybe in another one
+    if (!room && !registry.areas.length) room = all.find((r) => types.get(r.id) === roomTypeOf(friendlyName(e)))
     if (!room && any(TV, /backlight/).test(lname)) room = all.find((r) => itemsIn(r).some((i) => i.kind === 'tv'))
     if (!room) room = homeOf(kind, all, types) ?? (kind === 'alarmPanel' ? all[0] : undefined)
     // The gate to the street is where the cars drive in
@@ -1657,6 +1665,8 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     if (extras.length) it.extras = [...have, ...extras]
   }
 
+  // The usual rooms stand for no area
+  if (!registry.areas.length) for (const r of all) r.areaId = null
   const levels = [...floors]
     .sort((a, b) => a.elevation - b.elevation)
     .map(({ id, name, elevation, rooms, items }) => ({ id, name, ...(floors.length > 1 ? { elevation } : {}), rooms, items: items.filter((i) => !keep.has(i.id)) }))
