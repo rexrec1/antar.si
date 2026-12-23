@@ -182,7 +182,7 @@ function groundFloor(): Level {
   put('tv', -5.3, 5.5 - WALL_IN - 0.1 - 0.01, PI, { ...bind('media_player.us_family_tv', 'light.us_family_tv_backlight'), y: 0.5, variant: 'stand', led: 'back' })
   put('soundbar', -5.3, 5.08, PI, { ...bind('media_player.us_family_soundbar'), y: 0.5 })
   put('console', -6.1, 5.25, PI, { ...bind('media_player.us_family_ps5'), y: 0.5, variant: 'ps5-v', len: 0.13 })
-  put('router', -4.45, 5.25, PI, { ...bind('switch.us_router'), y: 0.5 })
+  put('router', -4.5, 5.25, PI, { ...bind('switch.us_router'), y: 0.5 })
   put('rug', -5.3, 3.1, 0, { len: 3, len2: 2.3, variant: 'rect', body: '#a6bc9d' })
   put('sofa', -5.3, 1.95, 0)
   put('coffeeTable', -5.3, 3.25, 0)
@@ -199,8 +199,8 @@ function groundFloor(): Level {
   put('plant', -1.9, 0.5, 0)
   // The dog's home: bed and toy in the family room
   put('dogBed', -2.4, 1.85, 0, { body: '#9fb0e8' })
-  // On the TV unit, looking at the dog's bed
-  put('deskCamera', -6.28, 5.25, 2.29, { ...bind('camera.us_pet_camera'), y: 0.5, body: '#f4f4f6' })
+  // On the TV unit, with the whole room in its picture
+  put('deskCamera', -4.28, 5.25, 2.96, { ...bind('camera.us_pet_camera'), y: 0.5, body: '#f4f4f6' })
   put('dog', -3.3, 4.05, PI, { variant: 'golden', name: 'Buddy' })
   put('petToy', -3.6, 1.6, 0, { variant: 'ball' })
 

@@ -198,6 +198,9 @@ export const demoTodos = (): DemoTodo[] => [
   { uid: 'd', summary: t('Coffee'), status: 'completed' },
 ]
 
+/** The hour of today's call: in the evening, and still to come for whoever opens the page late */
+const CALL = Math.min(23, Math.max(18, new Date().getHours() + 2))
+
 /** Events of the next days */
 function eventsOf(start: number) {
   const at = (day: number, hour: number, minute = 0) => new Date(new Date(start).setHours(hour, minute, 0, 0) + day * DAY).toISOString()
@@ -206,7 +209,7 @@ function eventsOf(start: number) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   }
   return [
-    { start: at(0, 23, 15), end: at(0, 23, 45), summary: t('Call with grandma') },
+    { start: at(0, CALL), end: at(0, CALL, 30), summary: t('Call with grandma') },
     { start: at(1, 9, 30), end: at(1, 10, 15), summary: t('Dentist') },
     { start: at(1, 17, 0), end: at(1, 18, 30), summary: t('Football practice') },
     { start: date(2), end: date(3), summary: t('Paper collection') },
