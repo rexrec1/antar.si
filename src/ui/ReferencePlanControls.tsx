@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { t, tn } from '@/i18n'
 import { applyReferenceScale } from '@/model/floorPlanCalibration'
-import { keepBeforeRemoving, useDraftStatus } from '@/model/floorPlanDrafts'
+import { isDraftRead, keepBeforeRemoving, useDraftStatus } from '@/model/floorPlanDrafts'
 import { useFloorPlanEditor } from '@/model/floorPlanEditor'
 import { floorPlanDebug } from '@/model/floorPlanActive'
 import { activeHomeId, activeLevel, useLayout } from '@/model/layoutStore'
@@ -147,8 +147,7 @@ function FloorPlanControls({ planKey }: { planKey: string }) {
         <span data-beta className="shrink-0 rounded-full bg-brand-50 px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-brand">{t('Beta')}</span>
       </span>
       {!plan && <p className="text-[11px] text-ink-3">{t('Turn a floor plan image into rooms: prepare the image, set its scale, detect rooms and review them.')}</p>}
-      {/* Until the saved draft was read, an upload could end up in conflict with it */}
-      {!plan && status !== 'loading' && <><PlanUpload upload={upload} /><PlanIntro upload={upload} /></>}
+      {!plan && isDraftRead(status) && <><PlanUpload upload={upload} /><PlanIntro upload={upload} /></>}
       {/* On narrow screens the large surface covers this panel */}
       {isWide || !plan?.open ? <PlanUploadMessages upload={upload} /> : (upload.waiting || upload.failed) && createPortal(
         <div data-night={night} data-upload-notice className="fixed inset-x-3 top-20 z-[60] grid gap-2 rounded-xl border border-line bg-card p-3 text-ink shadow-xl"><PlanUploadMessages upload={upload} /></div>,

@@ -56,6 +56,8 @@ export type DraftStatus =
   | 'unreadable' | 'newer'
 
 export const useDraftStatus = create<{ status: Record<string, DraftStatus> }>(() => ({ status: {} }))
+/** Until the saved draft of a floor was read, an upload could end up in conflict with it: the field for it is not there yet */
+export const isDraftRead = (status: DraftStatus | undefined) => Boolean(status) && status !== 'loading'
 const setStatus = (key: string, status: DraftStatus) => {
   if (useDraftStatus.getState().status[key] !== status) useDraftStatus.setState((s) => ({ status: { ...s.status, [key]: status } }))
 }
@@ -384,6 +386,8 @@ async function load(key: string, replaceOpen = false) {
 export function loadDraft(key: string, retry = false) {
   const status = useDraftStatus.getState().status[key]
   if (status && !(retry && status === 'unread')) return
+  // At once, not when its turn comes: until then nothing may be put on this floor (isDraftRead)
+  setStatus(key, known.has(key) ? 'ready' : 'loading')
   void enqueue(() => load(key))
 }
 

@@ -1719,12 +1719,22 @@ const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, has
 await phone.goto(BASE)
 await phone.waitForSelector('body[data-ready="1"]')
 await phone.evaluate(() => {
+  // When the field for the picture comes and goes
+  window.__field = []
+  new MutationObserver(() => {
+    const there = Boolean(document.querySelector('[data-reference-plan] input[type="file"]'))
+    if (there !== (window.__field.at(-1) ?? false)) window.__field.push(there)
+  }).observe(document.body, { childList: true, subtree: true })
   window.__homescape.setMode('edit')
   // Phones show the edit card only on an empty floor, which is also the only place a plan can be generated
   window.__homescape.getState().layout.addLevel({})
 })
 const openSheet = phone.locator('#panel-open-sheet')
 if (await openSheet.isVisible().catch(() => false)) await openSheet.tap()
+await phone.getByLabel('Upload reference image').waitFor({ state: 'attached' })
+await phone.waitForTimeout(1500)
+const fieldStays = await phone.evaluate(() => window.__field.join())
+report(fieldStays === 'true', `the field for the picture comes once the saved draft was read, and stays (${fieldStays})`)
 await phone.getByLabel('Upload reference image').setInputFiles({ name: 'phone-plan.png', mimeType: 'image/png', buffer: Buffer.from(floorPlanPng, 'base64') })
 const phoneNext = phone.locator('[data-image-next]')
 await phoneNext.waitFor()
