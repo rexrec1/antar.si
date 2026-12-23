@@ -249,6 +249,7 @@ export function Roofs() {
     if (a0 !== a) changing = true
     lid.current = a
     roofView.lid = a
+    if (useView.getState().lidGone !== (a === 0)) useView.setState({ lidGone: a === 0 })
     const rise = !tall || a <= 0 || a >= 1 ? 0 : riseOf(a, Math.min(d, 90))
     moveLid(a, rise)
     for (const en of entries) {

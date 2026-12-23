@@ -15,7 +15,7 @@ import '@/scene/tone'
  * bright, plain floor, each with a different motion. For inspecting looks and motion and taking screenshots; the rest of the
  * app is not loaded. Query: #characters?is=cook (same activity for all), ?walk (all walk), ?stand (all stand),
  * ?looks=woman (the six looks of one kind; man, girl, boy, all), ?close=2 (close-up of the 2nd person's face), ?body=2 (one
- * person as a whole), ?side, ?back, ?turn=45 (seen from there), ?t=3 (time stands still there), ?lie (in bed).
+ * person as a whole), ?side, ?back, ?turn=45 (seen from there), ?above or ?above=40 (from above, as in the app), ?t=3 (time stands still there), ?lie (in bed).
  */
 
 interface Slot {
@@ -121,7 +121,9 @@ export default function HumanLab() {
   const far = close ? 0.85 : one != null ? 2.7 : 1.1 + n * gap * 0.92 + rows.length * 0.5
   const eye = close ? 1.56 * size : one != null ? 1.1 : 1.35 + (rows.length - 1) * 0.9
   const look: [number, number, number] = close ? [cx, 1.5 * size, 0] : [cx, one != null ? 0.86 : 0.88, 0]
-  const cam: [number, number, number] = [look[0] + Math.sin(turn) * far, eye, look[2] + Math.cos(turn) * far]
+  const above = q.has('above') ? Number(q.get('above') || 40) * (Math.PI / 180) : null
+  const flat = above == null ? far : far * Math.cos(above)
+  const cam: [number, number, number] = [look[0] + Math.sin(turn) * flat, above == null ? eye : look[1] + far * Math.sin(above), look[2] + Math.cos(turn) * flat]
   const still = q.has('t') ? Number(q.get('t')) : null
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#e9ebf3' }}>

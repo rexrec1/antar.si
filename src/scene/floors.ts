@@ -8,7 +8,7 @@ import type { Layout, Level } from '@/model/types'
  * - Below: in view mode while "show lower floors below" is on; a basement counts as underground.
  * - Above: the closed house. From afar the home has all its floors and the roof on top, whichever floor is open. They stay
  *   in the scene and lift off together with the roof when the home opens (Roofs.tsx), so opening it rebuilds nothing. Not
- *   while the roof is hidden, in a flat, and above an open basement.
+ *   while the roof is hidden (they go when they have flown off with it), in a flat, and above an open basement.
  * - All of them in first person walk mode.
  */
 

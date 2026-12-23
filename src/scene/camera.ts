@@ -141,6 +141,8 @@ interface ViewState {
   roof: RoofMode
   /** Whether the home is to be seen closed, from outside: roofs down, all floors in place (written by scene/Roofs.tsx) */
   closed: boolean
+  /** The roof and the floors above the open one have flown off, nothing of them is left in the picture (written by scene/Roofs.tsx) */
+  lidGone: boolean
   /** Edit mode: the house from outside is being chosen, so it is shown closed (ui/Inspector.tsx > HouseExterior) */
   exterior: boolean
   /** Roof styles of earlier versions (by home id); read only, ui/useHouseLook.ts */
@@ -192,6 +194,7 @@ export const useView = create<ViewState>()((set, get) => ({
   roof: (['auto', 'on', 'off'] as const).find((m) => m === readPref(ROOF_KEY)) ?? 'auto',
   roofStyle: readRoofStyle(),
   closed: false,
+  lidGone: true,
   exterior: false,
   fps: false,
   dashboard: false,

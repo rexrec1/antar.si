@@ -686,7 +686,8 @@ function Levels({ night }: { night: boolean }) {
   const layout = useLayout((s) => s.layout)
   const level = useLayout((s) => activeLevel(s))
   const lower = useView((s) => s.lowerFloors)
-  const roof = useView((s) => (s.exterior ? 'on' : s.roof))
+  // A roof that is being hidden takes the floors above the open one with it: they are drawn until they have flown off
+  const roof = useView((s) => (s.exterior ? 'on' : s.roof === 'off' && !s.lidGone ? 'auto' : s.roof))
   const fps = useView((s) => s.fps)
   // Drawn again when something in the plan changes, not with every reading of the home
   useHa((s) => boundStates(s.entities, layout?.levels))

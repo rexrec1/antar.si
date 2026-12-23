@@ -46,6 +46,9 @@ export const SPREAD = 0.42
 /** Middle of the eyeballs from the joint of the head (for a head of size 1), and their radius */
 export const EYE = { x: 0.0345, y: 0.0985, z: 0.0565, r: 0.0228 }
 
+/** Middle of the brows on the face, the way it faces there, and how a brow runs from the nose to the temple (head of size 1) */
+export const BROW = { x: 0.0335, y: 0.1335, z: 0.084, face: [0.41, 0.22, 0.885], out: 0.91, back: 0.41 } as const
+
 /** How far the lids are open: degrees above and below the middle of the eye */
 export const LIDS = { up: 33, down: 31 }
 
@@ -58,7 +61,7 @@ export const TAIL = { y: 0.196, z: -0.106 }
  */
 export const BONES = [
   'hips', 'spine', 'chest', 'neck', 'head', 'tail',
-  'eyeN', 'eyeP', 'lidN', 'lidP',
+  'eyeN', 'eyeP', 'lidN', 'lidP', 'browN', 'browP',
   'thighN', 'thighP', 'halfHipN', 'halfHipP',
   'kneeN', 'kneeP', 'halfKneeN', 'halfKneeP',
   'footN', 'footP',

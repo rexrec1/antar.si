@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Activity } from '@/model/people'
-import { ARM, HIP_Y, LEG, SPREAD, TALL, type Bone, LIDS } from './humanFrame'
+import { ARM, BROW, HIP_Y, LEG, LIDS, SPREAD, TALL, type Bone } from './humanFrame'
 import type { PropName } from './humanModel'
 
 /*
@@ -685,4 +685,21 @@ export function animateHuman(r: HumanRefs, s: AnimState) {
     r.blanket.scale.y = 1 + 0.035 * Math.sin(s.t * 1.1 + s.seed)
   }
   if (r.zzz.visible) r.zzz.position.set(0.1, s.seatY + 0.45 + 0.03 * Math.sin(s.t * 1.5), -0.82)
+}
+
+const _eye = new THREE.Vector3()
+const _toHead = new THREE.Matrix4()
+const [nx, ny, nz] = BROW.face
+const BROW_FACE = { N: new THREE.Vector3(-nx, ny, nz).normalize(), P: new THREE.Vector3(nx, ny, nz).normalize() }
+
+/**
+ * From above, the way the home is mostly seen, the brows of a round face rise toward the temples and everybody would look
+ * angry. So their outer ends come down as the viewer climbs, and a face keeps the look it has from the front.
+ */
+export function browsFor(b: Record<Bone, THREE.Bone>, viewer: THREE.Vector3) {
+  const { x, y, z } = _eye.copy(viewer).applyMatrix4(_toHead.copy(b.head.matrixWorld).invert())
+  const steep = y / Math.max(1e-6, x * x + z * z)
+  const turn = (side: 1 | -1) => THREE.MathUtils.clamp((BROW.back * z - BROW.out * side * x) * steep, -0.1, 0.42)
+  b.browN.quaternion.setFromAxisAngle(BROW_FACE.N, turn(-1))
+  b.browP.quaternion.setFromAxisAngle(BROW_FACE.P, -turn(1))
 }

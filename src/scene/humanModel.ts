@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { bake } from './bake'
-import { ARM, BONES, EYE, FRAMES, HEAD_Y, HEAD_Z, HIP_Y, LEG, SHOULDER_Y, SPREAD, TAIL, TRUNK, type Bone } from './humanFrame'
+import { ARM, BONES, BROW, EYE, FRAMES, HEAD_Y, HEAD_Z, HIP_Y, LEG, SHOULDER_Y, SPREAD, TAIL, TRUNK, type Bone } from './humanFrame'
 import type { Look } from './humanLook'
 import { patched, SURFACE_GLSL } from './kit/surface'
 
@@ -136,6 +136,7 @@ function joints(look: Look): Record<Bone, [parent: Bone | null, x: number, y: nu
   const T = TRUNK
   const both = (s: 1 | -1) => ({
     eye: ['head', s * EYE.x * head, EYE.y * head, EYE.z * head] as [Bone, number, number, number],
+    brow: ['head', s * BROW.x * head, BROW.y * head, BROW.z * head] as [Bone, number, number, number],
     thigh: ['hips', s * hip, 0, 0] as [Bone, number, number, number],
     arm: ['chest', s * shoulder, T.shoulder, -0.005] as [Bone, number, number, number],
   })
@@ -147,7 +148,7 @@ function joints(look: Look): Record<Bone, [parent: Bone | null, x: number, y: nu
     neck: ['chest', 0, T.neck, T.neckZ],
     head: ['neck', 0, T.head, T.headZ],
     tail: ['head', 0, TAIL.y * head, TAIL.z * head],
-    eyeN: n.eye, eyeP: p.eye, lidN: n.eye, lidP: p.eye,
+    eyeN: n.eye, eyeP: p.eye, lidN: n.eye, lidP: p.eye, browN: n.brow, browP: p.brow,
     thighN: n.thigh, thighP: p.thigh, halfHipN: n.thigh, halfHipP: p.thigh,
     kneeN: ['thighN', 0, -LEG.thigh, 0], kneeP: ['thighP', 0, -LEG.thigh, 0],
     halfKneeN: ['thighN', 0, -LEG.thigh, 0], halfKneeP: ['thighP', 0, -LEG.thigh, 0],

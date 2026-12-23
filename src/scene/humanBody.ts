@@ -2,7 +2,7 @@ import { ARM, BONE, EYE, FRAMES, HEAD_Y, HEAD_Z, HIP_Y, LEG, LIDS, SHOULDER_Y, S
 import { hairParts } from './humanHair'
 import type { Look } from './humanLook'
 import { blendRgb, dim, rgb, sculptParts, type BodyMesh, type Part, type Rgb, type Weights } from './humanParts'
-import { ball, both, carve, column, curve, distance, egg, facing, FAR_AWAY, limb, mirrored, mix, ring, rod, slab, step, strand, touch, within, type Blob, type Dist, type Row, type V3 } from './sculpt'
+import { ball, both, carve, column, curve, distance, egg, facing, FAR_AWAY, lerp3, limb, mirrored, mix, ring, rod, slab, step, strand, touch, within, type Blob, type Dist, type Row, type V3 } from './sculpt'
 
 /*
  * The people: body, face and clothes sculpted from a look (humanLook.ts) with the tools of sculpt.ts; the hair has its own
@@ -220,23 +220,27 @@ function headParts(look: Look, fig: Figure, S: V3): Part[] {
   const head: Part = { facing: smooth, blobs: shape.all, cell: 0.0072, far: 0.0165, paint, rough: 0.5, skin: true, place, bind: headBind(distance(shape.neck), distance(shape.skull)) }
   const parts: Part[] = [head]
 
-  // Lips: a rosy tone of the skin, the corners a little up
-  const rosy = look.kind === 'woman' ? 0.62 : look.kind === 'girl' ? 0.48 : 0.34
-  const lip = blendRgb(skin, blendRgb([0.62, 0.115, 0.115], dim(skin, 0.6), 0.25), rosy)
+  // Lips: a rosy tone of the skin, closed in a small smile (from above only the upper one shows, and it must not hang)
+  const rosy = look.kind === 'woman' ? 0.68 : look.kind === 'girl' ? 0.52 : 0.36
+  const lip = blendRgb(skin, blendRgb([0.7, 0.1, 0.115], dim(skin, 0.6), 0.22), rosy)
   const m = look.kind === 'child' ? 0.85 : look.kind === 'man' ? 1.06 : 1
   const t = 0.0034 * f.lips
   // They look out of a beard
   const thick = beard === 'full' ? 0.008 : beard === 'short' ? 0.0042 : 0
   const out = thick ? thick - 0.0004 : 0
+  const smile = thick ? 0.0016 : 0.0046
+  /** A line across the mouth: half of it from the middle to the corner, the other half mirrored */
+  const across = (half: [number, number][]): [number, number][] => [...half.slice(1).reverse().map(([x, y]): [number, number] => [-x, y]), ...half]
+  const same = (half: number[]) => [...half.slice(1).reverse(), ...half]
   parts.push({
     blobs: [
-      strand(onFace(face, [[-0.0225 * m, 0.0388], [-0.0085, 0.0384], [0, 0.0369], [0.0085, 0.0384], [0.0225 * m, 0.0388]], out - 0.0012), [0.0012, t, t * 0.86, t, 0.0012], { k: 0.002, n: 4 }),
-      strand(onFace(face, [[-0.0195 * m, 0.0358], [-0.009, 0.0308], [0, 0.0297], [0.009, 0.0308], [0.0195 * m, 0.0358]], out - 0.0013), [0.0012, t * 1.1, t * 1.25, t * 1.1, 0.0012], { k: 0.002, n: 4 }),
+      strand(onFace(face, across([[0, 0.0368], [0.0078, 0.0383 + smile * 0.04], [0.0165 * m, 0.0386 + smile * 0.42], [0.024 * m, 0.0389 + smile]]), out - 0.0012), same([t * 0.86, t, t * 0.78, 0.0011]), { k: 0.002, n: 4 }),
+      strand(onFace(face, across([[0, 0.0297], [0.0095, 0.0309 + smile * 0.08], [0.0208 * m, 0.0362 + smile * 0.8]]), out - 0.0013), same([t * 1.25, t * 1.1, 0.0011]), { k: 0.002, n: 4 }),
     ],
     cell: look.kind === 'woman' ? 0.0023 : 0.0019, far: 0.0078, paint: lip, rough: 0.4, place, bind: only('head'),
   })
   // The line between them, the corners up
-  const line = curve(onFace(face, [[-0.0212 * m, 0.0384], [-0.0125, 0.0349], [0, 0.0337], [0.0125, 0.0349], [0.0212 * m, 0.0384]], out + 0.0012), 4)
+  const line = curve(onFace(face, across([[0, 0.0337], [0.0125, 0.0349 + smile * 0.18], [0.023 * m, 0.0385 + smile]]), out + 0.0012), 4)
   parts.push({
     grid: {
       u: line.length - 1, v: 1,
@@ -249,13 +253,13 @@ function headParts(look: Look, fig: Figure, S: V3): Part[] {
     paint: lip, rough: 0.7, place, near: true, bind: only('head'),
   })
 
-  // Brows
+  // Brows: bones of their own turn them with the view (humanAnim.ts > browsFor)
   const soft = look.kind === 'woman' || look.kind === 'girl' ? 0.0014 : 0
   const b = 0.0031 * f.brow
   const lightHair = hair[0] + hair[1] + hair[2] > 0.9
   parts.push({
     blobs: [strand(onFace(face, [[-0.0155, 0.1297], [-0.0335, 0.1336 + soft], [-0.0545, 0.1264]], 0.0008), [b * 0.9, b, b * 0.55], { k: 0.002, n: 4 })],
-    cell: 0.0024, far: 0.0042, paint: dim(hair, lightHair ? 0.5 : 0.62), rough: 0.8, place, twin: true, bind: only('head'),
+    cell: 0.0024, far: 0.0042, paint: dim(hair, lightHair ? 0.5 : 0.62), rough: 0.8, place, twin: true, bind: only('browN'),
   })
 
   if (thick) {
@@ -543,6 +547,27 @@ function neckline(d: Dist, r: (f: number) => number, lift = 0, from = 0, to = 1,
     return [p[0], p[1] + lift, p[2]]
   })
 }
+/** A hole for the neck cut square to the cloth along that line, so its edge comes out even also where the chest is steep */
+function neckCut(d: Dist, r: (f: number) => number): Blob {
+  const n = 32
+  const line = Array.from({ length: n + 1 }, (_, i) => {
+    const f = (i / n) * Math.PI * 2
+    const [above, at, below] = [-0.003, 0, 0.003].map((by) => touch(d, [Math.sin(f) * (r(f) + by), 1.52, NECK_C + Math.cos(f) * (r(f) + by)], [0, -1, 0], 0.45)[1])
+    const slope = Math.atan2(above - below, 0.006)
+    return [at, Math.cos(slope), Math.sin(slope)] as const
+  })
+  return {
+    c: [0, 1.4, 0], r: FAR_AWAY, k: 0.003, cut: true,
+    d: (x, y, z) => {
+      const f = Math.atan2(x, z - NECK_C)
+      const t = ((f / (Math.PI * 2) + 1) % 1) * n
+      const i = Math.min(n - 1, Math.floor(t))
+      const [h, c, s] = lerp3(line[i], line[i + 1], t - i)
+      // How far below the line, along the cloth
+      return Math.max(c * (Math.hypot(x, z - NECK_C) - r(f)) + s * (h - y), 1.24 - y)
+    },
+  }
+}
 /** A band around the opening: the cloth thicker there by `lift`, `wide` along it */
 function band(d: Dist, r: (f: number) => number, wide: number, lift: number): Blob {
   const edge = strand(neckline(d, r), Array.from({ length: 17 }, () => wide), { n: 2 })
@@ -592,8 +617,8 @@ function topParts(look: Look, g: Figure, S: V3): Part[] {
   const right = sleeveShape(g, S, e.arm, long ? cuff : 0.155, long ? g.arm[2] + (loose ? 0.019 : 0.009) : g.arm[0] + 0.018)
   const r = style === 'tee' ? opening(g, 0.032, 0.013) : opening(g, 0.021, 0.0105)
   // The band around the neck covers the edge of the hole
-  const banded = style === 'knit' || style === 'sweat' || style === 'tee'
-  const hole = neckHole(banded ? (f) => r(f) - (style === 'tee' ? 0.0012 + 0.0045 * Math.max(0, Math.cos(f)) ** 2 : 0.0075) - 0.003 * Math.max(0, Math.cos(f)) : r)
+  const banded = style === 'knit' || style === 'sweat'
+  const hole = style === 'tee' ? neckCut(distance(body), (f) => r(f) + mix(-0.005, 0.0018, (1 + Math.cos(f)) / 2)) : neckHole(banded ? (f) => r(f) - 0.0075 - 0.003 * Math.max(0, Math.cos(f)) : r)
   // The collar of a roll neck closes the opening
   const holes = style === 'roll' ? [] : [hole]
   const blobs = [...body, ...right.flatMap(both), ...holes]
@@ -616,7 +641,7 @@ function topParts(look: Look, g: Figure, S: V3): Part[] {
     })
   } else if (style === 'knit') parts.push(collar(0.0165, 0.006))
   else if (style === 'sweat') parts.push(collar(0.014, 0.0044))
-  else if (style === 'tee') parts.push({ blobs: [strand(neckline(dBody, (f) => r(f) + 0.0025, -0.0012), Array.from({ length: 17 }, () => 0.006), { n: 2 })], cell: 0.0056, near: true, paint: rib, rough: 0.92, sheen: 0.7, bind: collarBind, pattern: 'rib', flat: true })
+  else if (style === 'tee') parts.push({ blobs: [strand(neckline(dBody, (f) => r(f) + 0.0025, -0.002), Array.from({ length: 17 }, () => 0.0068), { n: 2 })], cell: 0.0056, near: true, paint: rib, rough: 0.92, sheen: 0.7, bind: collarBind, pattern: 'rib', flat: true })
   if (loose) {
     // Ribbed hem and cuffs: narrower than the cloth that falls over them
     const y = e.hem

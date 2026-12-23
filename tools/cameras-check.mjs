@@ -90,7 +90,19 @@ await p.waitForTimeout(1200)
 const view = () => p.evaluate(() => ({ large: document.getElementById('camera-viewer')?.getAttribute('aria-label') ?? null, mini: Boolean(document.getElementById('camera-mini')), grid: Boolean(document.getElementById('camera-grid')), status: document.querySelector('[data-live-status]')?.getAttribute('data-live-status') ?? null }))
 const status = (s, timeout = 9000) => p.waitForSelector(`[data-live-status="${s}"]`, { timeout }).then(() => true, () => false)
 const press = (sel) => p.evaluate((q) => document.querySelector(q)?.click(), sel)
+/** Until the view stands still: on a busy computer its flight to the home takes longer than any fixed wait */
+const calm = () =>
+  p.evaluate(async () => {
+    const at = () => JSON.stringify(window.__homescape.camera())
+    for (let i = 0, last = at(); i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 200))
+      const now = at()
+      if (now === last) return
+      last = now
+    }
+  })
 const clickItem = async (id, y) => {
+  await calm()
   const at = await p.evaluate(([id, y]) => {
     const it = window.__homescape.getState().layout.layout.levels[0].items.find((i) => i.id === id)
     return window.__homescape.project(it.x, y, it.z)

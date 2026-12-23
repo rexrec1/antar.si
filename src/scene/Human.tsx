@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { memo, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { FRAMES } from './humanFrame'
-import { tallOf, type HumanRefs } from './humanAnim'
+import { browsFor, tallOf, type HumanRefs } from './humanAnim'
 import type { Look } from './humanLook'
 import { makeRig, propMaterial, propParts, type PropName } from './humanModel'
 import { humanShape } from './humanShape'
@@ -94,6 +94,7 @@ export const Human = memo(function Human({ look, register }: { look: Look; regis
     else if (share < SHARE_FAR) near.current = false
     const shape = (near.current && humanShape(look, false, invalidate)) || humanShape(look, true, invalidate)
     if (shape) wear(rig.mesh, shape)
+    browsFor(rig.bones, cam.position)
   })
 
   return (
