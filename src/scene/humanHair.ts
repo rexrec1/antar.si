@@ -1,7 +1,7 @@
 import { BONE, FRAMES, TAIL, type Bone } from './humanFrame'
 import type { HairStyle, Look } from './humanLook'
 import { blendRgb, dim, rgb, type Part, type Rgb } from './humanParts'
-import { atLeast, ball, both, carve, distance, egg, FAR_AWAY, half, mix, ribbon, ring, slab, step, strand, type Blob, type Dist, type OnRibbon, type V3 } from './sculpt'
+import { atLeast, ball, both, carve, curve, distance, egg, FAR_AWAY, half, mix, ribbon, ring, slab, step, strand, type Blob, type Dist, type OnRibbon, type V3 } from './sculpt'
 
 /*
  * Hair: a cap over the skull that ends at the hairline, and flat locks laid over it that overlap like sheets and melt into
@@ -16,6 +16,12 @@ const DEG = Math.PI / 180
 
 /** The bare skull of whoever is being made: hair lies on it, wherever it is */
 let skull: Dist = () => 1
+/** Their shoulder in its clothes, a ball around the joint (its x to both sides): long hair falls in front of it or behind it */
+export interface Shoulder {
+  at: V3
+  r: number
+}
+let shoulder: Shoulder = { at: [9, 0, 0], r: 0 }
 
 /** A point over the skull: t degrees from the crown, f degrees around (0 the face, 90 the left ear), `lift` above it */
 const on = (t: number, f: number, lift = 0): V3 => {
@@ -79,9 +85,34 @@ const TIED: Line = [[0, 0.181], [24, 0.179], [39, 0.17], [50, 0.148], [59, 0.112
 
 /** `front`: the way the lock faces once it hangs free below the ears (else away from the head) */
 type Lock = [pts: V3[], wide: number[], thick: number[], front?: V3]
+/** A lock that comes down on a shoulder slips off it to the front (or to the back) and hangs down from there */
+const past = (p: V3[], thick: number[]): V3[] => {
+  const { at, r } = shoulder
+  const out = p.map(([x, y, z]): [number, number, number] => [x, y, z])
+  const way = p.find((q) => q[1] < 0.02)?.[2] ?? 0
+  const s = way < -0.03 ? -1 : 1
+  let far = -Infinity
+  out.forEach((q, i) => {
+    if (q[1] > 0.02) return
+    const lack = (r + thick[i] * 0.4) ** 2 - (Math.abs(q[0]) - at[0]) ** 2 - Math.max(0, q[1] - at[1]) ** 2
+    if (lack > 0) far = Math.max(far, at[2] * s + Math.sqrt(lack))
+    q[2] = Math.max(q[2] * s, far) * s
+  })
+  // It leans forward on its way there instead of making a step
+  for (let i = out.length - 2; i >= 0; i--) if (out[i][1] < 0.09) out[i][2] = Math.max(out[i][2] * s, out[i + 1][2] * s - 0.8 * (out[i][1] - out[i + 1][1])) * s
+  return out
+}
+/** One more point between every two */
+const doubled = (l: number[]) => l.flatMap((a, i) => (i + 1 < l.length ? [a, (a + l[i + 1]) / 2] : [a]))
 /** Lays locks over the head: a point that would lie in the skull is lifted onto it */
 const lay = (locks: Lock[], k = 0.01, n = 5): Hairy[] =>
-  locks.map(([p, w, t, front]) => {
+  locks.map((lock) => {
+    let [p, w, t] = lock
+    const front = lock[3]
+    if (p[p.length - 1][1] < shoulder.at[1] + shoulder.r) {
+      ;[w, t] = [doubled(w), doubled(t)]
+      p = past(curve(p, 2), t)
+    }
     const free = p.map((q, i): V3 => {
       const lack = t[i] * 0.45 - skull(...q)
       if (lack <= 0 || q[1] < 0.03) return q
@@ -381,8 +412,9 @@ const STYLES: Record<HairStyle, () => Hair> = {
 }
 
 /** Hair, hair ties and hats of a person */
-export function hairParts(look: Look, place: Part['place'], bare: Dist): Part[] {
+export function hairParts(look: Look, place: Part['place'], bare: Dist, beside: Shoulder): Part[] {
   skull = bare
+  shoulder = beside
   const style = STYLES[look.hairStyle]()
   const c = rgb(look.hair)
   const skin = rgb(look.skin)

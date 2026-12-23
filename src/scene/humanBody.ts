@@ -280,7 +280,7 @@ function headParts(look: Look, fig: Figure, S: V3): Part[] {
   if (look.earrings) parts.push({ blobs: [ring([-0.0885, 0.0525, -0.012], 0.0085, 0.0085, 0.0017, 0, [Math.PI / 2, 0, 0])], cell: 0.0021, near: true, paint: rgb(look.earrings), rough: 0.25, place, twin: true, bind: only('head') })
 
   parts.push(...eyeParts(look, f, place, skin, hair, face, head))
-  parts.push(...hairParts(look, place, distance(shape.skull)))
+  parts.push(...hairParts(look, place, distance(shape.skull), { at: [Math.abs(S[0]) / k, (S[1] - HEAD_Y) / k, (S[2] - HEAD_Z) / k], r: (fig.delt + 0.02) / k }))
   return parts
 }
 
