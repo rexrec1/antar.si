@@ -63,7 +63,7 @@ await p.evaluate(async () => {
     e('cover.garage', 'closed', { friendly_name: 'Garage', device_class: 'garage', supported_features: 3 }),
     e('switch.gate_relay', 'off', { friendly_name: 'Gate relay' }),
     e('datetime.holiday', 'unknown', { friendly_name: 'Holiday starts' }),
-    e('sun.sun', 'above_horizon', { friendly_name: 'Sun' }),
+    e('vacuum.old_one', 'waiting_for_help', { friendly_name: 'Old vacuum' }),
     e('select.pool_program', 'quick_30', { friendly_name: 'Pool program', options: ['quick_30', 'eco_40_60'] }),
   ]
   await H.fakeHome({
@@ -73,7 +73,7 @@ await p.evaluate(async () => {
     // It tells of changes of its areas, devices and entities (src/ha/followRegistry.ts)
     answers: {
       subscribe_events: null,
-      'frontend/get_translations': (m) => ({ resources: m.category === 'entity_component' ? { 'component.sun.entity_component._.state.above_horizon': `Up in the sky (${m.language})` } : {} }),
+      'frontend/get_translations': (m) => ({ resources: m.category === 'entity_component' ? { 'component.vacuum.entity_component._.state.waiting_for_help': `Needs a hand (${m.language})` } : {} }),
     },
   })
   await H.fakeLive([
@@ -346,11 +346,11 @@ const names = (sel) => p.$$eval(`${sel} [data-entity-row]`, (els) => els.map((x)
   ok((await search('hidden in')).join() === 'input_boolean.hidden', 'So is one that no card shows')
   hits = await search('pond')
   ok(hits.join() === 'sensor.pond' && /14\.5 °C/.test(await p.locator('[data-search-entity="sensor.pond"]').innerText()), 'A sensor without a place says its value')
-  await search('sun')
-  const sun = await p.locator('[data-search-entity="sun.sun"]').innerText()
+  await search('old vacuum')
+  const vacuum = await p.locator('[data-search-entity="vacuum.old_one"]').innerText()
   await search('pool')
   const program = await p.locator('[data-search-entity="select.pool_program"]').innerText()
-  ok(/Up in the sky \(en\)/.test(sun) && /Quick 30/.test(program), "A state without a word of ours is told in Home Assistant's, or at least made readable")
+  ok(/Needs a hand \(en\)/.test(vacuum) && /Quick 30/.test(program), "A state without a word of ours is told in Home Assistant's, or at least made readable")
   hits = await search('garage')
   const n = (await calls()).length
   await p.press('#search-palette', 'Enter')

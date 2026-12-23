@@ -39,7 +39,15 @@
   stays on the card, and speakers of the same kind can play together.
 - The clock of the wall tablet stays bright through the evening: it is dark from 23:00 to 7:00 and while the alarm is set to
   night, no longer from sunset.
-- **States in your language**: what an appliance reports ("program_ended"), and the modes it offers, in Home Assistant's own words.
+- **States in your language**: what an appliance reports ("program_ended"), and the modes it offers, in Home Assistant's own words;
+  the sun and the weather too.
+- **Any language**: Home Assistant names devices in the language of your home. Machines, sensors and the buttons of a camera are
+  now recognized by what their integration calls them, so a washing machine is one under any name. A switch called "enabled" is
+  no longer an LED strip.
+- **Doorbell**: somebody who only walks past it is no ring. Next to a camera's picture its own buttons have short names.
+- **Sleeping people** in the 3D home are no longer woken by a cat in front of the sensor in the garden.
+- **Signing in** through Home Assistant's login page works at the first try, and a tab the browser opens again goes on without
+  a new login. A token you let the app remember is no longer forgotten the second time the page is opened.
 - **Quieter timers**: only a timer somebody started rings and shows on its chip and the clock. Those your automations count
   down with (a light that goes off after two minutes) stand in the list and stay silent.
 - **Hidden stays hidden**: scenes, scripts, locks, timers, calendars and lists you hide in Home Assistant do not appear, and

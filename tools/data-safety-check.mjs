@@ -363,6 +363,54 @@ const NOT_PLAN = 'This file is not a Homescape plan.'
   ok(!state.auth, 'Inside Home Assistant the app stores no login token')
 }
 
+// --- Back from Home Assistant's login page: its code works once, a tab opened again with the old address goes on without it ---
+{
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 820 }, locale: 'en-US' })
+  const p = await ctx.newPage()
+  p.on('pageerror', (e) => errors.push(e.message))
+  const codes = []
+  await p.route('**/auth/token', (route) => {
+    const code = /name="code"\s+([^\r\n]+)/.exec(route.request().postData() ?? '')?.[1]
+    const used = code && codes.includes(code)
+    if (code) codes.push(code)
+    return used ? route.fulfill({ status: 400, json: { error: 'invalid_request' } }) : route.fulfill({ json: { access_token: 'made-up', refresh_token: 'made-up', expires_in: 1800, token_type: 'Bearer' } })
+  })
+  await p.routeWebSocket(/\/api\/websocket/, (ws) => {
+    const say = (m) => ws.send(JSON.stringify(m))
+    ws.onMessage((raw) => {
+      for (const m of [JSON.parse(raw)].flat()) {
+        if (m.type === 'auth') say({ type: 'auth_ok', ha_version: '2026.9.1' })
+        else {
+          const result = m.type === 'auth/current_user' ? { id: 'user-a', name: 'A', is_admin: true } : m.type === 'frontend/get_user_data' ? { value: null } : m.type.endsWith('/list') ? [] : null
+          say({ id: m.id, type: 'result', success: true, result })
+          if (m.type === 'subscribe_entities') say({ id: m.id, type: 'event', event: { a: { 'light.ha_lamp': { s: 'on', a: { friendly_name: 'HA lamp' }, c: '1', lc: 1 } } } })
+        }
+      }
+    })
+    say({ type: 'auth_required', ha_version: '2026.9.1' })
+  })
+  const origin = new URL(BASE).origin
+  const back = `${BASE}?auth_callback=1&code=only-once&state=${encodeURIComponent(btoa(JSON.stringify({ hassUrl: origin, clientId: `${origin}/` })))}`
+  const visit = async (address) => {
+    await p.goto(address)
+    await p.waitForFunction(() => window.__homescape?.entityIds().includes('light.ha_lamp'), null, { timeout: 30000 }).catch(() => {})
+    return p.evaluate(() => ({ here: window.__homescape?.entityIds().includes('light.ha_lamp'), address: location.search, session: Boolean(localStorage.getItem('homescape-auth')), text: document.body.innerText }))
+  }
+  const first = await visit(back)
+  ok(first.here && !first.address && first.session && codes.length === 1, `Back from the login page the app is connected and the code is used once (${codes.length}), the address is clean again`)
+  const again = await visit(back)
+  ok(again.here && !again.address && again.session && codes.length === 2 && !/sign in again|authentication failed/i.test(again.text), 'The same address opened again (a restored tab) goes on with the saved session')
+  // The other way in: a token that was to be remembered
+  await p.evaluate((hassUrl) => {
+    localStorage.removeItem('homescape-auth')
+    localStorage.setItem('homescape-connection', JSON.stringify({ mode: 'live', hassUrl, token: 'made-up' }))
+  }, origin)
+  const third = await visit(BASE)
+  const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('homescape-connection')).token)
+  ok(third.here && kept === 'made-up' && codes.length === 2, `A remembered token connects and is still there for the next time (${kept})`)
+  await ctx.close()
+}
+
 // --- A browser that cannot run the app (GitHub issue #27): never a blank page ---
 {
   // No 3D at all (no WebGL, a blocked graphics driver): the recovery screen says so, not that the plan is broken

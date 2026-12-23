@@ -161,7 +161,7 @@ const hold = async (sel, ms) => {
   const temperature = await until(async () => /Average temperature\s*(-?[\d.]+)°/.exec((await p.textContent('#kpi-tiles')) ?? '')?.[1])
   ok(temperature === '21.5', `The home's temperature is the thermometer's (${temperature}°), not the fridge's (3.5°), a dimmer's (51°) or the outside's (-3°)`)
   const cameras = (await p.textContent('#kpi-cameras'))?.trim()
-  ok(/\b1$/.test(cameras), `The camera with two streams is one camera in the list of cameras ("${cameras}")`)
+  ok(/\b2$/.test(cameras), `Two cameras with two streams each are two in the list of cameras ("${cameras}")`)
 }
 
 // --- The controls, on a small plan ---

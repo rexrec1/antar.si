@@ -157,7 +157,7 @@ const CAR =
 export const DOORBELL = kw(/kapı zili|kapi zili|doorbell|\bzil\b|türklingel|klingel|timbre|sonnette|campanello|deurbel|dzwonek|campainha|звонок|ドアホン|インターホン|呼び鈴|초인종|도어벨|门铃|डोरबेल|\bzvonec|hisni zvonec/)
 const GATE =
   kw(/bahçe kapı|bahce kapi|\bgate\b|kapı motoru|kapi motoru|\btor\b|gartentor|einfahrtstor|hoftor|port[oó]n|cancela|portail|cancello|\bpoort\b|brama|portão|portao|ворота|ゲート|門扉|대문|게이트|大门|गेट|फाटक|dvoriscn[aei] vrata|vrata (na )?dvorisc|vrtna vrata/)
-const AWNING = kw(/tente|awning|markise|markies|markiz|toldo|banne|tenda da sole|zonnescherm|маркиз|オーニング|어닝|遮阳篷|शामियाना|\btend[aei]\b/)
+const AWNING = kw(/tente|awning|p[eé]rgol|пергол|パーゴラ|퍼걸러|markise|markies|markiz|toldo|banne|tenda da sole|zonnescherm|маркиз|オーニング|어닝|遮阳篷|शामियाना|\btend[aei]\b/)
 const WINDOW = kw(/pencere|window|fenster|ventana|fenêtre|fenetre|finestra|\braam\b|okno|janela|окно|窓|창문|窗|खिड़की|\bokn[oaiu]\b|\bokensk/)
 const MAILBOX = kw(/posta|mailbox|mail|briefkasten|buz[oó]n|boîte aux lettres|boite aux lettres|brievenbus|skrzynka|correio|correo|почтов|郵便|ポスト|우편함|信箱|邮箱|डाक|nabiralnik/)
 const SOLAR =

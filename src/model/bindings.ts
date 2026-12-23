@@ -150,7 +150,7 @@ export function ledTag(item: Item, id: string): string | null {
 }
 
 /** Switch recognized as a headboard light from its entity id (an LED driven by a plug or a relay). Keywords are data. */
-export const HEADBOARD = /basl|headboard|led|lamba|isik|light|kopfteil|cabecero|cabeceira|tete_de_lit|testiera|hoofdbord|zaglowek|licht|luz|lumiere|luce|lamp/i
+export const HEADBOARD = /basl|headboard|vzglavj|[._]luc|led|lamba|isik|light|kopfteil|cabecero|cabeceira|tete_de_lit|testiera|hoofdbord|zaglowek|licht|luz|lumiere|luce|lamp/i
 
 /** Binding that drives the headboard light: a light first, else a switch whose name looks like a headboard light. */
 export function headboardSource(item: Item): string | undefined {

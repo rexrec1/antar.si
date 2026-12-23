@@ -35,6 +35,8 @@ import { keyName } from '@/ha/words'
 import { currentLang, t, tn } from '@/i18n'
 import { bindingsOf } from '@/model/bindings'
 import { seenOf } from '@/model/cameras'
+import { nameText } from '@/model/doors'
+import { DOORBELL } from '@/model/generate'
 import { useLayout } from '@/model/layoutStore'
 import { itemName } from './Bindings'
 import { useCameras } from './cameraState'
@@ -356,7 +358,7 @@ function useCompanions(ref: NamedCamera | undefined) {
         }
     }
     // A doorbell that is not placed next to a door: the only lock of the home is the one
-    if (!doors.length && (ref?.item?.kind === 'doorbell' || ref?.item?.kind === 'intercom' || /doorbell/.test(ref?.entityId ?? ''))) {
+    if (!doors.length && (ref?.item?.kind === 'doorbell' || ref?.item?.kind === 'intercom' || (ref?.e && DOORBELL.test(nameText(`${ref.e.entity_id} ${friendlyName(ref.e)}`))))) {
       const locks = Object.values(entities).filter((e) => e.entity_id.startsWith('lock.') && isOfThisHome(e.entity_id) && !skip.has(e.entity_id) && e.state !== 'unavailable')
       if (locks.length === 1) doors.push(locks[0])
     }

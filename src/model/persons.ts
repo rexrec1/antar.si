@@ -1,5 +1,6 @@
 import { ofDomain } from '@/ha/states'
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
+import { keyName } from '@/ha/words'
 import { currentLang } from '@/i18n'
 import { MAX_RESIDENTS, personName, residentsOf } from './residents'
 import type { Household, Layout, Level, Resident } from './types'
@@ -92,7 +93,8 @@ export interface PersonPlace {
 }
 
 /** The end of an id that says which room something is in: sensor.ana_phone_area (Bermuda), sensor.ana_room (ESPresense) */
-const ROOM_SENSOR = /_(area|room|location|lokacija|soba|prostor|zone)(_\d+)?$/
+const ROOM_SENSOR = /_(area|room|location|lokacija|obmocje|soba|prostor|zone)(_\d+)?$/
+const namesRoom = (id: string) => ROOM_SENSOR.test(id) || ROOM_SENSOR.test(`_${keyName(id)}`)
 
 /**
  * Sensors that may name the room a person is in: those on the devices of their trackers (person.* > device_trackers), and
@@ -108,10 +110,10 @@ export function roomSensors(person: HassEntity, entities: Entities, registry?: H
     if (!id.startsWith('sensor.')) continue
     const device = registry?.entityDevice?.[id]
     if (device && devices.has(device)) out.push(id)
-    else if (ROOM_SENSOR.test(id) && stems.some((s) => id.startsWith(`sensor.${s}_`))) out.push(id)
+    else if (namesRoom(id) && stems.some((s) => id.startsWith(`sensor.${s}_`))) out.push(id)
   }
   // The clearest name first
-  return out.sort((a, b) => Number(ROOM_SENSOR.test(b)) - Number(ROOM_SENSOR.test(a)))
+  return out.sort((a, b) => Number(namesRoom(b)) - Number(namesRoom(a)))
 }
 
 /** The room (and its floor) one of the sensors names, by the room's name or its Home Assistant area; null when none does */

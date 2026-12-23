@@ -276,7 +276,7 @@ export function robotMap(registry: HaRegistry | null, entities: Record<string, H
   const own = id.slice(id.indexOf('.') + 1)
   const mates = registry?.entityDevice?.[id] ? deviceMates(registry, entities, id) : Object.values(entities).filter((e) => e.entity_id.includes(own))
   const pictures = mates.filter((e) => /^(image|camera)\./.test(e.entity_id) && text(e.attributes.entity_picture))
-  return pictures.find((e) => /map|karta|karte|zemljevid|tloris|mapa|carte|harita|kaart/.test(e.entity_id)) ?? pictures.find((e) => e.entity_id.startsWith('image.'))
+  return pictures.find((e) => /map|kart[ae]|zemljevid|tloris|carte|harita|kaart/.test(`${keyName(e.entity_id)} ${e.entity_id}`)) ?? pictures.find((e) => e.entity_id.startsWith('image.'))
 }
 
 export type PtzMove = 'left' | 'right' | 'up' | 'down' | 'zoom_in' | 'zoom_out' | 'stop'

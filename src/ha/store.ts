@@ -242,7 +242,8 @@ export const useHa = create<HaState>()((set, get) => {
       }
       const s = get().settings
       if (isAuthCallback()) return get().connectLive(s.hassUrl || location.origin)
-      if (s.mode === 'live' && s.hassUrl && (s.token || hasSavedTokens())) return get().connectLive(s.hassUrl, s.token)
+      // A token that is stored was to be remembered: it stays
+      if (s.mode === 'live' && s.hassUrl && (s.token || hasSavedTokens())) return get().connectLive(s.hassUrl, s.token, Boolean(s.token))
       // Opened from Home Assistant's own address: sign in through Home Assistant there
       if (servedByHomeAssistant() && s.mode === 'live') return get().connectLive(s.hassUrl || location.origin)
       return get().connectDemo()
