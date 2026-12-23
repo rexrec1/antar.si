@@ -1789,7 +1789,7 @@ await phone.locator('[data-type-choice]').first().tap()
 await phone.locator('[data-detect-result]').waitFor()
 report(question && !phoneErrors.length, `on a phone the results start with the question and can be chosen ${phoneErrors.join('; ')}`)
 
-// Automatic plan type, running detections and photos, in a browser where the background file can be slowed or blocked
+// Automatic plan type, running detections and photos, in a browser where the background file can be blocked and its results held back
 const webpOf = async (tab, png) => Buffer.from(await tab.evaluate(async (data) => {
   const image = new Image()
   image.src = `data:image/png;base64,${data}`
@@ -1808,19 +1808,27 @@ const labErrors = []
 lab.on('pageerror', (error) => labErrors.push(error.message))
 let workerMode = 'normal'
 let workerStarts = 0
-let held = null
 // The worker's own request; the page imports the same file under its plain name
 await lab.route(/floorPlanWorker\.ts\?.*worker_file/, async (route) => {
   workerStarts++
   if (workerMode === 'blocked') return route.abort()
-  // Until the check lets it go: a fixed delay would be over too soon on a busy computer
-  if (workerMode === 'held') await new Promise((resolve) => { held = resolve })
   return route.continue().catch(() => {})
 })
-const letWorkerGo = async () => {
-  for (const end = Date.now() + 9000; !held && Date.now() < end; ) await lab.waitForTimeout(50)
-  held?.()
-  held = null
+// A detection runs until the check lets its result through: any fixed delay is over too soon on a busy computer
+await lab.addInitScript(() => {
+  const results = (window.__results = { hold: false, held: [] })
+  const Real = window.Worker
+  window.Worker = class extends Real {
+    set onmessage(pass) {
+      super.onmessage = (event) => (results.hold && event.data?.type === 'done' ? results.held.push(() => pass.call(this, event)) : pass.call(this, event))
+    }
+  }
+})
+const holdResults = (hold) => lab.evaluate((on) => { window.__results.hold = on }, hold)
+const resultWaits = () => lab.waitForFunction(() => window.__results.held.length > 0)
+const letResultGo = async () => {
+  await resultWaits()
+  await lab.evaluate(() => window.__results.held.splice(0).forEach((pass) => pass()))
 }
 /** The longest wait for a frame of the page within 700 ms */
 const frameGap = () => lab.evaluate(() => new Promise((resolve) => {
@@ -1895,16 +1903,17 @@ report(await lab.locator('[data-outdated="settings"]').isVisible() && (await lab
 await lab.locator('[data-wall-color="auto"]').click()
 await lab.locator(`[data-plan-type="${bestPreset}"]`).click()
 
-workerMode = 'held'
+await holdResults(true)
 const beforeCancel = await labSession()
 const calm = await frameGap()
 await lab.locator('[data-detect]').click()
 await lab.locator('[data-workspace-cancel]').waitFor()
 const ticks = await frameGap()
+await resultWaits()
 await lab.locator('[data-workspace-cancel]').click()
 await lab.locator('[data-workspace-cancel]').waitFor({ state: 'detached' })
-await letWorkerGo()
-await lab.waitForTimeout(1500)
+await letResultGo()
+await lab.waitForTimeout(1000)
 const afterCancel = await labSession()
 report(ticks < Math.max(400, calm * 2) && JSON.stringify(afterCancel) === JSON.stringify(beforeCancel) && await lab.locator('[data-detect-error]').count() === 0, `a running detection can be cancelled, without an error and without a late result (longest frame ${ticks} ms, before ${calm} ms)`)
 // Rename a room while detection runs: the new result must keep it
@@ -1914,7 +1923,7 @@ await goToLab('review')
 await lab.locator('[data-room-row]').first().click()
 await lab.locator('[data-step-panel="review"]').getByLabel('Room name').fill('Attic')
 await lab.locator('[data-step-panel="review"]').getByLabel('Room name').press('Enter')
-await letWorkerGo()
+await letResultGo()
 await lab.locator('[data-workspace-cancel]').waitFor({ state: 'detached', timeout: 30000 })
 report((await labSession()).names.includes('Attic'), 'a room renamed while detection runs keeps its name in the new result')
 await goToLab('detect')
@@ -1925,10 +1934,11 @@ await goToLab('scale')
 await lab.locator('#reference-width').fill('16 m')
 await lab.locator('#reference-width').press('Enter')
 await goToLab('detect')
-await letWorkerGo()
+await letResultGo()
 await lab.locator('[data-detect-error]').waitFor({ timeout: 30000 })
 const afterScale = await labSession()
 report(afterScale.rooms.length === steady.rooms.length && afterScale.history === steady.history && await lab.locator('[data-outdated="scale"]').isVisible(), 'a result for another scale is dropped and the reason is shown')
+await holdResults(false)
 workerMode = 'blocked'
 await lab.locator('[data-detect]').click()
 await lab.locator('[data-outdated="scale"]').waitFor({ state: 'detached', timeout: 30000 })

@@ -30,6 +30,16 @@ const level = () => p.evaluate(() => window.__homescape.getState().layout.layout
 const placement = () => p.evaluate(() => window.__homescape.placement())
 const project = (x, z) => p.evaluate(([x, z]) => window.__homescape.project(x, 0, z), [x, z])
 const bindings = (i) => [i.entityId, ...(i.extras ?? [])].filter(Boolean)
+/** How many things move by themselves, once they are at least so many: on a slow computer the next picture takes a moment */
+const effects = async (least) => {
+  let n = 0
+  for (const end = Date.now() + 8000; Date.now() < end; ) {
+    await p.waitForTimeout(150)
+    n = (await p.evaluate(() => window.__homescape.perf())).ambient
+    if (n >= least) break
+  }
+  return n
+}
 const roomAt = (L, x, z) => L.rooms.find((r) => x >= r.x && x <= r.x + r.w && z >= r.z && z <= r.z + r.d)
 const doorRooms = (L, d) => {
   const fx = Math.sin(d.rot)
@@ -1384,8 +1394,7 @@ await p.evaluate(() => window.__homescape.select(null))
     await p.waitForTimeout(300)
     const a0 = (await perfNow2()).ambient
     await p.evaluate((id) => window.__homescape.setEntity({ entity_id: id, state: 'playing', attributes: { friendly_name: 'HomePod', volume_level: 0.5 } }), hpI.entityId)
-    await p.waitForTimeout(300)
-    const a1 = (await perfNow2()).ambient
+    const a1 = await effects(a0 + 2)
     ok(a1 >= a0 + 2, `When the HomePod plays the wave and music notes come alive (live effects ${a0} -> ${a1})`)
     await p.evaluate((id) => window.__homescape.setEntity({ entity_id: id, state: 'off', attributes: { friendly_name: 'HomePod' } }), hpI.entityId)
   } else ok(true, 'No bound HomePod in this plan (notes check skipped)')
@@ -2330,8 +2339,7 @@ ok(components(L) === 1, `Inner doors are added when an old plan (without inner d
   ok(fanI.entityId === 'fan.t_ceiling' && fanI.extras?.includes('light.t_ceiling_light') && lit?.type === 0, `When a fan is bound to a ceiling fan that had its light bound first, the fan becomes main and the light kit lights the room (${fanI.entityId} + ${fanI.extras?.join(', ')})`)
   const a0 = (await p.evaluate(() => window.__homescape.perf())).ambient
   await p.evaluate(() => window.__homescape.setEntity({ entity_id: 'fan.t_ceiling', state: 'on', attributes: { friendly_name: 'Ceiling fan', percentage: 80 } }))
-  await p.waitForTimeout(300)
-  const a1 = (await p.evaluate(() => window.__homescape.perf())).ambient
+  const a1 = await effects(a0 + 1)
   ok(a1 >= a0 + 1, `The blades spin when the fan turns on (live effects ${a0} -> ${a1})`)
   await p.evaluate((id) => window.__homescape.select({ type: 'item', id }), ids.fan)
   await p.waitForTimeout(300)
