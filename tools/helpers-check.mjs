@@ -419,7 +419,8 @@ const names = (sel) => p.$$eval(`${sel} [data-entity-row]`, (els) => els.map((x)
   await q.waitForSelector('[data-list-card="side:helpers"]')
   const m = await q.evaluate(() => {
     const d = document.getElementById('dashboard')
-    const small = [...d.querySelectorAll('[data-entity-row] button, [data-entity-row] input')].filter((x) => x.offsetParent && !x.disabled && x.getBoundingClientRect().height < 40 && x.getAttribute('role') !== 'switch')
+    // The layout size: the cards are still growing while the page opens
+    const small = [...d.querySelectorAll('[data-entity-row] button, [data-entity-row] input')].filter((x) => x.offsetParent && !x.disabled && x.offsetHeight < 40 && x.getAttribute('role') !== 'switch')
     const right = (x) => x.getBoundingClientRect().right
     const cut = [...d.querySelectorAll('[data-entity-row]')]
       .filter((x) => [...x.querySelectorAll('button, input, [role="slider"]')].some((c) => right(c) > right(x) + 1) || x.querySelector('button').getBoundingClientRect().width < 140)

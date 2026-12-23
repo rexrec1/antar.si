@@ -138,7 +138,7 @@ function Row({ id, job, plan }: { id: RoutineId; job: Job; plan: Plan }) {
   return (
     <div data-task={task} data-state={progress?.state ?? (idle ? 'settled' : job.on ? 'todo' : 'off')} className={`rounded-[20px] bg-surface-2 transition-opacity ${!run && !idle && !job.on ? 'opacity-60' : run && !progress && !idle ? 'opacity-45' : ''}`}>
       <div className="flex min-h-15 items-center gap-1 py-1.5 pl-2 pr-3.5">
-        <Head {...(list ? { type: 'button' as const, 'aria-expanded': wide, onClick: () => (tick(), setWide(!wide)) } : {})} className="flex min-w-0 flex-1 touch-manipulation items-center gap-3 text-left">
+        <Head {...(list ? { type: 'button' as const, 'aria-expanded': wide, onClick: () => (tick(), setWide(!wide)) } : {})} className="flex min-h-11 min-w-0 flex-1 touch-manipulation items-center gap-3 text-left">
           <span className="tinted grid size-10 shrink-0 place-items-center rounded-full" style={{ '--tint': color } as React.CSSProperties}>
             <Icon size={19} strokeWidth={2.1} />
           </span>

@@ -153,7 +153,7 @@ export function EntityRow({ e, item, name = friendlyName(e), note, Icon = domain
     <div className={`grid grid-cols-1 gap-1 rounded-2xl p-1 ${faded ? 'opacity-50' : ''}`} data-entity-row={e.entity_id} {...data}>
       {/* The name keeps its room: where a wide control does not fit beside it, the control goes below */}
       <div className="flex min-h-12 flex-wrap items-center justify-end gap-x-2.5 gap-y-1">
-        <button type="button" onClick={onOpen} disabled={!onOpen || Boolean(tools)} aria-expanded={open} className="flex min-w-36 flex-1 touch-manipulation items-center gap-3 text-left disabled:cursor-default">
+        <button type="button" onClick={onOpen} disabled={!onOpen || Boolean(tools)} aria-expanded={open} className="flex min-h-11 min-w-36 flex-1 touch-manipulation items-center gap-3 text-left disabled:cursor-default">
           <span className={`grid size-10 shrink-0 place-items-center rounded-full ${on ? 'tinted' : 'bg-surface-2 text-ink-3'}`} style={{ '--tint': tint } as CSSProperties}>
             {createElement(Icon, { size: 18, strokeWidth: 2.1 })}
           </span>
