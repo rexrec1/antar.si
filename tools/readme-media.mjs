@@ -169,8 +169,9 @@ if (wanted('clock')) {
   if ((await p.getAttribute('#wall-tablet', 'aria-checked')) !== 'true') await p.click('#wall-tablet')
   await p.click('#saver-preview')
   await p.waitForSelector('#saver')
-  // The forecast comes a moment later
-  await p.waitForTimeout(6000)
+  // The forecast of the next four days comes a moment later
+  await p.waitForFunction(() => document.querySelectorAll('#saver .w-12').length === 4)
+  await p.waitForTimeout(4000)
   await shot('clock')
 }
 
