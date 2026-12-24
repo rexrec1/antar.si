@@ -1,99 +1,106 @@
-<h1 align="center">Homescape</h1>
+<h1 align="center">Moj dom 3D</h1>
 
-<p align="center">Your Home Assistant home as a live, interactive 3D dollhouse.</p>
-
-<p align="center">
-  <a href="https://homescape.muratozturk.dev/"><img src="docs/media/button-demo.svg" alt="Try the live demo: no install, runs in your browser" height="64"></a>
-  <a href="https://github.com/muratozturkdev/homescape"><img src="docs/media/button-star.svg" alt="Star Homescape on GitHub" height="64"></a>
-</p>
-
-<p align="center"><b>Free and open source</b> (GPL-3.0): no subscription, no account, no cloud.</p>
+<p align="center">Your Home Assistant home as a live, interactive 3D dollhouse, made for the tablet on your wall.</p>
 
 <p align="center">
-  <a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmuratozturkdev%2Fhomescape"><img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg" alt="Open your Home Assistant instance and show the add app repository dialog with the Homescape repository pre-filled"></a>
+  <a href="https://my.home-assistant.io/redirect/supervisor_addon/?addon=4a200cee_homescape&amp;repository_url=https%3A%2F%2Fgithub.com%2Frexrec1%2Fantar.si"><img src="docs/media/button-install.svg" alt="Install Moj dom 3D in Home Assistant" height="80"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/muratozturkdev/homescape/releases/latest"><img src="https://img.shields.io/github/v/release/muratozturkdev/homescape" alt="Latest release"></a>
-  <a href="https://github.com/muratozturkdev/homescape/actions/workflows/ci.yml"><img src="https://github.com/muratozturkdev/homescape/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/muratozturkdev/homescape" alt="License: GPL-3.0"></a>
-  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="Pull requests welcome"></a>
+  <a href="https://rexrec1.github.io/antar.si/">Try it in the browser</a> ·
+  <a href="docs/home-assistant.md">How to install it</a> ·
+  <a href="docs/wall-tablet.md">Hang it on the wall</a> ·
+  <a href="https://rexrec1.github.io/antar.si/promo.mp4">Watch the video</a>
+  (<a href="https://rexrec1.github.io/antar.si/promo-sl.mp4">v slovenščini</a>)
 </p>
 
 <p align="center">
-  <a href="https://analytics.home-assistant.io/apps"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmuratozturkdev%2Fhomescape%2Fstats%2Finstalls.json" alt="Home Assistant installs (installations that share usage analytics)"></a>
-  <a href="https://github.com/muratozturkdev/homescape/releases"><img src="https://img.shields.io/github/downloads/muratozturkdev/homescape/total?label=downloads&color=4c6ef5" alt="Release downloads"></a>
-  <a href="https://github.com/muratozturkdev/homescape/stargazers"><img src="https://img.shields.io/github/stars/muratozturkdev/homescape?color=f5b800" alt="GitHub stars"></a>
-  <img src="https://hits.sh/github.com/muratozturkdev/homescape.svg?label=views&color=4c6ef5" alt="Page views">
+  <a href="https://github.com/rexrec1/antar.si/actions/workflows/ci.yml"><img src="https://github.com/rexrec1/antar.si/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License: GPL-3.0"></a>
 </p>
 
 <p align="center">
-  <a href="https://homescape.muratozturk.dev/promo.mp4"><img src="docs/media/promo.gif" alt="Homescape in 26 seconds: the sample home at night lighting up room by room, lamps switched on with clicks, the cat and the dog petted, rain and snow by day, a first-person walk into the kitchen and an armchair placed in edit mode" width="880"></a>
-  <br>
-  <sub>Click it for the full video in 1080p.</sub>
+  <a href="https://rexrec1.github.io/antar.si/promo.mp4"><img src="docs/media/promo.webp" alt="Moj dom 3D: the roof lifts off a lit house, a tap lights the lamps, a camera opens its live picture, the father comes home to his teenagers, a lamp changes its color, snow falls on the house, and a walk leads into the kitchen. A press opens the whole video." width="880"></a>
 </p>
 
-Homescape draws your home in 3D in the browser and keeps it in sync with Home Assistant: lights glow in their rooms, the
-TV plays, doors and windows open with their sensors, and people and pets move through the house. Hover or tap anything
-to switch it, click it for every control. The first plan is built automatically from your Home Assistant areas and
-entities; you shape it further directly in 3D.
+Moj dom 3D draws your home in 3D in the browser and keeps it in sync with Home Assistant: lights glow in their rooms, the
+TV plays, doors and windows open with their sensors, the vacuum drives its lanes, and people and pets move through the
+house. Tap anything to switch it, open it for every control, tap a camera for its live picture. The first plan is built
+automatically from your Home Assistant areas and devices; you shape it further directly in 3D.
 
-<p align="center">
-  <img src="docs/screenshots/dashboard.png" alt="Dashboard view with every room's devices and controls, and the Customize button" width="880">
-</p>
+| | |
+| --- | --- |
+| ![The sample home at night: lamps light their rooms and shine out of the windows](docs/screenshots/night.png) | ![A family of four with their names in front of the television, the dog beside them](docs/screenshots/people.png) |
+| ![Dashboard with a card per room, security, timers and the calendar](docs/screenshots/dashboard.png) | ![All cameras side by side](docs/screenshots/cameras.png) |
+| ![The closed house in the evening: snow lies on the roof, the trees and the garden](docs/screenshots/winter.png) | ![The clock of a wall tablet with the weather and what needs a look](docs/screenshots/clock.png) |
 
 ## Features
 
 - **Live 3D home**: lights, climate, covers, media players, fans, vacuums, locks, alarms, sensors and more, each with its
-  own 3D look and state animation. Day and night follow the sun.
-- **Control everything**: quick actions on hover or tap, a detailed card per device, a dashboard view you can arrange
-  (reorder and hide cards, rooms and devices, pin favorites), and search (⌘K).
-- **Build your plan in 3D**: draw rooms and wall segments, add floors and roofs, place more than 150 kinds of furniture,
-  devices and outdoor items, bind them to entities. Leave walls out, make them half walls or cut doorless openings into
-  them for open-plan spaces: each room keeps its own name and Home Assistant area. Straight or U-shaped stairs (walls
-  along them if you like), L-shaped sofas and counters, tall kitchen cabinets, garage doors as wide as two cars. The
-  item search matches types and English names in any language. Several homes, each with its own floors.
+  own 3D look and movement. Real materials, soft shadows, lamps that light their rooms and shine out of the windows at
+  night. Day and night follow the sun; when your weather entity says snow, it settles on the trees and the roof.
+- **292 kinds of things**, from light bulbs, blinds and heat pumps to a robot mower, a litter box and a pizza oven. They
+  show what their entities say: readings on displays, open doors and lids, turning drums, a charging car, a thirsty plant.
+- **Recognizes your devices**: names in 15 languages, one device is one item however many entities it has, and everything
+  gets a sensible place.
+- **Live cameras**: tap a camera in the 3D home and its video opens (WebRTC, HLS, MJPEG or pictures, whatever the camera
+  offers), with sound, zoom, pan and tilt, all cameras side by side, or a small window beside the home. When someone
+  rings, the picture opens by itself with the door's lock next to it.
+- **People by themselves**: Home Assistant's people are in the house with their names and photos: women, men and teenagers,
+  each with a look of their own. They come in through the front door, leave through it, and go where your motion, occupancy,
+  presence and room sensors find someone.
+- **Control everything with a thumb**: brightness in the light's own color, white from candle to daylight, a color wheel,
+  effects and moods for a whole room; the picture of a blind to drag; a dial for the climate; cover art, volume, radio
+  stations and playlists; the robot's own map and single rooms to clean. What a stray touch must not do (unlock, open the
+  garage, disarm) has to be held.
+- **For the tablet on the wall**: one switch keeps the screen on, shows a clock or your photos while nobody touches it, brings
+  the whole home back and protects the settings with a PIN. **Leaving** and **Good night** see to the whole home with one
+  press, **Announce** lets every speaker say that dinner is ready. See [Moj dom 3D on a wall tablet](docs/wall-tablet.md).
+- **What the home wants to tell you**: a window open while heating, water where it should not be, empty batteries, a stuck
+  robot; Home Assistant's messages; timers with a bell; calendars and to-do lists; the forecast; the history of every
+  sensor; where power comes from and goes; Assist in the search.
+- **Dashboard**: every room and device as cards you can arrange, hide and pin. Your helpers (guest mode, wake-up time, a
+  counter) and automations are there too, ready to be set, switched and run.
+- **Search for everything**: devices, rooms, scenes, automations and helpers, each with its button right in the list.
+- **Build your plan in 3D**: draw rooms and wall segments, add floors and roofs, place things, bind them to entities. Leave
+  walls out, make them half walls or cut doorless openings into them. Stairs, L-shaped sofas and counters, garage doors as
+  wide as two cars; facade, cladding, roof and solar panels. Several homes, each with its own floors.
 - **Start from a floor plan** (beta): turn a picture, PDF or SVG of your floor plan into rooms, walls, doors and windows. You
   correct and check the result before anything is added, and the file never leaves your browser. See
   [importing a floor plan](docs/floor-plan-import.md).
 - **Houses and flats**: an apartment mode for a flat on any floor of a building, with the street far below and no roof.
 - **Walk through it**: a first-person mode with the real sun position, stairs between floors and doors that open.
-- **Life in the house**: people go where your motion, occupancy or presence sensors detect someone, watch TV, sleep at
-  night and leave when the alarm is set to away; pets and visitors, street life outside, and the weather from your
-  weather entity (rain, snow, storms with lightning, fog, wind). Set up your household in the People panel: up to six
-  people with their names, gender and the bed each one sleeps in, and your cats and dogs with their names, coats or
-  breeds and beds.
-- **Spatial sound**: appliances, rain, birds and the street, quieter behind walls.
-- **No 3D model files**: there is not a single GLB, glTF or OBJ file in Homescape. Every object, from the sofa to the
-  street lamps and the people, is generated by code, and all of that code was written by AI. The sounds were made with
-  AI too.
-- **Everywhere you are**: the plan syncs to your Home Assistant user, works on tablets and phones (touch friendly, can be
-  added to the home screen) and opens right in the Home Assistant sidebar.
-- **14 languages**: English, Deutsch, Español, Français, Italiano, Nederlands, Polski, Português, Русский, Türkçe,
-  हिन्दी, 日本語, 한국어, 中文. The device (or Home Assistant) language is used automatically.
-- **Fully local**: Homescape is static files served by your Home Assistant and runs in your browser. It talks only to
-  your Home Assistant, never sees your password and makes no other requests: no cloud, no account, no tracking. Once
-  installed it works on your home network even without internet.
-- **Your plan is safe**: it is stored in Home Assistant under your user and included in your backups. Homescape never
+- **Life in the house**: people cook, read, watch TV and sleep at night; pets, visitors, street life outside. Spatial sound:
+  appliances, rain, birds and the street, quieter behind walls.
+- **15 languages**: English, Deutsch, Español, Français, Italiano, Nederlands, Polski, Português, Русский, Slovenščina,
+  Türkçe, हिन्दी, 日本語, 한국어, 中文. The language of Home Assistant or of the device is used automatically.
+- **Fully local**: Moj dom 3D is static files served by your Home Assistant and runs in your browser. No cloud, no account, no
+  tracking, and it never sees your password. Once installed it works on your home network even without internet.
+- **Your plan is safe**: it is stored in Home Assistant under your user and included in your backups. Moj dom 3D never
   overwrites data it cannot read, keeps a copy before replacing a plan, and can restore any of them from **Plan history**.
   See [where your data lives](docs/home-assistant.md#where-your-data-lives).
+- **No 3D model files**: there is not a single GLB, glTF or OBJ file in Moj dom 3D. Every object, from the sofa to the
+  street lamps and the people, is generated by code, and all of that code was written by AI. The sounds were made with
+  AI too.
 
 ## Getting started
 
 ### In Home Assistant (recommended)
 
-[![Open your Home Assistant instance and show the add app repository dialog with the Homescape repository pre-filled](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmuratozturkdev%2Fhomescape)
+<a href="https://my.home-assistant.io/redirect/supervisor_addon/?addon=4a200cee_homescape&amp;repository_url=https%3A%2F%2Fgithub.com%2Frexrec1%2Fantar.si"><img src="docs/media/button-install.svg" alt="Install Moj dom 3D in Home Assistant" height="64"></a>
 
-The button opens your Home Assistant with the repository ready to add. Or go to **Settings > Apps > Install app**, open
-the top-right menu, choose **Repositories** and add:
+1. Press the button: your own Home Assistant opens and, the first time, asks to add the repository of the app. Add it.
+2. On the page of **Moj dom 3D** press **Install**, then **Start**, and turn on **Show in sidebar**.
+3. Open **Moj dom 3D** from the sidebar. It uses your login and builds the first plan from your areas and devices.
+
+By hand: **Settings > Apps > Install app**, the top-right menu, **Repositories**, and add this address:
 
 ```
-https://github.com/muratozturkdev/homescape
+https://github.com/rexrec1/antar.si
 ```
 
-Install **Homescape**, start it and open it from the sidebar. On installations without apps (Container, Core), copy
-the built files to `/config/www/homescape` and add a Webpage dashboard. Both ways are described in
-[docs/home-assistant.md](docs/home-assistant.md).
+On installations without apps (Container, Core), put the [ready-made files](https://rexrec1.github.io/antar.si/app/homescape.tar.gz)
+into `/config/www/homescape` and add a Webpage dashboard. Both ways are described in [docs/home-assistant.md](docs/home-assistant.md).
 
 ### Standalone or for development
 
@@ -105,8 +112,8 @@ cp .env.example .env.local   # optional: set HA_URL to your Home Assistant addre
 npm run dev                  # http://localhost:5190
 ```
 
-Open the connect dialog in the top right and **sign in with Home Assistant**: Home Assistant's own login page opens, and
-your password never reaches Homescape. A long-lived access token works too. Without a connection you can explore the demo
+Open the connection in the top right and **sign in with Home Assistant**: Home Assistant's own login page opens, and
+your password never reaches Moj dom 3D. A long-lived access token works too. Without a connection you can explore the demo
 homes.
 
 With `HA_URL` set, the development server proxies Home Assistant, so no CORS configuration is needed. `npm run build`
@@ -122,56 +129,29 @@ npm run i18n:check    # every user-facing text has a translation
 npm run check         # browser regression tests (dev server running, Chrome installed)
 npm run shot          # screenshot of the scene to shots/scene.png
 npm run media         # the screenshots of this README and the Home Assistant app page
-npm run promo:x       # the video of this README (needs ffmpeg)
 ```
 
 The architecture, the folder layout and the rules for the 3D scene are in [CLAUDE.md](CLAUDE.md), the visual language in
-[DESIGN.md](DESIGN.md).
+[DESIGN.md](DESIGN.md), how to contribute in [CONTRIBUTING.md](CONTRIBUTING.md). Every model can be seen on its own in the
+model lab: add `#models` to the address.
 
-Built with Vite, React, three.js with React Three Fiber, zustand, Tailwind CSS and home-assistant-js-websocket. There are
-no 3D model files (GLB, glTF or any other): every object is generated in code (`src/scene/kit/`), written by AI.
+Built with Vite, React, three.js with React Three Fiber, zustand, Tailwind CSS and home-assistant-js-websocket.
 Third-party licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## Contributing
+## Where it comes from
 
-Pull requests are welcome! Bug fixes, new 3D models for devices and furniture, translations, docs and ideas all help.
-Small fixes can go straight to a pull request; for a bigger change, open an
-[issue](https://github.com/muratozturkdev/homescape/issues) first so we can agree on the direction. The
-[contributing guide](CONTRIBUTING.md) covers running the app and the tests, how the code is organized, how to keep
-people's plans safe and how to add a language.
-
-## Support Homescape
-
-Homescape is **free and open source**: no subscription, no account, no ads. It is built in spare time, and the most
-helpful support costs nothing:
-
-- **⭐ Star the repository.** It takes one click and matters more than it looks: stars are how people find projects on
-  GitHub, they move Homescape up in search and trending lists, they show other Home Assistant users that it is worth a
-  try, and they tell me the work is useful and worth continuing.
-- **Share it** with other Home Assistant users, for example on the
-  [Home Assistant community forum](https://community.home-assistant.io/).
-- **Tell me what you think:** report bugs and ideas in the [issues](https://github.com/muratozturkdev/homescape/issues)
-  or send a pull request.
+This is a modified version of [**Homescape** by Murat Öztürk](https://github.com/muratozturkdev/homescape), based on its
+release 0.6.0. Since December 2026 this repository adds, among other things, the modern look of the house, its people and the
+interface, live cameras, Home Assistant's people, 42 more kinds of things, the wall tablet mode and Slovenian; since version
+0.8.0 it has a name of its own. The [changelog](homescape/CHANGELOG.md) lists everything. (Folders, addresses and stored data
+keep the old name inside, so nobody loses a plan.) If you like it, give the original a star: it is how people find it.
 
 <p align="center">
-  <a href="https://github.com/muratozturkdev/homescape"><img src="docs/media/button-star.svg" alt="Star Homescape on GitHub" height="64"></a>
+  <a href="https://github.com/muratozturkdev/homescape"><img src="docs/media/button-star.svg" alt="Star the original Homescape on GitHub" height="64"></a>
 </p>
-
-## Star history
-
-<a href="https://star-history.com/#muratozturkdev/homescape&amp;Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=muratozturkdev/homescape&amp;type=Date&amp;theme=dark">
-    <img alt="Star history of Homescape" src="https://api.star-history.com/svg?repos=muratozturkdev/homescape&amp;type=Date" width="700">
-  </picture>
-</a>
 
 ## License
 
-Homescape is free software under the [GNU General Public License v3.0 or later](LICENSE): you may use, study, share
+Moj dom 3D is free software under the [GNU General Public License v3.0 or later](LICENSE): you may use, study, share
 and change it, and anyone who distributes it, changed or not, must pass on the source under the same license. The
 libraries, fonts and generated sounds it uses keep their own terms ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
-
----
-
-<p align="center">Made by <a href="https://github.com/muratozturkdev">@muratozturkdev</a> in Türkiye with ❤️</p>

@@ -1,7 +1,9 @@
 import { deviceClass, domainOf, friendlyName } from '@/ha/derive'
+import { idName } from '@/ha/names'
 import type { HassEntity } from '@/ha/types'
+import { keyName } from '@/ha/words'
 import { bindingsOf } from './bindings'
-import { plainName } from './doors'
+import { plainName, thingText } from './doors'
 import type { Item, ItemKind } from './types'
 
 /*
@@ -38,8 +40,13 @@ export const FLOOR_HEATING =
 const HEAT_PUMP = /isi pompasi|heat ?pump|w(a|ae)rmepumpe|bomba de calor|aerotermia|pompe a chaleur|\bpac\b|pompa di calore|warmtepomp|pompa ciepla|toplotn[aeo] crpalk|тепловой насос|ヒートポンプ|エコキュート|히트 ?펌프|热泵|हीट पंप/
 const GATE_WORDS = /bahce kapi|kapi motoru|driveway|\bgate\b|einfahrt|hoftor|schiebetor|\btor\b|porton|cancela\b|portail|cancello|\bpoort\b|\bbrama\b|portao|dvoriscn[aeo] vrata|drsna vrata|vrata (na )?dvorisc|ворота|ゲート|門扉|대문|大门|गेट|फाटक/
 
+/** A place for a car: its sensor tells whether one stands there, or how far away it still is */
+const PARKED =
+  /park ?(sensor|yeri|mesafe)|parking ?(sensor|spot|space|bay|lot|distance|occup)|garage ?bay|\bcar (present|parked|in garage)|parkplatz|stellplatz|einparkhilfe|plaza de (aparcamiento|garaje|parking)|sensor de (aparcamiento|estacionamiento|estacionamento)|place de (parking|stationnement)|capteur de stationnement|posto auto|sensore di parcheggio|parkeerplaats|parkeersensor|miejsce (parkingowe|postojowe)|czujnik parkowania|vaga de (garagem|estacionamento)|parkirn[aeio]+ (mest|senzor)|парковочн|парковк|駐車|주차|车位|停车|पार्किंग/
+
 /** Rows in the order they are tried */
 const NAMED: Named[] = [
+  { kind: 'parkingSensor', words: PARKED, domains: ['sensor', 'binary_sensor'], classes: ['occupancy', 'presence', 'distance'] },
   // Appliances: their door contact is no door of the house, their thermometer no room sensor
   { kind: 'dishwasher', words: /bulasik|dish ?washer|geschirrspul|geschirrspuel|spulmaschine|spuelmaschine|lavavajillas|lavaplatos|lave ?vaisselle|lavastoviglie|vaatwas|zmywark|lava ?louca|lava ?loica|pomivaln|посудомо|食洗機|食器洗|식기 ?세척기|洗碗机|डिशवॉशर/, domains: ['sensor', 'binary_sensor'], classes: MACHINE, owns: true },
   { kind: 'dryer', words: /kurutma mak|\bdryer\b|trockner|secadora|seche ?linge|asciugatrice|\bdroger\b|droogtrommel|suszarka (bebn|do pran)|susiln|сушильн|乾燥機|건조기|烘干机|ड्रायर/, domains: ['sensor', 'binary_sensor'], classes: MACHINE, owns: true },
@@ -72,9 +79,10 @@ const NAMED: Named[] = [
   // Water, energy, network
   { kind: 'rainBarrel', words: /yagmur (suyu|varil|depo)|rain ?(barrel|water|tank)|regentonne|regenwasser|zisterne|agua de lluvia|aljibe|eau de pluie|recuperateur d'eau|acqua piovana|cisterna|regenton|regenwater|deszczowk|agua da chuva|dezevnic|cistern|дождев|雨水|빗물/, domains: ['sensor'] },
   { kind: 'well', words: /\bkuyu\b|\bwell (water|level|depth|temp)|water ?well|brunnen(pegel|stand|tiefe)|\bpozo\b|\bpuits\b|\bpozzo\b|waterput|studnia|\bpoco\b|vodnjak|скважин|колодец|井戸|우물|水井|कुआं/, domains: ['sensor'] },
+  { kind: 'waterPump', words: /sirkulasyon pomp|circulat(ion|ing|or) pump|umwalzpumpe|umwaelzpumpe|zirkulationspumpe|bomba (de )?(circulacion|circulacao|circuladora|recirculacion)|circulateur|pompa di (ri)?circol|circulatiepomp|pompa (obiegow|cyrkulacyj)|(obtocn|cirkulacijsk)[a-z]* crpalk|циркуляцион|循環ポンプ|순환 ?펌프|循环泵/, domains: ['switch', 'binary_sensor', 'sensor'], classes: ['power', 'running'], not: /pool|havuz|piscin|zwembad|basen|bazen|бассейн/ },
   { kind: 'waterPump', words: /su pompasi|hidrofor|water ?pump|well ?pump|sump ?pump|hauswasserwerk|wasserpumpe|brunnenpumpe|tauchpumpe|bomba (de agua|sumergible)|pompe (a eau|de puits|de relevage)|pompa (dell acqua|di pozzo|sommersa)|autoclave|waterpomp|dompelpomp|pompa (wody|glebinowa)|hydrofor|bomba de agua|vodna crpalka|crpalka (za )?(vod|vodnjak)|hidro ?pak|насос|給水ポンプ|井戸ポンプ|물 ?펌프|水泵|वाटर पंप/, domains: ['switch', 'binary_sensor', 'sensor'], classes: ['power', 'running', 'pressure'], not: /pool|havuz|piscin|zwembad|basen|bazen|heat|warme|calor|chaleur|ciepla|toplotn|теплов|бассейн/ },
   { kind: 'waterSoftener', words: /su yumusat|softener|enthart|enthaert|descalcificador|adoucisseur|addolcitore|waterontharder|zmiekczacz|amaciador|abrandador|mehcal|умягчител|軟水|연수기|软水|सॉफ्टनर/, domains: ['sensor', 'switch', 'binary_sensor'] },
-  { kind: 'flowMeter', words: /./, domains: ['sensor'], classes: ['water', 'gas', 'volume_flow_rate'], not: /cost|price|today|yesterday|daily|monthly|weekly|yearly|preis|kosten|heute|gestern|precio|coste|prix|cout|costo|prezzo|koszt|cena|strosek|danes|vceraj|mesec|teden|leto|last (day|week|month)|rain|yagmur|niederschlag|padavin|ha 7d|bottle|cup|toilet|irrigation|zone/ },
+  { kind: 'flowMeter', words: /./, domains: ['sensor'], classes: ['water', 'gas', 'volume_flow_rate'], not: /cost|price|today|yesterday|daily|monthly|weekly|yearly|(this|current) (day|week|month|year)|preis|kosten|heute|gestern|precio|coste|prix|cout|costo|prezzo|koszt|cena|strosek|danes|vceraj|mesec|teden|leto|last (day|week|month)|rain|yagmur|niederschlag|padavin|ha 7d|bottle|cup|toilet|irrigation|zone/ },
   { kind: 'homeBattery', words: /ev bataryasi|ev aku|powerwall|home battery|house battery|(haus|heim|solar|strom)speicher|hausbatterie|batteriespeicher|bateria (domestica|solar|de casa)|batterie (domestique|solaire|maison)|batteria (domestica|casa|fotovolt|solare)|thuisbatterij|magazyn energii|hisn[aei] bateri|baterijski hranilnik|hranilnik elek|pylontech|luna ?2000|byd battery|encharge|накопител|домашн.. батаре|蓄電池|가정용 ?배터리|储能|होम बैटरी/, domains: ['sensor', 'switch', 'binary_sensor'], classes: ['battery', 'power', 'energy_storage', 'battery_charging', ''] },
   { kind: 'powerMeter', words: /sebeke|\bgrid\b|\bmains\b|main power|house power|total power|home power|smart ?meter|energy meter|\bp1 meter\b|\bdsmr\b|shelly ?(pro )?3 ?em|stromzahler|stromzaehler|netzbezug|hausanschluss|hausverbrauch|contador (electrico|de luz)|consumo (total|casa)|\blinky\b|compteur|soutirage|contatore|prelievo|slimme meter|elektriciteitsmeter|licznik (energii|pradu)|pobor mocy|contador de energia|medidor|elektricn[iae] stevec|stevec elek|poraba (hise|skupna)|skupna (poraba|moc)|omrezj|электросч[её]тчик|потребление дома|電力計|スマートメーター|전력량계|총 ?전력|总功率|电表|बिजली मीटर/, domains: ['sensor'], classes: ['power'] },
   { kind: 'fuseBox', words: /sigorta|\bbreaker\b|fuse ?box|sicherung|fi schalter|cuadro electrico|disyuntor|disjoncteur|tableau electrique|quadro elettrico|interruttore generale|meterkast|groepenkast|bezpiecznik|rozdzielnia|disjuntor|quadro eletrico|varovalk|elektro ?omar|razdelilna omar|электрощит|автомат защиты|分電盤|ブレーカー|차단기|분전반|配电箱|断路器|ब्रेकर/, domains: ['switch', 'binary_sensor'], classes: CONTACT },
@@ -144,7 +152,14 @@ const NAMED: Named[] = [
   { kind: 'irBlaster', words: /broadlink|\bir (blaster|remote|hub|transmitter)|infrared|infrarot|infrarojo|infrarrojo|infrarouge|infrarosso|infrarood|podczerwie|infravermelh|infrardec|harmony|switchbot hub|инфракрасн|赤外線|적외선|红外/, domains: ['remote'] },
 ]
 
-const text = (e: HassEntity) => plainName(`${friendlyName(e)} ${e.entity_id.slice(e.entity_id.indexOf('.') + 1)}`)
+const text = (e: HassEntity) => thingText(plainName(`${keyName(e.entity_id)} ${friendlyName(e)} ${idName(e.entity_id)}`))
+const parked = new WeakMap<HassEntity, boolean>()
+/** Whether a sensor tells of a car in its place (and not of a person) */
+export const isParkingSpot = (e: HassEntity) => {
+  let is = parked.get(e)
+  if (is === undefined) parked.set(e, (is = PARKED.test(text(e))))
+  return is
+}
 const SENSOR = ['sensor', 'binary_sensor', 'event']
 /** A leak sensor under the washing machine is a leak sensor */
 const SAFETY = ['moisture', 'smoke', 'gas', 'carbon_monoxide', 'vibration', 'motion', 'occupancy', 'presence']
@@ -156,6 +171,8 @@ const SAFETY = ['moisture', 'smoke', 'gas', 'carbon_monoxide', 'vibration', 'mot
 export function namedKind(e: HassEntity): ItemKind | null | undefined {
   const d = domainOf(e.entity_id)
   const dc = deviceClass(e) ?? ''
+  // A blind is a blind, also in the driveway
+  if (d === 'cover' && ['blind', 'curtain', 'shade', 'shutter'].includes(dc)) return undefined
   const n = text(e)
   for (const r of NAMED) {
     if (!r.domains.includes(d) || !r.words.test(n) || r.not?.test(n)) continue
@@ -179,7 +196,7 @@ const MACHINES: ItemKind[] = [
   'washer', 'dryer', 'dishwasher', 'fridge', 'freezer', 'wineFridge', 'oven', 'stove', 'rangeHood', 'multicooker', 'standMixer', 'woodStove', 'treadmill', 'exerciseBike', 'smartGarden',
   'waterSoftener', 'waterPump', 'rainBarrel', 'well', 'windTurbine', 'solarInverter', 'ups', 'generator', 'serverRack', 'satelliteDish', 'toothbrush', 'bathScale',
   'garageDoor', 'gate', 'drivewayGate', 'barrier', 'parcelBox', 'mailbox', 'safe', 'petDoor', 'chickenCoop', 'gardenShed', 'doorbell', 'intercom', 'birdFeeder',
-  'car', 'caravan', 'tractor', 'eScooter', 'bicycle', 'motorcycle',
+  'car', 'caravan', 'tractor', 'eScooter', 'bicycle', 'motorcycle', 'parkingSensor',
 ]
 /** An item of the plan takes no more than this many entities by itself */
 const MAX_BOUND = 8

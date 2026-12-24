@@ -1,10 +1,14 @@
 import { useMemo } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { homeMark, isOfThisHome } from '@/ha/demoSource'
 import { deviceClass, domainOf, isActive } from '@/ha/derive'
+import { keep, ofClass, ofDomain, sameList, sameRecords } from '@/ha/states'
 import { useHa } from '@/ha/store'
-import type { HaRegistry, HassEntity } from '@/ha/types'
+import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
 import { airOf, averageTemp, ownersOf } from '@/model/air'
-import { bindingsOf, itemLightIds } from '@/model/bindings'
+import { bindingsOf, boundStates, homeAlarm, itemLightIds } from '@/model/bindings'
 import { isLightKind, isWallOpening } from '@/model/catalog'
+import { energyNow, powerSensors } from '@/model/energy'
 import { isOutdoor, ownsItem } from '@/model/geometry'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { formatNumber } from '@/i18n'
@@ -29,25 +33,35 @@ export function itemsOf(level: Level, roomId: string): Item[] {
   return map.get(roomId) ?? []
 }
 
+/** The entities bound to an item, the main one first; drawn again only when one of them changes */
+export const useBound = (item: Item) => useHa(useShallow((s) => bindingsOf(item).flatMap((id) => s.entities[id] ?? [])))
+
 /** What each entity is to its device (model/deviceParts.ts): settings and parts of a device are no things of the home */
-export function useRoles() {
-  const registry = useHa((s) => s.registry)
-  const entities = useHa((s) => s.entities)
-  return rolesOf(registry, entities)
+export const useRoles = () => useHa((s) => rolesOf(s.registry, s.entities))
+
+/** Item and floor of every entity bound in the plan */
+export function useItemOf(): Map<string, { item: Item; level: Level }> {
+  const levels = useLayout((s) => s.layout?.levels)
+  return useMemo(() => new Map((levels ?? []).flatMap((level) => level.items.flatMap((item) => bindingsOf(item).map((id) => [id, { item, level }] as const)))), [levels])
 }
 
-/** Entities of each Home Assistant area, without what a device says about its own electronics */
-export function areaEntities(registry: HaRegistry | null, entities: Record<string, HassEntity>) {
-  const byArea = new Map<string, HassEntity[]>()
-  const roles = rolesOf(registry, entities)
-  for (const [id, area] of Object.entries(registry?.entityArea ?? {})) {
-    if (!area || !entities[id] || roles.get(id)?.as === 'setting') continue
-    const list = byArea.get(area)
-    if (list) list.push(entities[id])
-    else byArea.set(area, [entities[id]])
-  }
-  return byArea
-}
+/** The entities of each Home Assistant area that may tell the air of a room (model/air.ts > airOf), without what a device says about its own electronics */
+const airByArea = keep(
+  (registry: HaRegistry | null, entities: Entities) => [registry, rolesOf(registry, entities), ofClass(entities, 'sensor', 'temperature'), ofClass(entities, 'sensor', 'humidity'), ofDomain(entities, 'climate'), ofDomain(entities, 'humidifier')],
+  (registry, entities) => {
+    const byArea = new Map<string, HassEntity[]>()
+    const roles = rolesOf(registry, entities)
+    for (const list of [ofClass(entities, 'sensor', 'temperature'), ofClass(entities, 'sensor', 'humidity'), ofDomain(entities, 'climate'), ofDomain(entities, 'humidifier')])
+      for (const e of list) {
+        const area = registry?.entityArea[e.entity_id]
+        if (!area || roles.get(e.entity_id)?.as === 'setting') continue
+        const same = byArea.get(area)
+        if (same) same.push(e)
+        else byArea.set(area, [e])
+      }
+    return byArea
+  },
+)
 
 /** Temperature and humidity of a room: from the sensors bound to its items (main and extras) and those in its HA area (model/air.ts says which ones tell the room's air) */
 export function roomAir(room: Room, level: Level, entities: Record<string, HassEntity>, areaEnts: HassEntity[]) {
@@ -57,15 +71,14 @@ export function roomAir(room: Room, level: Level, entities: Record<string, HassE
   return { temp: airOf(pool, 'temperature', owners, isOutdoor(room)), humidity: airOf(pool, 'humidity', owners, isOutdoor(room)) }
 }
 
-export function useRoomStats(): Record<string, RoomStats> {
-  const level = useLayout((s) => activeLevel(s))
-  const entities = useHa((s) => s.entities)
-  const registry = useHa((s) => s.registry)
+const sameStats = (a: RoomStats, b: RoomStats) => a.temp === b.temp && a.humidity === b.humidity && sameList(a.lightEntities, b.lightEntities)
 
-  return useMemo(() => {
+const statsOf = keep(
+  (level: Level | null, registry: HaRegistry | null, entities: Entities) => [level, airByArea(registry, entities), boundStates(entities, level)],
+  (level, registry, entities): Record<string, RoomStats> => {
     const out: Record<string, RoomStats> = {}
     if (!level) return out
-    const byArea = areaEntities(registry, entities)
+    const byArea = airByArea(registry, entities)
     for (const r of level.rooms) {
       // Lamps and lights bound to items (headboard, counter LED, TV backlight...)
       const lightEntities = [...new Set(itemsOf(level, r.id).flatMap(itemLightIds))].map((id) => entities[id]).filter((e): e is HassEntity => Boolean(e))
@@ -77,7 +90,14 @@ export function useRoomStats(): Record<string, RoomStats> {
       }
     }
     return out
-  }, [level, entities, registry])
+  },
+  (a, b) => sameList(Object.keys(a), Object.keys(b)) && Object.keys(a).every((id) => sameStats(a[id], b[id])),
+)
+
+/** The rooms of the open floor by id; the same object until one of them reads differently */
+export function useRoomStats(): Record<string, RoomStats> {
+  const level = useLayout((s) => activeLevel(s))
+  return useHa((s) => statsOf(level, s.registry, s.entities))
 }
 
 /** A device of the plan and where it is */
@@ -112,14 +132,28 @@ const isOpening = (e?: HassEntity) =>
   ((domainOf(e!.entity_id) === 'cover' && ['door', 'garage', 'gate', 'window'].includes(deviceClass(e))) || (domainOf(e!.entity_id) === 'binary_sensor' && ['door', 'window', 'opening', 'garage_door'].includes(deviceClass(e)))) &&
   isActive(e)
 
-/** What is going on in the whole home, every floor: for the status chips and their lists (ui/KpiTiles.tsx) */
-export function useHomeLists(): HomeLists {
+const flows = keep(
+  (entities: Entities, registry: HaRegistry | null) => [ofClass(entities, 'sensor', 'power'), ofClass(entities, 'sensor', 'battery'), rolesOf(registry, entities), homeMark()],
+  (entities, registry) => {
+    const roles = rolesOf(registry, entities)
+    return energyNow(powerSensors(entities).filter((e) => isOfThisHome(e.entity_id) && !roles.get(e.entity_id)?.carried))
+  },
+)
+/** Power flows of the home right now, without what phones and watches tell about themselves */
+export const flowsOf = (s: { entities: Entities; registry: HaRegistry | null }) => flows(s.entities, s.registry)
+export const useEnergyNow = () => useHa(flowsOf)
+
+/** The alarm of the home (model/bindings.ts > homeAlarm) */
+export function useHomeAlarm() {
   const levels = useLayout((s) => s.layout?.levels)
-  const entities = useHa((s) => s.entities)
-  const registry = useHa((s) => s.registry)
-  return useMemo(() => {
+  return useHa((s) => homeAlarm(s.entities, levels))
+}
+
+const listsOf = keep(
+  (levels: Level[] | undefined, registry: HaRegistry | null, entities: Entities) => [levels, airByArea(registry, entities), boundStates(entities, levels)],
+  (levels, registry, entities): HomeLists => {
     const out: HomeLists = { lit: [], lights: 0, open: [], running: [], air: [], avgTemp: null }
-    const byArea = areaEntities(registry, entities)
+    const byArea = airByArea(registry, entities)
     // Each entity counts once, also when several items carry it (a light group)
     const lights = new Set<string>()
     const running = new Set<string>()
@@ -155,7 +189,14 @@ export function useHomeLists(): HomeLists {
     out.avgTemp = averageTemp(out.air.filter((a) => !a.outdoor).map((a) => a.temp))
     out.air.sort((a, b) => Number(a.outdoor) - Number(b.outdoor))
     return out
-  }, [levels, entities, registry])
+  },
+  (a, b) => a.lights === b.lights && sameRecords(a.lit, b.lit) && sameRecords(a.open, b.open) && sameRecords(a.running, b.running) && sameRecords(a.air, b.air),
+)
+
+/** What is going on in the whole home, every floor: for the status chips and their lists (ui/KpiTiles.tsx) */
+export function useHomeLists(): HomeLists {
+  const levels = useLayout((s) => s.layout?.levels)
+  return useHa((s) => listsOf(levels, s.registry, s.entities))
 }
 
 /** Number with a fixed number of decimals for display; '-' when missing */

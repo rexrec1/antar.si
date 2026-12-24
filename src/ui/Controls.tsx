@@ -2,10 +2,8 @@ import { Droplets, Gauge, Play, Power, Siren, Thermometer } from 'lucide-react'
 import {
   canToggle,
   MOMENTARY,
-  selectOption,
   setHumidifierMode,
   setHumidity,
-  setNumber,
   setValvePosition,
   setWaterMode,
   setWaterTemp,
@@ -13,7 +11,9 @@ import {
 } from '@/ha/actions'
 import { domainOf, isActive, isReading, isUnavailable, num, stateLabel } from '@/ha/derive'
 import { needsHold } from '@/ha/guard'
+import { isSettable } from '@/ha/helpers'
 import type { HassEntity } from '@/ha/types'
+import { wordOf } from '@/ha/words'
 import { formatNumber, t } from '@/i18n'
 import type { Item } from '@/model/types'
 import { Agenda, TodoList } from './Agenda'
@@ -28,28 +28,28 @@ import { hasHistory, HistoryChart } from './HistoryChart'
 import { HoldButton } from './HoldButton'
 import { LightControl } from './LightControl'
 import { MediaControl } from './MediaControl'
-import { Segments } from './Segments'
 import { TimerControl } from './Timers'
 import { onTint, tintIn } from './tints'
+import { AutomationControl, ValueControl } from './Values'
 
 /*
  * Controls by entity domain, in finger size (the home hangs on a wall as a tablet). Lights, covers, players, locks, fans
  * and robots have a component of their own; the rest is here. All of them go to the active source: demo or a real HA.
  */
 
-/** Wide on / off button (plugs, sirens, automations) and "Run" (scenes, scripts, buttons) */
+/** Wide on / off button (plugs, sirens, groups) and "Run" (scenes, scripts, buttons) */
 export function PowerButton({ e, item }: { e: HassEntity; item?: Item }) {
   if (!canToggle(e)) return null
   const on = isActive(e)
   const runs = MOMENTARY.includes(domainOf(e.entity_id))
   const verb = runs ? t('Run') : on ? t('Turn off') : t('Turn on')
   const tint = tintIn(item, e)
-  if (needsHold(e)) return <HoldButton label={t('Hold to turn on')} Icon={Siren} tint={tint} onHold={() => void toggle(e)} />
+  if (needsHold(e, item?.kind)) return domainOf(e.entity_id) === 'siren' ? <HoldButton label={t('Hold to turn on')} Icon={Siren} tint={tint} onHold={() => void toggle(e)} /> : <HoldButton label={t('Hold to open')} Icon={Power} tint={tint} onHold={() => void toggle(e)} />
   return (
     <button
       type="button"
       aria-pressed={runs ? undefined : on}
-      disabled={isUnavailable(e) && !runs}
+      disabled={isUnavailable(e)}
       onClick={() => {
         tick()
         void toggle(e)
@@ -69,16 +69,18 @@ export function EntityControls({ e, item }: { e: HassEntity; item?: Item }) {
   const on = isActive(e)
   const dead = isUnavailable(e)
 
-  if (['number', 'input_number', 'select', 'input_select'].includes(d)) return <ValueControl e={e} />
+  if (isSettable(e)) return <ValueControl e={e} />
   switch (d) {
+    case 'automation':
+      return <AutomationControl e={e} />
     case 'camera':
       return <CameraPreview e={e} live />
     case 'light':
       return <LightControl e={e} />
     case 'climate':
-      return <ClimateControl e={e} />
+      return <ClimateControl key={e.entity_id} e={e} />
     case 'cover':
-      return <CoverControl e={e} />
+      return <CoverControl e={e} item={item} />
     case 'media_player':
       return <MediaControl e={e} />
     case 'lock':
@@ -117,7 +119,7 @@ export function EntityControls({ e, item }: { e: HassEntity; item?: Item }) {
               label={t('Target humidity')}
               Icon={Droplets}
               color="var(--air)"
-              ink="#fff"
+              ink="var(--on-tint)"
               live={false}
               disabled={dead}
               value={num(e.attributes.humidity) ?? 50}
@@ -130,7 +132,7 @@ export function EntityControls({ e, item }: { e: HassEntity; item?: Item }) {
           )}
         </div>
         {num(e.attributes.current_humidity) != null && <p className="px-1 text-[12.5px] text-ink-2">{t('Now {percent}% in the room', { percent: num(e.attributes.current_humidity) ?? 0 })}</p>}
-        <Choices label={t('Mode')} items={listOf(e.attributes.available_modes).map((m) => [m, m])} value={typeof e.attributes.mode === 'string' ? e.attributes.mode : undefined} onPick={(m) => void setHumidifierMode(e, m)} disabled={dead} />
+        <Choices label={t('Mode')} items={listOf(e.attributes.available_modes).map((m) => [m, wordOf(e, m, 'mode')])} value={typeof e.attributes.mode === 'string' ? e.attributes.mode : undefined} onPick={(m) => void setHumidifierMode(e, m)} disabled={dead} />
       </div>
     )
   }
@@ -144,7 +146,7 @@ export function EntityControls({ e, item }: { e: HassEntity; item?: Item }) {
             label={t('Water temperature')}
             Icon={Thermometer}
             color="var(--heat)"
-            ink="#fff"
+            ink="var(--on-tint)"
             live={false}
             disabled={dead}
             value={num(e.attributes.temperature) ?? 50}
@@ -166,8 +168,8 @@ export function EntityControls({ e, item }: { e: HassEntity; item?: Item }) {
     return (
       <div className="grid gap-3">
         <PowerButton e={e} item={item} />
-        {num(e.attributes.current_position) != null && (
-          <BigSlider label={t('Position')} Icon={Gauge} color="var(--cool)" ink="#fff" live={false} disabled={dead} value={on ? (num(e.attributes.current_position) ?? 0) : 0} onSet={(v) => void setValvePosition(e, v)} />
+        {num(e.attributes.current_position) != null && !needsHold(e) && (
+          <BigSlider label={t('Position')} Icon={Gauge} color="var(--cool)" ink="var(--on-tint)" live={false} disabled={dead} value={on ? (num(e.attributes.current_position) ?? 0) : 0} onSet={(v) => void setValvePosition(e, v)} />
         )}
       </div>
     )
@@ -176,25 +178,5 @@ export function EntityControls({ e, item }: { e: HassEntity; item?: Item }) {
   return <PowerButton e={e} item={item} />
 }
 
-/** List of strings in an HA attribute (preset_modes, source_list, operation_list...). */
+/** List of strings in an HA attribute (preset_modes, operation_list...). */
 const listOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
-
-/** Number and select entities (number, input_number, select, input_select): a slider, or the choices */
-export function ValueControl({ e }: { e: HassEntity }) {
-  const d = domainOf(e.entity_id)
-  const dead = isUnavailable(e)
-  if (d === 'number' || d === 'input_number') {
-    const min = num(e.attributes.min) ?? 0
-    const max = num(e.attributes.max) ?? 100
-    const step = num(e.attributes.step) ?? 1
-    const unit = typeof e.attributes.unit_of_measurement === 'string' ? e.attributes.unit_of_measurement : ''
-    const digits = step >= 1 ? 0 : step >= 0.1 ? 1 : 2
-    return <BigSlider label={t('Value')} live={false} disabled={dead} value={num(e.state) ?? min} min={min} max={max} step={step} format={(v) => [formatNumber(v, digits), unit].filter(Boolean).join(' ')} onSet={(v) => void setNumber(e, v)} />
-  }
-  if (d === 'select' || d === 'input_select') {
-    const options = listOf(e.attributes.options)
-    if (options.length && options.length <= 3 && options.every((o) => o.length <= 14)) return <Segments label={t('Value')} value={e.state} options={options.map((o) => [o, o])} onPick={(o) => void selectOption(e, o)} />
-    return <Choices items={options.map((o) => [o, o])} value={e.state} onPick={(o) => void selectOption(e, o)} disabled={dead} />
-  }
-  return null
-}

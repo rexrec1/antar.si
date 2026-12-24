@@ -1,9 +1,9 @@
 import { useThree } from '@react-three/fiber'
 import type CameraControlsImpl from 'camera-controls'
-import { useEffect } from 'react'
-import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { activeHomeId, activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { dropFloors } from '@/model/apartment'
-import { usePanel } from '@/ui/panelState'
+import { isWide, usePanel } from '@/ui/panelState'
 import { cameraApi, homeFlight, registerControls, useView } from './camera'
 
 function apply() {
@@ -37,6 +37,16 @@ export function CameraRig() {
     return () => registerControls(null)
   }, [controls])
 
+  // Another floor of the same home was opened (the scene moved to put it at height 0): the camera goes along, then flies on
+  const homeId = useLayout((s) => activeHomeId(s))
+  const elevation = useLayout((s) => activeLevel(s)?.elevation ?? 0)
+  const at = useRef({ homeId, elevation })
+  useLayoutEffect(() => {
+    const was = at.current
+    at.current = { homeId, elevation }
+    if (was.homeId === homeId) cameraApi.follow((was.elevation - elevation) * FLOOR_H)
+  }, [homeId, elevation])
+
   useEffect(() => {
     if (controls) apply()
   }, [controls, nonce, plan, levelId, hasLayout, mode, empty])
@@ -49,6 +59,12 @@ export function CameraRig() {
       }),
     [],
   )
+
+  // On a narrow screen the card of what is selected opens over the scene in edit mode: the scene makes room above it
+  const card = useLayout((s) => s.mode === 'edit' && s.selection !== null)
+  useEffect(() => {
+    if (!isWide()) cameraApi.reoffset()
+  }, [card])
 
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>

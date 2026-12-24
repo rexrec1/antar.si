@@ -6,15 +6,15 @@ import { deviceClass, domainOf, isActive, lightColor, lightLevel, num } from '@/
 import { isSocketEntity, SOCKET_DOMAINS, socketCount } from '@/model/bindings'
 import { isSashMotor, isSashSensor, sashesOpen } from '@/model/sashes'
 import { BEAM, consoleModel, hingedDoorWidth, OPENING_DOOR_H, OPENING_FULL_H, OUTER_SHADE_COLOR, STRIP_PITCH, STRIP_WALL_Y, stripWidth, WALL_OPENING, WINDOW_BOTTOM, windowSize } from '@/model/catalog'
-import { APERTURE_INSET, inRoom, roomAt, WALL_CUT_H, WALL_H, WALL_IN, WALL_INNER_H, wallRuns, HALF_WALL_H, type Side } from '@/model/geometry'
-import { roofView } from '../camera'
+import { APERTURE_INSET, inRoom, roomAt, WALL_H, WALL_IN, WALL_INNER_H, wallRuns, HALF_WALL_H, type Side } from '@/model/geometry'
+import { addMarks } from '../cameraFeed'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import type { Room } from '@/model/types'
 import { useView } from '../camera'
 import { doorKey, useDoorTraffic } from '../doorTraffic'
 import { markShadows } from '../frame'
 import { entitiesOf, useRecent } from './common'
-import { Airflow, Glow, Mist, MusicNotes, Spin, StripGlow, useAmbient, useEased, useLitMaterial, useWhole, Wash } from './effects'
+import { Airflow, Glow, LightBeam, Mist, MusicNotes, Spin, StripGlow, useAmbient, useEased, useLitMaterial, Wash } from './effects'
 import { C } from './palette'
 import { bandGlowTexture, glowTexture, siriTexture, softRectTexture, woodGrainTexture } from './textures'
 import { Sconce } from './lamps'
@@ -24,6 +24,7 @@ import { pane } from './surface'
 import { gainOf, monitorOn, type Visual } from './visual'
 import { useFilm } from './film'
 import { useScreen } from './screens'
+import { useWallHeight } from './wallHeight'
 
 /*
  * Lights, devices, sensors, doors and windows. All built in code, all showing their state.
@@ -199,24 +200,23 @@ export function UtilityLight({ v }: P) {
 /** Downlight: small ring in the ceiling; when on, the lens glows and a faint light cone falls downward. */
 export function Downlight({ v }: P) {
   const lens = useLitMaterial(C.offWhite, v.on, v.color, v.level, 2)
-  const cone = useMemo(
-    // The beam fades as the angle widens (light spreads) and gets stronger when narrow
-    () => new THREE.MeshBasicMaterial({ color: v.color, transparent: true, opacity: 0.07 * v.level * (v.night ? 1.6 : 1) * Math.min(1.4, Math.pow(BEAM.def / (v.opts.beam ?? BEAM.def), 0.8)), depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
-    [v.color, v.level, v.night, v.opts.beam],
-  )
+  const angle = v.opts.beam ?? BEAM.def
   return (
     <group>
       <Cyl r={0.075} h={0.02} position={[0, 2.59, 0]} color={C.white} segments={20} shadow={false} />
       <Cyl r={0.05} h={0.012} position={[0, 2.576, 0]} material={lens} segments={20} shadow={false} />
-      {/* The visible beam widens with the beam angle (Item.beam; 0.7 m base at 90°). No beam when set to omnidirectional. */}
+      {/* A lamp this small is hard to hit: a press right below it counts too */}
+      <mesh position={[0, 2.4, 0]} material={lampHit} userData={{ selectionAid: true }}>
+        <cylinderGeometry args={[0.09, 0.24, 0.36, 12]} />
+      </mesh>
+      {/* The visible beam widens with the beam angle (Item.beam; 0.7 m base at 90°) and is stronger when it is narrow. No beam when set to omnidirectional. */}
       {v.on && v.opts.variant !== 'omni' && (
-        <mesh position={[0, 1.3, 0]} material={cone} renderOrder={9}>
-          <coneGeometry args={[2.5 * Math.tan(((v.opts.beam ?? BEAM.def) / 2) * 0.35 * (Math.PI / 180)), 2.5, 24, 1, true]} />
-        </mesh>
+        <LightBeam position={[0, 2.57, 0]} r={2.5 * Math.tan((angle / 2) * 0.35 * (Math.PI / 180))} h={2.5} color={v.color} strength={0.26 * v.level * (v.night ? 1 : 0.6) * Math.min(1.4, Math.pow(BEAM.def / angle, 0.8))} />
       )}
     </group>
   )
 }
+const lampHit = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
 
 /** Direction a wall faces out of the room (wallRuns side): the strip is pulled the opposite way, into the room. */
 const OUT_SIDE: Record<Side, number> = { back: -1, front: 1, left: -1, right: 1 }
@@ -1194,42 +1194,6 @@ export function VibrationSensor({ v }: P) {
  */
 const EDGE_Z = -APERTURE_INSET
 const FULL_H = 2.23
-const _p = new THREE.Vector3()
-const _d = new THREE.Vector3()
-
-/** How tall the wall around a door/window is: low for interior walls and in plan view, cut on outer walls facing the camera. */
-function useWallHeight(ref: React.RefObject<THREE.Group | null>, interior: boolean, apply: (h: number) => void) {
-  const h = useRef(FULL_H)
-  const invalidate = useThree((s) => s.invalidate)
-  const innerFull = useView((s) => s.innerWalls === 'full')
-  useEffect(() => invalidate(), [interior, innerFull, invalidate])
-  useWhole(h, FULL_H, apply)
-  useFrame((state, dt) => {
-    const { camera } = state
-    const g = ref.current
-    if (!g) return
-    let target = FULL_H
-    // Full height in walk mode and while the roof is down (same as RoomMesh > Wall; otherwise the wall is full height but
-    // the window stays at the cut height and disappears)
-    if (useView.getState().fps || roofView.covered) target = FULL_H
-    else if (useView.getState().plan) target = WALL_INNER_H
-    else if (interior) target = innerFull ? FULL_H : WALL_INNER_H
-    else {
-      g.getWorldPosition(_p)
-      g.getWorldDirection(_d) // local +z: into the room; the outer normal is the opposite
-      const dx = camera.position.x - _p.x
-      const dz = camera.position.z - _p.z
-      if ((-_d.x * dx - _d.z * dz) / (Math.hypot(dx, dz) || 1) > 0.2) target = WALL_CUT_H
-    }
-    const d = target - h.current
-    if (Math.abs(d) < 0.001) return
-    h.current += d * Math.min(1, dt * 8)
-    apply(h.current)
-    // Request frames and shadows until the transition ends (on demand rendering).
-    markShadows(1)
-    state.invalidate()
-  })
-}
 
 /**
  * Flips the leaf to its hinge side (x mirror) and swing direction (z mirror about the wall line).
@@ -1250,8 +1214,10 @@ function Mirror({ x, z, children }: { x: boolean; z: boolean; children: React.Re
  * outline only for windows, so it does not look like a door and stays visible when the wall is low.
  */
 function SwingArc({ at, r, strong, outline = false }: { at: [number, number, number]; r: number; strong: boolean; outline?: boolean }) {
+  const ref = useRef<THREE.Group>(null)
+  useEffect(() => addMarks(() => [ref.current]), [])
   return (
-    <group position={at} rotation-x={-Math.PI / 2}>
+    <group ref={ref} position={at} rotation-x={-Math.PI / 2}>
       <mesh renderOrder={2} userData={{ selectionAid: true }}>
         <ringGeometry args={[r, r + (outline ? 0.018 : 0.025), 40, 1, -Math.PI / 2, Math.PI / 2]} />
         <meshBasicMaterial color={C.brand} transparent opacity={strong ? 0.6 : 0.45} depthWrite={false} toneMapped={false} side={THREE.DoubleSide} />
@@ -1304,7 +1270,7 @@ function WallOpening({ v }: P) {
   const H = Math.min(OPENING_FULL_H, v.opts.len2 ?? OPENING_DOOR_H)
   const half = H <= HALF_WALL_H + 0.005
   const full = H >= OPENING_FULL_H - 0.005 || half
-  useWallHeight(root, v.interior, (h) => {
+  useWallHeight(root, v.interior, FULL_H, (h) => {
     // Standing walls: the whole casing; a low or cut wall takes the casing down with it
     const top = h >= FULL_H - 0.001 ? H : Math.min(H, h)
     if (tall.current) tall.current.scale.y = Math.max(0.01, top / H)
@@ -1370,7 +1336,7 @@ function SlidingDoor({ v }: P) {
     },
     W,
   )
-  useWallHeight(root, v.interior, (h) => {
+  useWallHeight(root, v.interior, FULL_H, (h) => {
     if (tall.current) tall.current.scale.y = Math.max(0.02, h / FULL_H)
   })
   const alu = mat(ALU)
@@ -1420,7 +1386,7 @@ function HingedDoor({ v }: P) {
   const passing = useDoorTraffic((s) => (v.at ? Boolean(s.open[doorKey(v.at.x, v.at.z)]) : false))
   const leaf = useEased(open || passing ? -Math.PI / 2 + 0.08 : 0)
   const lockLight = useLitMaterial('#8d8f93', Boolean(lock), lock === 'locked' ? C.alarm : lock === 'jammed' ? C.warn : C.ok, 1, 2)
-  useWallHeight(root, v.interior, (h) => {
+  useWallHeight(root, v.interior, FULL_H, (h) => {
     if (tall.current) tall.current.scale.y = Math.max(0.02, h / FULL_H)
   })
   const front = !v.interior
@@ -1434,7 +1400,8 @@ function HingedDoor({ v }: P) {
       <group ref={tall}>
         <Box size={[0.07, 2.2, 0.13]} position={[-width / 2 - 0.005, 1.1, EDGE_Z]} color={frame} />
         <Box size={[0.07, 2.2, 0.13]} position={[width / 2 + 0.005, 1.1, EDGE_Z]} color={frame} />
-        <Box size={[width + 0.08, 0.07, 0.13]} position={[0, 2.185, EDGE_Z]} color={frame} />
+        {/* From the top of the leaf to the top of the opening: no gap to look through */}
+        <Box size={[width + 0.08, 0.103, 0.13]} position={[0, 2.1845, EDGE_Z]} color={frame} />
         <Mirror x={v.hingeRight} z={v.swingOut}>
           <group ref={leaf} position={[-half, 0, LEAF_Z]}>
             {front ? (
@@ -1797,7 +1764,7 @@ export function Window({ v }: P) {
   // Each sash of a double window: half the glass, less the gap in the middle
   const hw = gw / 2 - 0.002
   // With a low wall the window is hidden; a thin line on top of the low wall stands in for it (floor plan mark).
-  useWallHeight(root, v.interior, (h) => {
+  useWallHeight(root, v.interior, FULL_H, (h) => {
     const low = h < 1.2
     if (full.current) full.current.visible = !low
     if (glyph.current) {
@@ -1850,6 +1817,8 @@ export function Window({ v }: P) {
         ))}
       <mesh ref={glyph} position={[0, WALL_INNER_H + 0.012 - yoff, EDGE_Z]} visible={false} material={GLYPH}>
         <boxGeometry args={[W - 0.04, 0.024, 0.05]} />
+        {/* The line is thin: in edit mode the window is taken hold of a little around it too */}
+        {v.edit && <mesh geometry={unitCube} material={openingHit} position-y={0.09} scale={[W, 0.26, 0.24]} userData={{ selectionAid: true }} />}
       </mesh>
     </group>
   )

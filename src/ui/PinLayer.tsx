@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { formatArea, formatSize, useUnits } from '@/model/units'
 import { isActive } from '@/ha/derive'
 import { useHa } from '@/ha/store'
@@ -12,7 +13,7 @@ import { isStreetSurface, roomArea } from '@/model/geometry'
 import { registerLabel } from '@/scene/labels'
 import { useView } from '@/scene/camera'
 import { t, tn } from '@/i18n'
-import { fmt, type RoomStats } from './useHome'
+import { fmt, useRoomStats } from './useHome'
 
 /**
  * Cycles the opening direction: left-in -> right-in -> right-out -> left-out -> back to the start. A sliding glass door
@@ -44,7 +45,7 @@ function Anchor({ id, children }: { id: string; children: React.ReactNode }) {
   )
 }
 
-function RoomTag({ room, stats, edit }: { room: Room; stats?: RoomStats; edit: boolean }) {
+const RoomTag = memo(function RoomTag({ room, temp, humidity, lightsOn, edit }: { room: Room; temp?: number | null; humidity?: number | null; lightsOn?: number; edit: boolean }) {
   const units = useUnits()
   return (
     <Anchor id={`room-${room.id}`}>
@@ -56,15 +57,15 @@ function RoomTag({ room, stats, edit }: { room: Room; stats?: RoomStats; edit: b
           </span>
         ) : (
           <>
-            {stats?.temp != null && <span className="text-[11px] tabular-nums text-ink-2">{fmt(stats.temp)}°</span>}
-            {stats?.humidity != null && <span className="text-[11px] tabular-nums text-ink-3">{t('{percent}%', { percent: fmt(stats.humidity, 0) })}</span>}
-            {!!stats?.lightsOn && <span className="size-2 rounded-full bg-sun shadow-[0_0_8px] shadow-sun" title={tn(stats.lightsOn, '{count} light on', '{count} lights on')} />}
+            {temp != null && <span className="text-[11px] tabular-nums text-ink-2">{fmt(temp)}°</span>}
+            {humidity != null && <span className="text-[11px] tabular-nums text-ink-3">{t('{percent}%', { percent: fmt(humidity, 0) })}</span>}
+            {!!lightsOn && <span className="size-2 rounded-full bg-sun shadow-[0_0_8px] shadow-sun" title={tn(lightsOn, '{count} light on', '{count} lights on')} />}
           </>
         )}
       </div>
     </Anchor>
   )
-}
+})
 
 function SelectedTag() {
   const item = useLayout((s) => {
@@ -75,19 +76,19 @@ function SelectedTag() {
   const edit = useLayout((s) => s.mode === 'edit')
   const moving = usePlacement((s) => (item && s.moving?.id === item.id ? s.moving : null))
   const entity = useHa((s) => (item?.entityId ? s.entities[item.entityId] : undefined))
-  const entities = useHa((s) => s.entities)
-  if (!item) return null
+  const entities = useHa((s) => (item ? s.entities : null))
+  if (!item || !entities) return null
   // In view mode an item with a quick pill has no status tag: the pill takes its place (one card above the item; ui/quickState.ts)
   if (!edit && hasQuick(item, entities)) return null
   const readings = quickReadings(item, entities)
   const name = itemName(item, entity)
   const L = useLayout.getState()
-  const act = 'pointer-events-auto grid size-8 place-items-center rounded-full text-ink-2 hover:bg-surface-2 hover:text-ink'
+  const act = 'pointer-events-auto grid size-8 touch-manipulation place-items-center rounded-full pointer-coarse:size-11 text-ink-2 hover:bg-surface-2 hover:text-ink'
 
   if (moving && !moving.ok) {
     return (
       <Anchor id="selected-item">
-        <div className="whitespace-nowrap rounded-full bg-miss px-3 py-1.5 text-[12px] font-semibold text-white shadow-md">
+        <div className="whitespace-nowrap rounded-full bg-miss px-3 py-1.5 text-[12px] font-semibold text-on-tint shadow-md">
           {name} · {moving.reason}
         </div>
       </Anchor>
@@ -142,7 +143,7 @@ function GhostTag() {
       {result && (
         <div
           className={`whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold shadow-md ${
-            result.ok ? 'bg-[var(--surface-solid)] text-ink ring-2 ring-ok' : 'bg-miss text-white'
+            result.ok ? 'bg-[var(--surface-solid)] text-ink ring-2 ring-ok' : 'bg-miss text-on-tint'
           }`}
         >
           {label} · {result.ok ? (via === 'drag' ? t('drop to place') : t('click to place')) : result.reason}
@@ -154,7 +155,8 @@ function GhostTag() {
 }
 
 /** Label layer above the 3D scene and below the UI */
-export default function PinLayer({ stats }: { stats: Record<string, RoomStats> }) {
+export default function PinLayer() {
+  const stats = useRoomStats()
   const level = useLayout((s) => activeLevel(s))
   const edit = useLayout((s) => s.mode === 'edit')
   // While placing, the ghost's tag stands out: room tags fade and the selection tag hides
@@ -168,7 +170,7 @@ export default function PinLayer({ stats }: { stats: Record<string, RoomStats> }
         {(level?.rooms ?? [])
           .filter((r) => edit || (labels && !isStreetSurface(r)))
           .map((r) => (
-            <RoomTag key={r.id} room={r} stats={stats[r.id]} edit={edit} />
+            <RoomTag key={r.id} room={r} temp={stats[r.id]?.temp} humidity={stats[r.id]?.humidity} lightsOn={stats[r.id]?.lightsOn} edit={edit} />
           ))}
       </div>
       {!placing && <SelectedTag />}

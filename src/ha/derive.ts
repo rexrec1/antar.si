@@ -1,5 +1,8 @@
 import { currentLang, formatNumber, t, tn } from '@/i18n'
+import { momentOf, rangeOf } from './helpers'
+import { fullName } from './names'
 import type { HassEntity } from './types'
+import { haWord, wordOf } from './words'
 
 /* Pure helpers that derive visuals and text from an entity state. Used by both the scene and the UI. */
 
@@ -12,11 +15,13 @@ export function num(v: unknown): number | null {
 
 export function friendlyName(e?: HassEntity) {
   const n = e?.attributes.friendly_name
-  return typeof n === 'string' ? n.trim() : (e?.entity_id ?? '')
+  return typeof n === 'string' ? fullName(e!.entity_id, n.trim()) : (e?.entity_id ?? '')
 }
 
 export function isUnavailable(e?: HassEntity) {
-  return !e || e.state === 'unavailable' || e.state === 'unknown'
+  if (!e || e.state === 'unavailable') return true
+  // A scene or button that has not run yet has no state
+  return e.state === 'unknown' && !['scene', 'button', 'input_button'].includes(domainOf(e.entity_id))
 }
 
 /** Is the device "running / on / triggered"? */
@@ -90,7 +95,15 @@ export function isRunning(e?: HassEntity) {
   return isActive(e)
 }
 const RUN_CLASSES = ['running', 'power', 'plug', 'moving', 'heat', 'sound', 'vibration']
-const AT_WORK = /^(run|running|washing|drying|rinsing|spinning|active|heating|preheating|cooking|baking|on)$/i
+/** A state in words without its spaces and dashes: "End of cycle" is "end_of_cycle" */
+const inWords = (e: HassEntity) => e.state.trim().replace(/[\s-]+/g, '_')
+/** What machines call being at work: Home Connect, Miele, LG, Samsung, Electrolux, Whirlpool, 3D printers... */
+const AT_WORK =
+  /^(run|running|in_use|program_running|active|on|((main|pre)_?)?wash(ing)?|rins(e|ing)|spin(ning)?|dry(ing)?|soak(ing)?|steam(ing)?|detecting|weight_sensing|cool(ing)?_?down|air_wash|refresh(ing)?|heating|preheating|cooking|baking|printing|(running|cycle)_(maincycle|filling|rinsing|sensing|soaking|spinning|washing))$/i
+const FINISHED = /^(finish(ed)?|done|completed?|ended|end|end_of_cycle|program(me)?_(ended|finished)|cycle_(complete|finished))$/i
+
+/** Whether a sensor says in words that its machine has finished ("finished", "program_ended", "end") */
+export const saysFinished = (e: HassEntity) => domainOf(e.entity_id) === 'sensor' && num(e.state) == null && FINISHED.test(inWords(e))
 
 /**
  * A plugged-in machine at work (washer, dryer, dishwasher, stick vacuum): a plug that is on does not mean it runs (for a
@@ -103,7 +116,8 @@ export function isBusy(all: HassEntity[]) {
   return all.some((e) => {
     const d = domainOf(e.entity_id)
     if (d === 'vacuum') return e.state === 'cleaning'
-    if (d === 'sensor' || d === 'binary_sensor' || d === 'select') return isRunning(e) || (d !== 'binary_sensor' && AT_WORK.test(e.state))
+    if (d === 'select') return /^(run|running|start|on)$/i.test(e.state)
+    if (d === 'sensor' || d === 'binary_sensor') return isRunning(e) || (d === 'sensor' && AT_WORK.test(inWords(e)))
     return false
   })
 }
@@ -140,13 +154,25 @@ function hex(r: number, g: number, b: number) {
   return `#${c(r)}${c(g)}${c(b)}`
 }
 
-/** Approximate RGB from a color temperature (K). */
+/**
+ * White light from candle to daylight as somebody in the room sees it: the eye gets used to the light of lamps, so 2700 K is
+ * a soft warm white and not the orange that a camera set to daylight would show.
+ */
+const WHITES: [kelvin: number, r: number, g: number, b: number][] = [
+  [1800, 255, 184, 104],
+  [2200, 255, 199, 129],
+  [2700, 255, 214, 158],
+  [3500, 255, 228, 191],
+  [4500, 255, 241, 221],
+  [6500, 255, 255, 255],
+  [9000, 220, 232, 255],
+]
 export function kelvinToHex(k: number) {
-  const h = k / 100
-  const r = h <= 66 ? 255 : 329.7 * Math.pow(h - 60, -0.1332)
-  const g = h <= 66 ? 99.47 * Math.log(h) - 161.12 : 288.12 * Math.pow(h - 60, -0.0755)
-  const b = h >= 66 ? 255 : h <= 19 ? 0 : 138.52 * Math.log(h - 10) - 305.04
-  return hex(r, g, b)
+  const i = WHITES.findIndex(([at]) => at >= k)
+  if (i <= 0) return hex(...(WHITES[i ? WHITES.length - 1 : 0].slice(1) as [number, number, number]))
+  const [a, b] = [WHITES[i - 1], WHITES[i]]
+  const t = (k - a[0]) / (b[0] - a[0])
+  return hex(a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t)
 }
 
 const WARM = '#ffd29a'
@@ -227,28 +253,50 @@ function momentLabel(iso: string) {
   return at.toLocaleString(currentLang(), near ? { hour: 'numeric', minute: '2-digit' } : ahead < 6 * 86_400_000 ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { day: 'numeric', month: 'short' })
 }
 
+/** A day, a time of day or both, set by hand (ha/helpers.ts) */
+function setMomentLabel(e: HassEntity) {
+  const { date, time } = momentOf(e)
+  if (!date && !time) return wordOf(e)
+  const at = new Date(`${date || '2000-01-01'}T${time || '00:00'}`)
+  return at.toLocaleString(currentLang(), {
+    ...(date ? ({ weekday: 'short', day: 'numeric', month: 'short' } as const) : {}),
+    ...(date && at.getFullYear() !== new Date().getFullYear() ? ({ year: 'numeric' } as const) : {}),
+    ...(time ? ({ hour: 'numeric', minute: '2-digit' } as const) : {}),
+  })
+}
+
 /** State shown to the user, in the current language */
 export function stateLabel(e?: HassEntity) {
   if (!e) return t('Not connected')
   if (e.state === 'unavailable') return t('Unavailable')
-  if (e.state === 'unknown') return t('Unknown')
+  if (e.state === 'unknown') return isUnavailable(e) ? t('Unknown') : t('Has not run yet')
   const d = domainOf(e.entity_id)
+  if (['input_datetime', 'datetime', 'date', 'time'].includes(d)) return setMomentLabel(e)
   if (/^\d{4}-\d\d-\d\dT\d/.test(e.state)) return momentLabel(e.state)
+  if (['number', 'input_number', 'counter'].includes(d) && num(e.state) != null) {
+    const { digits, unit } = rangeOf(e)
+    return `${formatNumber(num(e.state), digits)}${unit === '%' ? '%' : unit ? ` ${unit}` : ''}`
+  }
+  // A schedule says until when it stays as it is
+  if (d === 'schedule' && typeof e.attributes.next_event === 'string') {
+    const time = momentLabel(e.attributes.next_event)
+    return e.state === 'on' ? t('On until {time}', { time }) : t('Off until {time}', { time })
+  }
   if (d === 'sensor') {
     const unit = typeof e.attributes.unit_of_measurement === 'string' ? e.attributes.unit_of_measurement : ''
     const n = num(e.state)
-    return n == null ? e.state : `${formatNumber(n, 1)}${unit === '%' ? '%' : unit ? ` ${unit}` : ''}`
+    return n == null ? wordOf(e) : `${formatNumber(n, 1)}${unit === '%' ? '%' : unit ? ` ${unit}` : ''}`
   }
   if (d === 'binary_sensor') {
     const pair = BINARY[String(e.attributes.device_class)] ?? ON_OFF
-    return e.state === 'on' ? pair[0] : pair[1]
+    return haWord(e) ?? (e.state === 'on' ? pair[0] : pair[1])
   }
   // A to-do list's state is the number of open items
   if (d === 'todo') {
     const n = num(e.state)
     if (n != null) return tn(n, '{count} open item', '{count} open items')
   }
-  return LABELS[d]?.[e.state] ?? (e.state === 'on' ? ON_OFF[0] : e.state === 'off' ? ON_OFF[1] : e.state)
+  return LABELS[d]?.[e.state] ?? (e.state === 'on' ? ON_OFF[0] : e.state === 'off' ? ON_OFF[1] : wordOf(e))
 }
 
 /** Like "3 min ago" */
@@ -317,6 +365,16 @@ const DOMAIN_LABEL: Record<string, string> = {
   sensor: t('Sensor'),
   binary_sensor: t('Sensor'),
   input_boolean: t('Helper'),
+  input_select: t('Selection'),
+  input_number: t('Number'),
+  input_text: t('Text'),
+  text: t('Text'),
+  counter: t('Counter'),
+  schedule: t('Schedule'),
+  date: t('Date'),
+  time: t('Time'),
+  datetime: t('Date and time'),
+  group: t('Group'),
   button: t('Button'),
   input_button: t('Button'),
   scene: t('Scene'),
@@ -348,13 +406,15 @@ export function roleLabel(e?: HassEntity) {
   const dc = String(e.attributes.device_class ?? '')
   // A binary sensor of this class reports water where none should be, a sensor how wet the soil is
   if (dc === 'moisture' && domainOf(e.entity_id) === 'sensor') return t('Soil moisture')
-  return DC_LABEL[dc] ?? DOMAIN_LABEL[domainOf(e.entity_id)] ?? domainOf(e.entity_id)
+  const d = domainOf(e.entity_id)
+  if (d === 'input_datetime') return e.attributes.has_date === false ? t('Time') : e.attributes.has_time === false ? t('Date') : t('Date and time')
+  return DC_LABEL[dc] ?? DOMAIN_LABEL[d] ?? d
 }
 
 /** Is it a read-only value (sensor, binary sensor, weather, person...)? */
 export function isReading(e?: HassEntity) {
   if (!e) return false
-  return ['sensor', 'binary_sensor', 'weather', 'person', 'device_tracker', 'sun', 'number', 'select', 'input_number', 'input_select', 'input_text', 'update', 'event', 'assist_satellite', 'todo', 'calendar', 'image', 'plant'].includes(domainOf(e.entity_id))
+  return ['sensor', 'binary_sensor', 'weather', 'person', 'device_tracker', 'sun', 'number', 'select', 'input_number', 'input_select', 'input_text', 'text', 'date', 'time', 'datetime', 'input_datetime', 'counter', 'schedule', 'update', 'event', 'assist_satellite', 'todo', 'calendar', 'image', 'plant'].includes(domainOf(e.entity_id))
 }
 
 export const deviceClass = (e?: HassEntity) => String(e?.attributes.device_class ?? '')

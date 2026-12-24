@@ -12,7 +12,7 @@
     { "entity_id": "light.living_room_chandelier", "area_id": "living_room", "state": "on", "attributes": { "friendly_name": "Living Room Chandelier", "brightness": 210, "color_mode": "color_temp", "color_temp_kelvin": 3000, "supported_color_modes": ["color_temp"] } },
     { "entity_id": "light.living_room_floor_lamp", "area_id": "living_room", "state": "off", "attributes": { "friendly_name": "Floor Lamp", "supported_color_modes": ["brightness"] } },
     { "entity_id": "light.living_room_tv_led", "area_id": "living_room", "state": "on", "attributes": { "friendly_name": "TV Backlight LED", "brightness": 180, "color_mode": "rgb", "rgb_color": [92, 112, 255], "supported_color_modes": ["rgb"] } },
-    { "entity_id": "media_player.living_room_tv", "area_id": "living_room", "state": "playing", "attributes": { "friendly_name": "Living Room TV", "volume_level": 0.3, "media_title": "Documentary" } },
+    { "entity_id": "media_player.living_room_tv", "area_id": "living_room", "state": "playing", "attributes": { "friendly_name": "Living Room TV", "supported_features": 152511, "volume_level": 0.3, "media_title": "Documentary" } },
     { "entity_id": "climate.living_room_ac", "area_id": "living_room", "state": "cool", "attributes": { "friendly_name": "Living Room AC", "hvac_modes": ["off", "cool", "heat", "auto"], "hvac_action": "cooling", "current_temperature": 24.5, "temperature": 22, "min_temp": 16, "max_temp": 30, "target_temp_step": 0.5 } },
     { "entity_id": "humidifier.living_room_diffuser", "area_id": "living_room", "state": "on", "attributes": { "friendly_name": "Diffuser", "humidity": 55, "mode": "normal", "available_modes": ["normal", "auto"] } },
     { "entity_id": "sensor.living_room_temperature", "area_id": "living_room", "state": "24.5", "attributes": { "friendly_name": "Living Room Temperature", "device_class": "temperature", "unit_of_measurement": "°C" } },
@@ -45,6 +45,17 @@
 
     { "entity_id": "person.emma", "area_id": null, "state": "home", "attributes": { "friendly_name": "Emma" } },
     { "entity_id": "person.james", "area_id": null, "state": "home", "attributes": { "friendly_name": "James" } },
+
+    { "entity_id": "scene.movie_night", "area_id": null, "state": "unknown", "attributes": { "friendly_name": "Movie night" } },
+    { "entity_id": "scene.good_morning", "area_id": null, "state": "unknown", "attributes": { "friendly_name": "Good morning" } },
+    { "entity_id": "tts.home_voice", "area_id": null, "state": "unknown", "attributes": { "friendly_name": "Home Voice" } },
+    { "entity_id": "script.cleaning_time", "area_id": null, "state": "off", "attributes": { "friendly_name": "Cleaning time", "last_triggered": null } },
+    { "entity_id": "automation.entrance_light", "area_id": null, "state": "on", "attributes": { "friendly_name": "Entrance light when someone comes home", "last_triggered": null } },
+    { "entity_id": "automation.curtain", "area_id": null, "state": "off", "attributes": { "friendly_name": "Open the curtain in the morning", "last_triggered": null } },
+    { "entity_id": "input_boolean.guest_mode", "area_id": null, "state": "off", "attributes": { "friendly_name": "Guest mode" } },
+    { "entity_id": "input_select.house_mode", "area_id": null, "state": "At home", "attributes": { "friendly_name": "House mode", "options": ["At home", "Away", "Guests", "Vacation"] } },
+    { "entity_id": "input_datetime.wake_up", "area_id": "bedroom", "state": "07:00:00", "attributes": { "friendly_name": "Wake-up time", "has_date": false, "has_time": true } },
+    { "entity_id": "counter.coffees", "area_id": "kitchen", "state": "2", "attributes": { "friendly_name": "Coffees today", "initial": 0, "step": 1, "minimum": 0 } },
 
     { "entity_id": "sun.sun", "area_id": null, "state": "above_horizon", "attributes": { "friendly_name": "Sun", "elevation": 38 } }
   ]

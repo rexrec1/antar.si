@@ -51,16 +51,23 @@ export function panelGeometry(w = PANEL_W, l = PANEL_L) {
   return g
 }
 
-/** While producing the cells shine, and a soft band of light runs over the panels (kit/surface.ts > surfaceTime) */
+/**
+ * While producing the cells shine, and a soft band of light runs over the panels (kit/surface.ts > surfaceTime). The glass
+ * mirrors the sun: on a roof that happens to face the camera it would turn all panels white, so a soft sheen is all that is
+ * left of it (at night of the moon, much less).
+ */
 export function newSolarMaterial(producing: boolean) {
   const map = cellTexture()
   const m = new THREE.MeshStandardMaterial({ map, roughness: 0.3, metalness: 0.15, envMapIntensity: 0.8 })
-  if (!producing) return m
-  m.emissive.set('#5b8cff')
-  m.emissiveMap = map
-  m.emissiveIntensity = 0.8
+  if (producing) {
+    m.emissive.set('#5b8cff')
+    m.emissiveMap = map
+    m.emissiveIntensity = 0.8
+  }
   m.onBeforeCompile = (shader, renderer) => {
     THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(m, shader, renderer)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  #if NUM_DIR_LIGHTS > 0\n  reflectedLight.directSpecular = min( reflectedLight.directSpecular, directionalLights[ 0 ].color * 0.026 );\n  #endif')
+    if (!producing) return
     shader.uniforms.sfTime = surfaceTime
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float sfTime;').replace(
       '#include <emissivemap_fragment>',
@@ -69,7 +76,7 @@ export function newSolarMaterial(producing: boolean) {
   totalEmissiveRadiance = ( totalEmissiveRadiance + diffuseColor.rgb * vec3( 0.3, 0.5, 0.9 ) ) * ( 0.25 + 1.6 * smoothstep( 0.62, 0.9, sweep ) * ( 1.0 - smoothstep( 0.9, 1.0, sweep ) ) );`,
     )
   }
-  m.customProgramCacheKey = () => 'solar'
+  m.customProgramCacheKey = () => (producing ? 'solar' : 'solar-rest')
   return m
 }
 const shared = new Map<boolean, THREE.MeshStandardMaterial>()

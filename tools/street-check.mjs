@@ -7,6 +7,7 @@
 // `npm run dev` must be running first. Run: node tools/street-check.mjs
 // Intermediate screenshots: shots/street-*.png. Everything the test adds is deleted at the end.
 import { chromium } from 'playwright'
+import { daytime } from './daytime.mjs'
 import { roofOff } from './roof-off.mjs'
 import { mkdirSync } from 'node:fs'
 
@@ -14,7 +15,7 @@ const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 
 mkdirSync('shots', { recursive: true })
 let failures = 0
-const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] }))
+const b = daytime(roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] })))
 const p = await b.newPage({ viewport: { width: 1600, height: 900 }, locale: 'en-US' })
 const errors = []
 p.on('pageerror', (e) => {
@@ -116,6 +117,15 @@ await p.waitForTimeout(600)
 // --- Car: right lane, turns at the L corner, slows down in the bend, stays on the road ---
 ok(await force('car'), 'A car passes on the road (forced to appear)')
 const carRuns = await sample(9000)
+// A slow computer draws a passing car only a few times: more of them pass until there is enough to judge by
+const enough = () => {
+  const c = carRuns.flatMap((s) => s.cars)
+  return c.length > 40 && c.filter((q) => q.z < 6 && q.x < X + 20).length > 10 && c.filter((q) => q.z > 10).length > 10
+}
+for (const end = Date.now() + 120_000; Date.now() < end && !enough(); ) {
+  await force('car')
+  carRuns.push(...(await sample(5000)))
+}
 const carPts = carRuns.flatMap((s) => s.cars)
 const offRoad = carPts.filter((c) => !roadRects.some((r) => inside(r, c.x, c.z, 0.3)))
 ok(carPts.length > 30 && offRoad.length === 0, `The car stays on the road (${carPts.length} samples, outside ${offRoad.length}${offRoad.length ? `: ${offRoad.slice(0, 2).map((c) => `${c.x.toFixed(1)},${c.z.toFixed(1)}`).join(' ')}` : ''})`)
@@ -205,14 +215,26 @@ const onSlide = kids.filter((k) => k.play === 'slide' && k.y > 1)
 const onTramp = kids.filter((k) => k.play === 'trampoline' && k.y > 0.9)
 const seated = kids.filter((k) => (k.play === 'sandbox' || k.play === 'swing') && k.act === 'sit')
 ok(onSlide.length + onTramp.length + seated.length > 0, `Children play: ${onSlide.length} samples up on the slide, ${onTramp.length} in the air on the trampoline, ${seated.length} sitting in the sandbox or on the swing`)
-// On the ground they do not pass through the play equipment (under the trampoline, the body of the slide)
-const through = kids.filter((k) => k.act === 'walk' && ((Math.hypot(k.x - tramp.x, k.z - tramp.z) < 1.1) || (Math.abs(k.x - slide.x) < 0.3 && Math.abs(k.z - slide.z) < 1.2)))
+/** On the ground they do not pass through the play equipment (under the trampoline, the body of the slide) */
+const throughIt = (all) => all.filter((k) => k.act === 'walk' && ((Math.hypot(k.x - tramp.x, k.z - tramp.z) < 1.1) || (Math.abs(k.x - slide.x) < 0.3 && Math.abs(k.z - slide.z) < 1.2)))
+const through = throughIt(kids)
 ok(through.length === 0, `Children do not walk through the trampoline and the slide (${through.length})`)
 const parent = kidRuns.map((s) => s.parent).filter(Boolean)
 ok(parent.some((q) => q.seated), `An adult sits and waits on the nearby bench (${parent.length} samples)`)
 await shot('playground')
 
+/** Waits for a child that does what is asked. They stay for a few minutes: on a slow computer they may have gone home meanwhile, then others come. */
+const kidWho = async (does) => {
+  for (const end = Date.now() + 90000; Date.now() < end; await p.waitForTimeout(150)) {
+    const s = await street()
+    if (s.kids.some(does)) return true
+    if (!s.kids.length && !s.parent) await force('kids')
+  }
+  return false
+}
+
 // --- Sounds: birds and children by day; the car's sound goes with it ---
+await kidWho((k) => k.play)
 await p.mouse.click(800, 450)
 await p.evaluate(() => window.__homescape.soundUnlock())
 await p.evaluate(() => window.__homescape.street().then((s) => s.force('car')))
@@ -223,9 +245,16 @@ ok(dayVoices.has('birds') && !dayVoices.has('night') && !dayVoices.has('crickets
 ok(dayVoices.has('kids'), 'Children\'s voices at the playground')
 ok(dayVoices.has('carDrive'), 'The sound of the passing car goes with the car')
 
-// --- Night: the children leave, the ambience changes, the car's headlights ---
+// --- Night: the children leave, also in the middle of a game, the ambience changes, the car's headlights ---
+const midGame = await kidWho((k) => k.play && (k.act === 'move' || k.act === 'bounce'))
 await theme('night')
-await p.waitForTimeout(1200)
+const homeward = []
+let gone = false
+for (const end = Date.now() + 120000; Date.now() < end && !gone; await p.waitForTimeout(100)) {
+  const s = await street()
+  homeward.push(...s.kids)
+  gone = s.kids.length === 0 && !s.parent
+}
 await p.evaluate(() => window.__homescape.soundNight())
 await p.waitForTimeout(1200)
 const nightSound = await p.evaluate(() => window.__homescape.sound())
@@ -233,13 +262,9 @@ const nightVoices = new Set(nightSound.wanted.map((w) => w.voice))
 ok(nightVoices.has('night') && nightVoices.has('crickets') && !nightVoices.has('birds'), `Night ambience: night bed and crickets, no birds (${[...nightVoices].filter((v) => ['birds', 'night', 'crickets', 'city', 'frogs'].includes(v)).join(', ')})`)
 const shots = nightSound.log.map((l) => l.name)
 ok(shots.includes('owl') && shots.includes('barkFar'), `At night an owl hoots, a dog barks far away (${shots.filter((n) => n === 'owl' || n === 'barkFar').join(', ')})`)
-let gone = false
-for (let t = 0; t < 20000 && !gone; t += 500) {
-  const s = await street()
-  gone = s.kids.length === 0 && !s.parent
-  if (!gone) await p.waitForTimeout(500)
-}
 ok(gone, 'At night the children and the adult leave the playground')
+const across = throughIt(homeward)
+ok(midGame && homeward.length > 5 && across.length === 0, `Children finish on the slide and the trampoline before they walk home (through them ${across.length} of ${homeward.length} samples)`)
 await p.evaluate((id) => window.__homescape.focusRoom(id), scene.rooms.a2)
 await force('car')
 await p.waitForTimeout(2600)
@@ -374,6 +399,8 @@ ok(left === 0, 'The test deleted what it added')
   const got = []
   for (const k of ['car', 'walker', 'walker', 'dog', 'kids']) got.push(await force(k))
   const runs = await sample(10000, 200)
+  // On a slow computer the car has left before the others are there: send another one
+  for (let i = 0; i < 4 && runs.flatMap((s) => s.cars).length <= 10; i += 1) if (await force('car')) runs.push(...(await sample(6000, 200)))
   const cs = runs.flatMap((s) => s.cars)
   const ws = runs.flatMap((s) => s.walkers)
   const ks = runs.flatMap((s) => s.kids)

@@ -1,5 +1,160 @@
 # Changelog
 
+## 0.8.0
+
+- **A new name: Moj dom 3D** ("my home in 3D"). The app was called Homescape until now and is still a modified version of
+  [Homescape](https://github.com/muratozturkdev/homescape) by Murat Öztürk. It updates as usual: your plan, your settings and the
+  place in the sidebar stay as they are; only the name and the icon change.
+- **New people**: women and men are drawn anew, with friendly faces, real hairstyles and modern clothes, from knitted sweaters and
+  hoodies to blazers and denim jackets. They bend softly at every joint, lie under their blanket and bring the cup to their mouth.
+  Every member of the family looks different.
+- **Teenagers**: in the household everyone can now be a woman, a man, a teenage girl or a teenage boy. Teenagers are a little
+  smaller than the grown-ups and dress like teenagers. Teenagers walk by on the street too.
+- **People move like people**: they go through the house and not around it, squeeze past furniture that stands close, never walk
+  through a wall or a wardrobe, and stand where there is room. A car in its parking space, a parcel or the cat's feeder no
+  longer counts as somebody at home.
+- **A real winter**: while your weather entity reports snow, it settles on the lawn, the trees, the cars and the roof, while
+  paths and roads stay half cleared; rain darkens the ground and leaves puddles. In Edit the garden keeps its colors.
+- **Softer lamps**: warm white looks like a lamp now and no longer orange, the light under a spot fades softly into the room, and
+  a kitchen full of lamps keeps its colors instead of turning white. What stands below a ceiling spot can be pressed again.
+- **Every lamp counts**: a night light, a floodlight, light panels, a neon sign, candles and the Christmas tree are lights like all
+  others now: they stand under "Lights on", go out with "Turn off all", follow the moods and shine as brightly as they are set.
+  "Good night" leaves a night light on.
+- **Nothing hangs in the air**: a picture, a mirror or a clock goes with its wall when that is lowered to show the room.
+- **The build bar shows what it has sooner**: the cards of the open tab, or those found by a search, get their 3D pictures before
+  all others. The cards of the rooms show the very room you get: its size, its floor, the railing of a balcony.
+- **Proper road markings**: a crosswalk has its wide stripes again, a parking lot a line for every space, and all of the street is
+  of the same asphalt.
+- **Install with one press**: the button on the project's page opens your own Home Assistant right at the app, ready to install.
+  The same button is on the demo page and in the settings of an app that is not connected yet.
+- **Installed in seconds**: Home Assistant downloads the ready-made app instead of building it for minutes on your device.
+- **The demo page** opens with the big sample home and says what the app is: https://rexrec1.github.io/antar.si/
+
+## 0.7.1
+
+- **A house, not a list of rooms**: "Set up automatically" now lays out a whole house from your Home Assistant areas. The
+  floors you have set in Home Assistant become floors of the plan, with stairs in the hall from one to the next, a front door,
+  windows in the outer walls, a kitchen island, the garage with its driveway and gate, and a terrace in front of the living
+  room. Without areas in Home Assistant you get the usual rooms, and the devices go where their names tell. (It only runs when
+  you ask for it; your own plan stays as it is.)
+- **The closed house has all its floors**: from afar the home stands complete, with its roof on top, whichever floor is open.
+  Press a wall, a window or the roof and the room behind it opens; the floors above lift off together with the roof.
+- **Lit windows**: at night the windows show from outside in which rooms the light is on, in the color of the lamps.
+- **See what you choose**: in Edit the house closes while you pick its facade, roof or solar panels ("Closed house").
+- **Helpers and automations**: the switches, numbers, choices, times, texts, counters and schedules you made in Home Assistant
+  stand on the Dashboard and are set right there: the guest mode, the time to wake up, the temperature at night. Those with an
+  area stand with their room, in its card too. Automations have a card of their own: when each last ran, a switch, and a button
+  that runs it now.
+- **Favorites**: the star on a device's card pins it, and the card of the home shows what you pinned, ready to use.
+- **The search finds more**: scenes, scripts, automations, helpers and devices without a place in the plan, with their controls
+  right in the list. Enter runs a scene.
+- **Settings of a machine**, like the program or the spin speed, can be changed on its card.
+- **Safer against stray touches**: disarming the alarm, locks and sirens in the camera view, main water and gas valves, and
+  garage doors and gates that open with a relay or a motor without a type now need a held button too (and the PIN, if you
+  set one for doors). A touch on the picture of a closed garage door or gate no longer opens it, and one on the alarm panel in
+  the 3D home no longer sets the alarm: it opens its modes.
+- **A triggered alarm stays in sight**: its banner lies over every open card and dialog.
+- **Cleaner from outside**: the corners, joints and roof edges of the house no longer show light lines, and tiles and
+  wooden cladding stay calm from afar.
+- **The washing machine has finished**: the home says so with a melody, a chip, a line on the clock and a green display on the
+  machine in the 3D home, until someone opens it or presses "Emptied". Also for the dryer, the dishwasher and a 3D printer:
+  by the state of the machine, or by a power sensor of its plug.
+- **Leaving and Good night**: two buttons for the whole home. They show what is still on, open or unlocked, then turn off the
+  lights and players, lock the doors, close the blinds and set the alarm; every line can be switched off and single devices
+  left out. On the wall the front door locks when it has closed behind you, and every device that does not follow is named.
+- **Announce**: tell everyone at home that dinner is ready. Write a message or press a ready one, and the speakers you picked
+  say it: voice assistants, Amazon Echo, a Fully Kiosk tablet and every player Home Assistant can speak on.
+- **Photo frame**: while nobody uses the wall tablet it can show your own photos from Home Assistant's media, with a small
+  clock, the weather and what is worth knowing right now (Settings > Wall tablet > What it shows).
+- **Music and radio**: press a speaker or a TV and choose from its library: stations, playlists, albums. What was chosen last
+  stays on the card, and speakers of the same kind can play together.
+- The clock of the wall tablet stays bright through the evening: it is dark from 23:00 to 7:00 and while the alarm is set to
+  night, no longer from sunset.
+- **States in your language**: what an appliance reports ("program_ended"), and the modes it offers, in Home Assistant's own words;
+  the sun and the weather too.
+- **Any language**: Home Assistant names devices in the language of your home. Machines, sensors and the buttons of a camera are
+  now recognized by what their integration calls them, so a washing machine is one under any name. A switch called "enabled" is
+  no longer an LED strip, and the thermometer of the laundry room no washing machine.
+- **Ready for Home Assistant 2026.12**: its newest versions split a device into parts and put the room in front of the ids.
+  Each output of a relay is a thing of its own with a name that tells which, the sockets of a strip are one power strip, a
+  camera with two lenses is two cameras, and a compressor in the garage is not taken for the garage door.
+- **Doorbell**: somebody who only walks past it is no ring. Next to a camera's picture its own buttons have short names.
+- **Sleeping people** in the 3D home are no longer woken by a cat in front of the sensor in the garden.
+- **Signing in** through Home Assistant's login page works at the first try, and a tab the browser opens again goes on without
+  a new login. A token you let the app remember is no longer forgotten the second time the page is opened.
+- **Quieter timers**: only a timer somebody started rings and shows on its chip and the clock. Those your automations count
+  down with (a light that goes off after two minutes) stand in the list and stay silent.
+- **Hidden stays hidden**: scenes, scripts, locks, timers, calendars and lists you hide in Home Assistant do not appear, and
+  "Leaving" leaves hidden locks and gates alone. Of more than 16 scenes the others are a press away on the Dashboard.
+- **Plus and minus of a thermostat** add up when you press quickly, everywhere, and the last value goes out even when its card
+  closes at once.
+- **Less work for the tablet**: a home with many meters sends dozens of readings a second. They are taken over together now, a
+  few times a second, only what really changed is drawn again, and a press on the doorbell that lasts an instant still gets
+  through.
+- **Always up to date**: a tablet that stays open notices by itself what you add, rename, move to another area or hide in Home
+  Assistant. After a restart of Home Assistant the forecast goes on, a live camera starts again, and the photo frame waits for
+  its next photo instead of turning into a clock. When Android took the graphics away while the tablet slept, the 3D home is
+  drawn again by itself; it used to stay dark. A camera that turns stops wherever you lift the finger.
+- **People in the 3D home** no longer sit down in front of a television that is off because its power meter says something, nor
+  walk to a washing machine every time its meter counts.
+- **Stairs in the walk** hold you: a step to the side of a flight or over the edge of a landing is no longer a fall.
+- **Small tablets**: on an 8 inch tablet on its side the card stands beside the home, no longer over its lower half, in Edit too.
+  On an upright tablet and a phone the scene moves up in Edit, so what you picked stays in view above its card.
+- **Presses reach what you see**: a window in a wall that is cut away no longer takes the touch meant for the things behind it.
+- A camera without a connection shows the 3D home in color at night where a lamp is on, and in infrared where it is dark.
+- **Color of the walls**: every room can have its own (Edit > a room > Wall color).
+- **Home battery**: its charge in numbers, and a light that runs up while it charges and down while it gives power.
+- **Names** above people and pets no longer lie on each other, nor on the roof of the closed house.
+- **Children at the playground** come down from the slide and the trampoline before they walk home.
+- **Floor plan import**: a picture chosen in the very moment its card opened was lost; the field for it now comes once the
+  saved draft was read.
+- The top bar, the menus of homes and floors, the connection dialog, the plan history and the walk are easier to hit with a
+  finger, and the guides describe the new version.
+- Your plan is taken over as it is. Before it is saved in the new format for the first time, a copy stays in Home Assistant
+  (home menu > Plan history). Older versions, 0.7.0 included, leave a plan in the new format alone until they are updated.
+
+## 0.7.0
+
+The first release of this repository ([rexrec1/antar.si](https://github.com/rexrec1/antar.si)), based on Homescape 0.6.0.
+
+- **A modern 3D home**: real materials up close (wood grain, fabric, painted walls, stone, tiles, steel), softer sun
+  shadows, contact shadows where things meet the floor, lamps that shine out of the windows at night, new floors
+  (herringbone, walnut, marble, terrazzo, slate). Every model was drawn again with its own movement.
+- **The house from outside**: facade color, wood, stone or panels at the entrance, a tiled, metal or flat roof with gutters in
+  six colors, and solar panels that shimmer while they produce (Edit > Exterior).
+- **292 kinds of things** (250 before): heat pump, ventilation unit, hot water tank, infrared panel, underfloor heating,
+  range hood, fuse box, water softener, irrigation, wind turbine, driveway gate, parcel box, keypad, intercom, access
+  point, media receiver, arcade machine, pizza oven, beehive, motorhome and more; roller shutters, venetian blinds and hinged
+  shutters outside the windows.
+- **They show what they do**: readings on displays, a car that charges, a dryer that turns, a plant that wants water. A robot
+  vacuum or mower drives its lanes through the rooms and leaves a stripe behind it.
+- **Live cameras**: a press on a camera opens its video (WebRTC, HLS, MJPEG or single pictures), with sound, zoom, pan and tilt,
+  the light and the lock of the same device, all cameras side by side, and a small window beside the home. When someone
+  rings, the picture opens by itself.
+- **Home Assistant's people** join the household by themselves, with names and photos. They come and go through the front door
+  and stand in the room a presence sensor names. Looks alternate at first: change them in the People panel.
+- **One device, one item**: a camera with twenty entities is one camera, a car is one car, with its other entities on its card.
+  Devices are recognized by their names in 15 languages, and the automatic plan furnishes more kinds of rooms, with
+  windows and lamps.
+- **New controls, sized for a thumb**: brightness in the light's own color, white from candle to daylight, a color wheel,
+  effects, moods for a room; blinds by dragging their picture; a dial for the climate; cover art; the robot's own map and
+  the rooms to clean (single rooms need Home Assistant 2026.3 or newer).
+- **Homescape on a wall tablet**: one switch keeps the screen on, shows a clock with the weather and what needs a look, brings the
+  whole home back, dims at night and can ask for a PIN. Guide:
+  [docs/wall-tablet.md](https://github.com/rexrec1/antar.si/blob/HEAD/docs/wall-tablet.md).
+- **Safe against stray touches**: unlocking, opening the garage or a gate and disarming the alarm need a held button. A press on
+  the closed roof only opens the room below it.
+- **More of Home Assistant**: what needs a look (a window open while heating, water, smoke, empty batteries, a stuck robot),
+  its messages, timers with a bell, calendars and to-do lists, the forecast, the history of an entity, energy now and today,
+  and Assist in the search (⌘K).
+- **A new interface**: neutral glass by day and night, one color per kind of device, chips for the whole home, a settings
+  window. The language, units, sound, theme and picture quality are there.
+- **Lost connections** come back by themselves; meanwhile the home shows its last states and says so.
+- **Faster**: things are drawn together in a few steps, people and pets get simpler from afar, and the picture quality adapts to
+  the device (Settings > Appearance).
+- **Slovenian** is the 15th language.
+- **Room temperature** no longer counts what a fridge, a boiler or a computer says about itself.
+
 ## 0.6.0
 
 - **Start from a floor plan** (beta, [#23](https://github.com/muratozturkdev/homescape/pull/23),

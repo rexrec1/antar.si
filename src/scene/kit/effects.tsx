@@ -1,5 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useView } from '../camera'
 import { addWhole } from '../cameraFeed'
@@ -20,19 +20,88 @@ export function useLitMaterial(base: string, on: boolean, color: string, level =
   return m
 }
 
+/**
+ * A halo counts as lying up to 8 cm closer than it is: a face that leans away from the camera does not cut it in half along
+ * a hard line. Less than the thickness of a wall, so it does not show on the other side of one.
+ */
+const closer: THREE.Material['onBeforeCompile'] = (s) => {
+  s.vertexShader = s.vertexShader.replace(
+    'gl_Position = projectionMatrix * mvPosition;',
+    `gl_Position = projectionMatrix * mvPosition;
+    float bD = length( mvPosition.xyz );
+    vec4 bP = projectionMatrix * vec4( mvPosition.xyz * ( 1.0 - min( 0.08, 0.3 * scale.x ) / max( bD, 0.2 ) ), 1.0 );
+    gl_Position.z = bP.z / bP.w * gl_Position.w;`,
+  )
+}
+
 /** Soft light halo facing the camera. */
 export function Glow({ position, color, opacity, size = 1.4 }: { position: [number, number, number]; color: string; opacity: number; size?: number }) {
   const tex = useMemo(() => glowTexture(), [])
   if (opacity <= 0.01) return null
   return (
     <sprite position={position} scale={[size, size, size]} renderOrder={10}>
-      <spriteMaterial map={tex} color={color} transparent opacity={opacity} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+      <spriteMaterial map={tex} color={color} transparent opacity={opacity} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} onBeforeCompile={closer} />
     </sprite>
   )
 }
 
 /** Shared properties of additive light materials. */
 const ADDITIVE = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide } as const
+
+/** A cone a meter long and wide, hanging from its tip and open below (uv.y: 1 at the tip) */
+const beamGeometry = new THREE.ConeGeometry(1, 1, 32, 1, true).translate(0, -0.5, 0)
+
+/**
+ * The cone of light a lamp at `position` throws down (`up`: upward): h long, r wide at its end. As in a little dust it is
+ * brightest where one looks through most of it, so it has no edge, and fades on its way; right in front of the camera it
+ * is gone. It takes no press: what stands in the light can be reached.
+ */
+export function LightBeam({ position, r, h, color, strength, up = false }: { position: [number, number, number]; r: number; h: number; color: string; strength: number; up?: boolean }) {
+  const m = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: { tint: { value: new THREE.Color(color) }, strength: { value: strength } },
+        vertexShader: /* glsl */ `
+varying vec3 vN;
+varying vec3 vP;
+varying float vUp;
+void main() {
+  vUp = uv.y;
+  vN = normalMatrix * normal;
+  vec4 p = modelViewMatrix * vec4( position, 1.0 );
+  vP = p.xyz;
+  gl_Position = projectionMatrix * p;
+}`,
+        fragmentShader: /* glsl */ `
+uniform vec3 tint;
+uniform float strength;
+varying vec3 vN;
+varying vec3 vP;
+varying float vUp;
+void main() {
+  float through = abs( dot( normalize( vN ), normalize( vP ) ) );
+  gl_FragColor = vec4( tint, strength * through * through * pow( vUp, 1.4 ) * smoothstep( 0.2, 1.6, length( vP ) ) );
+  #include <colorspace_fragment>
+}`,
+        ...ADDITIVE,
+      }),
+    [color, strength],
+  )
+  useEffect(() => () => m.dispose(), [m])
+  return <mesh position={position} rotation-x={up ? Math.PI : 0} scale={[r, h, r]} geometry={beamGeometry} material={m} renderOrder={9} raycast={noHit} userData={{ selectionAid: true }} />
+}
+
+/** Light on water: a halo that lies flat (width, depth), so the surface does not cut it. */
+export function Shine({ position, color, opacity, size }: { position: [number, number, number]; color: string; opacity: number; size: [number, number] }) {
+  const tex = useMemo(() => glowTexture(), [])
+  if (opacity <= 0.01) return null
+  return (
+    <mesh position={position} rotation-x={-Math.PI / 2} scale={[size[0], size[1], 1]} renderOrder={10} raycast={noHit} userData={{ selectionAid: true }}>
+      <planeGeometry />
+      <meshBasicMaterial map={tex} color={color} opacity={opacity} {...ADDITIVE} />
+    </mesh>
+  )
+}
 
 type GroupProps = { position?: [number, number, number]; rotation?: [number, number, number] }
 
@@ -75,17 +144,27 @@ export function Wash({ length, depth, color, opacity, ...g }: GroupProps & { len
 }
 
 
+/*
+ * How the floor something stands on is drawn (Scene.tsx > Storey). Two contexts, so that lifting the lid wakes only what
+ * moves and not every wall.
+ */
+/** It is in the picture: the floors above the open one wait hidden while the house is open */
+export const ShownCtx = createContext(true)
+/** Its walls are never cut: it only shows as part of the closed house */
+export const WholeCtx = createContext(false)
+
 /**
  * Requests frames at a low rate while an ambient animation (steam, airflow, ripple, fan blades, vacuum) is active.
  * Not in lite mode: there the animation only advances while the camera moves.
  */
 export function useAmbient(active: boolean, slow = false) {
   const lite = useView((s) => s.lite)
+  const shown = useContext(ShownCtx)
   useEffect(() => {
-    if (!active || lite) return
+    if (!active || lite || !shown) return
     ambientEnter(slow)
     return () => ambientLeave(slow)
-  }, [active, lite, slow])
+  }, [active, lite, slow, shown])
 }
 
 /** Mist, steam and smoke: soft puffs that rise, spread and fade. */

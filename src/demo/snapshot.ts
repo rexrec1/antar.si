@@ -7,12 +7,13 @@ import sample from './sample-snapshot.json'
  * sample in automated browsers).
  * local-snapshot.json is a read-only copy of the developer's own HA and is real data: never translated, and only read on
  * the development server, so a production build can never contain it. The sample is
- * English source text; its area names, entity names and media titles are shown in the user's language.
+ * English source text; its area names, entity names, media titles and choices are shown in the user's language.
  */
 const local = import.meta.env.DEV ? import.meta.glob<{ default: HaSnapshot }>('./local-snapshot.json', { eager: true }) : {}
 
 /** Texts of sample-snapshot.json (registered here for the key extractor; keep in sync with the JSON) */
 const SAMPLE_TEXTS = new Set([
+  msg('Home Voice'),
   msg('Living Room'),
   msg('Kitchen'),
   msg('Bedroom'),
@@ -49,6 +50,19 @@ const SAMPLE_TEXTS = new Set([
   msg('Fan'),
   msg('Office Camera'),
   msg('Sun'),
+  msg('Movie night'),
+  msg('Good morning'),
+  msg('Cleaning time'),
+  msg('Entrance light when someone comes home'),
+  msg('Open the curtain in the morning'),
+  msg('Guest mode'),
+  msg('House mode'),
+  msg('At home'),
+  msg('Away'),
+  msg('Guests'),
+  msg('Vacation'),
+  msg('Wake-up time'),
+  msg('Coffees today'),
 ])
 
 const tr = (v: unknown) => (typeof v === 'string' && SAMPLE_TEXTS.has(v) ? t(v) : v)
@@ -61,6 +75,8 @@ function localized(s: HaSnapshot): HaSnapshot {
     entities: s.entities.map((e) => {
       const attributes: Record<string, unknown> = { ...e.attributes, friendly_name: tr(e.attributes.friendly_name) }
       if (attributes.media_title != null) attributes.media_title = tr(attributes.media_title)
+      // The choices of a helper are typed by the user, so here they are texts too
+      if (e.entity_id.startsWith('input_select.')) return { ...e, state: tr(e.state) as string, attributes: { ...attributes, options: (attributes.options as string[]).map(tr) } }
       return { ...e, attributes }
     }),
   }

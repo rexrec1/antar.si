@@ -7,13 +7,14 @@
 // `npm run dev` must be running first. Run: node tools/building-check.mjs
 // Intermediate screenshots: shots/building-*.png. At the end it deletes the sample home and returns to the previous home.
 import { chromium } from 'playwright'
+import { daytime } from './daytime.mjs'
 import { mkdirSync } from 'node:fs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 
 mkdirSync('shots', { recursive: true })
 let failures = 0
-const b = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+const b = daytime(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
 const p = await b.newPage({ viewport: { width: 1400, height: 900 }, locale: 'en-US' })
 const errors = []
 p.on('pageerror', (e) => errors.push(e.message))
@@ -119,8 +120,10 @@ const gaps = await p.evaluate(() => {
 const worst = Math.round(Math.max(...gaps))
 const sorted = [...gaps].sort((x, y) => x - y)
 ok(switched, `Walking up the stairs in the walk mode reaches the upper floor (${Date.now() - t0} ms)`)
-// Even in the test browser that renders in software (SwiftShader) there is no long freeze at the floor change (hundreds of items used to be rebuilt from scratch)
-ok(worst < 1000, `Longest frame at the floor change ${worst} ms (median ${Math.round(sorted[Math.floor(sorted.length / 2)])} ms, ${gaps.length} frames)`)
+// No long freeze at the floor change (hundreds of items used to be rebuilt from scratch). The test browser renders in software: where every frame of the walk takes
+// about a second, a freeze is a frame much longer than the others
+const median = sorted[Math.floor(sorted.length / 2)]
+ok(worst < Math.max(1000, 2.5 * median), `Longest frame at the floor change ${worst} ms (median ${Math.round(median)} ms, ${gaps.length} frames)`)
 ok(sofa0 && sofa1 && sofa0.uuid === sofa1.uuid && bed0.uuid === bed1.uuid, `Items are not rebuilt when the floor changes (the sofa and the bed are the same object; sofa y ${sofa0?.y?.toFixed(2)} -> ${sofa1?.y?.toFixed(2)})`)
 ok(sofa1 && Math.abs(sofa1.y + 2.8) < 0.05 && Math.abs(bed1.y) < 0.05, `The floors moved to their new heights (lower floor -2.8 m, upper floor 0)`)
 await p.waitForTimeout(600)
@@ -289,20 +292,29 @@ const planes = await p.evaluate(async () => {
 })
 ok(planes.planes <= 12, `The roof surface is made of flat pieces, no sawtooth on the broken lines (${planes.planes} separate face directions, ${planes.tris} triangles)`)
 // The roof button in the right tool column and T: hides the roof if it is visible, brings it down if it is not
+// Lifting takes 0.4 s of drawn frames: on a slow computer longer than that
+const settled = async (test, ms = 8000) => {
+  const end = Date.now() + ms
+  let a = await roofOf(plan.l1)
+  while (!test(a) && Date.now() < end) {
+    await p.waitForTimeout(150)
+    a = await roofOf(plan.l1)
+  }
+  return a
+}
+const gone = (a) => a < 0.01
+const shut = (a) => a > 0.99
 await p.click('#roof-toggle')
-await p.waitForTimeout(1200)
 // The button (and T) toggles between Auto and Hidden (user request: "keep removing the roof when approaching the home, but when
 // I press the button it should be completely lifted")
 const pref = () => p.evaluate(() => localStorage.getItem('homescape-roof-v2'))
-const t1 = { a: await roofOf(plan.l1), pref: await pref() }
+const t1 = { a: await settled(gone), pref: await pref() }
 await p.click('#roof-toggle')
-await p.waitForTimeout(1200)
-const t2 = { a: await roofOf(plan.l1), pref: await pref() }
+const t2 = { a: await settled(shut), pref: await pref() }
 await p.mouse.move(700, 450)
 await p.keyboard.press('t')
-await p.waitForTimeout(1200)
-const t3 = { a: await roofOf(plan.l1), pref: await pref() }
-ok(t1.a < 0.01 && t1.pref === 'off' && t2.a > 0.99 && t2.pref === 'auto' && t3.a < 0.01 && t3.pref === 'off', `The roof button lifts it completely, pressing again returns to Auto, and so does T (${t1.pref} ${t1.a.toFixed(2)} / ${t2.pref} ${t2.a.toFixed(2)} / T ${t3.pref} ${t3.a.toFixed(2)})`)
+const t3 = { a: await settled(gone), pref: await pref() }
+ok(gone(t1.a) && t1.pref === 'off' && shut(t2.a) && t2.pref === 'auto' && gone(t3.a) && t3.pref === 'off', `The roof button lifts it completely, pressing again returns to Auto, and so does T (${t1.pref} ${t1.a.toFixed(2)} / ${t2.pref} ${t2.a.toFixed(2)} / T ${t3.pref} ${t3.a.toFixed(2)})`)
 await p.keyboard.press('t')
 await p.waitForTimeout(300)
 await p.click('button:has-text("Whole home")')
@@ -406,8 +418,14 @@ await p.waitForTimeout(300)
 await p.evaluate(() => window.__homescape.setTheme('night'))
 await p.waitForTimeout(1200)
 const lights = await H('roomLights')
-const indoor = lights.filter((l) => l.y && l.y[1] < 10)
-ok(indoor.length > 0 && indoor.every((l) => l.y[0] > -0.1 && l.y[1] < 2.7), `Indoor lights stay on their own floor, between the floor and the ceiling (${indoor.length} lights, ${JSON.stringify(indoor[0]?.y)}); they do not light the roof, the floor above or the floor below`)
+// Without the light out of the windows (type 4), which falls onto the ground. The lamps of the other drawn floors are in the
+// list too, whole floors of 2.8 m higher or lower.
+const indoor = lights.filter((l) => l.type !== 4 && l.y && l.y[1] < 10)
+const within = (l) => {
+  const y = Math.round(l.y[0] / 2.8) * 2.8
+  return l.y[0] > y - 0.1 && l.y[1] < y + 2.7 && l.pos[1] > y - 0.1 && l.pos[1] < y + 2.7
+}
+ok(indoor.length > 0 && indoor.every(within), `Indoor lights stay on their own floor, between the floor and the ceiling (${indoor.length} lights, ${JSON.stringify(indoor.find((l) => !within(l))?.y ?? indoor[0]?.y)}); they do not light the roof, the floor above or the floor below`)
 await p.evaluate(() => window.__homescape.setTheme('day'))
 
 // --- Roof type: concrete flat roof (user request: "we should be able to choose a concrete roof for the home too") ---
@@ -468,10 +486,16 @@ await p.keyboard.press('Escape')
     await H('fpsTeleport', sx, sz, d.rot, 0)
     await p.waitForTimeout(300)
     await p.keyboard.down('KeyW')
-    await p.waitForTimeout(700)
+    // Until the walker stands next to the door: a slow computer draws only a frame or two in a second
+    for (const end = Date.now() + 40_000; Date.now() < end; ) {
+      const f = await H('fps')
+      if (Math.hypot(f.x - d.x, f.z - d.z) < 0.95) break
+      await p.waitForTimeout(100)
+    }
+    await p.waitForTimeout(150)
+    const open = await H('doorTraffic')
     await p.keyboard.up('KeyW')
-    await p.waitForTimeout(200)
-    return H('doorTraffic')
+    return open
   }
   const key = (d) => `${d.x.toFixed(2)},${d.z.toFixed(2)}`
   const openS = doors.s ? await walkTo(doors.s) : []
@@ -525,6 +549,34 @@ await p.keyboard.press('Escape')
   ok(m.segs === 2 && m.coll === 1 && m.blocked, `The spine between the flights and the side wall block walking and the pets (${m.segs} segments, the wall adds ${m.coll} collider, wall cell blocked ${m.blocked})`)
   ok(m.runs === 1 && m.snap && Math.hypot(m.snap.x - m.face.x, m.snap.z - m.face.z) < 0.03, `Items stick to the outer face of the stairs' wall (${m.runs} wall, snapped ${m.snap ? `${m.snap.x.toFixed(2)}, ${m.snap.z.toFixed(2)}` : 'no'})`)
 
+  // Stairs over stairs: from the floor between them one walks down where the flight from below arrives, under the upper end of
+  // the flight above. Without stairs below that end is shut (one would walk in under the steps)
+  const ways = await p.evaluate(async () => {
+    const [st, sw, fps] = await Promise.all(['/src/model/stairs.ts', '/src/model/stairwell.ts', '/src/scene/fps.ts'].map((f) => import(f)))
+    const walk = (it, below) => {
+      const level = (elevation, items) => ({ id: `l${elevation}`, name: '', elevation, rooms: [], items })
+      const levels = [level(-1, below ? [{ ...it, id: 'below' }] : []), level(0, [it])]
+      const wells = sw.stairwellsOf(levels, levels[1])
+      const { segs, boxes } = fps.buildColliders(levels[1], wells.flatMap((w) => sw.railEdges(w, [])), false, wells.map(sw.arrivalEdge))
+      const { l } = st.stairsSize(it)
+      // From 60 cm in front of the upper end straight on, in the stairs' own frame: straight stairs end at -z, U stairs at +z
+      const u = st.isUStairs(it)
+      const [lx, from, dir] = u ? [st.uSecondSide(it) * 0.55, l / 2 + 0.6, -1] : [0, -l / 2 - 0.6, 1]
+      const [c, s] = [Math.cos(it.rot), Math.sin(it.rot)]
+      let [x, z] = [it.x + lx * c + from * s, it.z - lx * s + from * c]
+      for (let i = 0; i < 40; i++) [x, z] = fps.resolve(x + dir * 0.04 * s, z + dir * 0.04 * c, segs, boxes)
+      return ((x - it.x) * s + (z - it.z) * c - from) * dir
+    }
+    return [undefined, 'uLeft', 'uRight'].flatMap((variant) =>
+      [0, Math.PI / 2, Math.PI].map((rot) => {
+        const it = { id: 'here', kind: 'stairs', x: 3, z: 2, rot, variant, ...(variant ? { len: 2.1, len2: 2.6 } : {}) }
+        return { way: `${variant ?? 'straight'} ${Math.round((rot * 180) / Math.PI)}`, down: walk(it, true), shut: walk(it, false) }
+      }),
+    )
+  })
+  const odd = ways.filter((w) => w.down < 1.5 || w.shut > 0.6)
+  ok(!odd.length, `Where stairs stand over stairs the way down is open, without stairs below that end is shut (${odd.map((w) => `${w.way}: ${w.down.toFixed(2)} / ${w.shut.toFixed(2)} m`).join(', ') || `${ways.length} ways, ${ways[0].down.toFixed(2)} / ${ways[0].shut.toFixed(2)} m`})`)
+
   // Walk: up the first flight to the landing, then on the landing turn and climb the second flight to the upper floor
   const at = (lx, lz) => ({ x: Ux + lx * Math.cos(S.rot) + lz * Math.sin(S.rot), z: S.z - lx * Math.sin(S.rot) + lz * Math.cos(S.rot) })
   await p.click('#fps-toggle')
@@ -533,21 +585,23 @@ await p.keyboard.press('Escape')
   const a0 = at(-0.55, 1.7)
   await H('fpsTeleport', a0.x, a0.z, S.rot, 0)
   await p.waitForTimeout(400)
-  // Walk until the height reaches the landing (half a floor), then stop: further on is the landing's back edge
+  // Walk on past the landing (half a floor up): its back edge holds the walker, nobody falls off
   await p.keyboard.down('KeyW')
   let onLanding = await H('fps')
-  for (let t = 0; t < 3000 && onLanding.h < 1.35; t += 80) {
+  for (const end = Date.now() + 40_000; Date.now() < end && onLanding.h < 1.35; ) {
     await p.waitForTimeout(80)
     onLanding = await H('fps')
   }
+  await p.waitForTimeout(1200)
+  onLanding = await H('fps')
   await p.keyboard.up('KeyW')
-  ok(onLanding.h > 1.35 && onLanding.h < 1.45, `Walking up the first flight reaches the landing (height ${onLanding.h.toFixed(2)} m)`)
+  ok(onLanding.h > 1.35 && onLanding.h < 1.45, `Walking up the first flight reaches the landing, and its edge holds whoever walks on (height ${onLanding.h.toFixed(2)} m)`)
   const b0 = at(0.55, -0.7)
   await H('fpsTeleport', b0.x, b0.z, S.rot + Math.PI, 0)
   await p.waitForTimeout(400)
   await p.keyboard.down('KeyW')
   let upU = false
-  for (let t = 0; t < 3500 && !upU; t += 100) {
+  for (const end = Date.now() + 40_000; Date.now() < end && !upU; ) {
     await p.waitForTimeout(100)
     upU = (await p.evaluate(() => window.__homescape.getState().layout.levelId)) === plan.l1
   }

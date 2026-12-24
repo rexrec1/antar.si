@@ -52,13 +52,16 @@ const HOME = {
   'camera.front_door': cam('camera.front_door', 'Front door camera'),
   'camera.gone': cam('camera.gone', 'Shed camera', {}, 'unavailable'),
   'light.yard_spot': { entity_id: 'light.yard_spot', state: 'off', attributes: { friendly_name: 'Yard spotlight' } },
-  'button.yard_ptz_left': { entity_id: 'button.yard_ptz_left', state: 'unknown', attributes: { friendly_name: 'Pan left' } },
+  // In a home set up in another language ids and names are in it: the key of the integration tells which button it is
+  'button.yard_levo': { entity_id: 'button.yard_levo', state: 'unknown', attributes: { friendly_name: 'Dvorišče Levo' } },
+  'button.yard_ptz_stop': { entity_id: 'button.yard_ptz_stop', state: 'unknown', attributes: { friendly_name: 'Pan stop' } },
   'lock.front': { entity_id: 'lock.front', state: 'locked', attributes: { friendly_name: 'Front lock' } },
+  'binary_sensor.vhod_oseba': { entity_id: 'binary_sensor.vhod_oseba', state: 'off', attributes: { friendly_name: 'Vhod Oseba' } },
   'event.front_door_ding': { entity_id: 'event.front_door_ding', state: new Date(Date.now() - 6e5).toISOString(), attributes: { friendly_name: 'Doorbell', device_class: 'doorbell' } },
 }
 await p.evaluate(async (entities) => {
   const H = window.__homescape
-  await H.fakeHome({ entities, devices: { 'camera.yard': 'd1', 'light.yard_spot': 'd1', 'button.yard_ptz_left': 'd1', 'camera.front_door': 'd2', 'event.front_door_ding': 'd2' } })
+  await H.fakeHome({ entities, devices: { 'camera.yard': 'd1', 'light.yard_spot': 'd1', 'button.yard_levo': 'd1', 'button.yard_ptz_stop': 'd1', 'camera.front_door': 'd2', 'binary_sensor.vhod_oseba': 'd2', 'event.front_door_ding': 'd2' }, words: { 'button.yard_levo': 'reolink.ptz_left' } })
   await H.fakeLive([])
   H.getState().layout.setLayout({
     version: 1,
@@ -73,7 +76,7 @@ await p.evaluate(async (entities) => {
         items: [
           { id: 'c-yard', kind: 'camera', x: 3.8, z: 4.2, rot: 0, entityId: 'camera.yard' },
           { id: 'c-hall', kind: 'camera', x: 2.5, z: 0.19, rot: 0, entityId: 'camera.hall' },
-          { id: 'bell', kind: 'doorbell', x: 2.2, z: 4.1, rot: 0, entityId: 'camera.front_door' },
+          { id: 'bell', kind: 'doorbell', x: 2.2, z: 4.1, rot: 0, entityId: 'camera.front_door', extras: ['binary_sensor.vhod_oseba'] },
           { id: 'door', kind: 'door', x: 1.2, z: 3.79, rot: Math.PI, entityId: 'lock.front' },
           { id: 'c-new', kind: 'camera', x: 4.2, z: 0.19, rot: 0 },
         ],
@@ -87,7 +90,19 @@ await p.waitForTimeout(1200)
 const view = () => p.evaluate(() => ({ large: document.getElementById('camera-viewer')?.getAttribute('aria-label') ?? null, mini: Boolean(document.getElementById('camera-mini')), grid: Boolean(document.getElementById('camera-grid')), status: document.querySelector('[data-live-status]')?.getAttribute('data-live-status') ?? null }))
 const status = (s, timeout = 9000) => p.waitForSelector(`[data-live-status="${s}"]`, { timeout }).then(() => true, () => false)
 const press = (sel) => p.evaluate((q) => document.querySelector(q)?.click(), sel)
+/** Until the view stands still: on a busy computer its flight to the home takes longer than any fixed wait */
+const calm = () =>
+  p.evaluate(async () => {
+    const at = () => JSON.stringify(window.__homescape.camera())
+    for (let i = 0, last = at(); i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 200))
+      const now = at()
+      if (now === last) return
+      last = now
+    }
+  })
 const clickItem = async (id, y) => {
+  await calm()
   const at = await p.evaluate(([id, y]) => {
     const it = window.__homescape.getState().layout.layout.levels[0].items.find((i) => i.id === id)
     return window.__homescape.project(it.x, y, it.z)
@@ -110,11 +125,19 @@ ok(video && video.w > 0 && !video.paused && video.muted, `The video element has 
 await p.screenshot({ path: 'shots/cameras-live.png' })
 
 // --- Its spotlight and the pan button next to the picture ---
+const lamp = (await p.locator('[data-camera-switch="light.yard_spot"]').innerText()).split('\n')[0]
 await press('[data-camera-switch="light.yard_spot"]')
-await p.evaluate(() => document.querySelector('[data-ptz="left"]')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
+// Pressed, then the finger slides off the button before it is lifted: the camera has to stop all the same
+const pad = await p.locator('[data-ptz="left"]').boundingBox()
+await p.mouse.move(pad.x + pad.width / 2, pad.y + pad.height / 2)
+await p.mouse.down()
+await p.waitForTimeout(150)
+await p.mouse.move(pad.x - 120, pad.y - 60, { steps: 3 })
+await p.mouse.up()
 await p.waitForTimeout(200)
 let calls = await p.evaluate(() => window.__homescape.fakeLiveCalls())
-ok(calls.some((c) => c.domain === 'light' && c.data.entity_id === 'light.yard_spot') && calls.some((c) => c.service === 'press' && c.data.entity_id === 'button.yard_ptz_left'), `The camera's own light and turn button work from the window (${calls.map((c) => `${c.domain}.${c.service}`).join(', ')})`)
+const turned = calls.filter((c) => c.service === 'press').map((c) => String(c.data.entity_id).split('_').at(-1))
+ok(calls.some((c) => c.domain === 'light' && c.data.entity_id === 'light.yard_spot') && turned.join() === 'levo,stop' && lamp === 'Spotlight', `The camera's own light ("${lamp}") works from the window; it turns while its button is held and stops wherever the finger is lifted (${turned.join(', ')})`)
 
 // --- Small window: the same video goes on; the home can be used; a tap makes it large again ---
 await p.evaluate(() => (document.querySelector('video').dataset.same = '1'))
@@ -146,25 +169,46 @@ ok(next && next !== 'Yard camera' && !(await view()).large, `The arrow key goes 
 await p.evaluate(() => window.__homescape.fakeHome({ camera: { types: ['web_rtc', 'hls'], webrtc: false } }))
 await clickItem('c-hall', 2.25)
 ok((await view()).large === 'Hall camera' && (await status('live', 12000)) && (await p.evaluate(() => Boolean(document.querySelector('img[data-live-video="mjpeg"]')))) && asked.mjpeg > 0, `WebRTC and HLS fail: the picture stream takes over (${asked.mjpeg} requests)`)
+
+// --- Home Assistant was away for a while: the video starts over with the best kind ---
+await p.evaluate(async () => {
+  const H = window.__homescape
+  await H.fakeHome({ camera: { types: ['web_rtc'], webrtc: true } })
+  await H.fakeStatus('lost')
+})
+await p.waitForTimeout(600)
+const frozen = await p.evaluate(() => Boolean(document.querySelector('img[data-live-video="mjpeg"]')))
+await p.evaluate(() => window.__homescape.fakeStatus('ready'))
+const again = await p.waitForSelector('video[data-live-video="webrtc"]', { timeout: 6000 }).then(() => true, () => false)
+ok(frozen && again && (await status('live', 12000)), 'When Home Assistant comes back, the live video starts again by itself')
 await p.keyboard.press('Escape')
 
 // --- Doorbell: someone rings, the picture opens by itself with the lock next to it ---
 await p.evaluate(() => window.__homescape.fakeHome({ camera: { types: ['web_rtc'], webrtc: true } }))
 ok(!(await view()).large, 'Nothing opens before someone rings')
+await p.evaluate(() => window.__homescape.fakeEntity({ entity_id: 'binary_sensor.vhod_oseba', state: 'on', attributes: { friendly_name: 'Vhod Oseba' } }))
+await p.waitForTimeout(700)
+ok(!(await view()).large, 'nor when the doorbell only sees a person, whatever its sensor is called')
 await p.evaluate(() => window.__homescape.fakeEntity({ entity_id: 'event.front_door_ding', state: new Date().toISOString(), attributes: { friendly_name: 'Doorbell', device_class: 'doorbell' } }))
 await p.waitForSelector('#camera-ring', { timeout: 4000 }).catch(() => {})
 v = await view()
 ok(v.large === 'Front door camera' && (await p.isVisible('#camera-ring')), `Someone rings: the doorbell's camera opens by itself (${v.large})`)
 await p.screenshot({ path: 'shots/cameras-ring.png' })
 const lock = '[data-camera-switch="lock.front"]'
-await press(lock)
+const locks = async () => (await p.evaluate(() => window.__homescape.fakeLiveCalls())).filter((c) => c.domain === 'lock')
+await p.locator(lock).click()
 await p.waitForTimeout(150)
-const first = (await p.evaluate(() => window.__homescape.fakeLiveCalls())).filter((c) => c.domain === 'lock').length
+const first = (await locks()).length
 const asks = await p.locator(lock).textContent()
-await press(lock)
-await p.waitForTimeout(200)
-const second = (await p.evaluate(() => window.__homescape.fakeLiveCalls())).filter((c) => c.domain === 'lock')
-ok(first === 0 && /again/i.test(asks ?? '') && second.length === 1 && second[0].service === 'unlock', `The door opens only on the second tap ("${asks?.trim()}", then ${second[0]?.service})`)
+// Held: the button fills, then it acts
+const at = await p.locator(lock).boundingBox()
+await p.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
+await p.mouse.down()
+await p.waitForTimeout(1100)
+await p.mouse.up()
+await p.waitForTimeout(400)
+const second = await locks()
+ok(first === 0 && /hold/i.test(asks ?? '') && second.length === 1 && second[0].service === 'unlock', `The door opens only with a held button ("${asks?.trim()}", then ${second[0]?.service})`)
 await p.keyboard.press('Escape')
 
 // --- Old rings after a reconnect do not open anything ---

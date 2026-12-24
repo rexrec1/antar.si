@@ -5,6 +5,7 @@
 // Works on a small plan with a fake Home Assistant (dev/fakeLive.ts); nothing real is contacted.
 // `npm run dev` must be running first. Run: npm run check:persons
 import { chromium } from 'playwright'
+import { daytime } from './daytime.mjs'
 import { roofOff } from './roof-off.mjs'
 import { mkdirSync } from 'node:fs'
 
@@ -15,17 +16,11 @@ const ok = (c, m) => {
   if (!c) failures += 1
   console.log(`${c ? 'PASS ' : 'FAIL '} ${m}`)
 }
-const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
+const b = daytime(roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })))
 const ctx = await b.newContext({ viewport: { width: 1100, height: 700 }, locale: 'en-US' })
 await ctx.addInitScript(() => {
   localStorage.setItem('homescape-hint-controls', '1')
   localStorage.setItem('homescape-lite', '1')
-  // Daytime: at night everybody without motion is in bed
-  const day = new Date()
-  day.setHours(15, 0, 0, 0)
-  const shift = day.getTime() - Date.now()
-  const now = Date.now.bind(Date)
-  Date.now = () => now() + shift
 })
 const p = await ctx.newPage()
 const errors = []
@@ -112,7 +107,14 @@ const until = async (test, ms = 12000) => {
     await p.waitForTimeout(100)
   }
 }
-const set = (e) => p.evaluate((e) => window.__homescape.fakeEntity(e), e)
+/** Changes an entity and waits until it is on the screen: the readings of a home are gathered for a moment (src/ha/gather.ts) */
+const set = (e) =>
+  p.evaluate(async (e) => {
+    const H = window.__homescape
+    const was = H.entity(e.entity_id)
+    await H.fakeEntity(e)
+    for (let i = 0; H.entity(e.entity_id) === was && i < 100; i++) await new Promise((r) => setTimeout(r, 20))
+  }, e)
 const slots = (v) => v.persons.map((q) => q.slot).join()
 const household = () => p.evaluate(() => window.__homescape.getState().layout.layout.household ?? null)
 

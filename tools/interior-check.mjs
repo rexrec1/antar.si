@@ -3,6 +3,7 @@
 // running first. Run: npm run check:interior
 // Intermediate screenshots: shots/interior-*.png
 import { chromium } from 'playwright'
+import { daytime } from './daytime.mjs'
 import { roofOff } from './roof-off.mjs'
 import { mkdirSync } from 'node:fs'
 
@@ -10,7 +11,7 @@ const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 
 mkdirSync('shots', { recursive: true })
 let failures = 0
-const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
+const b = daytime(roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })))
 const p = await b.newPage({ viewport: { width: 1600, height: 900 }, locale: 'en-US' })
 const errors = []
 p.on('pageerror', (e) => errors.push(e.message))
@@ -123,15 +124,47 @@ ok(closed && hoverShut && clickedOpen && clickedShut && noCard, `In view mode th
 // --- Screens: while the TV plays, the picture plays (asks for ambient frames), when off it stops ---
 const L = await level()
 const tv = L.items.find((i) => i.kind === 'tv' && i.entityId?.startsWith('media_player.'))
-const ambient = async () => (await p.evaluate(() => window.__homescape.perf())).ambient
 const e0 = await p.evaluate((id) => window.__homescape.entity(id), tv.entityId)
-await p.evaluate((e) => window.__homescape.setEntity({ ...e, state: 'off' }), e0)
-await p.waitForTimeout(400)
-const a0 = await ambient()
-await p.evaluate((e) => window.__homescape.setEntity({ ...e, state: 'playing' }), e0)
-await p.waitForTimeout(400)
-const a1 = await ambient()
-ok(a1 > a0, `A moving picture on the screen while the TV plays (ambient animation ${a0} -> ${a1})`)
+// The other animations of the home come and go in the meantime (a motion sensor sends its ripples): the TV is switched off and on
+// five times, the counter read each time as soon as the screen has changed, and the middle of the differences counts
+const film = await p.evaluate(async (e) => {
+  const h = window.__homescape
+  const { sceneRef } = await import('/src/scene/frame.ts')
+  const next = () => new Promise((r) => requestAnimationFrame(() => r()))
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+  const films = () => {
+    const found = new Set()
+    sceneRef.scene.traverse((o) => {
+      const img = o.material?.map?.image
+      if (img?.width === 384 && img.height === 216 && img.getContext) found.add(o.material.map)
+    })
+    return found
+  }
+  const to = async (state, n) => {
+    h.setEntity({ ...e, state })
+    for (const until = performance.now() + 15_000; films().size !== n && performance.now() < until; ) await next()
+    for (let i = 0; i < 3; i++) await next()
+    return (await h.perf()).ambient
+  }
+  h.setEntity({ ...e, state: 'playing' })
+  await wait(1500)
+  const on = films().size
+  const before = films()
+  await to('off', on - 1)
+  const tex = [...before].find((t) => !films().has(t))
+  const still = tex?.version
+  await wait(700)
+  const drawnOff = tex ? tex.version - still : -1
+  const steps = []
+  for (let i = 0; i < 5; i++) {
+    const off = await to('off', on - 1)
+    steps.push((await to('playing', on)) - off)
+  }
+  const from = tex?.version
+  await wait(700)
+  return { steps, middle: [...steps].sort((x, y) => x - y)[2], drawnOff, drawnOn: tex ? tex.version - from : -1 }
+}, e0)
+ok(film.middle >= 1 && film.drawnOff === 0 && film.drawnOn > 1, `A moving picture on the screen while the TV plays, none while it is off (ambient animations ${film.steps.join(', ')}, pictures drawn off ${film.drawnOff}, on ${film.drawnOn})`)
 // A movie on the screen (user feedback, 9 Oct 2026: "show a picture as if a movie is playing on the TV,
 // only boxes are visible"): the screen texture is a movie drawn on a canvas; the letterbox bars are black, the picture changes from frame
 // to frame, and it freezes when paused
@@ -306,10 +339,54 @@ ok(life.rooms >= 3 && life.uses.length >= 4, `Idle people roam the house in the 
 ok(life.presses.length >= 3 && life.pressBlocked === 0, `None of the ${life.presses.length} routes to press a device passes through an item (${life.presses.join(', ')})`)
 ok(life.total > 0 && life.blocked === 0 && life.straight === 0, `None of the ${life.total} routes between rooms passes through a wall or an item (through doors, around items; blocked ${life.blocked}, straight ${life.straight})`)
 
-// A pet does not stay in one room: the dog goes to at least two rooms in a minute. The clock is fixed to daytime: at night pets and
-// people sleep (when the test ran at night the dog never got up)
-await p.clock.setFixedTime(new Date(2026, 9, 9, 15, 0, 0))
-await p.waitForTimeout(500)
+// Two rooms with a door; wardrobes stand across the second one: through the gap that is left, and when there is none, as far
+// as one gets. (They used to walk straight through the walls.)
+const full = await p.evaluate(async () => {
+  const m = await import('/src/model/people.ts')
+  const pets = await import('/src/model/pets.ts')
+  const room = (id, x) => ({ id, name: id, x, z: 0, w: 4, d: 4, floor: 'oak', areaId: null })
+  const item = (kind, x, z, rot = 0) => ({ id: `${kind}-${x}`, kind, x, z, rot, entityId: null })
+  const goal = { x: 5, z: 3.4, y: 0, rot: 0, pose: 'stand', roomId: 'b' }
+  const walk = (...wardrobes) => {
+    const level = { id: 'l', name: '', rooms: [room('a', 0), room('b', 4)], items: [item('door', 3.79, 1, -Math.PI / 2), ...wardrobes] }
+    const from = { x: 1, z: 3 }
+    const path = m.route(level, from, goal)
+    const g = pets.buildPetGrid(level, 'squeeze')
+    const end = path.at(-1)
+    return { through: path.filter((q, i) => !pets.lineFree(g, path[i - 1] ?? from, q, true)).length, there: Math.hypot(end.x - goal.x, end.z - goal.z) < 0.01, x: end.x, z: end.z }
+  }
+  // Each is 1.4 m wide: 40 cm are left beside the last one
+  const row = [4.75, 6.15, 6.85].map((x) => item('wardrobe', x, 2.2))
+  return { gap: walk(...row), shut: walk(...row, item('wardrobe', 7.25, 2.2)) }
+})
+ok(full.gap.through === 0 && full.gap.there, `Past a row of wardrobes people squeeze through the gap beside it (${full.gap.through} times through something)`)
+ok(full.shut.through === 0 && !full.shut.there && full.shut.x > 4 && full.shut.z < 2.2, `Behind furniture without a gap they stop in the room, in front of it (${full.shut.x.toFixed(1)}, ${full.shut.z.toFixed(1)}), and never walk through a wall`)
+
+// Two rooms with a door at the back and each with one to the garden in front, where the way is shorter: people stay inside.
+// In a room full of furniture they stand where there is room; a car in its place in the garage is nobody.
+const calm = await p.evaluate(async () => {
+  const m = await import('/src/model/people.ts')
+  const pets = await import('/src/model/pets.ts')
+  const g = await import('/src/model/geometry.ts')
+  const room = (id, x, more) => ({ id, name: id, x, z: 0, w: 4, d: 5, floor: 'oak', areaId: null, ...more })
+  const item = (kind, x, z, rot = 0, entityId = null) => ({ id: `${kind}-${x}`, kind, x, z, rot, entityId })
+  const rooms = [room('a', 0), room('b', 4), room('garden', 0, { z: 5, w: 8, d: 3, floor: 'grass', type: 'garden' })]
+  const level = { id: 'l', name: '', rooms, items: [item('door', 3.79, 0.7, -Math.PI / 2), item('door', 1, 4.79, Math.PI), item('door', 7, 4.79, Math.PI)] }
+  const from = { x: 1, z: 4 }
+  const path = m.route(level, from, { x: 7, z: 4, y: 0, rot: 0, pose: 'stand', roomId: 'b' })
+  const outside = path.some((q, i) => { const a = path[i - 1] ?? from; return [0, 0.25, 0.5, 0.75, 1].some((t) => g.roomAt(rooms, a.x + (q.x - a.x) * t, a.z + (q.z - a.z) * t)?.id === 'garden') })
+  const sensor = (id, name, device_class) => ({ entity_id: id, state: 'on', attributes: { friendly_name: name, device_class }, last_changed: new Date(Date.now() - 60000).toISOString(), last_updated: new Date().toISOString() })
+  const garage = { id: 'g', name: '', rooms: [room('garage', 0, { type: 'garage' })], items: [item('diningTable', 2, 2.5), item('motionSensor', 0.11, 1, Math.PI / 2, 'binary_sensor.g_motion'), item('parkingSensor', 3, 0.08, 0, 'binary_sensor.g_bay')] }
+  const plan = (...list) => m.planPeople({ level: garage, entities: Object.fromEntries(list.map((e) => [e.entity_id, e])), registry: null, alarm: undefined, now: Date.now(), residents: 1 })
+  const moved = plan(sensor('binary_sensor.g_motion', 'Garage motion', 'motion'))
+  const spot = moved.spots[0]
+  return { outside, spot: [spot.x, spot.z], free: pets.isFree(pets.buildPetGrid(garage, 'person'), spot.x, spot.z), moved: moved.active, parked: plan(sensor('binary_sensor.g_bay', 'Garage bay', 'occupancy')).active, named: plan(sensor('binary_sensor.g_motion', 'Parking space 1', 'occupancy')).active }
+})
+ok(!calm.outside, `From room to room people go through the house, not around it (${calm.outside ? 'through the garden' : 'inside'})`)
+ok(calm.moved.length === 1 && calm.free, `With a table in the middle of the room they stand beside it (${calm.spot.map((x) => x.toFixed(1)).join(', ')})`)
+ok(!calm.parked.length && !calm.named.length, `A car in its place is nobody at home (${calm.parked.length + calm.named.length} rooms with people because of it)`)
+
+// A pet does not stay in one room: the dog goes to at least two rooms in a minute
 const dogId = await p.evaluate(() => {
   const s = window.__homescape.getState().layout
   const lv = s.layout.levels.find((l) => l.id === s.levelId) ?? s.layout.levels[0]

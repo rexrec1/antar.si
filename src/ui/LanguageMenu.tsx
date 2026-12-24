@@ -59,7 +59,7 @@ export function LanguageButton() {
         id="language-toggle"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="grid h-10 min-w-10 touch-manipulation place-items-center rounded-full px-1.5 text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
+        className="reach grid h-10 min-w-10 touch-manipulation place-items-center rounded-full px-1.5 text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
         title={t('Language')}
       >
         <span className="text-[12.5px] font-semibold uppercase">{currentLang()}</span>

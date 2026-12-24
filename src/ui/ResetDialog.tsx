@@ -67,7 +67,7 @@ export default function ResetDialog({ onClose }: { onClose: () => void }) {
           <button type="button" onClick={onClose} className="flex-1 rounded-xl border border-line py-2.5 text-[13px] font-semibold text-ink-2 hover:bg-surface-2">
             {t('Cancel')}
           </button>
-          <button type="button" onClick={confirm} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-miss py-2.5 text-[13px] font-semibold text-white hover:brightness-95">
+          <button type="button" onClick={confirm} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-miss py-2.5 text-[13px] font-semibold text-on-tint hover:brightness-95">
             <Eraser size={15} />
             {t('Clear and start')}
           </button>

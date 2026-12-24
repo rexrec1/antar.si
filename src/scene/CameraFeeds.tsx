@@ -6,6 +6,7 @@ import { activeLevel, useLayout } from '@/model/layoutStore'
 import type { ItemKind } from '@/model/types'
 import { useView } from './camera'
 import { feedCount, makeWhole, nextFeed, onFeeds } from './cameraFeed'
+import { floorY } from './floors'
 import { quickObjects } from './hoverTargets'
 
 /*
@@ -71,9 +72,16 @@ export function CameraFeeds() {
   const invalidate = useThree((s) => s.invalidate)
   const lite = useView((s) => s.lite)
   const rooms = useLayout((s) => activeLevel(s)?.rooms)
+  const levels = useLayout((s) => s.layout?.levels)
+  const open = useLayout((s) => activeLevel(s))
   const last = useRef(0)
   const ceiling = useRef<THREE.Group>(null)
   const indoor = useMemo(() => (rooms ?? []).filter((r) => !isOutdoor(r)).flatMap(rectsOf), [rooms])
+  // Ceilings of all floors: a camera upstairs looks from there while the ground floor is open
+  const ceilings = useMemo(
+    () => (open ? (levels ?? []).flatMap((l) => l.rooms.filter((r) => !isOutdoor(r)).flatMap(rectsOf).map((r) => ({ ...r, y: floorY(l, open) + WALL_H }))) : []),
+    [levels, open],
+  )
   const bounds = useMemo(() => {
     const rs = indoor.length ? indoor : (rooms ?? []).flatMap(rectsOf)
     if (!rs.length) return { x: 0, z: 0, r: 8 }
@@ -141,8 +149,8 @@ export function CameraFeeds() {
 
   return (
     <group ref={ceiling} visible={false}>
-      {indoor.map((r, i) => (
-        <mesh key={i} position={[r.x + r.w / 2, WALL_H, r.z + r.d / 2]} rotation-x={Math.PI / 2} material={ceilingMat} raycast={() => null}>
+      {ceilings.map((r, i) => (
+        <mesh key={i} position={[r.x + r.w / 2, r.y, r.z + r.d / 2]} rotation-x={Math.PI / 2} material={ceilingMat} raycast={() => null}>
           <planeGeometry args={[r.w, r.d]} />
         </mesh>
       ))}

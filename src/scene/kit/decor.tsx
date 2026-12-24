@@ -10,7 +10,8 @@ import { artTexture, keyboardTexture, pegboardTexture } from './textures'
 import { monitorOn, type Visual } from './visual'
 
 /*
- * Desk and decor: keyboard, mouse, mouse pad, portrait monitor, desk plant, pegboard (SKÅDIS style), painting, aquarium.
+ * Desk and decor: keyboard, mouse, mouse pad, portrait monitor, pegboard (SKÅDIS style), painting, mirror, soap dispenser,
+ * aquarium and fishbowl, desk palm (other plants are in plants.tsx).
  * Desktop items have their origin at their base (ItemNode lifts them onto the desk top).
  * Wall items have their back at local -z and their front facing +z.
  */

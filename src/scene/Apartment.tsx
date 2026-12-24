@@ -6,6 +6,7 @@ import { streetFloors } from '@/model/apartment'
 import type { Level } from '@/model/types'
 import { useHouseLook } from '@/ui/useHouseLook'
 import { useView } from './camera'
+import { KEPT } from './graphicsLoss'
 import { rng } from './kit/primitives'
 import { useNight } from './useNight'
 
@@ -33,7 +34,7 @@ const tiles = new Map<string, { map: THREE.CanvasTexture; glow: THREE.CanvasText
 const texture = (draw: (g: CanvasRenderingContext2D) => void) => {
   const c = document.createElement('canvas')
   c.width = c.height = TILES * PX
-  draw(c.getContext('2d')!)
+  draw(c.getContext('2d', KEPT)!)
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
   t.wrapS = t.wrapT = THREE.RepeatWrapping

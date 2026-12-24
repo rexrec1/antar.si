@@ -13,7 +13,7 @@ export const C = {
   tile: '#e6e3dd',
   concrete: '#c4c2be',
 
-  // Homescape's own blue: selection, guides and handles, never furniture
+  // Moj dom 3D's own blue: selection, guides and handles, never furniture
   brand: '#3f56e0',
   brandDark: '#2f42b8',
   brandLight: '#8f9ef0',
@@ -143,6 +143,8 @@ export function shadeOf(hex: string) {
       out = `#${[r, g, b].map((x) => Math.round(gray + (x - gray) * 0.3).toString(16).padStart(2, '0')).join('')}`
     }
   }
+  // A lamp that runs through all colors brings a new one every second
+  if (drawn.size > 4000) drawn.clear()
   drawn.set(hex, out)
   return out
 }

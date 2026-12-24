@@ -128,13 +128,17 @@ export interface PetGrid {
   rooms: Room[]
 }
 
-/** Who moves on the grid: pets, the people at home (model/people.ts > route), the robot vacuum and the robot mower (model/robots.ts) */
-export type Mover = Species | 'person' | 'robot' | 'mower'
+/**
+ * Who moves on the grid: pets, the people at home (model/people.ts > route; 'squeeze': where furniture leaves them no more than
+ * a gap), the robot vacuum and the robot mower (model/robots.ts)
+ */
+export type Mover = Species | 'person' | 'squeeze' | 'robot' | 'mower'
 /** Clearance kept from walls and items (m) */
-export const CLEAR: Record<Mover, number> = { cat: 0.1, dog: 0.15, person: 0.18, robot: 0.19, mower: 0.27 }
+export const CLEAR: Record<Mover, number> = { cat: 0.1, dog: 0.15, person: 0.18, squeeze: 0.05, robot: 0.19, mower: 0.27 }
 /** Items it can pass under (table, chair); people pass through gates, pets do not (they stay in the yard) */
 const UNDER: Record<Mover, ItemKind[]> = {
   person: ['gate', 'drivewayGate', 'barrier'],
+  squeeze: ['gate', 'drivewayGate', 'barrier'],
   cat: ['diningTable', 'coffeeTable', 'roundTable', 'desk', 'chair', 'gamingChair', 'outdoorTable', 'lounger', 'swing', 'clothesRack', 'workbench'],
   dog: ['diningTable', 'desk', 'outdoorTable', 'swing', 'clothesRack'],
   robot: ['diningTable', 'coffeeTable', 'roundTable', 'desk', 'chair', 'workbench', 'ironingBoard', 'clothesRack'],
@@ -307,6 +311,29 @@ export function nearestFree(g: PetGrid, x: number, z: number, opts: { room?: num
   return null
 }
 
+/**
+ * A place to stand in a room (index into level.rooms) as near as possible to a point: with free floor `around` it (m), and
+ * at least 60 cm from everybody in `taken`. Where the room is too full for that, the nearest walkable cell.
+ */
+export function openSpot(g: PetGrid, x: number, z: number, room: number, taken: { x: number; z: number }[] = [], around = 0.3) {
+  let best: { x: number; z: number } | null = null
+  let bd = Infinity
+  for (let j = 0; j < g.nz; j++)
+    for (let i = 0; i < g.nx; i++) {
+      const k = j * g.nx + i
+      if (!g.walk[k] || g.room[k] !== room) continue
+      const c = centerOf(g, i, j)
+      const d = Math.hypot(c.x - x, c.z - z)
+      if (d >= bd || taken.some((t) => Math.hypot(t.x - c.x, t.z - c.z) < 0.6)) continue
+      let open = true
+      for (let a = 0; open && a < 8; a++) open = isFree(g, c.x + Math.cos((a * Math.PI) / 4) * around, c.z + Math.sin((a * Math.PI) / 4) * around, true)
+      if (!open) continue
+      bd = d
+      best = c
+    }
+  return best ?? nearestFree(g, x, z, { room, outdoor: true })
+}
+
 /** Whether the straight line between two points is open (in half-cell steps) */
 export function lineFree(g: PetGrid, a: { x: number; z: number }, b: { x: number; z: number }, outdoor = false) {
   const d = Math.hypot(b.x - a.x, b.z - a.z)
@@ -318,22 +345,35 @@ export function lineFree(g: PetGrid, a: { x: number; z: number }, b: { x: number
   return true
 }
 
+/** A step through a gap counts as that many, and is only straightened over so many cells */
+const TIGHT_COST = 20
+const TIGHT_LINE = 8
+
 /**
  * Path with A* (8 neighbors); a start or goal in a blocked cell (on an item, at a wall) uses the nearest open cell in the
  * same room. Returns the waypoints (without the start, the last one is the arrival point; straight stretches shortened).
- * null when there is no path.
+ * null when there is no path; with `close` the way then ends as near to the goal as one gets in its room. `tight` is the
+ * grid of the same level for somebody who squeezes past things: its cells count too, but only where no wider way is near.
+ * `outside`: a step outdoors counts as that many on the way to a place indoors.
  */
-export function findPath(g: PetGrid, from: { x: number; z: number }, to: { x: number; z: number }, outdoor = false): { x: number; z: number }[] | null {
+export function findPath(
+  g: PetGrid,
+  from: { x: number; z: number },
+  to: { x: number; z: number },
+  outdoor = false,
+  { close = false, tight, outside = 1 }: { close?: boolean; tight?: PetGrid; outside?: number } = {},
+): { x: number; z: number }[] | null {
   const s0 = isFree(g, from.x, from.z, outdoor) ? from : nearestFree(g, from.x, from.z, { room: gridRoom(g, from.x, from.z), outdoor, max: 1.5 }) ?? nearestFree(g, from.x, from.z, { outdoor, max: 1.5 })
   const goalRoom = gridRoom(g, to.x, to.z)
-  const t0 = isFree(g, to.x, to.z, outdoor) ? to : nearestFree(g, to.x, to.z, { room: goalRoom, outdoor })
+  let t0 = isFree(g, to.x, to.z, outdoor) ? to : nearestFree(g, to.x, to.z, { room: goalRoom, outdoor }) ?? (close ? to : null)
   if (!s0 || !t0) return null
   const [si, sj] = cellOf(g, s0.x, s0.z)
   const [ti, tj] = cellOf(g, t0.x, t0.z)
   const N = g.nx * g.nz
   const start = sj * g.nx + si
-  const goal = tj * g.nx + ti
+  let goal = tj * g.nx + ti
   if (start === goal) return [{ x: t0.x, z: t0.z }]
+  const far = g.walk[goal] === 2 ? 1 : outside
   const gs = new Float32Array(N).fill(Infinity)
   const came = new Int32Array(N).fill(-1)
   const closed = new Uint8Array(N)
@@ -374,6 +414,7 @@ export function findPath(g: PetGrid, from: { x: number; z: number }, to: { x: nu
     }
     return top
   }
+  const open = (k: number) => allowed(g, k, outdoor) || (tight !== undefined && allowed(tight, k, outdoor))
   const h = (k: number) => {
     const dx = Math.abs((k % g.nx) - ti)
     const dz = Math.abs(Math.floor(k / g.nx) - tj)
@@ -400,10 +441,10 @@ export function findPath(g: PetGrid, from: { x: number; z: number }, to: { x: nu
         const nj = j + dj
         if (!inGrid(g, ni, nj)) continue
         const nk = nj * g.nx + ni
-        if (closed[nk] || !allowed(g, nk, outdoor)) continue
+        if (closed[nk] || !open(nk)) continue
         // no corner cutting on diagonals
-        if (di && dj && (!allowed(g, j * g.nx + ni, outdoor) || !allowed(g, nj * g.nx + i, outdoor))) continue
-        const ng = gs[k] + (di && dj ? 1.414 : 1)
+        if (di && dj && (!open(j * g.nx + ni) || !open(nj * g.nx + i))) continue
+        const ng = gs[k] + (di && dj ? 1.414 : 1) * (!allowed(g, nk, outdoor) ? TIGHT_COST : g.walk[nk] === 2 ? far : 1)
         if (ng < gs[nk]) {
           gs[nk] = ng
           came[nk] = k
@@ -411,7 +452,23 @@ export function findPath(g: PetGrid, from: { x: number; z: number }, to: { x: nu
         }
       }
   }
-  if (!found) return null
+  if (!found) {
+    // Furniture stands all around the goal: of everything that can be reached in its room, the nearest
+    goal = -1
+    let bd = Infinity
+    for (let k = 0; close && k < N; k++) {
+      if (!closed[k] || g.room[k] !== goalRoom) continue
+      const c = centerOf(g, k % g.nx, Math.floor(k / g.nx))
+      const d = Math.hypot(c.x - to.x, c.z - to.z)
+      if (d < bd) {
+        bd = d
+        goal = k
+        t0 = c
+      }
+    }
+    if (goal < 0) return null
+    if (goal === start) return [{ x: t0.x, z: t0.z }]
+  }
   const cells: { x: number; z: number }[] = []
   for (let k = goal; k !== -1 && k !== start; k = came[k]) cells.unshift(centerOf(g, k % g.nx, Math.floor(k / g.nx)))
   cells[cells.length - 1] = { x: t0.x, z: t0.z }
@@ -420,15 +477,16 @@ export function findPath(g: PetGrid, from: { x: number; z: number }, to: { x: nu
   let from0 = s0
   let k = 0
   while (k < cells.length) {
-    let far = k
-    for (let m = cells.length - 1; m > k; m--)
-      if (lineFree(g, from0, cells[m], outdoor)) {
-        far = m
+    let end = k
+    const gap = tight && !isFree(g, cells[k].x, cells[k].z, outdoor)
+    for (let m = gap ? Math.min(cells.length, k + TIGHT_LINE) - 1 : cells.length - 1; m > k; m--)
+      if (lineFree(gap ? tight : g, from0, cells[m], outdoor)) {
+        end = m
         break
       }
-    out.push(cells[far])
-    from0 = cells[far]
-    k = far + 1
+    out.push(cells[end])
+    from0 = cells[end]
+    k = end + 1
   }
   return out
 }

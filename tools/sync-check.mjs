@@ -16,6 +16,13 @@ const errors = []
 /** New device: a separate browser context (its own local storage) */
 const device = async () => {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 820 }, locale: 'en-US' })
+  // Remembers the last notice: it stays for 4.5 s, on a busy computer it is gone before the check looks
+  await ctx.addInitScript(() => {
+    new MutationObserver(() => {
+      const text = document.querySelector('[data-toast]')?.textContent
+      if (text) window.__lastNotice = text
+    }).observe(document, { childList: true, subtree: true, characterData: true })
+  })
   const p = await ctx.newPage()
   p.on('pageerror', (e) => errors.push(e.message))
   await p.goto(BASE)
@@ -29,7 +36,7 @@ const remote = (p) => H(p, 'fakeRemote')
 const put = (p, v) => p.evaluate((v) => window.__homescape.fakeRemote(v), v)
 const sync = (p) => H(p, 'sync')
 const rooms = (p) => p.evaluate(() => window.__homescape.getState().layout.layout.levels[0].rooms.map((r) => r.name))
-const toast = (p) => p.evaluate(() => document.querySelector('[role="status"]')?.textContent ?? '')
+const toast = (p) => p.evaluate(() => window.__lastNotice ?? '')
 const addRoom = (p, name, x) => p.evaluate(([name, x]) => window.__homescape.getState().layout.addRoom({ name, x, z: 40, w: 2, d: 2, floor: 'wood', areaId: null }), [name, x])
 const remoteRooms = (r) => r?.homes?.[0]?.layout?.levels?.[0]?.rooms?.map((x) => x.name) ?? []
 

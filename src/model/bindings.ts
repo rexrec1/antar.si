@@ -1,6 +1,8 @@
+import { ofDomain, sameList } from '@/ha/states'
+import type { Entities, HassEntity } from '@/ha/types'
 import { t } from '@/i18n'
 import { isLightKind } from './catalog'
-import type { Item, ItemKind } from './types'
+import type { Item, ItemKind, Level } from './types'
 
 /*
  * Item ↔ Home Assistant bindings. Items are independent of HA; the user binds as many entities to an item as they like.
@@ -13,6 +15,35 @@ export function bindingsOf(item: Item): string[] {
   if (item.entityId) out.push(item.entityId)
   for (const id of item.extras ?? []) if (!out.includes(id)) out.push(id)
   return out
+}
+
+type States = readonly (HassEntity | undefined)[]
+const NONE: States = []
+const known = new WeakMap<Level | Level[], { ids: string[]; of: Entities; states: States; things: States }>()
+/** What a sensor counts or measures; words, "unavailable" and the like are no measure */
+const isMeasure = (e: HassEntity | undefined) => Boolean(e?.entity_id.startsWith('sensor.') && e.state !== '' && Number.isFinite(Number(e.state)))
+
+function boundOf(entities: Entities, plan: Level | Level[]) {
+  const had = known.get(plan)
+  if (had?.of === entities) return had
+  const ids = had?.ids ?? [...new Set((Array.isArray(plan) ? plan : [plan]).flatMap((l) => l.items.flatMap(bindingsOf)))]
+  const all = ids.map((id) => entities[id])
+  const states = had && sameList(had.states, all) ? had.states : all
+  const some = had && states === had.states ? had.things : states.map((e) => (isMeasure(e) ? undefined : e))
+  const now = { ids, of: entities, states, things: had && sameList(had.things, some) ? had.things : some }
+  known.set(plan, now)
+  return now
+}
+/** The states of everything bound to an item of a floor or of the whole plan: the same list as long as none of them changes (ha/states.ts) */
+export const boundStates = (entities: Entities, plan: Level | Level[] | null | undefined): States => (plan ? boundOf(entities, plan).states : NONE)
+/** The same without what sensors measure: a plug that tells its watts every second moves nothing in the home */
+export const boundThings = (entities: Entities, plan: Level | Level[] | null | undefined): States => (plan ? boundOf(entities, plan).things : NONE)
+
+/** The alarm of the home: the panel an item of the plan stands for, else the first of Home Assistant (a system with areas has several) */
+export function homeAlarm(entities: Entities, levels: Level[] = []): HassEntity | undefined {
+  const panels = ofDomain(entities, 'alarm_control_panel')
+  if (panels.length > 1) for (const l of levels) for (const it of l.items) for (const id of bindingsOf(it)) if (id.startsWith('alarm_control_panel.') && entities[id]) return entities[id]
+  return panels[0]
 }
 
 export const isBound = (item: Item) => Boolean(item.entityId) || (item.extras?.length ?? 0) > 0
@@ -33,6 +64,9 @@ const PRIMARY: Partial<Record<ItemKind, string[]>> = {
   // The boiler's actual device is a climate (heating) or water heater entity; a plug goes to the extras
   boiler: ['climate', 'water_heater'],
   car: ['device_tracker', 'person'],
+  // The lamp, not the camera between its heads or the motion sensor that turns it on
+  floodlight: ['light', 'switch'],
+  nightLight: ['light', 'switch'],
   plant: ['plant'],
   hangingPlant: ['plant'],
   deskPlant: ['plant'],
@@ -119,7 +153,7 @@ export function ledTag(item: Item, id: string): string | null {
 }
 
 /** Switch recognized as a headboard light from its entity id (an LED driven by a plug or a relay). Keywords are data. */
-export const HEADBOARD = /basl|headboard|led|lamba|isik|light|kopfteil|cabecero|cabeceira|tete_de_lit|testiera|hoofdbord|zaglowek|licht|luz|lumiere|luce|lamp/i
+export const HEADBOARD = /basl|headboard|vzglavj|[._]luc|led|lamba|isik|light|kopfteil|cabecero|cabeceira|tete_de_lit|testiera|hoofdbord|zaglowek|licht|luz|lumiere|luce|lamp/i
 
 /** Binding that drives the headboard light: a light first, else a switch whose name looks like a headboard light. */
 export function headboardSource(item: Item): string | undefined {
@@ -170,6 +204,9 @@ export function socketLabel(item: Item, id: string): string | null {
   return i < socketCount(item) ? t('Outlet {n}', { n: i + 1 }) : t('No outlet left')
 }
 
+/** What only looks or measures is no lamp */
+const SEES = ['camera', 'binary_sensor', 'sensor', 'event']
+
 /** Devices with a lamp of their own beside their main job: the bound light lights it (scene/roomLights.ts > BUILT_IN) */
 const WITH_LAMP: ItemKind[] = ['rangeHood', 'carport', 'stairs']
 /** The light of such an item; light in the stairs often hangs on a relay */
@@ -187,7 +224,11 @@ export function emitsLight(item: Item): boolean {
  * light, counter LED, TV backlight, mirror cabinet and dresser light.
  */
 export function itemLightIds(item: Item): string[] {
-  if (isLightKind(item.kind)) return item.entityId ? [item.entityId] : []
+  if (isLightKind(item.kind)) {
+    // A floodlight can stand for its camera, a night light for its motion sensor: the light or the relay beside it is the lamp
+    const id = SEES.includes(domain(item.entityId ?? '')) ? bindingsOf(item).find((x) => ['light', 'switch'].includes(domain(x))) : item.entityId
+    return id ? [id] : []
+  }
   const led = ledOf(item)
   if (item.kind === 'bed' || item.kind === 'tv' || item.kind === 'kitchenCounter' || item.kind === 'diffuser' || item.kind === 'ceilingFan') {
     const id = led === 'none' ? undefined : ledSource(item)

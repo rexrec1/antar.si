@@ -2,13 +2,19 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { labelYOf } from '@/model/catalog'
-import { labelPoint, rectBounds, roomArea } from '@/model/geometry'
+import { isOutdoor, labelPoint, rectBounds, roomArea } from '@/model/geometry'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { dropFloors } from '@/model/apartment'
 import { presetRects, usePlacement } from '@/model/placement'
-import type { Room } from '@/model/types'
+import type { Layout, Room } from '@/model/types'
+import { useView } from './camera'
+import { houseClosed } from './enterRoom'
 import { DEFAULT_Y } from './kit/registry'
 import { labelEntries, labelSize } from './labels'
+
+/** The closed house: with several floors the names of the open one's rooms would stand on another floor's windows; while its exterior is being chosen they are in the way */
+const underRoof = (layout: Layout | null) =>
+  houseClosed() && (useView.getState().exterior || (layout?.levels.filter((l) => (l.elevation ?? 0) >= 0 && l.rooms.some((r) => !isOutdoor(r))).length ?? 0) > 1)
 
 /**
  * Label id → 3D point; read from the current plan every frame (the label follows a moved room or item). On a flat's street
@@ -35,7 +41,7 @@ function anchorFor(id: string, out: THREE.Vector3) {
   if (!level) return false
   if (id.startsWith('room-')) {
     const r = level.rooms.find((x) => `room-${x.id}` === id)
-    if (!r) return false
+    if (!r || (!isOutdoor(r) && underRoof(s.layout))) return false
     const lp = labelPoint(r)
     out.set(lp.x, 0.15 - drop(r), lp.z)
     return true

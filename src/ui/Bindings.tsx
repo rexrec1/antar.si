@@ -1,7 +1,10 @@
 import { Check, ChevronDown, Plus, Search, Star, TriangleAlert, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { deviceClass, domainOf, friendlyName, isActive, isReading, isUnavailable, roleLabel, stateLabel } from '@/ha/derive'
+import { together } from '@/ha/names'
 import { needsHold } from '@/ha/guard'
+import { isSettable } from '@/ha/helpers'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { troubleOf } from '@/model/attention'
@@ -15,6 +18,7 @@ import { currentLang, formatNumber, lower, t } from '@/i18n'
 import { EntityControls } from './Controls'
 import { hasHistory, HistoryChart } from './HistoryChart'
 import { tick } from './haptics'
+import { nameBeside } from './shortName'
 import { Switch } from './Switch'
 import { tintIn } from './tints'
 
@@ -126,11 +130,11 @@ function BoundRow({ item, id, main, e }: { item: Item; id: string; main: boolean
         </span>
       </span>
       {!main && (
-        <button type="button" onClick={() => L.makeMain(item.id, id)} className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-sun" title={t('Make main: this entity drives the 3D view')}>
+        <button type="button" onClick={() => L.makeMain(item.id, id)} className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 pointer-coarse:size-11 hover:text-sun" title={t('Make main: this entity drives the 3D view')}>
           <Star size={14} />
         </button>
       )}
-      <button type="button" onClick={() => L.unbind(item.id, id)} className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-miss" title={t('Remove binding')}>
+      <button type="button" onClick={() => L.unbind(item.id, id)} className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 pointer-coarse:size-11 hover:text-miss" title={t('Remove binding')}>
         <X size={14} />
       </button>
     </div>
@@ -139,8 +143,7 @@ function BoundRow({ item, id, main, e }: { item: Item; id: string; main: boolean
 
 function EntityPicker({ item, room, onClose }: { item: Item; room?: Room; onClose: () => void }) {
   const entities = useHa((s) => s.entities)
-  const entityArea = useHa((s) => s.registry?.entityArea)
-  const entityDevice = useHa((s) => s.registry?.entityDevice)
+  const registry = useHa((s) => s.registry)
   const items = useLayout((s) => activeLevel(s)?.items)
   const [q, setQ] = useState('')
   const bound = bindingsOf(item)
@@ -156,11 +159,11 @@ function EntityPicker({ item, room, onClose }: { item: Item; room?: Room; onClos
   }, [items, item.id])
 
   const scored = useMemo(() => {
-    const devices = new Set(bindingsOf(item).flatMap((id) => entityDevice?.[id] ?? []))
+    const mine = bindingsOf(item)
     return Object.values(entities)
-      .map((e) => ({ e, s: suggestScore(item.kind, e, room?.areaId, entityArea ?? {}, devices.has(entityDevice?.[e.entity_id] ?? '')) }))
+      .map((e) => ({ e, s: suggestScore(item.kind, e, room?.areaId, registry?.entityArea ?? {}, mine.some((id) => together(registry, id, e.entity_id))) }))
       .sort((a, b) => b.s - a.s || friendlyName(a.e).localeCompare(friendlyName(b.e), currentLang()))
-  }, [entities, entityArea, entityDevice, item, room?.areaId])
+  }, [entities, registry, item, room?.areaId])
   const hasSuggestions = scored.some((x) => x.s > 0)
   const [all, setAll] = useState(!hasSuggestions)
 
@@ -258,22 +261,22 @@ export function BindingEditor({ item, room }: { item: Item; room?: Room }) {
 /* ---------- View: extra entities ---------- */
 
 /** tag: a short item specific label (the socket number on a power strip). */
-function ExtraRow({ e, item, tag }: { e: HassEntity; item: Item; tag?: string | null }) {
+function ExtraRow({ e, item, name, tag }: { e: HassEntity; item: Item; name: string; tag?: string | null }) {
   const [open, setOpen] = useState(false)
   const on = isActive(e)
   return (
-    <div className="rounded-[20px] bg-surface-2">
+    <div className="rounded-[20px] bg-surface-2" data-extra={e.entity_id}>
       <div className="flex min-h-14 items-center gap-2 py-1.5 pl-3.5 pr-3">
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-w-0 flex-1 touch-manipulation items-center gap-2 text-left">
           <span className="min-w-0 flex-1 leading-tight">
-            <span className="block truncate text-[13.5px] font-semibold">{friendlyName(e)}</span>
+            <span className="block truncate text-[13.5px] font-semibold">{name}</span>
             <span className="block truncate text-[12.5px] text-ink-3">{[tag, roleLabel(e), stateLabel(e)].filter(Boolean).join(' · ')}</span>
           </span>
           <ChevronDown size={17} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
         {canToggle(e) &&
           // What a stray touch must not do (a lock, the garage) is held in the opened row
-          !needsHold(e) &&
+          !needsHold(e, item.kind) &&
           (MOMENTARY.includes(domainOf(e.entity_id)) ? (
             <button type="button" onClick={() => (tick(), void toggle(e))} className="h-10 touch-manipulation rounded-full bg-surface px-4 text-[13px] font-semibold active:bg-brand active:text-on-brand" title={t('Run')}>
               {t('Run')}
@@ -293,15 +296,15 @@ function ExtraRow({ e, item, tag }: { e: HassEntity; item: Item; tag?: string | 
 
 /** Bound entities other than the main one: readings as tiles, controllable ones as expandable rows. */
 export function BindingSummary({ item }: { item: Item }) {
-  const entities = useHa((s) => s.entities)
+  const extras = useHa(useShallow((s) => bindingsOf(item).flatMap((id) => (id !== item.entityId && s.entities[id]) || [])))
+  const main = useHa((s) => (item.entityId ? s.entities[item.entityId] : undefined))
   const [shown, setShown] = useState<string | null>(null)
-  const extras = bindingsOf(item)
-    .filter((id) => id !== item.entityId)
-    .map((id) => entities[id])
-    .filter((e): e is HassEntity => Boolean(e))
   if (!extras.length) return null
-  const readings = extras.filter(isReading)
-  const actions = extras.filter((e) => !isReading(e))
+  const names = [itemName(item, main), ...(main ? [friendlyName(main)] : [])]
+  // The program or the spin speed of a machine reads like a sensor, but it can be set
+  const usable = (e: HassEntity) => !isReading(e) || isSettable(e)
+  const readings = extras.filter((e) => !usable(e))
+  const actions = extras.filter(usable)
   const past = readings.find((e) => e.entity_id === shown)
   return (
     <div className="grid gap-2">
@@ -331,7 +334,7 @@ export function BindingSummary({ item }: { item: Item }) {
         </div>
       )}
       {actions.map((e) => (
-        <ExtraRow key={e.entity_id} e={e} item={item} tag={socketLabel(item, e.entity_id) ?? ledTag(item, e.entity_id)} />
+        <ExtraRow key={e.entity_id} e={e} item={item} name={nameBeside(friendlyName(e), ...names)} tag={socketLabel(item, e.entity_id) ?? ledTag(item, e.entity_id)} />
       ))}
     </div>
   )

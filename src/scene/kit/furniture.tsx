@@ -10,13 +10,14 @@ import { islandParts, SINK_W, SLOT_W } from '@/model/counter'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { isSectional, sectionalArm, SOFA_D, sofaSeats } from '@/model/sofa'
 import { markShadows } from '../frame'
+import { KEPT } from '../graphicsLoss'
 import { Glow, Mist, StripGlow, useEased, useLitMaterial, Wash } from './effects'
 import { BOOK_COLORS, C, shadeOf } from './palette'
 import { bladeLeaves, leafCloud, Leaves } from './foliage'
 import { Ball, Box, Cyl, mat, rng } from './primitives'
 import { rugTexture } from './textures'
 import { Vessel } from './vessel'
-import { contactOpen, gainOf, type Visual } from './visual'
+import { contactOpen, DONE_LIGHT, gainOf, type Visual, working } from './visual'
 
 /*
  * Furniture: not bound to HA, makes the home recognizable. Dimensions match the footprints in the catalog.
@@ -406,7 +407,7 @@ function doormatTexture(kind: string, color: string, w: number, d: number) {
   const c = document.createElement('canvas')
   c.width = Math.max(32, Math.round(w * P))
   c.height = Math.max(32, Math.round(d * P))
-  const g = c.getContext('2d')!
+  const g = c.getContext('2d', KEPT)!
   const W = c.width
   const H = c.height
   let k = 11
@@ -947,7 +948,7 @@ export function KitchenCounter({ v }: { v: Visual }) {
  * Kitchen island: base cabinets along the front (+z, 0.6 m deep), worktop over the whole depth (v.opts.len2) so the part
  * behind the cabinets is a seating overhang for bar stools, closed back panel and worktop-colored end panels. Optional
  * built-in sink (v.opts.sink) and integrated dishwasher (v.opts.dishwasher) placed by model/counter.ts > islandParts; the
- * dishwasher's light shows while the bound plug or sensor is on.
+ * dishwasher's light shows while it works, and in green when it has finished.
  */
 export function KitchenIsland({ v }: { v: Visual }) {
   const L = v.opts.len ?? CATALOG.kitchenIsland.size[0]
@@ -959,7 +960,10 @@ export function KitchenIsland({ v }: { v: Visual }) {
   const zc = D / 2 - CD / 2
   const front = zc + CD / 2 + 0.009
   const over = D - CD
-  const led = useLitMaterial('#9aa0b8', v.on, C.cool, 1, 2.2)
+  const on = working(v)
+  const ready = Boolean(v.done) && !on
+  const light = ready ? DONE_LIGHT : C.cool
+  const led = useLitMaterial('#9aa0b8', on || ready, light, 1, 2.2)
   // Door fronts fill the run, skipping the dishwasher slot; doors about 0.5 m wide
   const spans: [number, number][] = dish == null ? [[-L / 2, L / 2]] : [[-L / 2, dish - SLOT_W / 2], [dish + SLOT_W / 2, L / 2]]
   const doors = spans.flatMap(([a, b]) => {
@@ -980,7 +984,7 @@ export function KitchenIsland({ v }: { v: Visual }) {
         <group position={[dish, 0, front]}>
           <Box size={[SLOT_W - 0.006, 0.74, 0.018]} position={[0, 0.46, 0]} color={body} shadow={false} />
           <Box size={[0.18, 0.01, 0.006]} position={[0.14, 0.8, 0.011]} material={led} shadow={false} />
-          {v.on && <Glow position={[0, 0.05, 0.15]} color={C.cool} opacity={v.night ? 0.5 : 0.2} size={0.7} />}
+          {(on || ready) && <Glow position={[0, 0.05, 0.15]} color={light} opacity={v.night ? 0.5 : 0.2} size={0.7} />}
         </group>
       )}
       {/* Worktop: the cabinet part (with the sink) and the overhang behind it */}

@@ -14,6 +14,7 @@ import { useHouseLook } from '@/ui/useHouseLook'
 import { cameraApi, roofView, useView } from './camera'
 import { addWhole } from './cameraFeed'
 import { enterRoom, houseClosed } from './enterRoom'
+import { moveLid } from './floors'
 import { markShadows } from './frame'
 import { Mist, useAmbient } from './kit/effects'
 import { newSolarMaterial } from './kit/solar'
@@ -29,7 +30,10 @@ import { weatherLight } from './weatherState'
  *   comes closer than the size of the home), focusing a room, selecting something, in edit mode and in the plan view, the
  *   roof lifts and fades (like the lid of a dollhouse) and comes down when zooming out. Exposed roofs of the floors below
  *   the active floor (a single storey garage next to a two storey home) follow the same rule.
- * - Always: the roof of the active floor is always shown too. Off: no roof.
+ *   From afar the house is complete, whichever floor is open: the floors above the open one belong to the lid. They fly off
+ *   upwards with their roofs (floors.ts > moveLid) and land again, so the way back is a finished house.
+ * - Always: the closed house from every distance in view mode. Off: no roof.
+ * - In edit mode the house closes while its exterior is being chosen (Inspector > HouseExterior).
  * Solar panels (Layout.look.solar, scene/roofSolar.ts) belong to the roof: they lift and fade with it, and shine while Home
  * Assistant's solar sensors say they produce.
  * In first person walk mode all floors and their roofs are drawn (the ceiling covers from inside).
@@ -85,6 +89,9 @@ function whiten(entries: Entry[], snow: number) {
 }
 
 const ease = (x: number) => x * x * (3 - 2 * x)
+/** How far the floors above the open one are lifted: they leave the picture, seen from a camera d meters away */
+const riseOf = (a: number, d: number) => (1 - a) ** 2 * (4 + 0.45 * d)
+const still = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
 const fade = (en: Entry, opacity: number) => {
   for (const { m } of en.all) m.opacity = opacity
 }
@@ -180,6 +187,7 @@ export function Roofs() {
   const plan = useView((s) => s.plan)
   const fps = useView((s) => s.fps)
   const lower = useView((s) => s.lowerFloors)
+  const exterior = useView((s) => s.exterior)
   const focus = useView((s) => s.focus)
   // A flat (apartment mode) has no roof: the roofs stay lifted and hidden, the walls are never "covered"
   const flat = useLayout((s) => isApartment(s.layout))
@@ -188,19 +196,20 @@ export function Roofs() {
   const [over, setOver] = useState(false)
   useCursor(over)
   const groups = useRef(new Map<string, THREE.Group>())
-  const alpha = useRef(new Map<string, number>())
+  /** How far the lid is down (null: not known yet, it starts where it belongs) */
+  const lid = useRef<number | null>(null)
   const near = useRef(false)
   const snowShown = useRef<{ entries: Entry[]; snow: number } | null>(null)
 
   // A camera in the home sees the house with its roof on, also while it is lifted here (scene/CameraFeeds.tsx)
-  const hidden = flat || pref === 'off'
+  const hidden = flat || (pref === 'off' && !exterior)
   useEffect(
     () =>
       addWhole(() => {
         const undo: (() => void)[] = []
         for (const en of entries) {
           const g = groups.current.get(en.id)
-          if (!g || hidden || en.elevation > e0) continue
+          if (!g || hidden || e0 < 0) continue
           const was = { visible: g.visible, y: g.position.y, opacity: en.top.opacity }
           g.visible = true
           g.position.y = (en.elevation - e0) * FLOOR_H
@@ -226,30 +235,38 @@ export function Roofs() {
     const limit = Math.max(12, diag)
     const d = cameraApi.distance() ?? Infinity
     near.current = near.current ? d < limit * 1.15 : d < limit
+    // Closed: in the walk; in view mode when set so, else from afar (threshold: the home's diagonal; 15% hysteresis on the
+    // way back, so it does not flicker); in edit mode while the exterior is being chosen. Not above an open basement: the
+    // ground lies over it
+    const far = pref === 'on' || (pref === 'auto' && !plan && focus.kind === 'house' && !selected && !near.current)
+    const want = !flat && entries.length > 0 && (fps || (e0 >= 0 && (mode === 'view' ? far : exterior && !plan)))
+    if (useView.getState().closed !== want) useView.setState({ closed: want })
+    const tall = !fps && entries.some((en) => en.elevation > e0)
+    const a0 = lid.current
+    const goal = want ? 1 : 0
+    // At once on the first frame and for people who asked for less motion
+    const a = a0 == null || (a0 !== goal && still()) ? goal : Math.max(0, Math.min(1, a0 + (want ? 1 : -1) * dt * (tall ? 1.8 : 2.5)))
+    if (a0 !== a) changing = true
+    lid.current = a
+    roofView.lid = a
+    if (useView.getState().lidGone !== (a === 0)) useView.setState({ lidGone: a === 0 })
+    const rise = !tall || a <= 0 || a >= 1 ? 0 : riseOf(a, Math.min(d, 90))
+    moveLid(a, rise)
     for (const en of entries) {
       const g = groups.current.get(en.id)
       if (!g) continue
+      const above = en.elevation > e0
       // Whether this floor is drawn (same rule as Scene > Levels)
-      const drawn = fps || en.elevation === e0 || (lower && en.elevation < e0)
-      let want = false
-      if (pref !== 'off' && drawn && !flat) {
-        // Exposed roofs of lower floors (garage) follow the same rule: they lift when zooming in
-        if (fps || pref === 'on') want = true
-        // Lifts when zooming in (threshold: the home's diagonal; 15% hysteresis on the way back, so it does not flicker)
-        else if (mode === 'view' && !plan && focus.kind === 'house' && !selected) want = !near.current
-      }
-      const a0 = alpha.current.get(en.id)
-      const a = a0 == null ? (want ? 1 : 0) : Math.max(0, Math.min(1, a0 + (want ? 1 : -1) * dt * 2.5))
-      alpha.current.set(en.id, a)
-      roofView.alpha[en.id] = a
-      if (a0 !== a) changing = true
-      g.visible = a > 0.01
-      g.position.y = (en.elevation - e0) * FLOOR_H + (1 - ease(a)) * 2.5
-      fade(en, ease(a))
-      if (en.elevation === e0 && a > 0.5) covered = true
-      // The eaves shade the top of the walls
-      if (en.elevation === e0) setEaves(style === 'concrete' ? 0 : ease(a))
+      const k = fps || en.elevation === e0 || above || lower ? a : 0
+      roofView.alpha[en.id] = k
+      g.visible = k > 0.01
+      // Roofs of the open floor and the ones below fade as they lift; those above fly off with their floor
+      g.position.y = (en.elevation - e0) * FLOOR_H + (above && !fps ? rise : (1 - ease(k)) * 2.5)
+      fade(en, above && !fps ? 1 : ease(k))
+      if (k > 0.5) covered = true
     }
+    // The eaves shade the top of the walls below them: those of the top floor
+    setEaves(style === 'concrete' ? 0 : ease(a), (Math.max(e0, ...entries.map((en) => en.elevation)) - e0) * FLOOR_H + 1)
     const snow = Math.round(weatherLight.snow * 200) / 200
     if (snowShown.current?.entries !== entries || snowShown.current.snow !== snow) {
       snowShown.current = { entries, snow }

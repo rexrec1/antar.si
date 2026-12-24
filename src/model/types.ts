@@ -50,6 +50,8 @@ export interface Room extends Rect {
    * listed in both is open.
    */
   half?: string[]
+  /** Color of its walls inside, #rrggbb (houseLook.ts > WALL_COLORS); white when not given */
+  paint?: string
 }
 
 export type ItemKind =
@@ -531,7 +533,7 @@ export interface HouseLook {
   solar?: 'none' | 'sun' | 'all'
 }
 
-/** Gender of a household member: picks their look (hair, clothes) in scene/humanModel.ts > residentLooks */
+/** Gender of a household member: picks their look (hair, clothes) in scene/humanLook.ts > residentLooks, together with their age */
 export type Gender = 'female' | 'male'
 
 /** A person living in the home (Layout.household) */
@@ -539,6 +541,8 @@ export interface Resident {
   id: string
   name: string
   gender: Gender
+  /** A teenager: a little smaller and younger than a woman or a man; grown up when not set */
+  age?: 'teen'
   /** Id of the bed (a `bed` item on any floor) they sleep in; any free bed when not set or when that bed is gone */
   bed?: string
   /** Their person entity in Home Assistant (person.*): they are drawn only while it says they are home */

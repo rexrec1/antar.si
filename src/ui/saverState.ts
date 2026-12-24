@@ -28,10 +28,10 @@ export const useSaver = create<SaverState>()((set, get) => ({
   },
 }))
 
-/** Whether the 3D home rests: an opaque clock covers it (scene/Scene.tsx). Only once the clock has faded in. */
+/** Whether the 3D home rests: an opaque clock or photos cover it (scene/Scene.tsx). Only once the clock has faded in. */
 export function useResting() {
   const want = useSaver((s) => s.on && !s.leaving)
-  const clock = useTablet((s) => s.look === 'clock')
+  const clock = useTablet((s) => s.look !== 'home')
   const [covered, setCovered] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setCovered(want), want ? 900 : 0)

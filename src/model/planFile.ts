@@ -79,6 +79,8 @@ const optText = (v: unknown) => v === undefined || typeof v === 'string'
 const texts = (v: unknown) => v === undefined || (Array.isArray(v) && v.every((s) => typeof s === 'string'))
 const has = (rec: object, key: unknown) => typeof key === 'string' && Object.hasOwn(rec, key)
 
+const optColor = (v: unknown) => v === undefined || (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v))
+
 const rect = (r: unknown) => isObj(r) && num(r.x) && num(r.z) && num(r.w) && num(r.d) && r.w > 0 && r.d > 0
 
 function room(r: unknown) {
@@ -92,7 +94,8 @@ function room(r: unknown) {
     (o.areaId == null || typeof o.areaId === 'string') &&
     (o.parts === undefined || (Array.isArray(o.parts) && o.parts.every(rect))) &&
     texts(o.open) &&
-    texts(o.half)
+    texts(o.half) &&
+    optColor(o.paint)
   )
 }
 
@@ -112,17 +115,16 @@ function dashboard(d: unknown) {
 }
 
 const GENDERS: Record<Gender, true> = { female: true, male: true }
-/** Layout.household: people with an id, a name, a known gender and optionally a bed id and a person entity; removed person entities */
+/** Layout.household: people with an id, a name, a known gender and optionally an age, a bed id and a person entity; removed person entities */
 function household(h: unknown) {
   if (h == null) return true
   if (!isObj(h) || !Array.isArray(h.people) || !texts(h.ignored)) return false
-  return h.people.every((p) => isObj(p) && typeof p.id === 'string' && typeof p.name === 'string' && has(GENDERS, p.gender) && optText(p.bed) && optText(p.entity))
+  return h.people.every((p) => isObj(p) && typeof p.id === 'string' && typeof p.name === 'string' && has(GENDERS, p.gender) && optText(p.age) && optText(p.bed) && optText(p.entity))
 }
 
 const ROOFS: Record<RoofStyle, true> = { tile: true, metal: true, concrete: true }
 const SOLAR: Record<NonNullable<HouseLook['solar']>, true> = { none: true, sun: true, all: true }
 const ACCENTS: Record<NonNullable<HouseLook['accent']>, true> = { none: true, wood: true, stone: true, panel: true }
-const optColor = (v: unknown) => v === undefined || (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v))
 /** Layout.look: known roof style and cladding, colors as #rrggbb */
 const look = (l: unknown) => l == null || (isObj(l) && (l.roof === undefined || has(ROOFS, l.roof)) && (l.accent === undefined || has(ACCENTS, l.accent)) && (l.solar === undefined || has(SOLAR, l.solar)) && optColor(l.roofColor) && optColor(l.facade))
 
@@ -132,7 +134,7 @@ export function isPlan(v: unknown): v is Layout {
   return dashboard(v.dashboard) && optNum(v.up) && (v.apartment == null || (isObj(v.apartment) && num(v.apartment.floor))) && household(v.household) && look(v.look)
 }
 
-/** A plan from a newer Homescape: a higher Layout version */
+/** A plan from a newer Moj dom 3D: a higher Layout version */
 const newerPlan = (v: unknown) => isObj(v) && typeof v.version === 'number' && v.version > 1
 
 /** Reads parsed JSON from a plan file. Checks the format first, so a file from a newer version says so. */

@@ -94,7 +94,7 @@ export function SoundButton() {
           setOpen((o) => !o)
         }}
         aria-expanded={open}
-        className={`grid size-10 touch-manipulation place-items-center rounded-full transition-colors hover:bg-surface-2 hover:text-ink ${on ? 'text-ink-2' : 'text-ink-3'}`}
+        className={`reach grid size-10 touch-manipulation place-items-center rounded-full transition-colors hover:bg-surface-2 hover:text-ink ${on ? 'text-ink-2' : 'text-ink-3'}`}
         title={on ? t('Sound on: levels and channels') : t('Sound off')}
       >
         <SoundIcon />

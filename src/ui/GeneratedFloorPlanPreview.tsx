@@ -117,7 +117,7 @@ export function GeneratedFloorPlanPreview({ plan, image, wallMask, preview, sele
   }, [onClose])
 
   return (
-        <section ref={surface} tabIndex={-1} style={{ outline: 'none' }} data-night={night} className="pointer-events-auto fixed bottom-0 left-0 top-16 z-[26] flex flex-col bg-ground/98 text-ink lg:right-(--panel)" aria-label={t('Generated room geometry preview')}>
+        <section ref={surface} tabIndex={-1} style={{ outline: 'none' }} data-night={night} className="pointer-events-auto fixed bottom-0 left-0 top-16 z-[26] flex flex-col bg-ground/98 text-ink wide:right-(--panel)" aria-label={t('Generated room geometry preview')}>
           <header className="flex flex-wrap items-center gap-2 border-b border-line bg-card px-4 py-3 shadow">
             <strong className="text-sm">{t('Preview 3D floor plan')}</strong>
             <div className="ml-auto flex rounded-lg border border-line bg-surface p-1" aria-label={t('Preview layers')}>

@@ -6,12 +6,12 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { deviceClass, domainOf, isActive, lightColor, lightLevel, num } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
 import { GARAGE_DOOR, gardenLightDimensions, gardenLightScale } from '@/model/catalog'
-import { APERTURE_INSET, WALL_CUT_H, WALL_H, WALL_INNER_H, WALL_T } from '@/model/geometry'
+import { APERTURE_INSET, WALL_H, WALL_INNER_H, WALL_T } from '@/model/geometry'
 import { U_FLIGHT, U_GAP, U_LANDING, U_SIZE, wallSides } from '@/model/stairs'
-import { roofView, useView } from '../camera'
+import { useView } from '../camera'
 import { markShadows } from '../frame'
 import { charges, entitiesOf, useMotor } from './common'
-import { Glow, Mist, Spin, useAmbient, useEased, useLitMaterial, useWaterClock, useWhole } from './effects'
+import { Glow, LightBeam, Mist, Shine, Spin, useAmbient, useEased, useLitMaterial, useWaterClock } from './effects'
 import { C, shadeOf } from './palette'
 import { FenceHedge } from './plants'
 import { Ball, Box, Cyl, mat, rng } from './primitives'
@@ -19,6 +19,7 @@ import { panelGeometry, solarMaterial } from './solar'
 import { pane, waterMaterial } from './surface'
 import { glowTexture, pegboardTexture, pixelTexture, rgb01, washTexture, woodGrainTexture } from './textures'
 import { gainOf, type Visual } from './visual'
+import { useWallHeight } from './wallHeight'
 
 /*
  * Garden, balcony, garage and building items (plants are in plants.tsx, cars in car.tsx): garden lamp, string lights,
@@ -185,9 +186,6 @@ const AID = { userData: { selectionAid: true }, raycast: () => null } as const
 
 /* ---------- garden lamp ---------- */
 
-/** Light beam: full at the cone's tip (uv v = 1), fading towards its wide mouth (built once). */
-const beamTexture = () => pixelTexture('beam', 4, 64, (_u, v) => [1, 1, 1, Math.pow(v, 1.6)])
-
 /** Solar panel on top of a garden light: a dark frame with 3 × 3 cells. */
 function GardenSolarPanel({ width }: { width: number }) {
   return (
@@ -233,12 +231,6 @@ function GardenLightModel({ v }: P) {
   const body = v.unavailable ? DIM : (v.opts.body ?? '#2c3140')
   const lamp = useLitMaterial('#eef0f6', v.on, v.color, v.level, 1.8)
   const halo = v.on && v.night ? Math.min(0.9, 0.35 + 0.5 * v.level) : 0
-  const beam = useMemo(
-    // The beam fades from tip to mouth (no hard edge); very faint by day
-    () => new THREE.MeshBasicMaterial({ map: beamTexture(), color: v.color, transparent: true, opacity: 0.12 * v.level * (v.night ? 1 : 0.25), depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
-    [v.color, v.level, v.night],
-  )
-  useEffect(() => () => beam.dispose(), [beam])
   if (kind === 'mushroom')
     return (
       <group>
@@ -307,11 +299,7 @@ function GardenLightModel({ v }: P) {
         <group position={[0, 0.06, 0]} rotation-x={((v.opts.tilt ?? 20) * Math.PI) / 180}>
           <Cyl r={0.032} rTop={0.038} h={0.08} position={[0, 0.045, 0]} color={body} segments={16} />
           <Cyl r={0.032} h={0.006} position={[0, 0.087, 0]} material={lamp} segments={16} shadow={false} />
-          {v.on && (
-            <mesh position={[0, 0.09 + 0.45, 0]} rotation-x={Math.PI} material={beam} renderOrder={9} {...AID}>
-              <coneGeometry args={[0.28, 0.9, 20, 1, true]} />
-            </mesh>
-          )}
+          {v.on && <LightBeam position={[0, 0.09, 0]} r={0.3} h={1} color={v.color} strength={0.3 * v.level * (v.night ? 1 : 0.25)} up />}
         </group>
         <Glow position={[0, 0.15, 0.03]} color={v.color} opacity={halo} size={0.6} />
       </group>
@@ -746,7 +734,7 @@ function poolLadderGeometry() {
  * surface: ~15 cm stone coping (top at ~5 cm), the water (kit/surface.ts > waterMaterial: tiles and a web of light seen
  * through waves) and a ladder on top. While the pump runs (main entity a switch that is on, or an extra switch that is on)
  * the water moves. With a light bound (main entity a light that is on, or an extra light that is on) the water glows in that
- * light's color; a halo above it at night.
+ * light's color, with a shine on it at night.
  */
 export function Pool({ v }: P) {
   const w = Math.max(1, v.opts.len ?? 4)
@@ -767,7 +755,7 @@ export function Pool({ v }: P) {
         <planeGeometry args={[iw, id]} />
       </mesh>
       <M g={poolLadderGeometry()} m={mat(C.steel, { roughness: 0.25, metalness: 0.6 })} position={[w / 2 - 0.7, 0, -d / 2 + COPING]} />
-      {light && v.night && <Glow position={[0, 0.25, 0]} color={light.color} opacity={Math.min(0.8, light.level * 0.6)} size={Math.min(iw, id) * 1.6} />}
+      {light && v.night && <Shine position={[0, 0.07, 0]} color={light.color} opacity={Math.min(0.7, light.level * 0.5)} size={[iw * 1.1, id * 1.3]} />}
     </group>
   )
 }
@@ -857,7 +845,7 @@ export function HotTub({ v }: P) {
       <group position={[0, TUB_WATER, 0]}>
         <Mist active={on} y={0.05} color="#ffffff" size={1.7} />
       </group>
-      {light && v.night && <Glow position={[0, 1.0, 0]} color={light.color} opacity={Math.min(0.8, light.level * 0.6)} size={2.2} />}
+      {light && v.night && <Shine position={[0, TUB_WATER + 0.02, 0]} color={light.color} opacity={Math.min(0.7, light.level * 0.5)} size={[1.9, 1.9]} />}
     </group>
   )
 }
@@ -2046,40 +2034,6 @@ function garageState(v: Visual) {
   if (pos != null) return { f: Math.min(1, Math.max(0, pos / 100)), moving }
   if (cover && (cover.state === 'open' || cover.state === 'opening')) return { f: 1, moving }
   return { f: v.on || v.related.some((e) => isContact(e) && isActive(e)) ? 1 : 0, moving }
-}
-
-const _wp = new THREE.Vector3()
-const _wd = new THREE.Vector3()
-
-/** Wall height (same rule as devices.tsx > useWallHeight): low for interior walls and in plan view, cut down on an exterior wall facing the camera. */
-function useWallHeight(ref: React.RefObject<THREE.Group | null>, interior: boolean, full: number, apply: (h: number) => void) {
-  const h = useRef(full)
-  const invalidate = useThree((s) => s.invalidate)
-  const innerFull = useView((s) => s.innerWalls === 'full')
-  useEffect(() => invalidate(), [interior, innerFull, invalidate])
-  useWhole(h, full, apply)
-  useFrame((state, dt) => {
-    const g = ref.current
-    if (!g) return
-    let target = full
-    // Full height in walk mode and while the roof is down (same as RoomMesh > Wall)
-    if (useView.getState().fps || roofView.covered) target = full
-    else if (useView.getState().plan) target = WALL_INNER_H
-    else if (interior) target = innerFull ? full : WALL_INNER_H
-    else {
-      g.getWorldPosition(_wp)
-      g.getWorldDirection(_wd)
-      const dx = state.camera.position.x - _wp.x
-      const dz = state.camera.position.z - _wp.z
-      if ((-_wd.x * dx - _wd.z * dz) / (Math.hypot(dx, dz) || 1) > 0.2) target = WALL_CUT_H
-    }
-    const d = target - h.current
-    if (Math.abs(d) < 0.001) return
-    h.current += d * Math.min(1, dt * 8)
-    apply(h.current)
-    markShadows(1)
-    state.invalidate()
-  })
 }
 
 /**

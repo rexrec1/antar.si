@@ -24,7 +24,7 @@ class Boundary extends Component<BoundaryProps, { error: Error | null }> {
     return { error: error instanceof Error ? error : new Error(String(error)) }
   }
   componentDidCatch(error: unknown, info: ErrorInfo) {
-    console.error('Homescape could not render', error, info.componentStack)
+    console.error('Moj dom 3D could not render', error, info.componentStack)
   }
   retry = () => this.setState({ error: null })
   render() {
@@ -59,8 +59,8 @@ function Screen({ retry, error }: { retry: () => void; error: Error }) {
             <h1 className="text-[16px] font-semibold text-ink">{webgl ? t('3D is not available in this browser') : t('Something went wrong')}</h1>
             <p className="mt-1 text-[13px] leading-snug text-ink-2">
               {webgl
-                ? t('This browser could not start the 3D view (WebGL). Turn on hardware acceleration, update the browser or the Home Assistant app, or open Homescape in another browser.')
-                : t('Homescape could not show this home. Your plan is still saved in this browser: reload the page, or restore an earlier copy from the plan history.')}
+                ? t('This browser could not start the 3D view (WebGL). Turn on hardware acceleration, update the browser or the Home Assistant app, or open Moj dom 3D in another browser.')
+                : t('Moj dom 3D could not show this home. Your plan is still saved in this browser: reload the page, or restore an earlier copy from the plan history.')}
             </p>
           </div>
         </div>

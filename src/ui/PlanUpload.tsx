@@ -72,7 +72,7 @@ export function PlanIntro({ upload }: { upload: PlanUploadState }) {
   const steps = [
     [t('Image'), t('Crop to one floor, turn it upright, and straighten angled photos.')],
     [t('Scale'), t('Measure at least one labeled length. Measuring one in each direction is better.')],
-    [t('Detect'), t('Homescape compares several plan types. Choose the result that fits best.')],
+    [t('Detect'), t('Moj dom 3D compares several plan types. Choose the result that fits best.')],
     [t('Review'), t('Correct walls, doors and windows, name the rooms, then generate the floor.')],
   ]
   return <>

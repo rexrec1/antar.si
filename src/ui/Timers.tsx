@@ -1,9 +1,10 @@
 import { BellRing, Pause, Play, Square, Timer } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { play } from '@/audio/engine'
 import { friendlyName } from '@/ha/derive'
 import { useHa } from '@/ha/store'
-import { pauseTimer, startTimer, stopTimer, useRinging, useTimers } from '@/ha/timers'
+import { isAwaited, pauseTimer, startTimer, stopTimer, useRinging, useTimers } from '@/ha/timers'
 import { spanText, type TimerNow, timerNow } from '@/ha/timerTime'
 import type { HassEntity } from '@/ha/types'
 import { formatNumber, t } from '@/i18n'
@@ -140,14 +141,14 @@ export function TimerControl({ e }: { e: HassEntity }) {
   )
 }
 
-/** Chip over the scene: the time left of the next timer; just the icon while none runs. Hidden without timers. */
+/** Chip over the scene: the time left of the next timer; just the icon while nobody waits for one. Hidden without timers. */
 export function TimerChip() {
   const timers = useTimers()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLButtonElement>(null)
   if (!timers.length) return null
-  const first = timers[0]
-  const on = first.state !== 'idle'
+  const first = timers.find((x) => isAwaited(x.e))
+  const on = Boolean(first)
   return (
     <>
       <button ref={ref} type="button" id="kpi-timer" aria-expanded={open} title={t('Timers')} onClick={() => (tick(), setOpen((o) => !o))} className={`${chipClass} ${on ? '' : '!pr-2'}`}>
@@ -155,7 +156,7 @@ export function TimerChip() {
           <Timer size={18} strokeWidth={2.2} />
         </span>
         <span className="sr-only">{t('Timers')} </span>
-        {on && <span className="text-[15px] font-semibold tabular-nums">{spanText(first.left)}</span>}
+        {first && <span className="text-[15px] font-semibold tabular-nums">{spanText(first.left)}</span>}
       </button>
       {open && (
         <Popover anchor={ref} onClose={() => setOpen(false)} label={t('Timers')} width={360}>
@@ -174,7 +175,7 @@ const LONGEST = 3 * MIN
 /** A timer that ran out: over everything, with the bell, until it is pressed */
 export function TimerDone() {
   const ids = useRinging((s) => s.ids)
-  const entities = useHa((s) => s.entities)
+  const names = useHa(useShallow((s) => ids.map((id) => (s.entities[id] ? friendlyName(s.entities[id]) : t('Timers')))))
   const rings = ids.length > 0
   useEffect(() => {
     if (!rings) return
@@ -193,13 +194,13 @@ export function TimerDone() {
   if (!rings) return null
   return (
     <div className="pointer-events-none fixed inset-x-0 top-0 z-[95] grid justify-items-center gap-2 p-4" role="alert">
-      {ids.map((id) => (
+      {ids.map((id, i) => (
         <div key={id} data-timer-done={id} className="pop-in pointer-events-auto flex w-full max-w-[460px] items-center gap-3 rounded-3xl bg-surface-solid p-3 shadow-(--shadow) ring-1 ring-line">
           <span className="tinted grid size-13 shrink-0 place-items-center rounded-full" style={{ '--tint': 'var(--brand)' } as React.CSSProperties}>
             <BellRing size={24} className="ring-shake" />
           </span>
           <span className="min-w-0 flex-1 leading-tight">
-            <span className="block truncate text-[16px] font-semibold">{entities[id] ? friendlyName(entities[id]) : t('Timers')}</span>
+            <span className="block truncate text-[16px] font-semibold">{names[i]}</span>
             <span className="block text-[13px] text-ink-2">{t('Time is up')}</span>
           </span>
           <button type="button" data-timer-more title={t('One more minute')} onClick={() => (tick(), startTimer(id, MIN), useRinging.getState().stop(id))} className="h-12 shrink-0 touch-manipulation rounded-full bg-surface-2 px-4 text-[14px] font-semibold">

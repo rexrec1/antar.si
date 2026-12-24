@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import * as THREE from 'three'
 import { domainOf, isActive, num } from '@/ha/derive'
+import { keyName } from '@/ha/words'
 import { currentLang } from '@/i18n'
 import { bodyOf, entitiesOf, keep, MONO, openness, planeG, textTexture, tint, useBreath, useEase, useMotor, useNow, useRecent, useScreenOf } from './common'
 import { Glow, useAmbient, useLitMaterial } from './effects'
@@ -133,12 +134,12 @@ export function Intercom({ v }: P) {
 
 /* ---------- parcel box ---------- */
 
-const PARCEL = /package|parcel|occupancy|paket|post|mail/
+const PARCEL = /package|parcel|occupancy|paket|post|mail|\bpos[il]/
 /** Whether something says that a parcel is inside: a presence sensor or a counter above zero */
 const hasParcel = (v: Visual) =>
   entitiesOf(v).some((e) => {
     const d = domainOf(e.entity_id)
-    if (d === 'sensor') return PARCEL.test(e.entity_id) && (num(e.state) ?? 0) > 0
+    if (d === 'sensor') return PARCEL.test(`${keyName(e.entity_id)} ${e.entity_id}`) && (num(e.state) ?? 0) > 0
     return d === 'binary_sensor' && ['occupancy', 'motion', 'presence'].includes(String(e.attributes.device_class ?? '')) && isActive(e)
   })
 

@@ -231,7 +231,7 @@ export function FloorPlanWorkspace({ plan, image, wallMask, rooms, selectedRoom,
     : t('Move with the arrow keys and press Enter to start a line.')
 
   return (
-    <section ref={surface} tabIndex={-1} style={{ outline: 'none' }} data-night={night} className="pointer-events-auto fixed inset-0 z-[25] bg-ground/98 text-ink lg:right-(--panel)" aria-label={t('2D floor plan workspace')} aria-busy={busy}>
+    <section ref={surface} tabIndex={-1} style={{ outline: 'none' }} data-night={night} className="pointer-events-auto fixed inset-0 z-[25] bg-ground/98 text-ink wide:right-(--panel)" aria-label={t('2D floor plan workspace')} aria-busy={busy}>
       <div ref={cover} data-floor-plan-toolbar className="absolute inset-x-3 top-16 z-10 flex items-center gap-1 rounded-2xl border border-line bg-card/95 p-2 shadow-xl backdrop-blur lg:left-5 lg:right-5">
         {/* One row to swipe on narrow screens, so the plan keeps its space */}
         <div ref={tools} data-wheel-row="floor-plan-tools" role="group" aria-label={t('2D floor plan editor')} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] *:shrink-0 lg:flex-wrap lg:overflow-visible">

@@ -1,4 +1,4 @@
-# Homescape on a wall tablet
+# Moj dom 3D on a wall tablet
 
 An Android tablet on the wall can run the whole home: the screen stays on, a clock takes over while nobody touches it, open
 cards close by themselves, and a PIN keeps children and guests out of the settings. All of it is one switch, and every
@@ -8,11 +8,16 @@ part can be changed.
 - [Turning the wall tablet on](#turning-the-wall-tablet-on)
 - [Keeping the screen on](#keeping-the-screen-on)
 - [The clock](#the-clock)
+- [Photos](#photos)
 - [The PIN](#the-pin)
+- [Leaving and good night](#leaving-and-good-night)
 - [What helps in daily use](#what-helps-in-daily-use)
 - [If the tablet is slow](#if-the-tablet-is-slow)
 
-First [install Homescape in Home Assistant](home-assistant.md) and draw your home once on a computer: the plan is stored in
+Any size works. On a tablet of 8 inches or more that hangs on its side, the card of a device or room stands beside the home;
+on an upright one it opens from below, and the home moves up.
+
+First [install Moj dom 3D in Home Assistant](home-assistant.md) and draw your home once on a computer: the plan is stored in
 Home Assistant, so the tablet has it as soon as it signs in with **the same Home Assistant user**. (Another user starts with
 an empty plan. To give the tablet its own user, use **Plan history > Download all homes** and open that file on the tablet in
 **Edit**.)
@@ -21,18 +26,18 @@ an empty plan. To give the tablet its own user, use **Plan history > Download al
 
 | | Good for | Know that |
 | --- | --- | --- |
-| **Home Assistant app** (Play Store) | The simplest way: already signed in, Homescape is in the sidebar | Turn on **Settings > Companion app > Other settings > Keep screen on**, and hide the sidebar in your Home Assistant profile. Assist can be typed to, not spoken to. |
-| **Fully Kiosk Browser** | A tablet that shows nothing else: starts by itself, no bars, wakes when its camera sees motion | Some functions belong to its paid Plus license, among them **Advanced Web Settings > Enable JavaScript Interface**, which lets Homescape dim the real screen at night and use the tablet's own motion detection. |
-| **Chrome** | Trying it out | Choose **Add to Home screen** in the menu: from that icon Homescape opens without the address bar. |
+| **Home Assistant app** (Play Store) | The simplest way: already signed in, Moj dom 3D is in the sidebar | Turn on **Settings > Companion app > Other settings > Keep screen on**, and hide the sidebar in your Home Assistant profile. Assist can be typed to, not spoken to. |
+| **Fully Kiosk Browser** | A tablet that shows nothing else: starts by itself, no bars, wakes when its camera sees motion | Some functions belong to its paid Plus license, among them **Advanced Web Settings > Enable JavaScript Interface**, which lets Moj dom 3D dim the real screen at night and use the tablet's own motion detection. |
+| **Chrome** | Trying it out | Choose **Add to Home screen** in the menu: from that icon Moj dom 3D opens without the address bar. |
 
 Address for Fully Kiosk and Chrome:
 
 - with the files in `/config/www` ([option 2](home-assistant.md#option-2-files-in-configwww-and-a-webpage-dashboard)):
-  `http://homeassistant.local:8123/local/homescape/index.html`. Only Homescape shows, without Home Assistant around it.
-- with the Homescape app ([option 1](home-assistant.md#option-1-app)): open Homescape from Home Assistant's sidebar once and
+  `http://homeassistant.local:8123/local/homescape/index.html`. Only Moj dom 3D shows, without Home Assistant around it.
+- with the Moj dom 3D app ([option 1](home-assistant.md#option-1-app)): open Moj dom 3D from Home Assistant's sidebar once and
   use the address you see then.
 
-The first time, Home Assistant's own login page asks for the user and password; Homescape never sees them.
+The first time, Home Assistant's own login page asks for the user and password; Moj dom 3D never sees them.
 
 ## Turning the wall tablet on
 
@@ -42,8 +47,8 @@ The first time, Home Assistant's own login page asks for the user and password; 
 | --- | --- | --- |
 | Keep the screen on | on | See [below](#keeping-the-screen-on). |
 | Clock while nobody touches it | 5 min | A large clock covers the home. |
-| What it shows | Large clock | Or **Living home**: the camera walks slowly around your home. |
-| Darker at night | on | The clock goes dark after sunset; in Fully Kiosk the screen does too. |
+| What it shows | Large clock | Or **Photos**: [your own pictures](#photos) with a small clock. Or **Living home**: the camera walks slowly around your home. |
+| Darker at night | on | From 23:00 to 7:00, and while the alarm is set to night, the clock is dark; in Fully Kiosk the screen is too. |
 | Wake it by motion | only by a touch | Pick a motion or presence sensor near the tablet: when it sees someone, the home comes back. |
 | Back to the whole home | 2 min | Open cards close and the whole home shows again. |
 | It opens with | 3D home | Or the Dashboard, and on which floor. |
@@ -54,7 +59,7 @@ camera, the clock and the way back wait at least 15 minutes.
 
 ## Keeping the screen on
 
-How it works depends on where Homescape runs; the setting says which of these it is:
+How it works depends on where Moj dom 3D runs; the setting says which of these it is:
 
 - **https address:** the browser is asked to keep the screen on. This is the reliable way.
 - **http address** (usual at home): browsers do not offer that call there, so a tiny silent video plays instead. This works
@@ -79,6 +84,19 @@ It goes away
 - when someone rings the doorbell (the live picture opens),
 - when the alarm goes off or a timer rings.
 
+## Photos
+
+The tablet can be a photo frame while nobody uses it: **What it shows > Photos**. The pictures come from Home Assistant, in
+random order, a new one every 45 seconds. A small clock, the weather and the three most important lines stay on them.
+
+1. In Home Assistant, open **Media** in the sidebar, then **My media**, and add your photos. A folder of its own ("Family")
+   keeps them apart from other files. Albums of photo services you have connected to Home Assistant work too.
+2. In Moj dom 3D, under **What it shows > Photos**, press **Change**, open that folder and press **Show the photos in this
+   folder**. Folders inside it are included.
+
+JPEG, PNG, WebP and AVIF work. Photos an iPhone saves as HEIC cannot be shown by most tablets and are skipped: export them as
+JPEG. When there is no photo to show, the clock takes over.
+
 ## The PIN
 
 With a PIN, editing the plan, the settings, the connection and the homes ask for it. Lights and devices stay free for
@@ -91,24 +109,86 @@ the front door at all, give it a Home Assistant user of its own and leave the lo
 
 If you forget it, clear the site data of the browser: the plan comes back from Home Assistant.
 
+## Leaving and good night
+
+Two buttons in the card of the home (and on the Dashboard) see to the whole home at once. Each opens a window that first
+shows what is still on, open or unlocked:
+
+| | **Leaving** | **Good night** |
+| --- | --- | --- |
+| Lights | all inside; the ones outside if you want | all but the bedrooms; those if you want |
+| Music and TV | off | off, not in the bedrooms |
+| Air conditioning, fans | off | stay as they are |
+| Door locks | locked | locked, the car too |
+| Garage and gate | if you want | closed |
+| Windows with a motor | closed | closed, not in the bedrooms |
+| Blinds and curtains | if you want | closed |
+| Robot vacuum | starts if you want | |
+| Alarm | away | night |
+
+Every line has a switch, and a press on a line with several devices lets you leave single ones out (the lamp of the
+aquarium). The tablet remembers both. **Also run** adds a scene or a script of Home Assistant, for instance one that lowers
+the heating. Open doors and windows that cannot be closed from here, and a stove or an iron that is still on, are named at
+the top.
+
+After the press every line gets a check mark when its devices have followed, and says which one does not answer. A lock, a
+garage door or an alarm gets it only when Home Assistant knows its state. If your alarm system has several panels, the one
+that stands in your plan is used.
+
+On a tablet on the wall, **Leaving** does not lock you in: the lock of the front door, the light in its room, the garage
+and the alarm wait until the door has been opened and closed again (with a door contact bound to the door in **Edit**),
+or for a minute (without one). **Now** does not wait, **Stop** leaves the rest as it is. Any other lock waits too while
+its own door stands open. On a phone nothing waits: whoever presses it there is on the way already. After **Good night**
+the light in the room of the tablet stays on for 45 seconds (if the tablet is in your plan: the item **Wall tablet**),
+and the tablet shows the dark clock.
+
 ## What helps in daily use
 
 - **Hold for what matters:** locks, garage doors, gates and turning the alarm off need a press of about a second, so a touch
   in passing opens nothing.
+- **Favorites:** the star at the top of a device's card pins it. What is pinned stands in the card of the home, under the
+  scenes, and first on the Dashboard, with its button. **Customize** on the Dashboard pins, hides and reorders everything
+  else: scenes, helpers, automations. What is hidden in Home Assistant (**Visible** in
+  the settings of an entity) does not appear here either.
+- **Helpers:** the switches, numbers, choices, times, texts and counters you create in Home Assistant under **Settings >
+  Devices & services > Helpers** can be set from the tablet, for instance a guest mode or the time to wake up that your
+  automations use. Give a helper an area, and it stands with that room; the others share a card on the Dashboard.
+- **Automations** have a card on the Dashboard with a switch and a button that runs them right away.
+- **Search** (the magnifier): a few letters find a device, a room, a scene, an automation or a helper, with its button in the
+  list; also devices that have no place in the plan yet.
 - **Cameras:** a press on a camera shows its live picture; it can be made small and stay beside the home.
 - **What needs a look:** a chip at the top left when a window is open while the heating runs, the garage has been open for a
   while, a battery is low, a plant wants water or water runs where it should not.
-- **Timers** of Home Assistant start with one touch (1 to 30 minutes) and ring on the tablet. Create one under **Settings >
-  Devices & services > Helpers > Timer**.
+- **Timers:** create them in Home Assistant under **Helpers** (type **Timer**), for instance one for the kitchen. A touch starts
+  one for 1 to 30 minutes, its chip counts down on every tablet, and it rings until someone presses it. Timers your automations
+  count down with (a light that goes off after two minutes) stand in the list, but do not ring.
+- **The washing machine has finished:** also the dryer, the dishwasher and a 3D printer. The tablet plays a melody (not between
+  23:00 and 7:00), shows a green chip and a line on the clock, and the machine in the 3D home gets a green display. It goes
+  away when you press **Emptied**, when the machine starts again, or when its door is opened (if a door contact is connected to
+  it). It works with a machine that reports its state, or with a plug that measures power: connect the power sensor to the machine
+  in **Edit**. To switch it off: **Settings > Sounds and messages > Say when a machine has finished**.
+- **Music and radio:** press a speaker or a TV, then **Choose what to play**: radio stations, playlists and whatever else
+  Home Assistant lists for that player. What was chosen last stays on its card, one press away. The radio stations come from
+  the integration **Radio Browser**, which Home Assistant sets up by itself. Speakers that Home Assistant can group (Sonos,
+  Bluesound, Music Assistant and others) show **Plays together with**.
+- **Announcements:** **Announce** in the card of the home (the megaphone on the Dashboard) tells everyone something: press a
+  ready message such as "Dinner is ready." or write one, pick the speakers once, and they say it. It speaks on voice
+  assistants of Home Assistant, on Amazon Echo devices (integration **Alexa Devices**), on a tablet with **Fully Kiosk** and on
+  every speaker Home Assistant can play something on. Speakers need a voice of Home Assistant: **Settings > Voice
+  assistants**, or an integration such as **Google Translate text-to-speech** or **Piper**. The button is there as soon as
+  something at home can speak.
 - **Lists and calendars:** the shopping list and the family calendar of Home Assistant have a chip and a card on the Dashboard.
 - **Assist:** write to it in the search (the magnifier). The microphone shows only in Chrome on an https address.
-- **Messages:** persistent notifications of your automations ("The washing machine is done") appear on the screen and on the
+- **Messages:** persistent notifications of your automations ("Water the garden") appear on the screen and on the
   clock until someone dismisses them.
 - **Updates:** a wall tablet loads a new version by itself while nobody uses it.
+- **Sound:** browsers keep a page silent until it is touched for the first time. After a restart of the tablet touch the screen
+  once, so timers, the doorbell and alerts can be heard. An app that lets pages play sound by themselves can spare you that
+  (Fully Kiosk: **Web Content Settings > Autoplay Audio**; Home Assistant app: **Settings > Companion app > Autoplay videos**).
 
 ## If the tablet is slow
 
-Homescape measures how fast the tablet draws and lowers the picture quality by itself (**Settings > Appearance > Picture
+Moj dom 3D measures how fast the tablet draws and lowers the picture quality by itself (**Settings > Appearance > Picture
 quality > Auto**). **Lite** draws no shadows and no constant animation. **Large clock** instead of **Living home** lets the
 tablet rest and stay cool. A tablet with Android 10 or newer and an up-to-date Chrome (or Android System WebView) is a good
 start; very old ones may not draw 3D at all: the app then says so, with what to try.

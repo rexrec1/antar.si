@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { deviceClass, domainOf, isActive, isCharging, isWorking, num } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
 import { markShadows } from '../frame'
+import { KEPT } from '../graphicsLoss'
 import { useAmbient } from './effects'
 import type { Visual } from './visual'
 
@@ -84,7 +85,7 @@ export function textTexture(key: string, w: number, h: number, draw: (g: CanvasR
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
-  draw(c.getContext('2d')!)
+  draw(c.getContext('2d', KEPT)!)
   t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
   t.anisotropy = 4

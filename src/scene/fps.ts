@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { APERTURE_INSET, besideDoor, frontDoor, inRoom, isOutdoor, rectsOf, runOpenings, WALL_IN, wallRuns } from '@/model/geometry'
-import { stairsHeightLocal, stairsSegments } from '@/model/stairs'
+import { stairsEdges, stairsHeightLocal, stairsSegments } from '@/model/stairs'
 import { footprints, layerOf, type Box2 } from '@/model/rules'
 import type { Item, Level } from '@/model/types'
 import { homePart } from '@/model/apartment'
@@ -22,6 +22,9 @@ export const RUN = 4
 export const ACTIVE_LEVEL = 'level-active'
 
 /** Wall piece: the segment (x1, z1)-(x2, z2) and half its thickness. */
+/** An edge on the plan (stairwell railings, the way down) */
+type Edge = { a: { x: number; z: number }; b: { x: number; z: number } }
+
 export interface Seg {
   x1: number
   z1: number
@@ -41,7 +44,7 @@ const WALKABLE: string[] = ['rug', 'doormat', 'stairs', 'robotVacuum', 'lawnMowe
  * Collision geometry of a floor: walls of indoor rooms (door openings are gaps), balcony and terrace railings, footprints
  * of large floor items. The garden edge is open.
  */
-export function buildColliders(floor: Level, rails: { a: { x: number; z: number }; b: { x: number; z: number } }[] = [], closed = false): { segs: Seg[]; boxes: Box2[] } {
+export function buildColliders(floor: Level, rails: Edge[] = [], closed = false, arrivals: Edge[] = []): { segs: Seg[]; boxes: Box2[] } {
   // A flat's street rooms are far below (model/apartment.ts): walls and railings toward them are shut like toward open space
   const level = closed ? homePart(floor) : floor
   // Railings around the stairwell on the upper floor (model/stairwell.ts): you cannot fall in from the side, you go down at the arrival end
@@ -77,6 +80,8 @@ export function buildColliders(floor: Level, rails: { a: { x: number; z: number 
   }
   // Stairs: walls along their sides and the spine between the flights of U stairs (model/stairs.ts)
   for (const { a, b } of stairsSegments(level.items)) segs.push({ x1: a.x, z1: a.z, x2: b.x, z2: b.z, half: WALL_IN })
+  // and their free edges: one goes up from the lowest steps and does not step off on the way (`arrivals`: the way down below them)
+  for (const { a, b } of stairsEdges(level.items, arrivals)) segs.push({ x1: a.x, z1: a.z, x2: b.x, z2: b.z, half: 0.02 })
   const boxes: Box2[] = []
   for (const it of level.items) {
     if (WALKABLE.includes(it.kind)) continue

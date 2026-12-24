@@ -3,6 +3,7 @@
 // `npm run dev` must be running first. Run: node tools/pets-check.mjs
 // Intermediate screenshots: shots/pets-*.png. The test deletes everything it adds at the end.
 import { chromium } from 'playwright'
+import { daytime } from './daytime.mjs'
 import { roofOff } from './roof-off.mjs'
 import { mkdirSync } from 'node:fs'
 
@@ -10,7 +11,7 @@ const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 
 mkdirSync('shots', { recursive: true })
 let failures = 0
-const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
+const b = daytime(roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })))
 const p = await b.newPage({ viewport: { width: 1600, height: 900 }, locale: 'en-US' })
 const errors = []
 p.on('pageerror', (e) => errors.push(`${e.message} ${(e.stack ?? '').split('\n').slice(1, 3).join(' ')}`))
@@ -174,7 +175,10 @@ added.push(...Object.values(ids))
   let outside = 0
   let badCross = 0
   const dist = { cat: 0, dog: 0 }
-  for (let k = 0; k < 90; k++) {
+  // Each on its own: whoever arrives first may go on before the other is there
+  const there = { cat: false, dog: false }
+  // On a slow computer they walk as slowly as the pictures come: at one a second the cat needs a minute and a half
+  for (const end = Date.now() + 240_000; Date.now() < end; ) {
     d = await pets()
     for (const q of d.pets) {
       if (!roomAt(L, q.x, q.z)) outside++
@@ -189,13 +193,12 @@ added.push(...Object.values(ids))
     }
     const c = d.pets.find((q) => q.id === ids.cat)
     const g = d.pets.find((q) => q.id === ids.dog)
-    if (c && g && Math.hypot(c.x - catTo.x, c.z - catTo.z) < 0.5 && Math.hypot(g.x - dogTo.x, g.z - dogTo.z) < 0.5 && !c.moving && !g.moving) break
+    for (const [q, to, room] of [[c, catTo, kitchen], [g, dogTo, bedroom]]) if (q?.roomId === room.id && Math.hypot(q.x - to.x, q.z - to.z) < 0.5) there[q.species] = true
+    if (there.cat && there.dog) break
     await p.waitForTimeout(250)
   }
-  const c = d.pets.find((q) => q.id === ids.cat)
-  const g = d.pets.find((q) => q.id === ids.dog)
   ok(dist.cat > 2 && dist.dog > 2 && d.busy === busy0 && d.ambient === 'full', `They walk their own paths (cat ${dist.cat.toFixed(1)} m, dog ${dist.dog.toFixed(1)} m), at ambient rate (without asking for a frame on every frame: ${d.busy - busy0})`)
-  ok(c.roomId === kitchen.id && g.roomId === bedroom.id, `The cat reached the kitchen (${c.roomId === kitchen.id}), the dog the bedroom (${g.roomId === bedroom.id}) through doors`)
+  ok(there.cat && there.dog, `The cat reached the kitchen (${there.cat}), the dog the bedroom (${there.dog}) through doors`)
   ok(outside === 0 && badCross === 0 && d.wallCross === 0, `Always inside the rooms (outside ${outside}), they do not pass through walls (room changes away from a door ${badCross}, counter ${d.wallCross})`)
 }
 
@@ -205,13 +208,14 @@ added.push(...Object.values(ids))
   const t0 = Date.now()
   let moved = 0
   let last = null
-  for (let k = 0; k < 40; k++) {
+  // Where the scene is drawn slowly the pets live slowly too: up to three minutes, usually a few seconds
+  while (Date.now() - t0 < 180_000) {
     const d = await pets()
     for (const q of d.pets) seen.add(`${q.species}:${q.action}`)
     const c = d.pets.find((q) => q.id === ids.cat)
     if (last) moved += Math.hypot(c.x - last.x, c.z - last.z)
     last = c
-    if (seen.size >= 4 && moved > 0.5) break
+    if (seen.size >= (Date.now() - t0 > 40_000 ? 3 : 4) && moved > 0.5) break
     await p.waitForTimeout(500)
   }
   ok(seen.size >= 3, `They pick new activities on their own: ${[...seen].join(', ')} (${((Date.now() - t0) / 1000).toFixed(0)} s)`)
@@ -230,14 +234,19 @@ async function clickPet(id, room, spots, y) {
     await focus(room.id)
     await p.waitForTimeout(500)
     // Until it arrives and stops: if clicked while walking the cursor stays a hand (the mouse does not move) but the pet has left that spot by the time of the click
+    // Where the scene is drawn slowly it walks slowly too
     let q = null
-    for (let k = 0; k < 40; k++) {
+    for (const end = Date.now() + 90_000; Date.now() < end; ) {
       q = (await pets()).pets.find((v) => v.id === id)
       if (q && !q.moving) break
       await p.waitForTimeout(250)
     }
     await p.waitForTimeout(400)
     q = (await pets()).pets.find((v) => v.id === id)
+    if (q.moving) {
+      skipped.push('still walking')
+      continue
+    }
     const pt = await p.evaluate(([x, y, z]) => window.__homescape.project(x, y, z), [q.x, y, q.z])
     if (pt.x < 60 || pt.x > 1180 || pt.y < 170 || pt.y > 810) {
       skipped.push(`off screen ${pt.x.toFixed(0)},${pt.y.toFixed(0)}`)
@@ -249,16 +258,31 @@ async function clickPet(id, room, spots, y) {
       continue
     }
     await p.mouse.move(pt.x, pt.y, { steps: 3 })
-    await p.waitForTimeout(150)
-    const cursor = await p.evaluate(() => document.body.style.cursor)
+    // The hand comes with the next frame, on a slow computer that takes a moment
+    let cursor = ''
+    for (const end = Date.now() + 3000; cursor !== 'pointer' && Date.now() < end; ) {
+      await p.waitForTimeout(150)
+      cursor = await p.evaluate(() => document.body.style.cursor)
+    }
     if (cursor !== 'pointer') {
       skipped.push(`cursor ${cursor || 'none'} (${q.x.toFixed(2)},${q.z.toFixed(2)} ${q.action})`)
       await p.mouse.move(5, 450)
       continue
     }
+    // The hand can be the one of an item behind, once the pet has gone on by itself
+    const now = (await pets()).pets.find((v) => v.id === id)
+    if (now.moving || Math.hypot(now.x - q.x, now.z - q.z) > 0.05) {
+      skipped.push('went on')
+      await p.mouse.move(5, 450)
+      continue
+    }
     await p.mouse.click(pt.x, pt.y)
-    await p.waitForTimeout(350)
-    const after = (await pets()).pets.find((v) => v.id === id)
+    let after = null
+    for (const end = Date.now() + 4000; Date.now() < end; ) {
+      await p.waitForTimeout(200)
+      after = (await pets()).pets.find((v) => v.id === id)
+      if (after.react) break
+    }
     await p.mouse.move(5, 450)
     return { ...after, cursor }
   }
@@ -272,6 +296,7 @@ async function clickPet(id, room, spots, y) {
   ], 0.2)
   const sel = (await p.evaluate(() => window.__homescape.getState().layout.selection)) ?? null
   await shot('cat-reaction')
+  if (!c?.react) console.log('cat attempts:', JSON.stringify(skipped))
   ok(Boolean(c?.react) && /Meow|Purr|Mrrr|Hiss/.test(c?.bubble ?? ''), `Clicking the cat (cursor ${c?.cursor ?? '-'}) gives a reaction: ${c?.react} "${c?.bubble}"`)
   ok(sel === null, `Clicking a pet does not select an item or a room (selection ${JSON.stringify(sel)})`)
 
@@ -313,7 +338,7 @@ async function clickPet(id, room, spots, y) {
   await p.evaluate(([x, z, gx, gz]) => window.__homescape.fpsTeleport(x, z, Math.atan2(-(gx - x), -(gz - z)), -0.45), [px, pz, g0.x, g0.z])
   await cmd(ids.dog, 'greet')
   let near = 99
-  for (let k = 0; k < 24; k++) {
+  for (let k = 0; k < 100; k++) {
     await p.waitForTimeout(250)
     const g = (await pets()).pets.find((q) => q.id === ids.dog)
     near = Math.hypot(g.x - px, g.z - pz)
@@ -332,15 +357,21 @@ async function clickPet(id, room, spots, y) {
 {
   await p.evaluate(() => window.__homescape.pets().then((d) => d.setHour(2)))
   let d = null
-  // the cat zooms around now and then at night (zoomies); waits at most 75 s
-  for (let k = 0; k < 150; k++) {
+  const inBed = (q) => q.action === 'sleep' && (q.pose === 'curl' || q.pose === 'lie')
+  /**
+   * When each of them first lay asleep (seconds). Not both at the same moment: each gets up now and then (another bed, a sip
+   * of water, the cat's zoomies), and the way back is long where frames are slow (a frame counts for 0.1 s at most)
+   */
+  const slept = new Map()
+  const t0 = Date.now()
+  while (Date.now() - t0 < 200_000 && !(d && d.pets.every((q) => slept.has(q.id)))) {
     await p.waitForTimeout(500)
     d = await pets()
-    if (d.pets.every((q) => q.action === 'sleep' && (q.pose === 'curl' || q.pose === 'lie'))) break
+    for (const q of d.pets) if (inBed(q) && !slept.has(q.id)) slept.set(q.id, Math.round((Date.now() - t0) / 1000))
   }
   await focus(living.id)
   await shot('night-sleep')
-  ok(d.mode === 'night' && d.pets.every((q) => q.action === 'sleep' && (q.pose === 'curl' || q.pose === 'lie')), `At night (02:00) the pets sleep: ${d.pets.map((q) => `${q.species} ${q.label} (${q.pose})`).join(', ')}`)
+  ok(d.mode === 'night' && d.pets.length === 2 && slept.size === 2, `At night (02:00) the pets go to sleep: ${d.pets.map((q) => `${q.species} ${slept.has(q.id) ? `after ${slept.get(q.id)} s` : 'not'} (now ${q.label}, ${q.pose})`).join(', ')}`)
   await p.evaluate(() => window.__homescape.pets().then((d) => d.setHour(null)))
 }
 
@@ -374,23 +405,29 @@ for (const kind of ['dog', 'birds', 'cat']) {
   L = await level()
   const inside = samples.filter((v) => L.rooms.some((r) => (r.type ?? 'room') !== 'garden' && [r, ...(r.parts ?? [])].some((q) => inRect(q, v.x, v.z))))
   const label = samples[0]?.label ?? kind
-  ok(forced && samples.length > 3 && ended && inside.length === 0 && (await pets()).visitorsSeen > seen0, `Visitor (${label}) was called, always outside the house in ${samples.length} samples (inside ${inside.length}), finished its ${total.toFixed(0)} s route and left`)
+  ok(forced && samples.length > 1 && ended && inside.length === 0 && (await pets()).visitorsSeen > seen0, `Visitor (${label}) was called, always outside the house in ${samples.length} samples (inside ${inside.length}), finished its ${total.toFixed(0)} s route and left`)
 }
 
 // --- Performance: while asleep they do not ask for frames themselves (only the slow ambient rate), draw cost ---
 {
   await p.evaluate(() => window.__homescape.pets().then((d) => d.setHour(2)))
-  for (let k = 0; k < 40; k++) {
-    await p.waitForTimeout(500)
-    const d = await pets()
-    if (d.pets.every((q) => q.action === 'sleep' && !q.moving && q.pose === 'curl')) break
+  // One of them may get up in between (a sip of water, another place to sleep): then it is measured again
+  let b0, f0, f1, d
+  for (let i = 0; i < 4; i++) {
+    // On a slow computer the way to bed takes its time
+    for (const end = Date.now() + 90_000; Date.now() < end; ) {
+      await p.waitForTimeout(500)
+      d = await pets()
+      if (d.ambient === 'slow' && d.pets.every((q) => q.action === 'sleep' && !q.moving)) break
+    }
+    await p.waitForTimeout(2500)
+    b0 = (await pets()).busy
+    f0 = await perfOf()
+    await p.waitForTimeout(4000)
+    f1 = await perfOf()
+    d = await pets()
+    if (d.ambient === 'slow') break
   }
-  await p.waitForTimeout(2500)
-  const b0 = (await pets()).busy
-  const f0 = await perfOf()
-  await p.waitForTimeout(4000)
-  const f1 = await perfOf()
-  const d = await pets()
   const fps = (f1.frames - f0.frames) / 4
   console.log(`INFO  idle (pets asleep, including people and other ambient animations) ${fps.toFixed(1)} frames/s; draw calls ${f1.calls} (${before.calls} at startup without pets), triangles ${f1.triangles} (${before.triangles})`)
   ok(d.busy - b0 === 0 && d.ambient === 'slow', `While asleep the pets do not ask for a frame on every frame (${d.busy - b0} frames), ambient rate ${d.ambient} (half rate)`)

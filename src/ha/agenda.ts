@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { domainOf, friendlyName } from './derive'
+import { ofDomain } from './states'
 import { sourceOf, useHa } from './store'
 import type { HassEntity } from './types'
 
@@ -55,10 +56,11 @@ async function read(id: string, days: number): Promise<AgendaEvent[]> {
   return eventsFrom(id, answer?.response?.[id]?.events ?? [])
 }
 
-/** Ids of the entities of a domain, as one text (a stable value for a selector) */
-const idsOf = (domain: string) => (s: { entities: Record<string, HassEntity> }) =>
-  Object.keys(s.entities)
-    .filter((id) => id.startsWith(`${domain}.`))
+/** Ids of the entities of a domain that are not hidden in Home Assistant, as one text (a stable value for a selector) */
+const idsOf = (domain: string) => (s: Pick<ReturnType<typeof useHa.getState>, 'entities' | 'registry'>) =>
+  ofDomain(s.entities, domain)
+    .map((e) => e.entity_id)
+    .filter((id) => !s.registry?.skip.includes(id))
     .sort()
     .join(',')
 
@@ -73,11 +75,13 @@ export function useEvents(days = 7): AgendaEvent[] {
     if (!ids || !connection) return
     let ended = false
     const load = () =>
-      void Promise.all(ids.split(',').map((id) => read(id, days).catch(() => NONE))).then((all) => {
+      void Promise.all(ids.split(',').map((id) => read(id, days).catch(() => null))).then((all) => {
+        // Home Assistant is starting: what was read before still holds
+        if (all.every((list) => !list)) return
         // The same event on two calendars (shared ones) shows once
         const seen = new Set<string>()
         const events = all
-          .flat()
+          .flatMap((list) => list ?? NONE)
           .sort((a, b) => a.start - b.start)
           .filter((e) => {
             const key = `${e.title}|${e.start}|${e.end}`
@@ -107,8 +111,11 @@ export interface TodoItem {
 /** The to-do lists (shopping list, chores) */
 export function useTodoLists(): HassEntity[] {
   const ids = useHa(idsOf('todo'))
-  const entities = useHa((s) => s.entities)
-  return useMemo(() => (ids ? ids.split(',').flatMap((id) => (entities[id] ? [entities[id]] : [])) : []), [ids, entities])
+  const lists = useHa((s) => ofDomain(s.entities, 'todo'))
+  return useMemo(() => {
+    const shown = ids.split(',')
+    return lists.filter((e) => shown.includes(e.entity_id)).sort((a, b) => (a.entity_id < b.entity_id ? -1 : 1))
+  }, [ids, lists])
 }
 
 /** What stands on a list; null while it loads. It is read again whenever Home Assistant says that the list changed. */

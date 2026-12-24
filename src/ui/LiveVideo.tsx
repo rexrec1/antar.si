@@ -152,6 +152,17 @@ function Stream({ e, source, muted = true, fit, className = '', onStatus, onMedi
     }
   }, [source, id, round])
 
+  // Home Assistant was away for a while: the picture stood still meanwhile or fell back to a simpler kind, so it starts over
+  const offline = useHa((s) => s.offline !== null)
+  const away = useRef(offline)
+  useEffect(() => {
+    if (away.current && !offline) {
+      setIndex(0)
+      setRound((r) => r + 1)
+    }
+    away.current = offline
+  }, [offline])
+
   const mode = modes ? (modes[index] ?? null) : null
   const isVideo = mode === 'webrtc' || mode === 'hls'
   useEffect(() => {
@@ -227,14 +238,53 @@ function Stream({ e, source, muted = true, fit, className = '', onStatus, onMedi
   )
 }
 
-/** The 3D home as this camera sees it; gray at night, like the infrared picture of a real camera */
+/** How bright a picture is (0-1), measured on a tiny copy of it */
+let probe: CanvasRenderingContext2D | null | undefined
+function brightness(of: HTMLCanvasElement) {
+  if (probe === undefined) {
+    const el = document.createElement('canvas')
+    el.width = 16
+    el.height = 9
+    probe = el.getContext('2d', { willReadFrequently: true })
+  }
+  if (!probe) return 0
+  probe.drawImage(of, 0, 0, 16, 9)
+  const { data } = probe.getImageData(0, 0, 16, 9)
+  let sum = 0
+  for (let i = 0; i < data.length; i += 4) sum += 0.21 * data[i] + 0.72 * data[i + 1] + 0.07 * data[i + 2]
+  return sum / (255 * 16 * 9)
+}
+/** In the dark a camera switches to infrared below the first value, back to colors above the second */
+const DARK = [0.2, 0.28]
+/** How bright an infrared picture should be on average */
+const INFRARED = 0.4
+
+/**
+ * The 3D home as this camera sees it. At night like a real one: in colors where a lamp is on, gray and brighter (infrared)
+ * where it is dark.
+ */
 function Simulated({ e, itemId = null, live = true, fit, className = '', onStatus, onMedia }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [drawn, setDrawn] = useState<boolean | null>(null)
   const night = useNight()
+  // How much an infrared picture is brightened; 0: a picture in colors
+  const [infrared, setInfrared] = useState(0)
   useEffect(() => {
     const el = canvas.current
     if (!el) return
+    let gain = 0
+    let measured = 0
+    const sense = () => {
+      const now = performance.now()
+      if (now - measured < 1200) return
+      measured = now
+      const light = night ? brightness(el) : 1
+      const next = light > DARK[gain ? 1 : 0] ? 0 : Math.min(3, Math.max(1.2, INFRARED / Math.max(light, 0.02)))
+      // Small changes of the light do not make the picture pump
+      if ((next === 0) === (gain === 0) && Math.abs(next - gain) < 0.3) return
+      gain = next
+      setInfrared(next)
+    }
     // The resolution follows the size on screen (the layout size: while the window opens it is still scaled down)
     const size = () => {
       const k = Math.min(1.5, window.devicePixelRatio || 1)
@@ -257,6 +307,7 @@ function Simulated({ e, itemId = null, live = true, fit, className = '', onStatu
         onFrame: (ok) => {
           if (ok !== last) setDrawn(ok)
           last = ok
+          if (ok) sense()
           // A preview: one picture now and then
           if (!live) {
             off?.()
@@ -273,11 +324,18 @@ function Simulated({ e, itemId = null, live = true, fit, className = '', onStatu
       watch.disconnect()
       onMedia?.(null)
     }
-  }, [itemId, live, onMedia])
+  }, [itemId, live, onMedia, night])
   useStatus(onStatus, drawn === false ? 'down' : drawn ? 'simulated' : 'connecting')
   return (
     <div className={`@container relative overflow-hidden bg-[#0b0d14] ${className}`}>
-      <canvas ref={canvas} data-live-video="simulated" aria-label={e ? friendlyName(e) : t('Camera')} className={`size-full ${fitClass(fit)}`} style={night ? { filter: 'grayscale(1) brightness(1.75) contrast(1.12)' } : undefined} />
+      <canvas
+        ref={canvas}
+        data-live-video="simulated"
+        data-infrared={infrared ? '' : undefined}
+        aria-label={e ? friendlyName(e) : t('Camera')}
+        className={`size-full ${fitClass(fit)}`}
+        style={infrared ? { filter: `grayscale(1) brightness(${infrared.toFixed(2)}) contrast(1.1)` } : undefined}
+      />
       {drawn === null && <Waiting />}
       {drawn === false && (
         <span className="absolute inset-0 grid place-items-center content-center gap-2 px-4 text-center text-[12px] text-white/60">

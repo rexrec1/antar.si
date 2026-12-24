@@ -7,7 +7,7 @@
  * Intl.PluralRules categories (zero, one, two, few, many, other).
  *
  * The language is chosen once at startup: the saved choice (language menu), else the Home Assistant user's language when
- * Homescape runs inside Home Assistant, else the first supported device language (navigator.languages), else English.
+ * Moj dom 3D runs inside Home Assistant, else the first supported device language (navigator.languages), else English.
  * main.tsx loads the dictionary before it imports the app, so module-level t() calls are translated too. Changing the
  * language saves the choice and reloads the page.
  */
@@ -41,7 +41,7 @@ let lang: Lang = 'en'
 let dict: Record<string, Entry> = {}
 let rules = new Intl.PluralRules('en')
 
-/** Base language of a BCP 47 tag if Homescape supports it ("pt-BR" -> "pt", "zh-Hant-TW" -> "zh") */
+/** Base language of a BCP 47 tag if Moj dom 3D supports it ("pt-BR" -> "pt", "zh-Hant-TW" -> "zh") */
 export function supported(tag: string | null | undefined): Lang | null {
   if (!tag) return null
   const base = tag.toLowerCase().split(/[-_]/)[0]
@@ -57,7 +57,7 @@ export function savedLang(): Lang | null {
   }
 }
 
-/** Language of the Home Assistant user when Homescape is shown inside Home Assistant (same origin iframe) */
+/** Language of the Home Assistant user when Moj dom 3D is shown inside Home Assistant (same origin iframe) */
 function hostLang(): Lang | null {
   try {
     if (window.parent === window) return null

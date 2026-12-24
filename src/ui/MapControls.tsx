@@ -53,7 +53,7 @@ function Help({ onClose }: { onClose: () => void }) {
     <div className="glass pop-in absolute right-[calc(100%+8px)] top-0 max-h-[calc(100dvh-10.5rem)] w-[320px] overflow-y-auto overscroll-contain rounded-3xl p-4">
       <div className="mb-2 flex items-center justify-between">
         <p className="text-[13px] font-semibold">{t('Controls')}</p>
-        <button type="button" onClick={onClose} className="grid size-10 place-items-center rounded-full text-ink-2 hover:bg-surface-2" title={t('Close')}>
+        <button type="button" onClick={onClose} className="grid size-11 place-items-center rounded-full text-ink-2 hover:bg-surface-2" title={t('Close')}>
           <X size={17} />
         </button>
       </div>
@@ -101,7 +101,7 @@ function PeoplePanel({ onClose, sheet = false }: { onClose: () => void; sheet?: 
   const nameOf = (id: string) => level?.rooms.find((r) => r.id === id)?.name
   const names = (plan?.active ?? []).map((id) => nameOf(id) && (plan?.desk.includes(id) ? t('{room} (at the computer)', { room: nameOf(id)! }) : nameOf(id))).filter(Boolean)
   const litNames = (plan?.lit ?? []).map(nameOf).filter(Boolean)
-  const seg = (on: boolean) => `min-h-9 flex-1 rounded-lg text-[12.5px] font-semibold ${on ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:text-ink'}`
+  const seg = (on: boolean) => `min-h-9 pointer-coarse:min-h-11 flex-1 rounded-lg text-[12.5px] font-semibold ${on ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:text-ink'}`
   return (
     <div
       className={`glass grid grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto overscroll-contain rounded-3xl p-4 ${
@@ -116,7 +116,7 @@ function PeoplePanel({ onClose, sheet = false }: { onClose: () => void; sheet?: 
     >
       <div className="flex items-center justify-between">
         <p className="text-[13px] font-semibold">{t('People')}</p>
-        <button type="button" id="people-close" onClick={onClose} className="grid size-10 place-items-center rounded-full text-ink-2 hover:bg-surface-2" title={t('Close')} aria-label={t('Close')}>
+        <button type="button" id="people-close" onClick={onClose} className="grid size-11 place-items-center rounded-full text-ink-2 hover:bg-surface-2" title={t('Close')} aria-label={t('Close')}>
           <X size={17} />
         </button>
       </div>
@@ -281,7 +281,7 @@ export default function MapControls() {
   // Shared with the top bar's "More" menu, which opens it on narrow screens (ui/peoplePanelState.ts)
   const people = usePeoplePanel((s) => s.open)
   const wide = useWide()
-  const short = useShort()
+  const short = useShort(useLayout((s) => s.mode))
   const panelOpen = usePanel((s) => s.open)
   const show = (what: 'help' | 'more') => {
     closePeople()
@@ -290,7 +290,7 @@ export default function MapControls() {
   const help: Tool = { key: 'help', Icon: CircleHelp, label: t('Controls and shortcuts'), title: t('Controls and shortcuts'), onClick: () => show('help'), on: open === 'help' }
   return (
     // Left of the right panel; moves with it when the panel closes or narrows (ui/panelState.ts, --panel)
-    <div className="pointer-events-auto absolute right-4 top-4 z-30 hidden transition-[right] duration-200 ease-out lg:right-(--panel) lg:block">
+    <div className="pointer-events-auto absolute right-4 top-4 z-30 hidden transition-[right] duration-200 ease-out wide:right-(--panel) wide:block">
       <div className="glass flex flex-col gap-0.5 rounded-full p-1" data-tools>
         {/* Close / open the right panel (P) */}
         <button

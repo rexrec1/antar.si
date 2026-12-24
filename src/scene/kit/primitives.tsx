@@ -10,6 +10,8 @@ import { FINISH, type Finish } from './surface'
 type MatOpts = { roughness?: number; metalness?: number; emissive?: string; emissiveIntensity?: number; opacity?: number; flat?: boolean; finish?: Finish; double?: boolean }
 
 const cache = new Map<string, THREE.MeshStandardMaterial>()
+/** A sign in the color of a lamp that runs through all colors would keep a new one every second, for months on a wall tablet */
+const MOST = 4000
 
 /** One material per color. Surfaces that change with state (glowing ones) get their own material from Glow/emissive components. */
 export function mat(color: string, o: MatOpts = {}) {
@@ -34,6 +36,8 @@ export function mat(color: string, o: MatOpts = {}) {
     m.userData.plain = opacity >= 1 && (!o.emissive || o.emissive === '#000000')
     m.userData.finish = FINISH[o.finish ?? look?.finish ?? 'plain']
     cache.set(key, m)
+    // The oldest one goes: whatever still shows it keeps it
+    if (cache.size > MOST) cache.delete(cache.keys().next().value!)
   }
   return m
 }

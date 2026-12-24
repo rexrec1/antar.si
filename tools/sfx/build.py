@@ -1,9 +1,9 @@
 """
-Homescape sound recordings. The sounds are generated locally with Stable Audio 3 Small-SFX (effects) and Small-Music
+Moj dom 3D sound recordings. The sounds are generated locally with Stable Audio 3 Small-SFX (effects) and Small-Music
 (speaker music) (Stability AI, open weights, Stability AI Community License; https://github.com/Stability-AI/stable-audio-3,
 MLX).
 
-Usage (the stable-audio-3 repository next to Homescape, ../stable-audio-3; setup: optimized/mlx/install.sh):
+Usage (the stable-audio-3 repository next to Moj dom 3D, ../stable-audio-3; setup: optimized/mlx/install.sh):
     SA3=../stable-audio-3/optimized/mlx
     $SA3/.venv/bin/python tools/sfx/build.py            # generates missing takes, processes, writes public/sounds and src/audio/samples.json
     $SA3/.venv/bin/python tools/sfx/build.py fridge door-open   # (re)generate only these

@@ -5,6 +5,7 @@
 // switch, TV turning on, door, lock, doorbell); footsteps in the walkthrough and the muffling of a sound from another room; the cat's
 // reaction; the cabinet door; the sound of placing an item in edit mode; going silent when turned off, muting a channel; saving the settings.
 import { chromium } from 'playwright'
+import { daytime } from './daytime.mjs'
 import { roofOff } from './roof-off.mjs'
 import { mkdirSync } from 'node:fs'
 
@@ -16,7 +17,7 @@ const ok = (c, m) => {
   if (!c) failures += 1
   console.log(`${c ? 'PASS ' : 'FAIL '} ${m}`)
 }
-const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
+const b = daytime(roofOff(await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })))
 const p = await b.newPage({ viewport: { width: 1600, height: 900 }, locale: 'en-US' })
 const errors = []
 p.on('pageerror', (e) => errors.push(e.message))
@@ -116,6 +117,8 @@ const r = await p.evaluate(() => {
 // Short sounds do not play beyond 45 m: point the camera at the test rooms
 await p.evaluate((id) => window.__homescape.focusRoom(id), r.a)
 await until(() => p.evaluate(() => Math.hypot(window.__homescape.camera().target[0] - 302, window.__homescape.camera().target[2] - 2) < 2))
+// The ear follows the camera with the next frame, on a busy computer that takes a second
+await until(async () => Math.hypot((await snd()).listener.x - 302, (await snd()).listener.z - 2) < 30)
 await p.waitForTimeout(500)
 t0 = await now()
 await p.evaluate(() => window.__homescape.setEntity({ entity_id: 'binary_sensor.t_snd_door', state: 'on', attributes: { device_class: 'door' } }))

@@ -1,4 +1,6 @@
+import { ofDomain } from '@/ha/states'
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
+import { keyName } from '@/ha/words'
 import { currentLang } from '@/i18n'
 import { MAX_RESIDENTS, personName, residentsOf } from './residents'
 import type { Household, Layout, Level, Resident } from './types'
@@ -24,11 +26,10 @@ const norm = (s: string) =>
     .trim()
 
 /** The person entities, hidden ones left out, in a stable order (their place in the household, and their look, depend on it) */
-export function personEntities(entities: Entities, registry?: HaRegistry | null): HassEntity[] {
-  const out: HassEntity[] = []
-  for (const id in entities) if (id.startsWith('person.') && !registry?.skip.includes(id)) out.push(entities[id])
-  return out.sort((a, b) => (a.entity_id < b.entity_id ? -1 : 1))
-}
+export const personEntities = (entities: Entities, registry?: HaRegistry | null): HassEntity[] =>
+  ofDomain(entities, 'person')
+    .filter((e) => !registry?.skip.includes(e.entity_id))
+    .sort((a, b) => (a.entity_id < b.entity_id ? -1 : 1))
 
 /** Name of a person: the friendly name, else the readable part of the entity id */
 export function nameOfPerson(e: HassEntity) {
@@ -92,7 +93,8 @@ export interface PersonPlace {
 }
 
 /** The end of an id that says which room something is in: sensor.ana_phone_area (Bermuda), sensor.ana_room (ESPresense) */
-const ROOM_SENSOR = /_(area|room|location|lokacija|soba|prostor|zone)(_\d+)?$/
+const ROOM_SENSOR = /_(area|room|location|lokacija|obmocje|soba|prostor|zone)(_\d+)?$/
+const namesRoom = (id: string) => ROOM_SENSOR.test(id) || ROOM_SENSOR.test(`_${keyName(id)}`)
 
 /**
  * Sensors that may name the room a person is in: those on the devices of their trackers (person.* > device_trackers), and
@@ -108,10 +110,10 @@ export function roomSensors(person: HassEntity, entities: Entities, registry?: H
     if (!id.startsWith('sensor.')) continue
     const device = registry?.entityDevice?.[id]
     if (device && devices.has(device)) out.push(id)
-    else if (ROOM_SENSOR.test(id) && stems.some((s) => id.startsWith(`sensor.${s}_`))) out.push(id)
+    else if (namesRoom(id) && stems.some((s) => id.startsWith(`sensor.${s}_`))) out.push(id)
   }
   // The clearest name first
-  return out.sort((a, b) => Number(ROOM_SENSOR.test(b)) - Number(ROOM_SENSOR.test(a)))
+  return out.sort((a, b) => Number(namesRoom(b)) - Number(namesRoom(a)))
 }
 
 /** The room (and its floor) one of the sensors names, by the room's name or its Home Assistant area; null when none does */

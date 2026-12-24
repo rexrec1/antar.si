@@ -5,6 +5,7 @@ import { deviceClass, isActive, isUnavailable, num, stateLabel } from '@/ha/deri
 import { needsHold } from '@/ha/guard'
 import type { HassEntity } from '@/ha/types'
 import { t, tc } from '@/i18n'
+import type { Item, ItemKind } from '@/model/types'
 import { BigSlider } from './BigSlider'
 import { tick } from './haptics'
 import { useHold } from './HoldButton'
@@ -12,22 +13,26 @@ import { useLive } from './useLive'
 
 /*
  * Cover (blind, shutter, curtain, awning, garage door, gate): a picture of it that is also the control. Drag its edge to
- * where it should stop, or press open, stop, close. Opening a garage door or a gate waits for a held button (ha/guard.ts).
+ * where it should stop, or press open, stop, close. Opening a garage door or a gate waits for a held button (ha/guard.ts):
+ * while it is closed its picture only shows it.
  */
 
 type Look = 'blind' | 'curtain' | 'awning' | 'garage' | 'gate'
 const LOOK: Record<string, Look> = { curtain: 'curtain', awning: 'awning', garage: 'garage', gate: 'gate', door: 'gate' }
+/** The look by the item it moves, for a motor that does not say what it is */
+const ITEM_LOOK: Partial<Record<ItemKind, Look>> = { garageDoor: 'garage', gate: 'gate', drivewayGate: 'gate', door: 'gate', awning: 'awning' }
 /** Cover feature bits of Home Assistant (CoverEntityFeature) */
 const F = { POSITION: 4, STOP: 8 }
 
-export function CoverControl({ e }: { e: HassEntity }) {
-  const look = LOOK[deviceClass(e)] ?? 'blind'
+export function CoverControl({ e, item }: { e: HassEntity; item?: Item }) {
+  const look = LOOK[deviceClass(e)] ?? (item && ITEM_LOOK[item.kind]) ?? 'blind'
   const features = num(e.attributes.supported_features)
   const dead = isUnavailable(e)
   const open = isActive(e)
   const can = (bit: number) => features == null || (features & bit) !== 0
   const position = num(e.attributes.current_position) ?? (open ? 100 : 0)
-  const drag = !dead && can(F.POSITION)
+  const guarded = needsHold(e, item?.kind)
+  const drag = !dead && can(F.POSITION) && !guarded
   const { shown, change, cancel } = useLive(position, (v) => void setCoverPosition(e, v), null)
   const box = useRef<HTMLDivElement>(null)
   const down = useRef(false)
@@ -136,13 +141,13 @@ export function CoverControl({ e }: { e: HassEntity }) {
           </span>
         </div>
         <div className="grid w-20 shrink-0 grid-rows-3 gap-2">
-          <CoverButton label={tc('action', 'Open')} Icon={sideways ? ChevronsLeftRight : look === 'awning' ? ArrowDownToLine : ArrowUp} active={e.state === 'opening'} disabled={dead} hold={needsHold(e)} onRun={() => void coverCommand(e, 'open_cover')} />
+          <CoverButton label={tc('action', 'Open')} Icon={sideways ? ChevronsLeftRight : look === 'awning' ? ArrowDownToLine : ArrowUp} active={e.state === 'opening'} disabled={dead} hold={guarded} onRun={() => void coverCommand(e, 'open_cover')} />
           <CoverButton label={t('Stop')} Icon={Square} disabled={dead || !can(F.STOP)} onRun={() => void coverCommand(e, 'stop_cover')} />
           <CoverButton label={t('Close')} Icon={sideways ? ChevronsRightLeft : look === 'awning' ? ArrowUpToLine : ArrowDown} active={e.state === 'closing'} disabled={dead} onRun={() => void coverCommand(e, 'close_cover')} />
         </div>
       </div>
       {num(e.attributes.current_tilt_position) != null && (
-        <BigSlider size="md" label={t('Slat tilt')} color="var(--cover)" ink="#fff" live={false} disabled={dead} value={num(e.attributes.current_tilt_position) ?? 0} onSet={(v) => void setCoverTilt(e, v)} />
+        <BigSlider size="md" label={t('Slat tilt')} color="var(--cover)" ink="var(--on-tint)" live={false} disabled={dead} value={num(e.attributes.current_tilt_position) ?? 0} onSet={(v) => void setCoverTilt(e, v)} />
       )}
     </div>
   )
@@ -157,7 +162,7 @@ function CoverButton({ label, Icon, onRun, active, disabled, hold }: { label: st
       title={label}
       data-hold={hold ? (held ? '1' : '0') : undefined}
       {...(hold ? handlers : { onClick: () => (tick(), onRun()) })}
-      className={`relative grid touch-manipulation select-none place-items-center content-center gap-1 overflow-hidden rounded-[18px] text-[11.5px] font-semibold transition-colors disabled:opacity-40 ${active ? 'text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
+      className={`relative grid touch-manipulation select-none place-items-center content-center gap-1 overflow-hidden rounded-[18px] text-[11.5px] font-semibold transition-colors disabled:opacity-40 ${active ? 'text-on-tint' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
       style={active ? { background: 'var(--cover)' } : undefined}
     >
       {hold && <span className="absolute inset-x-0 bottom-0 bg-brand/30" style={{ height: held ? '100%' : 0, transition: held ? 'height 700ms linear' : 'height 180ms' }} />}

@@ -1,5 +1,5 @@
-name: Homescape
-version: "0.7.0"
+name: Moj dom 3D
+version: "0.8.0"
 slug: homescape
 description: Your home as a live 3D dollhouse in the Home Assistant sidebar
 url: https://github.com/rexrec1/antar.si
@@ -12,5 +12,5 @@ boot: auto
 ingress: true
 ingress_port: 8099
 panel_icon: mdi:home-variant-outline
-panel_title: Homescape
+panel_title: Moj dom 3D
 panel_admin: false

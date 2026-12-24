@@ -40,7 +40,7 @@ export function tintOf(e?: HassEntity): string {
 export const tintIn = (item: Item | undefined, e?: HassEntity) => (item && e && !isUnavailable(e) && itemLightIds(item).includes(e.entity_id) ? 'var(--sun)' : tintOf(e))
 
 /** Color of a sign or text on a filled device color */
-export const onTint = (tint: string) => (tint === 'var(--sun)' ? 'var(--on-sun)' : tint === 'var(--brand)' ? 'var(--on-brand)' : '#fff')
+export const onTint = (tint: string) => (tint === 'var(--sun)' ? 'var(--on-sun)' : tint === 'var(--brand)' ? 'var(--on-brand)' : 'var(--on-tint)')
 
 /** Dark or light text on a hex color */
 export function inkOn(hex: string) {

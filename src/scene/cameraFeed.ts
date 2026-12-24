@@ -55,3 +55,14 @@ export function makeWhole() {
   const undo = [...wholeParts].map((part) => part())
   return () => undo.forEach((fn) => fn())
 }
+
+/** Marks for whoever looks at the home from outside it (names, speech bubbles, how a door swings): a camera in the home does not see them */
+export function addMarks(marks: () => Iterable<{ visible: boolean } | null | undefined>) {
+  return addWhole(() => {
+    const shown = [...marks()].filter((m) => m?.visible)
+    for (const m of shown) m!.visible = false
+    return () => {
+      for (const m of shown) m!.visible = true
+    }
+  })
+}

@@ -1,4 +1,6 @@
 import { demoAnswer, demoEvent, type DemoTodo, demoTodos } from './demoAnswers'
+import { DEMO_STEPS, demoValue, runsSteps } from './demoHelpers'
+import { demoNeighbor, demoTitle } from './demoMedia'
 import { spanClock, spanOf, timerNow } from './timerTime'
 import type { Entities, HaMessage, HaSnapshot, HaSource, HassEntity } from './types'
 
@@ -10,6 +12,8 @@ import type { Entities, HaMessage, HaSnapshot, HaSource, HassEntity } from './ty
 type Data = Record<string, unknown>
 
 const ON_OFF_DOMAINS = ['light', 'switch', 'fan', 'humidifier', 'input_boolean']
+/** So long a speaker says a message */
+const SPEECH_MS = 5000
 
 function ids(data: Data): string[] {
   const v = data.entity_id
@@ -22,18 +26,24 @@ function ids(data: Data): string[] {
  * the first alarm and the first weather are the sample home's. The live source never sees them.
  */
 let extras: HassEntity[] = []
+let extraSet = new Set<string>()
 const extraHooks = new Set<() => void>()
 
 /** Puts the sample home's entities into the demo source or removes them (empty list); existing ones keep their state. */
 export function setDemoExtras(list: HassEntity[]) {
   extras = list
+  extraSet = new Set(list.map((e) => e.entity_id))
   extraHooks.forEach((fn) => fn())
 }
 
 /** Whether the sample home's entities are present (for the local simulation layer on a live connection; ha/store.ts) */
 export const hasDemoExtras = () => extras.length > 0
 /** Whether the entity belongs to the sample home */
-export const isDemoExtra = (id: string) => extras.some((e) => e.entity_id === id)
+export const isDemoExtra = (id: string) => extraSet.has(id)
+/** Whether it is a thing of the open home: while the sample home is open only its own, never those of the connected Home Assistant */
+export const isOfThisHome = (id: string) => !hasDemoExtras() || isDemoExtra(id)
+/** Another object whenever isOfThisHome answers differently (a part of ha/states.ts > keep) */
+export const homeMark = () => extraSet
 
 /** Notifies when the sample home's entities change (ha/store.ts); returns an unsubscribe function */
 export function onDemoExtras(fn: () => void) {
@@ -118,12 +128,62 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
     else if (service === 'cancel' || service === 'finish') patch(id, 'idle', { finishes_at: null, remaining: null })
   }
 
+  /** A spoken message: the speaker says it and goes on with what it did before */
+  const before = new Map<string, HassEntity>()
+  const speak = (id: string, message: string) => {
+    const e = entities[id]
+    if (!e) return
+    const plays = id.startsWith('media_player.')
+    if (!before.has(id)) {
+      before.set(id, e)
+      timers.push(
+        setTimeout(() => {
+          before.delete(id)
+          patch(id, e.state, plays ? { media_title: e.attributes.media_title, media_artist: e.attributes.media_artist } : undefined)
+          emit()
+        }, SPEECH_MS),
+      )
+    }
+    patch(id, plays ? 'playing' : 'responding', plays ? { media_title: message, media_artist: null } : undefined)
+  }
+
+  /** A machine on a plug: its power meter and its state in words follow the plug */
+  const drawn = new Map<string, string>()
+  const follow = (id: string) => {
+    if (!id.startsWith('switch.')) return
+    const name = id.slice('switch.'.length)
+    const on = entities[id]?.state === 'on'
+    const meter = entities[`sensor.${name}_power`]
+    if (meter) {
+      if (Number(meter.state) > 8) drawn.set(id, meter.state)
+      patch(meter.entity_id, on ? (drawn.get(id) ?? '340') : '0')
+    }
+    patch(`sensor.${name}_state`, on ? 'run' : 'off')
+  }
+
   const apply = (domain: string, service: string, data: Data) => {
+    carryOut(domain, service, data)
+    emit()
+  }
+  const carryOut = (domain: string, service: string, data: Data) => {
     for (const id of domain === 'todo' ? ids(data) : []) if (entities[id]) applyTodo(id, service, data)
     for (const id of domain === 'todo' ? [] : ids(data)) {
       const e = entities[id]
       if (!e) continue
       const d = id.split('.')[0]
+      if (service === 'announce' || service === 'speak') {
+        const speakers = d === 'tts' ? ids({ entity_id: data.media_player_entity_id }) : [id]
+        speakers.forEach((x) => speak(x, String(data.message)))
+        continue
+      }
+      if (runsSteps(d, service)) {
+        for (const [target, command, more] of DEMO_STEPS[id] ?? []) carryOut(target.split('.')[0], command, { entity_id: target, ...more })
+        const now = new Date().toISOString()
+        if (d === 'automation' || d === 'script') patch(id, undefined, { last_triggered: now })
+        else patch(id, now)
+        continue
+      }
+      const value = demoValue(e, service, data)
       if (service === 'toggle') {
         if (d === 'media_player') patch(id, e.state === 'off' ? 'on' : 'off')
         else if (d === 'cover' || d === 'valve') patch(id, e.state === 'open' ? 'closed' : 'open', { current_position: e.state === 'open' ? 0 : 100 })
@@ -142,11 +202,22 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
         patch(id, 'off')
       } else if (domain === 'media_player' && service === 'media_play_pause') {
         patch(id, e.state === 'playing' ? 'paused' : 'playing', e.attributes.volume_level == null ? { volume_level: 0.4 } : undefined)
+      } else if (domain === 'media_player' && service === 'media_play') {
+        patch(id, 'playing')
       } else if (domain === 'media_player' && service === 'volume_set') {
         patch(id, undefined, { volume_level: Number(data.volume_level) })
       } else if (domain === 'media_player' && (service === 'volume_up' || service === 'volume_down')) {
         const v = Number(e.attributes.volume_level ?? 0.4) + (service === 'volume_up' ? 0.05 : -0.05)
         patch(id, undefined, e.attributes.volume_level == null ? {} : { volume_level: Math.round(Math.min(1, Math.max(0, v)) * 100) / 100 })
+      } else if (domain === 'media_player' && ['play_media', 'media_next_track', 'media_previous_track'].includes(service)) {
+        const what = service === 'play_media' ? demoTitle(String(data.media_content_id)) : demoNeighbor(e.attributes.media_title, service === 'media_next_track' ? 1 : -1)
+        patch(id, 'playing', { media_title: what?.title ?? String(data.media_content_id), media_artist: null, app_name: null, entity_picture: what?.thumbnail ?? null, media_position: null, media_duration: null })
+      } else if (domain === 'media_player' && (service === 'join' || service === 'unjoin')) {
+        const group = (x: string) => (entities[x]?.attributes.group_members as string[] | undefined) ?? [x]
+        const members = [...new Set([...group(id), ...(service === 'join' ? ((data.group_members as string[]) ?? []) : [])])].filter((x) => service === 'join' || x !== id)
+        const { media_title, media_artist, entity_picture } = e.attributes
+        for (const x of members) patch(x, service === 'join' ? e.state : undefined, { group_members: members.length > 1 ? members : null, ...(service === 'join' ? { media_title, media_artist, entity_picture } : {}) })
+        if (service === 'unjoin') patch(id, 'idle', { group_members: null })
       } else if (domain === 'media_player' && service === 'media_seek') {
         patch(id, undefined, { media_position: Number(data.seek_position), media_position_updated_at: new Date().toISOString() })
       } else if (domain === 'climate' && service === 'set_hvac_mode') {
@@ -213,15 +284,15 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
         patch(id, undefined, { is_volume_muted: Boolean(data.is_volume_muted) })
       } else if (domain === 'media_player' && service === 'select_source') {
         patch(id, undefined, { source: data.source })
-      } else if (service === 'set_value') {
-        patch(id, String(data.value))
+      } else if (value != null) {
+        patch(id, value)
       } else if (service === 'select_option') {
         patch(id, String(data.option))
       } else if (ON_OFF_DOMAINS.includes(d)) {
         // unknown service: ignore
       }
+      follow(id)
     }
-    emit()
   }
 
   // Now and then (about every two minutes) one of the people goes out or comes home; somebody always stays. Not in automated
@@ -250,6 +321,8 @@ export function createDemoSource(snapshot: HaSnapshot): HaSource {
     emit()
     timers.push(
       setTimeout(() => {
+        // Changed meanwhile (a test, someone who set it): it stays as it is
+        if (entities[e.entity_id]?.state !== 'on') return
         patch(e.entity_id, 'off')
         emit()
       }, 5000),

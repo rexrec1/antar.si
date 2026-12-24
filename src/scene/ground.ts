@@ -26,6 +26,8 @@ export function setGround(at: { x: number; z: number; r: number }, studio: boole
 export function groundMaterial() {
   // Dithered: the pool of light fades over a hundred meters in a few steps of gray
   const m = new THREE.MeshStandardMaterial({ roughness: 1, dithering: true })
+  // Its snow comes with its color (EditLayer.tsx > tintGround)
+  m.defines = { ...m.defines, HS_DRY: '' }
   patched(m, 'ground', (f) =>
     f
       .replace('#include <common>', `#include <common>\nuniform vec2 gdCenter;\nuniform vec2 gdPool;\nuniform float gdStudio;\nuniform float gdDots;${SURFACE_GLSL}`)

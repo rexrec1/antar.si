@@ -40,6 +40,8 @@ import { guarded } from '@/ui/pin'
 import PinPad from '@/ui/PinPad'
 import QuickPill from '@/ui/QuickPill'
 import Saver from '@/ui/Saver'
+import AnnounceDialog from '@/ui/AnnounceDialog'
+import RoutineDialog from '@/ui/RoutineDialog'
 import SettingsDialog from '@/ui/SettingsDialog'
 import { useTablet } from '@/ui/tablet'
 import { useCameras } from '@/ui/cameraState'
@@ -56,9 +58,9 @@ import RoomBar from '@/ui/RoomBar'
 import { TimerDone } from '@/ui/Timers'
 import Toast from '@/ui/Toast'
 import TopBar from '@/ui/TopBar'
-import { useRoomStats } from '@/ui/useHome'
 import { multiCounts, removeMulti, removeRoom, removeWalls } from '@/ui/removal'
 import { usePlacementInput } from '@/ui/usePlacementInput'
+import { machinesLater, startMachines } from '@/ui/machines'
 import { mountY, nudgeAlongWall, setMountY } from '@/ui/mount'
 import { isWallMounted } from '@/model/rules'
 import { wallKey, wallRuns } from '@/model/geometry'
@@ -77,10 +79,10 @@ function askStandalone() {
   }
 }
 
-/** Demo site (src/site.ts): every visit opens the sample home */
+/** Demo site (src/site.ts): every visit opens the sample home, except for whoever signed in to their own Home Assistant there */
 function useSiteStart() {
   useEffect(() => {
-    if (SITE && !isAmericanLayout(useLayout.getState().layout)) openDemoHome('american')
+    if (SITE && useHa.getState().settings.mode === 'demo' && !isAmericanLayout(useLayout.getState().layout)) openDemoHome('american')
   }, [])
 }
 
@@ -88,17 +90,17 @@ function useSiteStart() {
 function useAutoLayout() {
   const hasLayout = useLayout((s) => Boolean(s.layout))
   const registry = useHa((s) => s.registry)
-  const entities = useHa((s) => s.entities)
-  const ready = Object.keys(entities).length > 0
+  // Only until there is a plan: the whole interface hangs on this component and must not be drawn again with every state
+  const entities = useHa((s) => (hasLayout ? null : s.entities))
   useEffect(() => {
-    if (hasLayout || !registry || !ready) return
+    if (hasLayout || !registry || !entities || !Object.keys(entities).length) return
     const { layout, unplaced } = generateLayout(registry, entities)
     // Not a hand edit: a generated plan is never written over the plan in Home Assistant
     withoutEdit(() => {
       useLayout.getState().setLayout(layout, unplaced)
       useLayout.setState({ past: [] })
     })
-  }, [hasLayout, registry, ready, entities])
+  }, [hasLayout, registry, entities])
 }
 
 /** What this device shows when the app starts (ui/tablet.ts): its floor, and the Dashboard when that was chosen */
@@ -359,7 +361,7 @@ function MultiBar() {
     useHa.setState({ notice })
   }
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--build,176px)+28px)] z-40 flex justify-center px-4 lg:pr-(--panel)">
+    <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--build,176px)+28px)] z-40 flex justify-center px-4 wide:pr-(--panel)">
       <div className="glass pointer-events-auto flex items-center gap-3 rounded-2xl py-2 pl-4 pr-2" role="status">
         <span className="text-[13px] font-semibold text-ink">{selected}</span>
         <span className="hidden text-[11.5px] text-ink-3 sm:inline">{t('rooms include their contents · ⌘ / Ctrl-click: add / remove')}</span>
@@ -404,7 +406,7 @@ function EmptyHint() {
   const drawing = useLayout((s) => s.tool !== 'select')
   if (!empty || placing || drawing) return null
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-[38%] z-20 flex justify-center px-4 lg:pr-(--panel)">
+    <div className="pointer-events-none absolute inset-x-0 top-[38%] z-20 flex justify-center px-4 wide:pr-(--panel)">
       <div className="glass flex max-w-[420px] flex-col items-center gap-1 rounded-2xl px-5 py-3 text-center">
         <p className="text-[14px] font-semibold text-ink">{t('Empty ground: draw your home')}</p>
         <p className="text-[12.5px] leading-relaxed text-ink-2">{t('Drag a room here from the Rooms tab below, or draw one by dragging on the ground with Free draw.')}</p>
@@ -470,7 +472,7 @@ function usePresence(on: boolean, ms: number) {
 }
 
 export default function App() {
-  // Homescape opened from the home screen has storage separate from the browser (iPadOS), so the Home Assistant connection
+  // Moj dom 3D opened from the home screen has storage separate from the browser (iPadOS), so the Home Assistant connection
   // is missing there: without a connection (demo) the connection dialog opens by itself on first start and says why. Once
   // closed, it is not asked again (connect from the top bar).
   const [welcome, setWelcome] = useState(() => !SITE && askStandalone())
@@ -488,7 +490,6 @@ export default function App() {
     document.body.dataset.night = night ? '1' : '0'
     if (isStandalone()) document.body.dataset.standalone = '1'
   }, [night])
-  const stats = useRoomStats()
 
   useSiteStart()
   useAutoLayout()
@@ -509,6 +510,7 @@ export default function App() {
   useEffect(() => startAwake(), [])
   useEffect(() => startIdle(), [])
   useEffect(() => startFresh(), [])
+  useEffect(() => startMachines(), [])
 
   // The frosted glass costs a small graphics chip more than the scene saves: only the best picture has it, lite mode none (index.css)
   const lite = useView((s) => s.lite)
@@ -585,10 +587,13 @@ export default function App() {
           })
         }),
       roomLights: () => import('@/scene/roomLights').then((m) => m.lastRoomLights()),
+      // What shines through the windows at night, seen from outside (item id, floor, 0 dark to 1)
+      windows: () => import('@/scene/LitWindows').then((m) => m.windowsDebug()),
       // Unbound items switched on here (model/localDevices.ts)
       localDevices: () => useLocalDevices.getState().on,
       lighting: () => import('@/scene/sun').then((m) => ({ ...m.lightDebug })),
       people: () => import('@/scene/People').then((m) => JSON.parse(JSON.stringify(m.peopleDebug))),
+      nameTags: () => import('@/scene/nameTag').then((m) => m.nameTagBoxes()),
       bins: () => import('@/scene/bins').then((m) => ({ ...m.binsDebug })),
       homeFlight: () => import('@/scene/camera').then((m) => JSON.parse(JSON.stringify(m.flightDebug))),
       pets: () => import('@/scene/petsDebug').then((m) => m.petsDebug),
@@ -596,7 +601,12 @@ export default function App() {
       street: () => import('@/scene/streetPlan').then((m) => m.streetDebug),
       roof: () => import('@/scene/camera').then((m) => ({ ...m.roofView })),
       weather: () => import('@/scene/weatherState').then((m) => ({ ...m.weatherDebug, light: { ...m.weatherLight } })),
-      weatherPreview: (sky) => import('@/ha/weather').then((m) => m.useWeatherPref.getState().setPreview((sky ?? null) as never)),
+      weatherPreview: async (sky, settled) => {
+        const { FX, useWeatherPref } = await import('@/ha/weather')
+        useWeatherPref.getState().setPreview((sky ?? null) as never)
+        const fx = FX[sky as keyof typeof FX]
+        if (settled && fx) Object.assign((await import('@/scene/weatherState')).weatherLight, { cloud: fx.cloud, fog: fx.fog, snow: fx.snow > 0 ? 1 : 0, wet: fx.rain > 0 ? 1 : 0 })
+      },
       fakeLive: (areas) => import('@/dev/fakeLive').then((m) => m.fakeLive(areas)),
       doorTraffic: () => import('@/scene/doorTraffic').then((m) => Object.keys(m.useDoorTraffic.getState().open)),
       fakeLiveCalls: () => import('@/dev/fakeLive').then((m) => [...m.fakeCalls]),
@@ -611,6 +621,7 @@ export default function App() {
       demo: () => useHa.getState().connectDemo(),
       // As if nobody had touched the screen for so many minutes (ui/idle.ts)
       idle: (minutes) => idleFor(minutes),
+      machines: (minutes = 0) => machinesLater(minutes),
       pick: (x, y, z, dx, dy, dz) => import('@/dev/sceneProbe').then((m) => m.pick(x, y, z, dx, dy, dz)),
       itemObject: (id) => import('@/dev/sceneProbe').then((m) => m.itemObject(id)),
       sound: () => import('@/audio/engine').then((m) => m.soundDebug()),
@@ -660,14 +671,14 @@ export default function App() {
       <div id="quick-layer" className="pointer-events-none absolute inset-0 z-[40] overflow-hidden">
         <QuickPill />
       </div>
-      {!fps && !floorPlanWorkspace && <PinLayer stats={stats} />}
+      {!fps && !floorPlanWorkspace && <PinLayer />}
       <div className="pointer-events-none absolute inset-0 flex flex-col">
         <TopBar onConnect={connect} />
         <div className="relative flex-1">
           {fps ? (
             <>
               <FpsHud />
-              <Inspector stats={stats} />
+              <Inspector />
             </>
           ) : (
             <>
@@ -675,8 +686,8 @@ export default function App() {
                 <>
                   {!floorPlanWorkspace && (mode === 'view' ? <KpiTiles /> : <EditToolbar />)}
                   {!floorPlanWorkspace && <MapControls />}
-                  <Inspector stats={stats} />
-                  {!floorPlanWorkspace && (mode === 'edit' ? <BuildBar /> : <RoomBar stats={stats} />)}
+                  <Inspector />
+                  {!floorPlanWorkspace && (mode === 'edit' ? <BuildBar /> : <RoomBar />)}
                 </>
               )}
               {/* The dashboard stays briefly while leaving and fades out (index.css > dash-out) */}
@@ -699,6 +710,8 @@ export default function App() {
       <PlanHistory />
       <HomeScreenGuide />
       <SettingsDialog onConnect={() => setConnectOpen(true)} />
+      <RoutineDialog />
+      <AnnounceDialog />
       <PinPad />
       <Saver />
       <TimerDone />

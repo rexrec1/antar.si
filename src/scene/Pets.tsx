@@ -7,6 +7,7 @@ import { passDoors } from './doorTraffic'
 import { useHa } from '@/ha/store'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { homePart, isApartment } from '@/model/apartment'
+import { homeAlarm } from '@/model/bindings'
 import {
   ACTION_LABEL,
   buildPetGrid,
@@ -41,8 +42,11 @@ import {
 import type { Item, Level } from '@/model/types'
 import { useQuick } from '@/ui/quickState'
 import { clickSlop, pointerKind, useView } from './camera'
+import { addMarks } from './cameraFeed'
+import { seenFromAbove } from './enterRoom'
 import { fpsDebug } from './FpsControls'
 import { ambientEnter, ambientLeave } from './frame'
+import { KEPT } from './graphicsLoss'
 import { useAmbient } from './kit/effects'
 import { peopleDebug } from './People'
 import { PetBody } from './PetBody'
@@ -97,7 +101,7 @@ function bubbleTexture(text: string, hearts: boolean, sleep = false) {
   const cv = document.createElement('canvas')
   cv.width = W
   cv.height = H
-  const g = cv.getContext('2d')!
+  const g = cv.getContext('2d', KEPT)!
   if (sleep) {
     g.fillStyle = '#8f7cff'
     g.font = `800 64px "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif`
@@ -312,7 +316,6 @@ function reactSound(a: Agent, plan: ReactionPlan) {
 export function Pets() {
   const mode = useLayout((s) => s.mode)
   const active = useLayout((s) => activeLevel(s))
-  const entities = useHa((s) => s.entities)
   const [hour, setHour] = useState<number | null>(null)
   // visitors are decoration: none in light mode or while the dashboard is open, and none at a flat (apartment mode: the
   // street is far below, nothing passes by outside)
@@ -334,13 +337,14 @@ export function Pets() {
       setNow(Date.now())
     }
   }, [])
-  const alarm = useMemo(() => Object.values(entities).find((e) => e.entity_id.startsWith('alarm_control_panel.'))?.state, [entities])
+  const levels = useLayout((s) => s.layout?.levels)
+  const alarm = useHa((s) => homeAlarm(s.entities, levels)?.state)
   const h = hour ?? new Date(now).getHours()
   const petMd = petMode(alarm, h)
   // daytime: the sun in HA is above the horizon (otherwise 07:00-19:00); for the sunny spot and daytime visitors
-  const sun = entities['sun.sun']?.state
+  const sun = useHa((s) => s.entities['sun.sun']?.state)
   const day = hour == null && sun ? sun === 'above_horizon' : h >= 7 && h < 19
-  const feeding = useMemo(() => (level ? feedingNow(level, entities, now) : false), [level, entities, now])
+  const feeding = useHa((s) => Boolean(level) && feedingNow(level!, s.entities, now))
   const pets = useMemo(() => (level ? level.items.filter((i) => i.kind === 'cat' || i.kind === 'dog').slice(0, MAX_PETS) : []), [level])
   const live = mode === 'view' && Boolean(level) && pets.length > 0
   useEffect(() => {
@@ -596,6 +600,7 @@ function PetsLive({ level, pets, mode, day, feeding }: { level: Level; pets: Ite
   )
 
   const tmpState = useRef(restState())
+  useEffect(() => addMarks(() => [...[...tags.current.values()].map((x) => x.sprite), ...[...bubbles.current.values()].map((x) => x.group)]), [])
   // register callbacks of the animal components (by id; stable)
   const hooks = useMemo<NpcHooks>(
     () => ({
@@ -934,15 +939,19 @@ function PetsLive({ level, pets, mode, day, feeding }: { level: Level; pets: Ite
       }
       // name above it (scene/nameTag.ts); the bubble goes above the name
       const tag = tags.current.get(a.id)
-      const named = namesOn.current && Boolean(a.name)
-      if (tag) placeNameTag(tag.sprite, tag.mat, named ? a.name : '', a.x, bubbleY(a), a.z, state.camera, state.size)
+      // Neither the name nor the bubble stands on the roof of the closed house
+      const seen = seenFromAbove(w.level.rooms, a.x, a.z)
+      if (tag) tag.mat.opacity = seen
+      const named = namesOn.current && Boolean(a.name) && seen > 0.02
+      const lifted = tag ? placeNameTag(tag.sprite, tag.mat, named ? a.name : '', a.x, bubbleY(a), a.z, state.camera, state.size) : 0
       // bubble: words during a reaction, "z z" when asleep
       const bb = bubbles.current.get(a.id)
       if (bb) {
         const text = a.react ? a.react.plan.bubble : asleep ? 'zz' : ''
         const key = a.react ? `${text}|${a.react.plan.hearts}` : text
-        bb.group.visible = Boolean(text)
-        if (text) {
+        bb.group.visible = Boolean(text) && seen > 0.02
+        bb.mat.opacity = seen
+        if (bb.group.visible) {
           if (bb.key !== key) {
             bb.key = key
             bb.mat.map = text === 'zz' ? bubbleTexture('', false, true) : bubbleTexture(text, a.react?.plan.hearts ?? false)
@@ -958,7 +967,7 @@ function PetsLive({ level, pets, mode, day, feeding }: { level: Level; pets: Ite
           const k = 2 * Math.tan((fov * Math.PI) / 360) * share * narrow
           bb.group.scale.set(k * 2, k, 1)
           // lifted by the name tag's height (a share of its own height: both keep their screen size)
-          bb.group.center.set(0.5, named ? -0.034 / Math.max(0.02, share) : 0)
+          bb.group.center.set(0.5, named ? -(0.034 + 0.03 * lifted) / Math.max(0.02, share) : 0)
         }
       }
       out.push({

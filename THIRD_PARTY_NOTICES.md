@@ -1,6 +1,7 @@
 # Third-party notices
 
-Homescape itself is licensed under the GNU General Public License v3.0 or later ([LICENSE](LICENSE)). It is built on the
+Moj dom 3D is a modified version of [Homescape](https://github.com/muratozturkdev/homescape) by Murat Öztürk and is licensed, like
+the original, under the GNU General Public License v3.0 or later ([LICENSE](LICENSE)). It is built on the
 following open-source software and assets; their licenses apply to the respective parts.
 
 ## Runtime libraries

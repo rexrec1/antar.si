@@ -22,19 +22,28 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { canToggle, toggle } from '@/ha/actions'
 import { cameraDown, deviceMates, isVirtual, ptzButtons, type PtzMove } from '@/ha/camera'
+import { isOfThisHome } from '@/ha/demoSource'
 import { deviceClass, domainOf, friendlyName, isActive, num, stateLabel } from '@/ha/derive'
+import { needsHold } from '@/ha/guard'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
+import { keyName } from '@/ha/words'
 import { currentLang, t, tn } from '@/i18n'
 import { bindingsOf } from '@/model/bindings'
+import { seenOf } from '@/model/cameras'
+import { nameText } from '@/model/doors'
+import { DOORBELL } from '@/model/generate'
 import { useLayout } from '@/model/layoutStore'
 import { itemName } from './Bindings'
 import { useCameras } from './cameraState'
+import { tick } from './haptics'
+import { HOLD_MS, useHold } from './HoldButton'
 import { LiveVideo, type LiveStatus } from './LiveVideo'
+import { nameBeside } from './shortName'
 import { useCameraList, type NamedCamera } from './useCameraList'
 
 /*
@@ -234,6 +243,17 @@ function savePicture(el: HTMLElement | null, name: string) {
 /** Arrow pad of a camera that turns: a press starts the move, letting go stops it (cameras without a stop button move a step) */
 function PtzPad({ buttons }: { buttons: Partial<Record<PtzMove, HassEntity>> }) {
   const press = (m: PtzMove) => buttons[m] && void toggle(buttons[m])
+  // It stops wherever the finger is lifted, also beside the button or after the window has closed
+  const start = (m: PtzMove) => {
+    press(m)
+    const end = () => {
+      window.removeEventListener('pointerup', end, true)
+      window.removeEventListener('pointercancel', end, true)
+      press('stop')
+    }
+    window.addEventListener('pointerup', end, true)
+    window.addEventListener('pointercancel', end, true)
+  }
   const key = (m: PtzMove, Icon: LucideIcon, label: string, place: string) =>
     buttons[m] && (
       <button
@@ -241,10 +261,10 @@ function PtzPad({ buttons }: { buttons: Partial<Record<PtzMove, HassEntity>> }) 
         data-ptz={m}
         aria-label={label}
         title={label}
-        onPointerDown={() => press(m)}
-        onPointerUp={() => press('stop')}
-        onKeyDown={(e) => e.key === 'Enter' && press(m)}
-        className={`${round} size-10 ${place}`}
+        onPointerDown={() => start(m)}
+        onKeyDown={(e) => e.key === 'Enter' && !e.repeat && press(m)}
+        onKeyUp={(e) => e.key === 'Enter' && press('stop')}
+        className={`${round} size-11 ${place}`}
       >
         <Icon size={18} />
       </button>
@@ -267,38 +287,39 @@ function PtzPad({ buttons }: { buttons: Partial<Record<PtzMove, HassEntity>> }) 
   )
 }
 
-/** A switch next to the picture; opening a lock or a gate needs a second tap */
-function Switch({ e, big, label }: { e: HassEntity; big?: boolean; label?: string }) {
-  const [sure, setSure] = useState(false)
-  useEffect(() => {
-    if (!sure) return
-    const id = window.setTimeout(() => setSure(false), 4000)
-    return () => window.clearTimeout(id)
-  }, [sure])
+const SWITCH_ICON: Record<string, LucideIcon> = { light: Lightbulb, siren: Megaphone, cover: Warehouse }
+const switchClass = (big: boolean | undefined, on: boolean) =>
+  `relative flex min-h-11 max-w-[220px] shrink-0 touch-manipulation select-none items-center gap-2 overflow-hidden rounded-full px-4 text-[13px] font-semibold backdrop-blur-sm transition-colors disabled:opacity-40 ${big ? 'min-h-14 max-w-none px-6 text-[15px]' : ''} ${
+    on ? 'bg-white text-[#12151f]' : 'bg-[#171b28]/55 text-white ring-1 ring-white/20 hover:bg-[#171b28]/80'
+  }`
+
+/** A switch next to the picture; door: it opens a door or a gate */
+function Switch({ e, big, label, door }: { e: HassEntity; big?: boolean; label?: string; door?: boolean }) {
+  if (needsHold(e, door ? 'door' : undefined)) return <HeldSwitch e={e} big={big} label={label} />
   const d = domainOf(e.entity_id)
-  const locked = d === 'lock' && e.state === 'locked'
-  const opens = locked || (d === 'cover' && !isActive(e))
-  const on = d === 'lock' ? !locked : isActive(e)
-  const Icon = d === 'lock' ? (locked ? Lock : LockOpen) : d === 'light' ? Lightbulb : d === 'siren' ? Megaphone : d === 'cover' ? Warehouse : Power
-  const name = label ?? friendlyName(e)
-  const text = sure ? (d === 'lock' ? t('Tap again to unlock') : t('Tap again to open')) : name
+  const on = d === 'lock' ? e.state !== 'locked' : isActive(e)
+  const Icon = d === 'lock' ? LockOpen : (SWITCH_ICON[d] ?? Power)
   return (
-    <button
-      type="button"
-      data-camera-switch={e.entity_id}
-      disabled={e.state === 'unavailable'}
-      onClick={() => {
-        if (opens && !sure) return setSure(true)
-        setSure(false)
-        void toggle(e)
-      }}
-      className={`flex min-h-11 max-w-[220px] shrink-0 touch-manipulation items-center gap-2 rounded-full px-4 text-[13px] font-semibold backdrop-blur-sm transition-colors disabled:opacity-40 ${big ? 'min-h-14 px-6 text-[15px]' : ''} ${
-        sure ? 'bg-[#f5c04a] text-[#1b1405]' : on ? 'bg-white text-[#12151f]' : 'bg-[#171b28]/55 text-white ring-1 ring-white/20 hover:bg-[#171b28]/80'
-      }`}
-    >
+    <button type="button" data-camera-switch={e.entity_id} disabled={e.state === 'unavailable'} onClick={() => (tick(), void toggle(e))} className={switchClass(big, on)}>
       <Icon size={big ? 20 : 16} className="shrink-0" />
-      <span className="truncate">{text}</span>
-      {!sure && <span className={`shrink-0 text-[11.5px] font-medium ${on ? 'opacity-60' : 'opacity-70'}`}>{stateLabel(e)}</span>}
+      <span className="truncate">{label ?? friendlyName(e)}</span>
+      <span className={`shrink-0 text-[11.5px] font-medium ${on ? 'opacity-60' : 'opacity-70'}`}>{stateLabel(e)}</span>
+    </button>
+  )
+}
+
+/** What lets someone in, and the siren (ha/guard.ts): the button fills while it is held, then acts (after the PIN if wanted) */
+function HeldSwitch({ e, big, label }: { e: HassEntity; big?: boolean; label?: string }) {
+  const { held, hint, handlers } = useHold(() => void toggle(e))
+  const d = domainOf(e.entity_id)
+  const Icon = d === 'lock' ? Lock : (SWITCH_ICON[d] ?? Power)
+  const title = d === 'lock' ? t('Hold to unlock') : d === 'siren' ? t('Hold to turn on') : t('Hold to open')
+  return (
+    <button type="button" data-camera-switch={e.entity_id} data-hold={held ? '1' : '0'} title={title} disabled={e.state === 'unavailable'} {...handlers} className={switchClass(big, false)}>
+      <span className="absolute inset-0 origin-left bg-[#f5c04a]/55" style={{ transform: held ? 'scaleX(1)' : 'scaleX(0)', transition: held ? `transform ${HOLD_MS}ms linear` : 'transform 180ms ease-out' }} />
+      <Icon size={big ? 20 : 16} className="relative shrink-0" />
+      <span className="relative truncate">{hint ? title : (label ?? friendlyName(e))}</span>
+      {!hint && <span className="relative shrink-0 text-[11.5px] font-medium opacity-70">{stateLabel(e)}</span>}
     </button>
   )
 }
@@ -318,7 +339,7 @@ function useCompanions(ref: NamedCamera | undefined) {
     const list = [...new Map([...own, ...mates].filter((e): e is HassEntity => Boolean(e)).map((e) => [e.entity_id, e])).values()].filter((e) => !e.entity_id.startsWith('camera.'))
     const skip = new Set(registry?.skip ?? [])
     const switches = list.filter((e) => SWITCHES.includes(domainOf(e.entity_id)) && canToggle(e) && (!skip.has(e.entity_id) || own.includes(e)))
-    const seen = list.filter((e) => domainOf(e.entity_id) === 'binary_sensor' && e.state === 'on' && (SEEN.includes(deviceClass(e) ?? '') || /person|animal|vehicle|package|visitor/.test(e.entity_id)))
+    const seen = list.filter((e) => domainOf(e.entity_id) === 'binary_sensor' && e.state === 'on' && (SEEN.includes(deviceClass(e) ?? '') || seenOf(e) || /visitor/.test(`${keyName(e.entity_id)} ${e.entity_id}`)))
     const battery = list.find((e) => deviceClass(e) === 'battery' && num(e.state) != null)
     // At a doorbell, or a camera near a door or a gate: what lets the visitor in
     const doors: HassEntity[] = []
@@ -337,8 +358,8 @@ function useCompanions(ref: NamedCamera | undefined) {
         }
     }
     // A doorbell that is not placed next to a door: the only lock of the home is the one
-    if (!doors.length && (ref?.item?.kind === 'doorbell' || ref?.item?.kind === 'intercom' || /doorbell/.test(ref?.entityId ?? ''))) {
-      const locks = Object.values(entities).filter((e) => e.entity_id.startsWith('lock.') && e.state !== 'unavailable')
+    if (!doors.length && (ref?.item?.kind === 'doorbell' || ref?.item?.kind === 'intercom' || (ref?.e && DOORBELL.test(nameText(`${ref.e.entity_id} ${friendlyName(ref.e)}`))))) {
+      const locks = Object.values(entities).filter((e) => e.entity_id.startsWith('lock.') && isOfThisHome(e.entity_id) && !skip.has(e.entity_id) && e.state !== 'unavailable')
       if (locks.length === 1) doors.push(locks[0])
     }
     return { switches: switches.filter((e) => !doors.includes(e)).slice(0, 6), seen: seen.slice(0, 3), battery, doors: doors.slice(0, 3), ptz: ptzButtons(mates) }
@@ -387,6 +408,7 @@ function Player({ mini }: { mini: boolean }) {
   }, [])
   const frame = useRef<HTMLDivElement>(null)
   const near = useCompanions(cur)
+  const beside = (e: HassEntity) => nameBeside(friendlyName(e), cur?.name ?? '', ...(cur?.e ? [friendlyName(cur.e)] : []))
   const { close, setView } = useCameras.getState()
 
   const step = useCallback(
@@ -398,7 +420,8 @@ function Player({ mini }: { mini: boolean }) {
     [cameras, key],
   )
 
-  useEffect(() => {
+  // Layout effects: the keys work from the moment the picture is there, also while a slow device still draws the home
+  useLayoutEffect(() => {
     if (mini) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close()
@@ -508,7 +531,7 @@ function Player({ mini }: { mini: boolean }) {
                     {near.battery && <span className="tabular-nums">{t('Battery {value}%', { value: num(near.battery.state) ?? 0 })}</span>}
                     {near.seen.map((s) => (
                       <span key={s.entity_id} className="rounded-full bg-[#f5c04a] px-2 py-0.5 text-[11px] font-semibold text-[#1b1405]">
-                        {friendlyName(s)}
+                        {beside(s)}
                       </span>
                     ))}
                   </p>
@@ -552,10 +575,10 @@ function Player({ mini }: { mini: boolean }) {
                       <IconButton Icon={Maximize} label={t('Full screen')} onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : frame.current?.requestFullscreen()?.catch(() => {}))} id="camera-full" />
                     )}
                     {near.doors.map((d) => (
-                      <Switch key={d.entity_id} e={d} big={Boolean(ring)} />
+                      <Switch key={d.entity_id} e={d} big={Boolean(ring)} door />
                     ))}
                     {near.switches.map((s) => (
-                      <Switch key={s.entity_id} e={s} />
+                      <Switch key={s.entity_id} e={s} label={beside(s)} />
                     ))}
                   </div>
                   {hasPtz && (
@@ -579,7 +602,7 @@ function Grid() {
   const cameras = useCameraList()
   const [live, setLive] = useState(readGridLive)
   const { close, show } = useCameras.getState()
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.stopPropagation()

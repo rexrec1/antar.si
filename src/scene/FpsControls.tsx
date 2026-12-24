@@ -18,7 +18,7 @@ import { useCameras } from '@/ui/cameraState'
 import { cameraApi, useView } from './camera'
 import { useBins } from './bins'
 import { OPENS } from '@/model/containers'
-import { railEdges, stairwellsOf } from '@/model/stairwell'
+import { arrivalEdge, railEdges, stairwellsOf } from '@/model/stairwell'
 import { ACTIVE_LEVEL, buildColliders, EYE, indoorAt, resolve, RUN, spawnPoint, stairHeight, touchInput, useFps, WALK } from './fps'
 import { quickTarget } from '@/ui/quickState'
 import { isLocalOn, localDomain, toggleLocal } from '@/model/localDevices'
@@ -77,8 +77,8 @@ function FpsRig() {
   // The stairwell edges other than the arrival end act like walls (model/stairwell.ts)
   const colliders = useMemo(() => {
     if (!level) return { segs: [], boxes: [] }
-    const rails = stairwellsOf(levels ?? [], level).flatMap((w) => railEdges(w, []))
-    return buildColliders(level, rails, flat)
+    const wells = stairwellsOf(levels ?? [], level)
+    return buildColliders(level, wells.flatMap((w) => railEdges(w, [])), flat, wells.map(arrivalEdge))
   }, [level, levels, flat])
   const st = useRef({ x: 0, z: 0, yaw: 0, pitch: -0.05, h: 0, stride: 0, foot: 0, aimAt: 0, placed: false, keys: new Set<string>() })
 
@@ -140,7 +140,7 @@ function FpsRig() {
       }
       const target = quickTarget(it.entityId ? ents[it.entityId] : undefined, (it.extras ?? []).map((id) => ents[id]).filter((e): e is HassEntity => Boolean(e)))
       // A lock, the garage, the alarm: its card, where it is held to act (ha/guard.ts)
-      if (target && needsHold(target)) details()
+      if (target && needsHold(target, it.kind)) details()
       else if (target) void toggle(target)
       // Cabinet, drawer: opens and closes the door
       else if (OPENS(it.kind)) useBins.getState().toggle(it.id)
@@ -282,12 +282,14 @@ function FpsRig() {
     const levels = L.layout?.levels ?? []
     const up = levels.find((l) => (l.elevation ?? 0) === e0 + 1)
     const down = levels.find((l) => (l.elevation ?? 0) === e0 - 1)
-    let target = 0
-    for (const it of lv.items) if (it.kind === 'stairs') target = Math.max(target, stairHeight(it, s.x, s.z) ?? 0)
-    if (!target && down) for (const it of down.items) if (it.kind === 'stairs') {
-      const hh = stairHeight(it, s.x, s.z)
-      if (hh != null) target = hh - FLOOR_H
-    }
+    // Where stairs lie over stairs, the flight nearest to the height one stands at
+    let flight: number | null = null
+    for (const [items, base] of [[lv.items, 0], [down?.items ?? [], -FLOOR_H]] as const)
+      for (const it of items) {
+        const hh = it.kind === 'stairs' ? stairHeight(it, s.x, s.z) : null
+        if (hh != null && (flight == null || Math.abs(hh + base - s.h) < Math.abs(flight - s.h))) flight = hh + base
+      }
+    const target = flight ?? 0
     if (target > FLOOR_H - 0.35 && up) {
       L.setLevel(up.id)
       s.h -= FLOOR_H

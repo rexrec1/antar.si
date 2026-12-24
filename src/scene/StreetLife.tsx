@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import type { Line2 } from 'three-stdlib'
 import { play } from '@/audio/engine'
 import { stepAt } from '@/audio/floor'
-import { domainOf } from '@/ha/derive'
+import { ofDomain } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { streetFloors, streetPart } from '@/model/apartment'
@@ -13,9 +13,11 @@ import type { Activity } from '@/model/people'
 import type { Item, Level } from '@/model/types'
 import { type StreetKinds, useView } from './camera'
 import { markShadows } from './frame'
+import { KEPT } from './graphicsLoss'
 import { Human } from './Human'
 import { animateHuman, type AnimState, type HumanRefs } from './humanAnim'
-import type { Look } from './humanModel'
+import { FRAMES } from './humanFrame'
+import { KIDS, PARENT, PASSERS } from './humanLook'
 import { useAmbient } from './kit/effects'
 import { Car } from './kit/car'
 import { rng } from './kit/primitives'
@@ -67,7 +69,7 @@ import { useNight } from './useNight'
 const CAR_SLOTS = 2
 const WALK_SLOTS = 3
 const KID_SLOTS = 3
-const KID_SCALE = 0.62
+const KID_SCALE = FRAMES.child.scale
 /** The dog walks this far ahead of its owner (m) */
 const DOG_LEAD = 0.55
 const DOG_STRIDE = 0.62
@@ -76,24 +78,6 @@ const STRIDE = 1.3
 const CAR_VARIANTS = ['sedan', 'suv', 'hatch', 'wagon', 'van', 'pickup', 'sport']
 const CAR_COLORS = ['#c8323c', '#2f4566', '#e8e6df', '#3a3d46', '#4f7c99', '#d9b04f', '#687a3e', '#8a8f9c', '#1f2126']
 
-/** Passers-by: eight adults dressed differently from the household */
-const ADULTS: Look[] = [
-  { skin: '#e8bc9a', hair: '#2b211c', hairStyle: 'tousled', accent: '#c94f3d', top: '#3d5a80', topStyle: 'hoodie', pants: '#2b2d35', jeans: false, shoes: '#e9e7e1', sole: '#d4d0c6', eyes: '#3a2a20', blanket: '#ddd', build: 1.04 },
-  { skin: '#8d5a3b', hair: '#17110e', hairStyle: 'bun', accent: '#e0b44a', top: '#b5473f', topStyle: 'sweater', pants: '#30415c', jeans: true, shoes: '#2a2b30', sole: '#efefef', eyes: '#251a12', blanket: '#ddd', build: 0.92 },
-  { skin: '#f3d2b8', hair: '#d9b26a', hairStyle: 'ponytail', accent: '#5aa087', top: '#e9e4d8', topStyle: 'tee', overshirt: '#7a8fa8', pants: '#5d6b4a', jeans: false, shoes: '#c9a27a', sole: '#f2ece0', eyes: '#3d5f7a', blanket: '#ddd', build: 0.95 },
-  { skin: '#c99470', hair: '#4a4744', hairStyle: 'spiky', accent: '#3f7fbf', top: '#2e3a2f', topStyle: 'sweater', pants: '#8a7a62', jeans: false, shoes: '#3b2d24', sole: '#e8e2d6', eyes: '#2f2219', blanket: '#ddd', build: 1.08 },
-  { skin: '#b07a55', hair: '#2a1d16', hairStyle: 'ponytail', accent: '#d6669a', top: '#6f4a8e', topStyle: 'hoodie', pants: '#22252c', jeans: false, shoes: '#f4f4f4', sole: '#dcdcdc', eyes: '#2b1e15', blanket: '#ddd', build: 0.93 },
-  { skin: '#f0c6a6', hair: '#9a9590', hairStyle: 'tousled', accent: '#e6a23c', top: '#8c2f39', topStyle: 'tee', overshirt: '#3b4252', pants: '#6e7f99', jeans: true, shoes: '#5a4030', sole: '#efe7d8', eyes: '#47613f', blanket: '#ddd', build: 1.02 },
-  { skin: '#6e4630', hair: '#120d0a', hairStyle: 'spiky', accent: '#f2c14e', top: '#f2c14e', topStyle: 'tee', pants: '#2f3c55', jeans: true, shoes: '#dfe3ea', sole: '#c8ccd4', eyes: '#1f150f', blanket: '#ddd', build: 1.05 },
-  { skin: '#e6b896', hair: '#7a3f22', hairStyle: 'bun', accent: '#4c9a8a', top: '#4c9a8a', topStyle: 'sweater', pants: '#d7cdbb', jeans: false, shoes: '#704b36', sole: '#f1eadc', eyes: '#4a3526', blanket: '#ddd', build: 0.9 },
-]
-/** Kids in the playground (small scale) and the adult with them */
-const KIDS: Look[] = [
-  { skin: '#f1ccb0', hair: '#c0642f', hairStyle: 'ponytail', accent: '#f0a63a', top: '#e85d75', topStyle: 'tee', pants: '#4a6fa5', jeans: true, shoes: '#f4f4f4', sole: '#f06b4f', eyes: '#41603a', blanket: '#ddd', build: 0.86 },
-  { skin: '#a8714f', hair: '#1c1410', hairStyle: 'spiky', accent: '#3fbf9b', top: '#3fbf9b', topStyle: 'hoodie', pants: '#2d3039', jeans: false, shoes: '#e94f37', sole: '#f2f2f2', eyes: '#2b1e15', blanket: '#ddd', build: 0.86 },
-  { skin: '#e9c09f', hair: '#e3c07a', hairStyle: 'bun', accent: '#8f6cf0', top: '#f2d24b', topStyle: 'sweater', pants: '#7c5cbf', jeans: false, shoes: '#ffffff', sole: '#8f6cf0', eyes: '#3d5f7a', blanket: '#ddd', build: 0.86 },
-]
-const PARENT: Look = { skin: '#d9a985', hair: '#3a281d', hairStyle: 'ponytail', accent: '#5b8fab', top: '#55657a', topStyle: 'sweater', pants: '#2d3039', jeans: false, shoes: '#e9e7e1', sole: '#d4d0c6', eyes: '#3b2b20', blanket: '#ddd', build: 0.95 }
 const DOGS = ['golden', 'labrador', 'terrier', 'dalmatian']
 
 /** Car position and heading: midpoint of the front and rear axle positions on the route and the direction between them */
@@ -196,7 +180,7 @@ function beamTexture() {
   const c = document.createElement('canvas')
   c.width = 64
   c.height = 128
-  const g = c.getContext('2d')!
+  const g = c.getContext('2d', KEPT)!
   const img = g.createImageData(64, 128)
   for (let y = 0; y < 128; y++)
     for (let x = 0; x < 64; x++) {
@@ -248,7 +232,7 @@ export function StreetLife() {
   const street = useLayout((s) => streetFloors(s.layout, activeLevel(s)) * FLOOR_H)
   const level = useMemo(() => (active && street ? streetPart(active) : active), [active, street])
   const night = useNight()
-  const weather = useHa((s) => Object.values(s.entities).find((e) => domainOf(e.entity_id) === 'weather')?.state)
+  const weather = useHa((s) => ofDomain(s.entities, 'weather')[0]?.state)
   const rain = Boolean(weather && /rain|pouring|lightning|hail|snow/.test(weather))
   const net = useMemo(() => (level ? streetNet(level) : null), [level])
   const has = Boolean(net && (net.roads.length || net.walks.length || net.play.length))
@@ -371,7 +355,7 @@ function Street({ level, net, night, rain, kinds }: { level: Level; net: StreetN
       setDogLook(look)
     }
     walkers.current[i] = w
-    setWalkLooks((l) => l.map((x, k) => (k === i ? Math.floor(rnd() * ADULTS.length) : x)))
+    setWalkLooks((l) => l.map((x, k) => (k === i ? Math.floor(rnd() * PASSERS.length) : x)))
     streetDebug.seen[withDog ? 'dog' : 'walker']++
     wake()
     return true
@@ -488,13 +472,19 @@ function Street({ level, net, night, rain, kinds }: { level: Level; net: StreetN
       if (!a.on || a.leaving) continue
       any = true
       a.leaving = true
-      // Leaves without finishing the current step: a stand up step when sitting, then walks to the entrance and fades out
-      const cur = a.queue[0]
-      a.queue = []
-      if (cur && cur.k === 'sit') a.queue.push({ ...cur, dur: Math.min(cur.dur, cur.t + 0.01) })
-      else if (cur && cur.k === 'bounce') a.queue.push({ ...cur, dur: cur.t + 0.01 }, { k: 'move', from: [cur.at.x, cur.y, cur.at.z], to: [cur.at.x + Math.sin(cur.heading) * 1.1, 0, cur.at.z + Math.cos(cur.heading) * 1.1], dur: 0.7, t: 0, heading: cur.heading })
-      else if (cur && cur.k === 'move') a.queue.push(cur)
-      a.queue.push({ k: 'walk', path: ent ? walkPath(level, { x: a.b.x, z: a.b.z }, ent) : [], speed: a.kid ? 1.5 : 1.2 }, { k: 'fade', out: true, t: 0 })
+      // First back to the ground beside the equipment (down the slide, off the trampoline, up from the seat): setting off in
+      // the middle of a game would lead right through it. Then to the entrance, where they fade out.
+      const down: Step[] = []
+      let from: P = { x: a.b.x, z: a.b.z }
+      for (const st of a.queue) {
+        if (st.k === 'walk') break
+        down.push(st.k === 'sit' || st.k === 'bounce' ? { ...st, dur: Math.min(st.dur, st.t + 0.01) } : st)
+        if (st.k === 'sit') from = st.app
+        else if (st.k === 'move' && st.to[1] === 0) from = { x: st.to[0], z: st.to[2] }
+        else continue
+        break
+      }
+      a.queue = [...down, { k: 'walk', path: ent ? walkPath(level, from, ent) : [], speed: a.kid ? 1.5 : 1.2 }, { k: 'fade', out: true, t: 0 }]
     }
     if (any) wake()
     return any
@@ -667,7 +657,7 @@ function Street({ level, net, night, rain, kinds }: { level: Level; net: StreetN
       }
       const p = posAt(w.t, w.s)
       if (w.v > 0.05) w.heading = turnTo(w.heading, dirAt(w.t, w.s), 6 * dt)
-      w.stride += ((w.v * dt) / STRIDE) * Math.PI * 2
+      w.stride += ((w.v * dt) / (STRIDE * r.scale)) * Math.PI * 2
       const foot = Math.floor(w.stride / Math.PI)
       if (foot !== w.foot) {
         if (w.v > 0.4) stepAt(level, p.x, p.z, { gain: 0.3 })
@@ -728,7 +718,7 @@ function Street({ level, net, night, rain, kinds }: { level: Level; net: StreetN
         // Leash: from the owner's hand on the dog side to the dog's neck, sagging when slack (if the skeleton is in the scene)
         if (!r.root.parent || !pr.root.parent) return
         const side = (w.t.off2?.[0] ?? 0) - w.t.off[0] >= 0 ? 0 : 1
-        r.hand[side].getWorldPosition(v1)
+        r.bones[side ? 'handP' : 'handN'].getWorldPosition(v1)
         pr.neck.getWorldPosition(v2)
         v2.y += 0.02
         const span = v1.distanceTo(v2)
@@ -824,7 +814,7 @@ function Street({ level, net, night, rain, kinds }: { level: Level; net: StreetN
         b.y = 0
         b.pitch = 0
         b.sit = k
-        b.seatY = st.seat.y / (pl.kid ? KID_SCALE : 1)
+        b.seatY = st.seat.y
         b.lean = st.lean ?? 0
         b.activity = st.activity
         b.act = toward(b.act, k > 0.95 && outK === 0 ? 1 : 0, dt * 2)
@@ -845,7 +835,7 @@ function Street({ level, net, night, rain, kinds }: { level: Level; net: StreetN
         b.y = st.y + bounceY
         b.heading = turnTo(b.heading, st.heading + Math.sin(st.t * 0.4) * 0.8, 3 * dt)
         b.sit = 0.25 * (1 - h) * (1 - h)
-        b.seatY = 0.6
+        b.seatY = 0.6 * (pl.kid ? KID_SCALE : 1)
         const landN = Math.floor(st.t / T)
         if (landN !== pl.land) {
           pl.land = landN
@@ -861,11 +851,10 @@ function Street({ level, net, night, rain, kinds }: { level: Level; net: StreetN
         if (b.walk > 0.5 && b.y < 0.05) stepAt(level, b.x, b.z, { gain: pl.kid ? 0.2 : 0.3 })
         b.foot = foot
       }
-      const sc = pl.kid ? KID_SCALE : 1
       r.root.rotation.order = 'YXZ'
       r.root.position.set(b.x, b.y, b.z)
       r.root.rotation.set(b.pitch, b.heading, 0)
-      r.root.scale.setScalar(sc * Math.max(0.001, b.fade))
+      r.root.scale.setScalar(Math.max(0.001, b.fade))
       const a = anim.current
       Object.assign(a, {
         t: now + pl.seed * 10,
@@ -928,7 +917,7 @@ function Street({ level, net, night, rain, kinds }: { level: Level; net: StreetN
       ))}
       {walkLooks.map((li, i) => (
         // Not remounted when the look changes (during a remount the old skeleton, already detached from the scene, would be read for a frame)
-        <Human key={`w${i}`} look={ADULTS[li]} register={regWalk[i]} />
+        <Human key={`w${i}`} look={PASSERS[li]} register={regWalk[i]} />
       ))}
       <PetBody look={dogLook} register={regDog} />
       <Line ref={leash} points={Array.from({ length: 12 }, (_, k) => [k * 0.01, 0, 0] as [number, number, number])} color="#2a2420" lineWidth={2.4} visible={false} />

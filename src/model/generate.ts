@@ -1,17 +1,21 @@
 import { domainOf, friendlyName } from '@/ha/derive'
-import type { Entities, HaArea, HaRegistry, HassEntity } from '@/ha/types'
-import { lower, tc } from '@/i18n'
-import { bindingsOf, TV_BACKLIGHT, withBinding } from './bindings'
-import { CATALOG, CONSOLE_LEN, STRIP_SIZES, stripWidth } from './catalog'
-import { APERTURE_INSET, isAperture, isOutdoor, WALL_IN, wallRuns } from './geometry'
+import { idName } from '@/ha/names'
+import type { Entities, HaArea, HaFloor, HaRegistry, HassEntity } from '@/ha/types'
+import { keyName } from '@/ha/words'
+import { lower, t } from '@/i18n'
+import { bindingsOf, isSocketEntity, TV_BACKLIGHT, withBinding } from './bindings'
+import { CATALOG, CONSOLE_LEN, garageDoorWidth, isWallOpening, OPENING_FULL_H, STANDARD_DOOR_WALL_MIN, STRIP_SIZES, stripWidth } from './catalog'
+import { APERTURE_INSET, doorSides, frontDoor, inRoom, isAperture, isOutdoor, rectBounds, shiftRoom, WALL_IN, wallRuns, type Side, type WallRun } from './geometry'
 import { deviceRoles, partsOf } from './deviceParts'
-import { connectRooms, foldName, keywords as kw, nameText, plainName, ROOM_WORDS } from './doors'
+import { connectRooms, doorAt, doorOn, foldName, keywords as kw, nameText, plainName, ROOM_WORDS, sharedWalls, thingText } from './doors'
 import { isHomeStore, powerRole } from './energy'
+import { planHouse, type FloorWish, type Wish } from './housePlan'
 import { isSoil, plantName, potsOf } from './plants'
 import { FLOOR_HEATING, joins, namedExtra, namedKind } from './recognize'
-import { blocksDoor, CEILING, checkItem, DESK_ONLY, footprints, layerOf, SURFACE_Y, surfaceAt } from './rules'
+import { blocksDoor, CEILING, checkItem, DESK_ONLY, footprints, isWallMounted, layerOf, SURFACE_Y, surfaceAt } from './rules'
 import { uid } from './ids'
-import type { FloorMaterial, Item, ItemKind, Layout, Room } from './types'
+import { U_SIZE } from './stairs'
+import type { FloorMaterial, Item, ItemKind, Layout, Rect, Room } from './types'
 
 /*
  * "Build from Home Assistant": rooms from areas, items from entities.
@@ -54,7 +58,8 @@ const COMPUTER =
 const LAPTOP = kw(/macbook|laptop|dizüstü|dizustu|notebook|portátil|portatil|portable|ноутбук|ノートパソコン|ノートpc|노트북|笔记本|लैपटॉप|prenosnik/)
 
 const DIFFUSER = kw(/difüzör|difuzor|diffuser|diffusor|diffuseur|diffusore|difusor|dyfuzor|диффузор|ディフューザー|디퓨저|香薰|扩香/)
-const LED_STRIP = kw(/\bled|led\b|strip|şerit|streifen|ruban|striscia|taśma|лента|テープライト|스트립|灯带|\btrak(ovi)?\b/)
+/** Not every word that ends in led: "enabled", "installed" */
+const LED_STRIP = kw(/\bled|\b(w|tv|a?rgb[wc]*)leds?\b|strip|şerit|streifen|ruban|striscia|taśma|лента|テープライト|스트립|灯带|\btrak(ovi)?\b/)
 const WALL = kw(/wall|duvar|wand|pared|mural|parete|muur|ścienn|scienn|настенн|壁|벽|दीवार|stensk|\bsteni?\b/)
 const WALL_LIGHT = kw(/aplik|applique|aplique|wandleuchte|wandlampe|wandlamp|kinkiet|arandela|настенный светильник|ブラケットライト|벽등|壁灯|stensk[aei] (luc|svetil)/)
 const MIRROR = kw(/ayna|mirror|spiegel|espejo|miroir|specchio|lustro|espelho|зеркал|ミラー|鏡|거울|镜|दर्पण|आईना|ogledal/)
@@ -92,7 +97,7 @@ const CEILING_FAN =
 /** Indoor pan-tilt camera standing on a desk or shelf (like a Tapo C200): names with desk, baby, 360, PTZ */
 const DESK_CAM = any(DESK, BABY, /360|ptz|pan.?tilt|\bc[12]\d\d\b/)
 
-const VACUUM = kw(/süpürge|supurge|vacuum|stick|staubsauger|aspiradora|aspirador|aspirateur|aspirapolvere|stofzuiger|odkurzacz|пылесос|掃除機|청소기|吸尘器|वैक्यूम|sesalnik|sesalec/)
+const VACUUM = kw(/süpürge|supurge|vacuum|\bstick\b|staubsauger|aspiradora|aspirador|aspirateur|aspirapolvere|stofzuiger|odkurzacz|пылесос|掃除機|청소기|吸尘器|वैक्यूम|sesalnik|sesalec/)
 const ROBOT = kw(/robot|робот|ロボット|로봇|机器人|扫地|रोबोट/)
 const STICK_VACUUM =
   kw(/dikey|stick|dyson|kablosuz|şarjlı|sarjli|vertical|akku|kabellos|escoba|inalámbric|inalambric|sin cable|balai|sans fil|scopa|senza fili|steelstofzuiger|snoerloos|pionow|bezprzewod|sem fio|вертикальн|беспроводн|スティック|コードレス|무선|스틱|无线|手持|कॉर्डलेस|pokoncn|palicn|akumulatorsk|brezzicn/)
@@ -144,7 +149,7 @@ const AC = kw(/klima|air ?con|airco|acondicionado|condicionado|climatiz|climatis
 const WALL_SWITCH =
   kw(/duvar anahtar|wall switch|lichtschalter|wandschalter|interruptor de pared|interruptor de parede|interrupteur mural|interruttore a muro|wandschakelaar|lichtschakelaar|włącznik światła|wlacznik swiatla|выключатель|壁スイッチ|벽 스위치|墙壁开关|दीवार स्विच|stensk[aoi] stikal|\bstikal/)
 const VALVE = kw(/\btrv\b|vana|valve|ventil\b|v[aá]lvula|valvol|vanne|zaw[oó]r|głowica|glowica|клапан|вентиль|バルブ|밸브|阀|वाल्व|termostatsk[aei] glav|\bglavic/)
-const WATER = kw(/su|water|wasser|agua|água|\beau\b|acqua|woda|wody|вод|水|물|पानी|\bvod[aeo]\b|\bvodn/)
+const WATER = kw(/\bsu(yu)?\b|water|wasser|agua|água|\beau\b|acqua|woda|wody|вод|水|물|पानी|\bvod[aeo]\b|\bvodn/)
 const MAIN = kw(/ana vana|main|haupt|principal|hoofd|główny|glowny|главн|元栓|메인|总阀|मुख्य|glavn/)
 const MOTORCYCLE = kw(/motosiklet|motor(?!ola)|scooter|vespa|\bmoto\b|motocic|motocykl|roller|skuter|мотоцикл|скутер|байк|バイク|オートバイ|오토바이|스쿠터|摩托|मोटरसाइकिल|स्कूटर/)
 const SCOOTER = kw(/scooter|vespa|roller|skuter|скутер|スクーター|스쿠터|踏板|स्कूटर/)
@@ -153,7 +158,7 @@ const CAR =
 export const DOORBELL = kw(/kapı zili|kapi zili|doorbell|\bzil\b|türklingel|klingel|timbre|sonnette|campanello|deurbel|dzwonek|campainha|звонок|ドアホン|インターホン|呼び鈴|초인종|도어벨|门铃|डोरबेल|\bzvonec|hisni zvonec/)
 const GATE =
   kw(/bahçe kapı|bahce kapi|\bgate\b|kapı motoru|kapi motoru|\btor\b|gartentor|einfahrtstor|hoftor|port[oó]n|cancela|portail|cancello|\bpoort\b|brama|portão|portao|ворота|ゲート|門扉|대문|게이트|大门|गेट|फाटक|dvoriscn[aei] vrata|vrata (na )?dvorisc|vrtna vrata/)
-const AWNING = kw(/tente|awning|markise|markies|markiz|toldo|banne|tenda da sole|zonnescherm|маркиз|オーニング|어닝|遮阳篷|शामियाना|\btend[aei]\b/)
+const AWNING = kw(/tente|awning|p[eé]rgol|пергол|パーゴラ|퍼걸러|markise|markies|markiz|toldo|banne|tenda da sole|zonnescherm|маркиз|オーニング|어닝|遮阳篷|शामियाना|\btend[aei]\b/)
 const WINDOW = kw(/pencere|window|fenster|ventana|fenêtre|fenetre|finestra|\braam\b|okno|janela|окно|窓|창문|窗|खिड़की|\bokn[oaiu]\b|\bokensk/)
 const MAILBOX = kw(/posta|mailbox|mail|briefkasten|buz[oó]n|boîte aux lettres|boite aux lettres|brievenbus|skrzynka|correio|correo|почтов|郵便|ポスト|우편함|信箱|邮箱|डाक|nabiralnik/)
 const SOLAR =
@@ -163,15 +168,20 @@ const SOLAR =
 const TECH_ROOM = kw(/kazan daire|teknik oda|utility|boiler room|plant room|technik|heizungs|heizraum|hauswirtschaft|\bhwr\b|cuarto tecnico|sala de maquinas|buanderie|local technique|chaufferie|locale (tecnico|caldaia)|technische ruimte|cv ruimte|bijkeuken|kotlownia|pomieszczenie techniczne|area tecnica|casa das maquinas|kotlovnic|kurilnic|tehnicn[aei] (prostor|soba)|strojnic|\bklet\b|basement|keller|kelder|cellar|cantina|sotano|piwnica|cave\b|bodrum|котельная|подвал|機械室|地下|지하|보일러실|设备间/)
 const LAUNDRY = kw(/camasir oda|laundry|waschkuche|waschkueche|lavadero|buanderie|lavanderia|wasruimte|washok|pralnia|area de servico|pralnic|susilnic|постирочная|洗濯室|세탁실|洗衣房|लॉन्ड्री/)
 
+const KIDS = kw(/cocuk oda|bebek oda|\bkids?\b|child|nursery|kinderzimmer|babyzimmer|nin[oa]s|infantil|enfant|cameretta|bambin|kinderkamer|dzieci|crianca|quarto do bebe|otrosk|детск|子供|아이|儿童|बच्च/)
+
+/** The paved ground before a house or a garage (an American front yard or back yard is a garden) */
+const YARD = kw(/dvorisc|\bdovoz|\bavlu\b|driveway|courtyard|^(yard\W*)+$|einfahrt|auffahrt|\bhof\b|\bcour\b|cortile|vialetto|\boprit\b|podjazd|podworz|dziedzin|entrada de (carros|coches|veiculos)|\bдвор|подъезд|車道|진입로|车道|ड्राइववे/)
+
 const ROOM_TESTS: [RoomType, RegExp][] = [
   // Outdoor spaces and garage, from the name; areas like "Garden lights" count as the garden too
   ['garage', any(GARAGE, PARKING)],
   ['balcony', BALCONY],
   ['terrace', TERRACE],
-  ['garden', any(GARDEN, /\boutside\b|\boutdoors?\b|draussen|aussenbereich|\bexterior\b|\bbuiten\b|\besterno\b|na zewnatrz|\bzunaj\b|\bokolica\b|улица|屋外|야외|室外/)],
+  ['garden', any(GARDEN, YARD, /\boutside\b|\boutdoors?\b|draussen|aussenbereich|\bexterior\b|\bbuiten\b|\besterno\b|na zewnatrz|\bzunaj\b|\bokolica\b|улица|屋外|야외|室外/)],
   ['living', any(ROOM_WORDS.living, /sofa/)],
   ['kitchen', any(ROOM_WORDS.kitchen, /stove/)],
-  ['bedroom', ROOM_WORDS.bedroom],
+  ['bedroom', any(ROOM_WORDS.bedroom, KIDS)],
   ['bathroom', any(ROOM_WORDS.bathroom, /shower/)],
   ['entrance', any(ROOM_WORDS.entrance, /door/)],
   ['office', any(ROOM_WORDS.office, /laptop|desk/)],
@@ -236,7 +246,6 @@ export { uid }
 
 /* ---------- placement helpers ---------- */
 
-type Side = 'back' | 'front' | 'left' | 'right'
 const ROT: Record<Side, number> = { back: 0, front: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 }
 
 /** Position at u (0-1) along the wall, with the item's back against the wall. */
@@ -257,7 +266,30 @@ function onWall(room: Room, side: Side, u: number, kind: ItemKind) {
   }
 }
 
-function at(room: Room, u: number, v: number, rot = 0) {
+/** The same for a wall as geometry.ts > wallRuns gives it, at a (m) along it: a room of several parts has walls on all of them */
+function atRun(run: WallRun, a: number, kind: ItemKind) {
+  const inset = isAperture(kind) ? APERTURE_INSET : WALL_IN + CATALOG[kind].size[1] / 2 + 0.02
+  const face = run.line + (run.side === 'back' || run.side === 'left' ? inset : -inset)
+  return run.horizontal ? { x: a, z: face, rot: ROT[run.side] } : { x: face, z: a, rot: ROT[run.side] }
+}
+
+/** Places along the walls of a room on these sides, from one corner to the other: only where there is a wall and no stairs before it */
+function alongWalls(room: Room, rooms: Room[], items: Item[], kind: ItemKind, sides: Side[], step: number) {
+  const stairs = items.filter((i) => i.kind === 'stairs').flatMap((i) => footprints(i))
+  const out: { x: number; z: number; rot: number }[] = []
+  for (const side of sides)
+    for (const run of wallRuns(room, rooms)) {
+      if (run.side !== side || run.half) continue
+      for (let a = run.a0 + 0.4; a <= run.a1 - 0.4 + 1e-6; a += step) {
+        const p = atRun(run, a, kind)
+        const [fx, fz] = [p.x + Math.sin(p.rot) * 0.3, p.z + Math.cos(p.rot) * 0.3]
+        if (!stairs.some((b) => fx > b.minX && fx < b.maxX && fz > b.minZ && fz < b.maxZ)) out.push(p)
+      }
+    }
+  return out
+}
+
+function at(room: Rect, u: number, v: number, rot = 0) {
   return { x: room.x + u * room.w, z: room.z + v * room.d, rot }
 }
 
@@ -267,20 +299,23 @@ function free(items: Item[], x: number, z: number, kind: ItemKind, rot = 0) {
   return items.every((it) => Math.hypot(it.x - x, it.z - z) > (radius(it.kind) + radius(kind)) * 0.8) && !blocksDoor(items, { kind, x, z, rot })
 }
 
-function inRoom(room: Room, x: number, z: number) {
-  return x >= room.x && x <= room.x + room.w && z >= room.z && z <= room.z + room.d
-}
-
 /** Free place for a wall item of an outdoor room: on the walls of the house, every half meter */
 function houseSlot(room: Room, rooms: Room[], items: Item[], kind: ItemKind) {
   const level = { id: 'gen', name: '', rooms, items }
-  for (const run of wallRuns(room, rooms, 'house')) {
-    const [from, len] = run.horizontal ? [room.x, room.w] : [room.z, room.d]
-    for (let a = run.a0 + 0.5; a <= run.a1 - 0.5; a += 0.5) {
-      const p = onWall(room, run.side as Side, (a - from) / len, kind)
-      if (checkItem(level, { kind, ...p }).ok) return p
+  // Clear of the corners when the wall is long enough for that; an awning in the middle of the wall
+  for (const m of [Math.max(0.5, CATALOG[kind].size[0] / 2 + 0.1), 0.5])
+    for (const run of wallRuns(room, rooms, 'house')) {
+      const places: number[] = []
+      for (let a = run.a0 + m; a <= run.a1 - m + 1e-6; a += 0.25) places.push(a)
+      const mid = (run.a0 + run.a1) / 2
+      if (kind === 'awning') places.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))
+      for (const a of places) {
+        const p = atRun(run, a, kind)
+        // Nothing stands where the car drives in
+        if (!isWallMounted(kind) && items.some((i) => i.kind === 'garageDoor' && Math.hypot(i.x - p.x, i.z - p.z) < garageDoorWidth(i) / 2 + CATALOG[kind].size[0] / 2 + 0.7)) continue
+        if (checkItem(level, { kind, ...p }).ok) return p
+      }
     }
-  }
   return null
 }
 
@@ -292,7 +327,9 @@ function freeSpot(room: Room, rooms: Room[], items: Item[], it: Item) {
   const level = { id: 'gen', name: '', rooms, items }
   if (CATALOG[it.kind].wall) {
     // Along the walls, every quarter meter
-    for (const side of WALL_PREF[it.kind] ?? (['back', 'left', 'right', 'front'] as Side[]))
+    const sides = WALL_PREF[it.kind] ?? (['back', 'left', 'right', 'front'] as Side[])
+    if (room.parts) return alongWalls(room, rooms, items, it.kind, sides, 0.25).find((p) => checkItem(level, { ...it, ...p }).ok) ?? null
+    for (const side of sides)
       for (let a = 0.25, len = side === 'back' || side === 'front' ? room.w : room.d; a < len; a += 0.25) {
         const p = onWall(room, side, a / len, it.kind)
         if (checkItem(level, { ...it, ...p }).ok) return p
@@ -331,7 +368,12 @@ function homeOf(kind: ItemKind, rooms: Room[], types: Map<string, RoomType>) {
 }
 
 /** Finds a free spot for a wall item: the preferred walls in order, every 0.7 m. */
-function wallSlot(room: Room, items: Item[], kind: ItemKind, sides: Side[]) {
+function wallSlot(room: Room, rooms: Room[], items: Item[], kind: ItemKind, sides: Side[]) {
+  if (room.parts && !isOutdoor(room)) {
+    const all = alongWalls(room, rooms, items, kind, sides, 0.5)
+    const p = all.find((p) => checkItem({ id: 'gen', name: '', rooms, items }, { kind, ...p }).ok) ?? all[0]
+    if (p) return p
+  }
   for (const side of sides) {
     const len = side === 'back' || side === 'front' ? room.w : room.d
     const n = Math.max(1, Math.floor((len - 0.8) / 0.7))
@@ -361,16 +403,19 @@ function floorSlot(room: Room, items: Item[], kind: ItemKind) {
 
 /* ---------- room templates (unbound items; entities are bound to them later) ---------- */
 
-/** The room the template is built in and all rooms: used when shifting an item that blocks a door. */
-let ctx: { room: Room; rooms: Room[] } | null = null
+/**
+ * The room the template is built in and all rooms of its floor: used when shifting an item that blocks a door. In a house
+ * of planHouse: whether it is the hall, a living room beside the hall, and what only keeps a place free.
+ */
+let ctx: { room: Room; rooms: Room[]; house?: boolean; hall?: boolean; aside?: boolean; ground?: boolean; keep?: Set<string> } | null = null
 const SHIFTS = [0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.5, -1.5]
 
 /**
  * Adds a template item. Doors are placed before furniture; an item in front of a door, or where an earlier one had to move
  * to, is shifted along its own axis (along the wall for wall items), and skipped when there is no room.
  */
-function add(items: Item[], kind: ItemKind, p: { x: number; z: number; rot: number }, y?: number) {
-  const it: Item = { id: uid('it'), kind, x: p.x, z: p.z, rot: p.rot, y }
+function add(items: Item[], kind: ItemKind, p: { x: number; z: number; rot: number }, y?: number, len?: number) {
+  const it: Item = { id: uid('it'), kind, x: p.x, z: p.z, rot: p.rot, y, ...(len ? { len } : {}) }
   const level = ctx && { id: 'gen', name: '', rooms: ctx.rooms, items }
   if (!blocksDoor(items, it) && (!level || checkItem(level, it).ok)) {
     items.push(it)
@@ -390,21 +435,25 @@ function add(items: Item[], kind: ItemKind, p: { x: number; z: number; rot: numb
 }
 
 /** Lines items up side by side along a wall. */
-function rowAlong(room: Room, items: Item[], side: Side, kinds: ItemKind[], start = 0.15) {
+function rowAlong(room: Room, items: Item[], side: Side, kinds: ItemKind[], start = 0.15, lens: Partial<Record<ItemKind, number>> = {}) {
   const len = side === 'back' || side === 'front' ? room.w : room.d
   let cursor = start
   for (const k of kinds) {
-    const w = CATALOG[k].size[0]
-    if (cursor + w > len - 0.1) break
-    add(items, k, onWall(room, side, (cursor + w / 2) / len, k))
+    const w = lens[k] ?? CATALOG[k].size[0]
+    if (cursor + w > len - 0.1 + 1e-6) break
+    add(items, k, onWall(room, side, (cursor + w / 2) / len, k), undefined, lens[k])
     cursor += w + 0.02
   }
 }
 
 function template(type: RoomType, room: Room, items: Item[]) {
-  ctx = { room, rooms: ctx?.rooms ?? [room] }
+  ctx ??= { room, rooms: [room] }
   switch (type) {
     case 'living': {
+      if (ctx.aside) {
+        livingAside(room, items)
+        break
+      }
       add(items, 'rug', at(room, 0.5, 0.55))
       // TV unit against the wall, TV standing on it; the unit is 2.2 m so a console fits next to the TV
       const unit = add(items, 'tvUnit', onWall(room, 'back', 0.5, 'tvUnit'))
@@ -420,9 +469,21 @@ function template(type: RoomType, room: Room, items: Item[]) {
       break
     }
     case 'kitchen': {
-      rowAlong(room, items, 'back', ['fridge', 'sink', 'kitchenCounter', 'stove'])
+      // The worktop takes the width the others leave: 2 m, in the kitchen of a house up to 3
+      const row: ItemKind[] = ['fridge', 'sink', 'kitchenCounter', 'stove']
+      const left = room.w - 0.25 - row.reduce((sum, k) => sum + (k === 'kitchenCounter' ? 0 : CATALOG[k].size[0]) + 0.02, -0.02)
+      const top = Math.floor(Math.min(left, ctx.house ? 3 : 2) * 20 + 1e-6) / 20
+      rowAlong(room, items, 'back', row, 0.15, top === 2 || top < 0.8 ? {} : { kitchenCounter: top })
       const counter = items.find((i) => i.kind === 'kitchenCounter' && inRoom(room, i.x, i.z))
       if (counter) add(items, 'ledStrip', { x: counter.x, z: room.z + WALL_IN + 0.05, rot: 0 }, 1.45)
+      // With a dining room next to it an island: its cabinets face the worktop, the stools stand behind
+      if (ctx.house && room.w >= 3.6 && room.d >= 3.9 && ctx.rooms.some((r) => DINING.test(nameText(r.name)))) {
+        // As long as the doorways on both sides leave room
+        let island: Item | null = null
+        for (const len of [2.4, 2.1, 1.8, 1.5]) for (const dx of [0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3]) island ??= place(items, 'kitchenIsland', { x: room.x + room.w / 2 + dx, z: room.z + 2.35, rot: Math.PI }, { len })
+        if (island) for (let k = 0, n = Math.floor(island.len! / 0.7); k < n; k++) place(items, 'barStool', { x: island.x + (k - (n - 1) / 2) * 0.65, z: island.z + 0.6, rot: Math.PI })
+        break
+      }
       add(items, 'diningTable', at(room, 0.5, 0.66))
       add(items, 'chair', at(room, 0.5, 0.86, Math.PI))
       add(items, 'chair', at(room, 0.5, 0.46, 0))
@@ -443,8 +504,8 @@ function template(type: RoomType, room: Room, items: Item[]) {
       break
     }
     case 'entrance': {
-      add(items, 'door', onWall(room, 'front', 0.5, 'door'))
-      add(items, 'shoeCabinet', onWall(room, 'left', 0.45, 'shoeCabinet'))
+      if (ctx.hall) furnishHall(room, items)
+      else add(items, 'shoeCabinet', onWall(room, 'left', 0.45, 'shoeCabinet'))
       break
     }
     case 'office': {
@@ -457,10 +518,12 @@ function template(type: RoomType, room: Room, items: Item[]) {
       break
     }
     case 'garage': {
-      // Along one side: the rest of the garage is for the car
-      place(items, 'storageRack', onWall(room, 'left', 0.18, 'storageRack'))
-      place(items, 'workbench', onWall(room, 'left', 0.46, 'workbench'))
-      place(items, 'toolWall', onWall(room, 'left', 0.46, 'toolWall'))
+      if (outerRuns(room, ctx.rooms).some((r) => r.side === 'front' && r.a1 - r.a0 > 3)) place(items, 'garageDoor', onWall(room, 'front', 0.5, 'garageDoor'))
+      // Along one wall, in the long garage of a house the one across from its door: the rest is for the car
+      const wall = ctx.house ? 'back' : 'left'
+      place(items, 'storageRack', onWall(room, wall, ctx.house ? 2.36 / room.w : 0.18, 'storageRack'))
+      place(items, 'workbench', onWall(room, wall, ctx.house ? 0.92 / room.w : 0.46, 'workbench'))
+      place(items, 'toolWall', onWall(room, wall, ctx.house ? 0.92 / room.w : 0.46, 'toolWall'))
       break
     }
     case 'terrace': {
@@ -478,6 +541,10 @@ function template(type: RoomType, room: Room, items: Item[]) {
       break
     }
     case 'garden': {
+      if (ctx.house) {
+        houseGarden(room, items)
+        break
+      }
       place(items, 'tree', { x: room.x + 1.4, z: room.z + room.d - 1.4, rot: 0 }, { len: 3.6 })
       place(items, 'tree', { x: room.x + room.w - 1.3, z: room.z + 1.4, rot: 0 }, { len: 4.4, variant: 'olive' })
       place(items, 'bush', { x: room.x + room.w / 2, z: room.z + room.d - 0.5, rot: 0 }, { len: Math.min(4, room.w - 4.5), variant: 'hedge' })
@@ -491,19 +558,61 @@ function template(type: RoomType, room: Room, items: Item[]) {
   FURNISH.find(([re]) => re.test(nameText(room.name)))?.[1](room, items)
 }
 
+/** A living room beside the hall with the kitchen behind it: the television at the wall of the hall, the sofa across from it */
+function livingAside(room: Room, items: Item[]) {
+  const v = 0.7
+  const unit = add(items, 'tvUnit', onWall(room, 'left', v, 'tvUnit'))
+  unit.len = 2.2
+  const tv = add(items, 'tv', { ...onWall(room, 'left', v, 'tv'), z: unit.z }, 0.5)
+  tv.variant = 'stand'
+  const x = room.x + Math.min(3.5, room.w * 0.56)
+  add(items, 'rug', { x: x - 1.15, z: unit.z, rot: Math.PI / 2 })
+  add(items, 'sofa', { x, z: unit.z, rot: -Math.PI / 2 })
+  add(items, 'coffeeTable', { x: x - 1.3, z: unit.z, rot: Math.PI / 2 })
+  add(items, 'armchair', { x: x - 1.1, z: unit.z - 1.75, rot: 0 })
+  place(items, 'bookshelf', onWall(room, 'back', 0.13, 'bookshelf'))
+  place(items, 'plant', { x: room.x + room.w - 0.5, z: room.z + room.d - 0.5, rot: 0 })
+}
+
+/** The garden along the front of a house: the trees at the side one does not look from, a hedge to the street, flowers by the wall */
+function houseGarden(room: Room, items: Item[]) {
+  const [left, front] = [room.x, room.z + room.d]
+  place(items, 'tree', { x: left + 1.6, z: front - 1.9, rot: 0 }, { len: 4 })
+  place(items, 'tree', { x: left + 4.3, z: front - 1.5, rot: 0 }, { len: 2.9, variant: 'olive' })
+  const hedge = Math.min(4, (room.w - 1) / Math.max(1, Math.round(room.w / 4)))
+  for (let x = left + 0.5 + hedge / 2; x + hedge / 2 <= left + room.w - 0.4; x += hedge) place(items, 'bush', { x, z: front - 0.4, rot: 0 }, { len: Math.floor(hedge * 20) / 20, variant: 'hedge' })
+  const bed = room.parts?.[0]
+  if (bed && bed.w >= 1.6) place(items, 'flowerBed', { x: bed.x + bed.w / 2, z: bed.z + 0.45, rot: 0 }, { len: Math.min(3, Math.floor((bed.w - 0.4) * 20) / 20) })
+  place(items, 'flowerBed', { x: left + 1.8, z: room.z + 0.5, rot: 0 }, { len: 2.4 })
+  if (!ctx?.rooms.some((r) => r.type === 'terrace')) place(items, 'outdoorTable', at(room, 0.6, 0.4))
+}
+
+/** The hall of a house: shoes and coats by the front door, something green where the corridor ends */
+function furnishHall(room: Room, items: Item[]) {
+  if (ctx?.ground) {
+    const door = items.find((i) => i.kind === 'door' && !isWallOpening(i) && inRoom(room, i.x, i.z))
+    if (door) place(items, 'doormat', { x: door.x, z: door.z - 0.45, rot: Math.PI })
+    place(items, 'shoeCabinet', onWall(room, 'left', 0.62, 'shoeCabinet'))
+    place(items, 'coatRack', { x: room.x + 0.32, z: room.z + room.d * 0.38, rot: Math.PI / 2 })
+  }
+  const corridor = room.parts?.[0]
+  if (corridor) place(items, 'plant', { x: corridor.x + corridor.w - 0.4, z: corridor.z + 0.4, rot: 0 })
+}
+
 /** Adds a piece of furniture only where the placement rules allow it (a small room gets less) */
 function place(items: Item[], kind: ItemKind, p: { x: number; z: number; rot: number }, more: Partial<Item> = {}) {
   const it: Item = { id: uid('it'), kind, x: p.x, z: p.z, rot: p.rot, ...more }
-  if (checkItem({ id: 'gen', name: '', rooms: ctx?.rooms ?? [], items }, it).ok) items.push(it)
+  if (!checkItem({ id: 'gen', name: '', rooms: ctx?.rooms ?? [], items }, it).ok) return null
+  items.push(it)
+  return it
 }
 
 const DINING = kw(/yemek odasi|dining|esszimmer|comedor|salle a manger|sala da pranzo|eetkamer|jadalni|sala de jantar|jedilnic|столовая|ダイニング|식당|餐厅|डाइनिंग/)
-const KIDS = kw(/cocuk oda|bebek oda|\bkids?\b|child|nursery|kinderzimmer|babyzimmer|nin[oa]s|infantil|enfant|cameretta|bambin|kinderkamer|dzieci|crianca|quarto do bebe|otrosk|детск|子供|아이|儿童|बच्च/)
 const STORAGE = kw(/kiler|depo\b|pantry|storage|store ?room|abstell|speisekammer|vorrat|despensa|trastero|cellier|debarras|dispensa|ripostiglio|berging|voorraad|spizarnia|schowek|arrecad|shramb|skladisc|\bklet\b|basement|keller|кладов|подвал|物置|納戸|창고|储藏|भंडार/)
 const GYM = kw(/spor oda|\bgym\b|fitness|fitnes|sportraum|gimnasio|salle de sport|palestra|sportkamer|silownia|academia|ginasio|telovadnic|спортзал|ジム|헬스|健身/)
 
 /** Furniture of rooms known by their name only, on top of the template of their type */
-const FURNISH: [RegExp, (room: Room, items: Item[]) => void][] = [
+const FURNISH: [RegExp, (room: Room, items: Item[]) => unknown][] = [
   [
     DINING,
     (room, items) => {
@@ -549,6 +658,7 @@ const FURNISH: [RegExp, (room: Room, items: Item[]) => void][] = [
       place(items, 'storageRack', onWall(room, 'back', 0.74, 'storageRack'))
     },
   ],
+  [TECH_ROOM, (room, items) => place(items, 'storageRack', onWall(room, 'left', 0.7, 'storageRack'))],
 ]
 
 /* ---------- windows ---------- */
@@ -573,6 +683,8 @@ const WINDOWS: Partial<Record<RoomType, { sizes: WindowSize[]; max: number; shad
   office: { sizes: [{ w: 1.6, h: 1.2, y: 0.9 }, { w: 1, h: 1.2, y: 0.9 }], max: 1, shade: 'blinds' },
   other: { sizes: [{ w: 1.4, h: 1.2, y: 0.9 }, { w: 0.9, h: 1.2, y: 0.9 }], max: 1, shade: 'curtain' },
 }
+/** The hall of a house: at the ends of the corridor, on the upper floors above the stairs too */
+const HALL_WINDOWS: (typeof WINDOWS)[RoomType] = { sizes: [{ w: 1.6, h: 1.2, y: 0.9 }, { w: 0.75, h: 1.2, y: 0.9 }], max: 3, shade: 'none' }
 /** Furniture that stays below a window at the usual height */
 const LOW: ItemKind[] = ['sofa', 'armchair', 'bed', 'nightstand', 'desk', 'chair', 'officeChair', 'diningTable', 'coffeeTable', 'roundTable', 'bathtub', 'toilet', 'sink', 'washer', 'dryer', 'dishwasher', 'shoeCabinet', 'pouf', 'plant', 'deskLamp', 'monitor']
 /** Sides in the order they are tried: the back and left walls stay up in the usual view */
@@ -586,12 +698,10 @@ function windowSpot(room: Room, rooms: Room[], items: Item[], size: WindowSize, 
   const level = { id: 'gen', name: '', rooms, items }
   for (const side of sides)
     for (const run of outerRuns(room, rooms).filter((r) => r.side === side)) {
-      const room0 = run.horizontal ? room.x : room.z
-      const len = run.horizontal ? room.w : room.d
       const reach = (run.a1 - run.a0 - size.w) / 2 - 0.25
       for (let k = 0; k * 0.25 <= reach + 1e-6; k++)
         for (const d of k ? [k * 0.25, -k * 0.25] : [0]) {
-          const at = onWall(room, side, ((run.a0 + run.a1) / 2 + d - room0) / len, 'window')
+          const at = atRun(run, (run.a0 + run.a1) / 2 + d, 'window')
           const it: Item = { id: uid('it'), kind: 'window', ...at, y: size.y - 0.9 || undefined, len: size.w, len2: size.h }
           if (!checkItem(level, it).ok) continue
           // Nothing tall right in front of it, and nothing at all in front of a floor-length one
@@ -599,7 +709,7 @@ function windowSpot(room: Room, rooms: Room[], items: Item[], size: WindowSize, 
           const [hx, hz] = [Math.abs(fz) * (size.w / 2 + 0.05) + Math.abs(fx) * 0.35, Math.abs(fx) * (size.w / 2 + 0.05) + Math.abs(fz) * 0.35]
           const [cx, cz] = [at.x + fx * 0.2, at.z + fz * 0.2]
           const covered = items.some((o) => {
-            if (o.kind === 'door' || (LOW.includes(o.kind) && size.y > 0.5)) return false
+            if (o.kind === 'door' || ctx?.keep?.has(o.id) || (LOW.includes(o.kind) && size.y > 0.5)) return false
             const layer = layerOf(o.kind, o.y, o.variant, o.mount)
             if (layer === 'rug' || layer === 'ceiling') return false
             return footprints(o).some((b) => b.minX < cx + hx && b.maxX > cx - hx && b.minZ < cz + hz && b.maxZ > cz - hz)
@@ -611,7 +721,7 @@ function windowSpot(room: Room, rooms: Room[], items: Item[], size: WindowSize, 
 }
 
 function addWindows(type: RoomType, room: Room, rooms: Room[], items: Item[]) {
-  const want = WINDOWS[type]
+  const want = ctx?.hall ? HALL_WINDOWS : WINDOWS[type]
   if (!want) return
   let left = want.max
   // One per outer wall
@@ -629,17 +739,22 @@ function addWindows(type: RoomType, room: Room, rooms: Room[], items: Item[]) {
 
 /* ---------- entity → item kind ---------- */
 
+/** "Kitchen plug Switch" of the integrations that call each of their switches that, in the language of the home: without the last word */
+const ownName = (e: HassEntity) => nameText(friendlyName(e).replace(/\s*\S+$/, ''))
+
 /**
  * Suggested item kind for an entity; null if it does not belong in the plan. model: manufacturer and model from the
  * device registry (HaRegistry.entityModel). A HomePod named after its room ("Living Room") is only recognized by its model.
  */
 export function kindFor(e: HassEntity, model = ''): ItemKind | null {
   const d = domainOf(e.entity_id)
-  const n = nameText(`${friendlyName(e)} ${e.entity_id}`)
+  const n = thingText(nameText(`${keyName(e.entity_id)} ${friendlyName(e)} ${d}.${idName(e.entity_id)}`))
+  // A door in the garage, as its name and its area say it
+  const bigDoor = OPENER.test(n) && GARAGE.test(nameText(e.entity_id))
   const dc = String(e.attributes.device_class ?? '')
   // Settings of a device that look like one
   if (d === 'light' && /segment/.test(n)) return null
-  if (d === 'switch' && /adguard|alarm|permit|dreamview|music mode|zigbee|bridge|güncelle|update|sonoff_10023|do not disturb|child lock|auto.?update|led indicator|internet ?(access|zugang)|wake on lan|\bwol\b|\bpoe\b|port ?forward|parental|\bwi ?fi\b|\bwlan\b|\bvpn\b/.test(n)) return null
+  if (d === 'switch' && /adguard|alarm|permit|dreamview|music mode|zigbee|bridge|güncelle|update|sonoff 10023|do not disturb|child lock|auto.?update|led indicator|internet ?(access|zugang)|wake on lan|\bwol\b|\bpoe\b|port ?forward|parental|\bwi ?fi\b|\bwlan\b|\bvpn\b/.test(n)) return null
   // Machines and special devices by name (recognize.ts)
   const named = namedKind(e)
   if (named !== undefined) return named
@@ -681,7 +796,7 @@ export function kindFor(e: HassEntity, model = ''): ItemKind | null {
       if (EV_CHARGER.test(n)) return 'evCharger'
       if (FLOOR_HEATING.test(n)) return 'thermostat'
       // A garage door opener: the name says door, or nothing but garage. The garage's light, pump and sockets are not its door
-      if (GARAGE.test(n) && (OPENER.test(n) || !/\s/.test(friendlyName(e).trim())) && !any(LAMP, OUTLET, FAN, SPACE_HEATER, HEATER, COMPUTER, SPEAKER, SIREN).test(n)) return 'garageDoor'
+      if ((bigDoor || (GARAGE.test(nameText(friendlyName(e))) && !/\s/.test(friendlyName(e)))) && !any(LAMP, OUTLET, FAN, SPACE_HEATER, HEATER, COMPUTER, SPEAKER, SIREN).test(n)) return 'garageDoor'
       // The boiler hangs on the wall with its own model; radiators are grouped with it
       if (BOILER.test(n)) return 'boiler'
       // Towel warmer before radiator: a "towel radiator" is a towel warmer
@@ -714,7 +829,7 @@ export function kindFor(e: HassEntity, model = ''): ItemKind | null {
       if (WATER_DISPENSER.test(n)) return 'waterDispenser'
       if (AC.test(n)) return 'acUnit'
       if (DIFFUSER.test(n)) return 'diffuser'
-      if (WALL_SWITCH.test(n)) return 'wallSwitch'
+      if (dc !== 'outlet' && WALL_SWITCH.test(keyName(e.entity_id) === 'switch' ? ownName(e) : n)) return 'wallSwitch'
       if (any(BED_HEADBOARD, BEDSIDE).test(n)) return 'wallLight'
       if (WALL_LIGHT.test(n)) return 'wallLight'
       if (MIRROR.test(n)) return 'mirrorLight'
@@ -780,7 +895,7 @@ export function kindFor(e: HassEntity, model = ''): ItemKind | null {
     case 'cover':
       // "Screens" are also fabric shades in front of windows
       if (PROJECTOR.test(n) || (SCREEN.test(n) && !['shade', 'blind', 'curtain', 'shutter', 'awning'].includes(dc))) return 'projectorScreen'
-      if (dc === 'garage' || (GARAGE.test(n) && !['window', 'shutter', 'blind', 'shade', 'curtain'].includes(dc))) return 'garageDoor'
+      if (dc === 'garage' || ((bigDoor || GARAGE.test(n)) && !['window', 'shutter', 'blind', 'shade', 'curtain'].includes(dc))) return 'garageDoor'
       if (dc === 'gate' || GATE.test(n)) return 'drivewayGate'
       if (dc === 'awning' || AWNING.test(n)) return 'awning'
       if (dc === 'window' && ROOF_WINDOW.test(n)) return 'skylight'
@@ -825,7 +940,7 @@ const GATE_LIKE = kw(/garage ?door|garagentor|garazn[aei]|porton|porte de garage
 
 /** Model of the kind as told by the entity: HomePod mini or HomePod ("mini" in the model or the name), and so on. */
 export function variantFor(kind: ItemKind, e: HassEntity, model = ''): string | undefined {
-  const s = foldName(`${model} ${friendlyName(e)} ${e.entity_id}`)
+  const s = foldName(`${model} ${friendlyName(e)} ${idName(e.entity_id)}`)
   if (kind === 'homepod') return /mini/.test(s) ? 'mini' : 'full'
   if (kind === 'console') return /xbox/.test(s) ? 'xbox-v' : 'ps5-v'
   if (kind === 'computer') return /mac ?mini/.test(s) ? 'mini' : LAPTOP.test(s) ? 'laptop' : /imac/.test(s) ? 'imac' : 'tower'
@@ -912,10 +1027,12 @@ const HOME_OF: [ItemKind[], (RegExp | RoomType)[]][] = [
   [['washer', 'dryer', 'ironingBoard'], [LAUNDRY, 'bathroom', TECH_ROOM, 'other', 'kitchen']],
   [['fridge', 'freezer', 'wineFridge', 'oven', 'stove', 'rangeHood', 'dishwasher', 'microwave', 'coffeeMachine', 'kettle', 'airFryer', 'blender', 'toaster', 'multicooker', 'standMixer', 'waterDispenser', 'smartGarden'], ['kitchen']],
   [['toothbrush', 'bathScale', 'towelWarmer', 'exhaustFan'], ['bathroom']],
+  [['robotVacuum'], ['living', 'entrance', 'other']],
+  [['stickVacuum'], [TECH_ROOM, LAUNDRY, 'entrance', 'other', 'kitchen']],
   [['plant'], ['living', 'office', 'other', 'bedroom']],
   [['alarmPanel', 'doorbell', 'intercom', 'keypad', 'chime', 'accessPoint'], ['entrance', 'other', 'living']],
   [['acUnit', 'radiator', 'thermostat', 'tv', 'avReceiver', 'subwoofer', 'soundbar', 'voiceAssistant', 'irBlaster', 'router', 'woodStove', 'fireplace', 'turntable'], ['living']],
-  [['car', 'evCharger', 'motorcycle', 'bicycle', 'eScooter', 'garageDoor', 'generator', 'tractor'], ['garage', 'garden', 'terrace']],
+  [['car', 'evCharger', 'parkingSensor', 'motorcycle', 'bicycle', 'eScooter', 'garageDoor', 'generator', 'tractor'], ['garage', 'garden', 'terrace']],
   [['heatPump', 'acOutdoor', 'drivewayGate', 'gate', 'barrier', 'carport', 'caravan', 'windTurbine', 'pizzaOven', 'beehive', 'well', 'satelliteDish', 'pool', 'hotTub', 'sauna', 'sprinkler', 'irrigation', 'lawnMower', 'gardenLight', 'streetLamp', 'stringLights', 'floodlight', 'grill', 'solarPanel', 'weatherStation', 'mailbox', 'parcelBox', 'greenhouse', 'gardenShed', 'chickenCoop', 'rainBarrel', 'hoseReel', 'fountain', 'outdoorShower', 'patioHeater', 'birdFeeder', 'awning'], ['garden', 'terrace', 'balcony']],
 ]
 
@@ -947,6 +1064,10 @@ function join(item: Item, e: HassEntity) {
   Object.assign(item, withBinding(item, e.entity_id), name.length > 2 ? { name } : {})
 }
 
+/** The front door, by the name of its lock or contact */
+const FRONT_DOOR =
+  /front.?door|main door|entrance|haustur|haustuer|eingang|wohnungstur|puerta (principal|de entrada)|porte d.entree|portone|porta d.ingresso|voordeur|drzwi (wejsciowe|frontowe)|porta (da frente|principal|de entrada)|vhodn[aei] vrat|ulazna vrata|входн|giris kapi|dis kapi|(मुख्य|सामने का) दरवाज|玄関|현관|入户门|大门|前门/
+
 const DOOR_WORDS = kw(/^(kapi|kilit|sensor|sensoru|door|lock|contact|smart|tur|tuer|schloss|turschloss|kontakt|puerta|cerradura|porte|serrure|porta|serratura|deur|slot|drzwi|zamek|fechadura|vrata|kljucavnica|senzor|дверь|замок|датчик|)$/)
 /** Whether two names mean the same door: they share a word that is not just "door" or "lock" */
 const sameDoor = (a: string, b: string) => {
@@ -961,18 +1082,235 @@ export interface GenerateResult {
   unplaced: string[]
 }
 
-export function generateLayout(registry: HaRegistry, entities: Entities): GenerateResult {
-  const areas = registry.areas.length ? registry.areas : [{ area_id: 'home', name: tc('place', 'Home'), icon: null }]
-  const typed = areas
-    .map((a) => ({ area: a, type: roomType(a) }))
-    .sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type))
+/* ---------- the house: floors and rooms ---------- */
 
+interface Typed {
+  area: HaArea
+  type: RoomType
+}
+
+/** A floor of the house with its areas; elevation 0 is the ground floor */
+interface Storey {
+  name: string
+  elevation: number
+  areas: Typed[]
+}
+
+/** A floor of the plan while it is furnished */
+interface Floor {
+  id: string
+  name: string
+  elevation: number
+  rooms: Room[]
+  items: Item[]
+}
+
+/** The rooms before they are furnished */
+interface Laid {
+  /** The ground floor first */
+  floors: Floor[]
+  types: Map<string, RoomType>
+  /** A house of planHouse: its halls lead on to all other rooms, `aside` are its living rooms beside the hall */
+  house?: { halls: Set<string>; aside: Set<string>; driveway?: Room }
+  /** Items that only keep a place free while the house is furnished: the hole above the stairs, the steps before them */
+  keep: Set<string>
+}
+
+const BASEMENT_FLOOR = kw(/\bklet\b|podzemlj|bodrum|basement|cellar|lower ground|keller|untergeschoss|\bug\b|sotano|sous.?sol|\bcave\b|seminterrat|interrat|cantina|kelder|souterrain|piwnic|suteren|subsolo|\bcave\b|подвал|цоколь|地下|지하|तहखान/)
+const GROUND_FLOOR = kw(/pritlic|zemin kat|giris kat|ground|main floor|erdgeschoss|\beg\b|parterre|planta baja|\bpb\b|rez.de.chaussee|\brdc\b|piano terra|pianterreno|begane grond|\bparter\b|terreo|res.do.chao|1 этаж|первый этаж|1階|一階|1층|一楼|1楼|底层|भूतल/)
+const ATTIC_FLOOR = kw(/mansard|podstres|cati kati|tavan arasi|attic|\bloft\b|dachgeschoss|dachboden|\bdg\b|atico|desvan|grenier|combles|soffitta|sottotetto|zolder|poddasz|strych|sotao|чердак|мансард|屋根裏|ロフト|다락|阁楼|अटारी/)
+/** Halls: rooms one passes through on the way to others */
+const CORRIDOR = kw(/koridor|corridor|hallway|\bhall\b|\bflur\b|couloir|pasillo|corridoio|\bgang\b|korytarz|corredor|hodnik|коридор|холл|廊下|복도|走廊|गलियारा/)
+const STAIRCASE = kw(/stopnisc|stopnice|merdiven|stair|landing|treppe|escalera|escalier|\bpalier\b|\bscal[ae]\b|\btrap\b|trappenhuis|overloop|klatka|schody|escada|лестниц|階段|계단|楼梯|सीढ़/)
+
+/**
+ * The floors of Home Assistant as floors of the house, lowest first; elevation 0 is the ground floor. Many people leave the
+ * level of a floor empty, so its name counts too. A garden is on the ground, whatever floor it was put on, and so is all
+ * that is on no floor. Floors without an indoor room do not count: one floor is a house without floors.
+ */
+function storeysOf(typed: Typed[], floors: HaFloor[]): Storey[] {
+  const named = (f: HaFloor, words: RegExp) => words.test(nameText(f.name))
+  const rank = (f: HaFloor) => f.level ?? (named(f, BASEMENT_FLOOR) ? -1 : named(f, GROUND_FLOOR) ? 0 : named(f, ATTIC_FLOOR) ? 50 : Number(f.name.match(/\d+/)?.[0] ?? 1))
+  const used = floors.filter((f) => typed.some((ty) => ty.area.floor_id === f.floor_id && !ROOM_KIND[ty.type])).sort((a, b) => rank(a) - rank(b))
+  if (used.length < 2) return [{ name: used[0]?.name ?? '', elevation: 0, areas: typed }]
+  let ground = used.findIndex((f) => named(f, GROUND_FLOOR) && !named(f, BASEMENT_FLOOR))
+  if (ground < 0) ground = used.findIndex((f) => rank(f) >= 0 && !named(f, BASEMENT_FLOOR))
+  if (ground < 0) ground = used.length - 1
+  const storeys = used.map((f, i): Storey => ({ name: f.name, elevation: i - ground, areas: [] }))
+  for (const ty of typed) {
+    const s = storeys[used.findIndex((f) => f.floor_id === ty.area.floor_id)]
+    const down = !s || ty.type === 'garden' || (ty.type === 'garage' ? s.elevation > 0 : ROOM_KIND[ty.type] && s.elevation < 0)
+    ;(down ? storeys[ground] : s).areas.push(ty)
+  }
+  return storeys
+}
+
+const INDOOR_USES: RoomUse[] = ['dining', 'kids', 'laundry', 'storage', 'gym', 'tech', 'wc']
+const useOf = ({ area, type }: Typed): RoomUse => {
+  const use = roomUseOf(area.name)
+  return !ROOM_KIND[type] && INDOOR_USES.includes(use) ? use : type
+}
+
+/** Width and depth of the rooms of a house (m) before they are fitted into its rows */
+const HOUSE_SIZE: Record<RoomUse, [number, number]> = {
+  living: [6, 4.2],
+  kitchen: [4.6, 4.2],
+  dining: [3.6, 4.2],
+  bedroom: [4.2, 4.2],
+  kids: [4, 4],
+  bathroom: [2.7, 3],
+  wc: [1.75, 2.4],
+  office: [3.4, 3.4],
+  laundry: [2.6, 3],
+  tech: [2.8, 3],
+  storage: [2.3, 3],
+  gym: [3.8, 4],
+  other: [3.4, 3.6],
+  entrance: [2.5, 3],
+  garage: [3.75, 6],
+  garden: [8, 6],
+  balcony: [3.5, 1.5],
+  terrace: [5, 4],
+}
+
+/** A house laid out by housePlan.ts, with its stairs, doors and passages; null when it has too many rooms for that */
+function layHouse(storeys: Storey[], withDoor: (area: HaArea) => boolean): Laid | null {
+  interface Draft {
+    id: string
+    name: string
+    type: RoomType
+    use: RoomUse
+    floor: FloorMaterial
+    area?: HaArea
+  }
+  const draft = (name: string, type: RoomType, use: RoomUse, area?: HaArea): Draft => ({ id: uid('room'), name, type, use, floor: FLOOR[type], area })
+  const ground = storeys.find((s) => s.elevation === 0)!
+  const order = [ground, ...storeys.filter((s) => s !== ground)]
+  const several = order.length > 1
+  const keep = new Set<string>()
+
+  const drafts = order.map((s) => {
+    const rooms = s.areas.map((ty) => draft(ty.area.name, ty.type, useOf(ty), ty.area))
+    // The hall, and an entry before it when Home Assistant has both
+    const through = rooms.filter((r) => r.type === 'entrance' || (several && STAIRCASE.test(nameText(r.name))))
+    if (!through.length) {
+      const own = draft(t('Hallway'), 'entrance', 'entrance')
+      rooms.push(own)
+      through.push(own)
+    }
+    const door = through.length > 1 ? through.find((r) => r.area && withDoor(r.area)) : undefined
+    const others = through.filter((r) => r !== door)
+    const hall = others.find((r) => CORRIDOR.test(nameText(r.name))) ?? others[0]
+    const entry = door ?? others.find((r) => r !== hall)
+    for (const r of [hall, entry]) if (r) Object.assign(r, { type: 'entrance', floor: FLOOR.entrance })
+    const of = (type: RoomType) => rooms.filter((r) => r.type === type)
+    const garages = of('garage')
+    const gardens = of('garden')
+    const decks = [...of('terrace'), ...of('balcony')]
+    // The yard before the garage: an area of Home Assistant when there is a garden besides it
+    let yard = s === ground && garages.length && gardens.length > 1 ? gardens.find((r) => YARD.test(nameText(r.name))) : undefined
+    if (yard) yard.floor = 'paving'
+    else if (s === ground && garages.length && (gardens.length || decks.length)) {
+      yard = { ...draft(t('Driveway'), 'garden', 'garden'), floor: 'paving' }
+      rooms.push(yard)
+    }
+    const wish = (r: Draft): Wish => ({ id: r.id, use: r.use, w: HOUSE_SIZE[r.use][0], d: HOUSE_SIZE[r.use][1] })
+    const wishes: FloorWish = {
+      rooms: rooms.filter((r) => !ROOM_KIND[r.type] && r !== hall && r !== entry).map(wish),
+      hall: hall.id,
+      entry: entry?.id,
+      garages: garages.map(wish),
+      decks: decks.map(wish),
+      gardens: gardens.filter((r) => r !== yard).map(wish),
+      driveway: yard?.id,
+    }
+    return { rooms, hall, entry, yard, wishes }
+  })
+  const plan = planHouse(drafts.map((d) => d.wishes))
+  if (!plan) return null
+
+  // Center the house on the origin
+  const b = rectBounds([...plan.rooms.values()].flatMap((r) => [r, ...(r.parts ?? [])]))
+  const ox = -Math.round(((b.minX + b.maxX) / 2) * 4) / 4
+  const oz = -Math.round(((b.minZ + b.maxZ) / 2) * 4) / 4
+  const types = new Map<string, RoomType>()
+  const halls = new Set<string>()
+  let driveway: Room | undefined
+  const floors = order.map((s, n): Floor => {
+    const { yard, hall, entry } = drafts[n]
+    const rooms = drafts[n].rooms
+      .filter((r) => plan.rooms.has(r.id))
+      .sort((p, q) => ORDER.indexOf(p.type) - ORDER.indexOf(q.type))
+      .map((r) => {
+        types.set(r.id, r.type)
+        const kind = ROOM_KIND[r.type]
+        const room: Room = { id: r.id, name: r.name, ...plan.rooms.get(r.id)!, floor: r.floor, ...(r.area ? { areaId: r.area.area_id } : {}), ...(kind ? { type: kind } : {}) }
+        return shiftRoom(room, ox, oz)
+      })
+    const byId = (id: string) => rooms.find((r) => r.id === id)
+    if (yard) driveway = byId(yard.id)
+    const items: Item[] = []
+    const level = { id: 'gen', name: '', rooms, items }
+    const put = (it: Item | null, only = false) => {
+      if (it) items.push(it)
+      if (it && only) keep.add(it.id)
+    }
+    // The front door first: a contact or a lock of the hall is the one of this door
+    if (s === ground) put({ id: uid('it'), kind: 'door', x: plan.door + ox, z: oz - APERTURE_INSET, rot: Math.PI, hinge: 'right' })
+    if (plan.stairs) {
+      const at = { x: plan.stairs.x + ox, z: plan.stairs.z + oz }
+      const up = order.some((o) => o.elevation === s.elevation + 1)
+      put({ id: uid('it'), kind: 'stairs', ...at, rot: plan.stairs.rot, variant: plan.stairs.variant, ...U_SIZE }, !up)
+    }
+    for (const [deck, into] of plan.decks) {
+      const [room, out] = [byId(into), byId(deck)]
+      const wall = room && out && sharedWalls(room, out)[0]
+      if (!wall) continue
+      const long = wall.hi - wall.lo
+      const len = Math.min(2.4, Math.floor((long - 0.6) * 20) / 20)
+      put({ ...doorAt(wall.part, wall.side, long > 4.5 ? wall.hi - 0.5 - len / 2 : (wall.lo + wall.hi) / 2), variant: 'sliding', len })
+    }
+    // Wide passages between rooms that belong together, the widest first: along the windows where they are side by side
+    const passages = plan.joined.flatMap(([a, c]) => {
+      const [room, other] = [byId(a), byId(c)]
+      const wall = room && other && sharedWalls(room, other)[0]
+      if (!wall) return []
+      const beside = wall.side === 'left' || wall.side === 'right'
+      const len = Math.min(beside ? 2.2 : 3, Math.floor((wall.hi - wall.lo - 0.8) * 20) / 20)
+      return [{ ...doorAt(wall.part, wall.side, beside ? wall.hi - 0.35 - len / 2 : (wall.lo + wall.hi) / 2), variant: 'opening', len, len2: OPENING_FULL_H }]
+    })
+    for (const it of passages.sort((a, c) => c.len - a.len)) if (checkItem(level, it).ok) put(it)
+    for (const [from, to] of plan.doors) {
+      const [room, other] = [byId(to), byId(from)]
+      const wall = room && other && sharedWalls(room, other).find((w) => w.side === 'left')
+      if (wall) put(doorOn(level, wall, several ? wall.lo + 0.75 : (wall.lo + wall.hi) / 2))
+    }
+    items.push(...connectRooms(level, [hall.id, ...(entry ? [entry.id] : [])]))
+    // The way to the first step stays free of furniture
+    if (plan.stairs) put({ id: uid('it'), kind: 'door', variant: 'opening', len: 1.8, x: plan.stairs.x + ox - 0.15, z: plan.stairs.z + oz - U_SIZE.len2 / 2 - 0.5 + APERTURE_INSET, rot: 0 }, true)
+    for (const id of [hall.id, entry?.id]) if (id) halls.add(id)
+    return { id: uid('lvl'), name: s.name, elevation: s.elevation, rooms, items }
+  })
+  return { floors, types, keep, house: { halls, aside: new Set(plan.aside), driveway } }
+}
+
+/** A front door in an outer wall of the room, the front one first, rather toward the street than onto a terrace */
+function frontDoorIn(room: Room, rooms: Room[]): Item | null {
+  const first: Side[] = ['front', 'left', 'right', 'back']
+  const [run] = outerRuns(room, rooms)
+    .filter((r) => r.a1 - r.a0 >= STANDARD_DOOR_WALL_MIN)
+    .sort((a, b) => Number(Boolean(a.neighbor)) - Number(Boolean(b.neighbor)) || first.indexOf(a.side) - first.indexOf(b.side))
+  return run ? { id: uid('it'), kind: 'door', ...atRun(run, (run.a0 + run.a1) / 2, 'door') } : null
+}
+
+/** A small home: rooms in rows, all on one floor */
+function layRows(typed: Typed[], withDoor: (area: HaArea) => boolean): Laid {
   // Shelf packing: the target row width comes from the total width.
-  const sizeFor = (ty: { area: HaArea; type: RoomType }): [number, number] => (ty.type === 'bathroom' && isWc(ty.area.name) ? [1.8, 2.4] : SIZE[ty.type])
+  const sizeFor = (ty: Typed): [number, number] => (ty.type === 'bathroom' && isWc(ty.area.name) ? [1.8, 2.4] : SIZE[ty.type])
   const totalW = typed.reduce((s, ty) => s + sizeFor(ty)[0], 0)
   const rowsN = Math.max(1, Math.ceil(totalW / 14))
   const target = (totalW / rowsN) * 1.15
-  const rows: { area: HaArea; type: RoomType }[][] = [[]]
+  const rows: Typed[][] = [[]]
   let acc = 0
   for (const [i, ty] of typed.entries()) {
     const w = sizeFor(ty)[0]
@@ -987,7 +1325,7 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
   }
 
   const rooms: Room[] = []
-  const roomTypeOf = new Map<string, RoomType>()
+  const types = new Map<string, RoomType>()
   const maxRowW = Math.max(...rows.map((r) => r.reduce((s, ty) => s + sizeFor(ty)[0], 0)))
   let z = 0
   for (const row of rows) {
@@ -999,39 +1337,83 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
       const w = Math.round(sizeFor(ty)[0] * stretch * 4) / 4
       const room: Room = { id: uid('room'), name: ty.area.name, x, z, w, d: depth, floor: FLOOR[ty.type], areaId: ty.area.area_id, ...(ROOM_KIND[ty.type] ? { type: ROOM_KIND[ty.type] } : {}) }
       rooms.push(room)
-      roomTypeOf.set(room.id, ty.type)
+      types.set(room.id, ty.type)
       x += w
     }
     z += depth
   }
 
   // Center the house on the origin.
-  const minX = Math.min(...rooms.map((r) => r.x))
-  const maxX = Math.max(...rooms.map((r) => r.x + r.w))
-  const maxZ = Math.max(...rooms.map((r) => r.z + r.d))
-  const ox = Math.round(((minX + maxX) / 2) * 4) / 4
-  const oz = Math.round((maxZ / 2) * 4) / 4
+  const b = rectBounds(rooms)
+  const ox = Math.round(((b.minX + b.maxX) / 2) * 4) / 4
+  const oz = Math.round((b.maxZ / 2) * 4) / 4
   for (const r of rooms) {
     r.x -= ox
     r.z -= oz
   }
 
-  // Interior doors first (every room reachable), then the furniture templates, leaving the doorways free.
-  const items: Item[] = connectRooms({ id: 'gen', name: '', rooms, items: [] })
-  for (const room of rooms) {
-    ctx = { room, rooms }
-    template(roomTypeOf.get(room.id)!, room, items)
-    addWindows(roomTypeOf.get(room.id)!, room, rooms, items)
+  // One front door: in the hall (the one with a lock or a contact, if there are several), else in the living room
+  const area = (r: Room) => typed.find((ty) => ty.area.area_id === r.areaId)!.area
+  const entrances = rooms.filter((r) => types.get(r.id) === 'entrance').sort((p, q) => Number(withDoor(area(q))) - Number(withDoor(area(p))))
+  let front: Item | null = null
+  for (const r of [...entrances, ...rooms.filter((r) => ['living', 'kitchen', 'other'].includes(types.get(r.id)!))]) front ??= frontDoorIn(r, rooms)
+  return { floors: [{ id: uid('lvl'), name: '', elevation: 0, rooms, items: front ? [front] : [] }], types, keep: new Set() }
+}
+
+/** Home Assistant without areas: the rooms of a small home. A device finds its own by the room in its name, else by its kind. */
+const usualRooms = (): HaArea[] =>
+  Object.entries({ living_room: t('Living room'), kitchen: t('Kitchen'), bedroom: t('Bedroom'), bathroom: t('Bathroom'), hallway: t('Hallway') }).map(([area_id, name]) => ({ area_id, name, icon: null }))
+
+export function generateLayout(registry: HaRegistry, entities: Entities): GenerateResult {
+  const areas = registry.areas.length ? registry.areas : usualRooms()
+  const typed = areas
+    .map((a): Typed => ({ area: a, type: roomType(a) }))
+    .sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type))
+  // The lock or the contact of the front door tells which room it is in
+  const withDoor = (a: HaArea) =>
+    Object.values(entities).some(
+      (e) =>
+        registry.entityArea[e.entity_id] === a.area_id &&
+        (domainOf(e.entity_id) === 'lock' || (domainOf(e.entity_id) === 'binary_sensor' && ['door', 'opening', 'lock'].includes(String(e.attributes.device_class)))),
+    )
+
+  // A house: several floors, many rooms, or anything outdoors. A flat of a few rooms needs no hall between them.
+  const storeys = storeysOf(typed, registry.floors ?? [])
+  const indoor = typed.filter((ty) => !ROOM_KIND[ty.type]).length
+  const isHouse = storeys.length > 1 || indoor >= 7 || (indoor >= 2 && indoor < typed.length)
+  const { floors, types, house, keep } = (isHouse && layHouse(storeys, withDoor)) || layRows(typed, withDoor)
+
+  // Interior doors first (every room reachable; a house has them already), then the furniture templates, leaving the doorways free.
+  for (const f of floors) {
+    const { rooms, items } = f
+    if (!house) items.push(...connectRooms({ id: 'gen', name: '', rooms, items }))
+    for (const room of rooms) {
+      if (room === house?.driveway) continue
+      const type = types.get(room.id)!
+      const hall = house?.halls.has(room.id)
+      ctx = { room, rooms, house: Boolean(house), hall, aside: house?.aside.has(room.id), ground: f.elevation === 0, keep }
+      const windows = () => f.elevation >= 0 && addWindows(type, room, rooms, items)
+      // The narrow hall gets its windows before anything stands there
+      if (hall) windows()
+      template(type, room, items)
+      if (!hall) windows()
+    }
   }
   ctx = null
 
-  const roomByArea = new Map(rooms.map((r) => [r.areaId, r]))
-  const itemsIn = (room: Room) => items.filter((i) => inRoom(room, i.x, i.z))
+  const all = floors.flatMap((f) => f.rooms)
+  const floorOf = new Map(floors.flatMap((f) => f.rooms.map((r) => [r.id, f] as const)))
+  const everything = () => floors.flatMap((f) => f.items)
+  const roomByArea = new Map(all.flatMap((r) => (r.areaId ? [[r.areaId, r] as const] : [])))
+  const itemsIn = (room: Room) => floorOf.get(room.id)!.items.filter((i) => inRoom(room, i.x, i.z))
+  // The room with the front door
+  const front = floors.flatMap((f) => frontDoor(f.items, f.rooms)?.door ?? [])[0]
+  const entry = front && all.find((r) => itemsIn(r).includes(front))
   const unplaced: string[] = []
   const skip = new Set(registry.skip)
   // Power strip item → common stem of its outlets (entity_id without the trailing number)
   const stripStem = new Map<string, string>()
-  const stemOf = (id: string) => id.replace(/[_-]?\d+$/, '')
+  const stemOf = (id: string) => (registry.entityPart?.[id] && registry.entityDevice?.[id]) || id.replace(/[_-]?\d+$/, '')
 
   // What only sets a device up stays out, what goes to its item follows at the end
   const roles = rolesOf(registry, entities)
@@ -1060,27 +1442,34 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
 
     // One more entity of a machine that is in the plan already (same device): its door, its power
     const device = registry.entityDevice?.[e.entity_id]
-    const mate = device ? items.find((i) => joins(i, e, kind) && bindingsOf(i).some((id) => registry.entityDevice?.[id] === device)) : undefined
+    const mate = device ? everything().find((i) => joins(i, e, kind) && bindingsOf(i).some((id) => registry.entityDevice?.[id] === device)) : undefined
     if (mate) {
       join(mate, e)
       continue
     }
     // Room: the HA area first, else a room name in the entity name, else a sensible room for the kind.
-    let room = roomByArea.get(registry.entityArea[e.entity_id] ?? undefined)
-    if (!room) room = rooms.find((r) => lname.includes(foldName(r.name)))
-    if (!room && any(TV, /backlight/).test(lname)) room = rooms.find((r) => itemsIn(r).some((i) => i.kind === 'tv'))
-    if (!room) room = homeOf(kind, rooms, roomTypeOf) ?? (kind === 'alarmPanel' ? rooms[0] : undefined)
+    let room = roomByArea.get(registry.entityArea[e.entity_id] ?? '')
+    if (!room) room = all.find((r) => lname.includes(foldName(r.name)))
+    // The lock or the contact of the front door
+    if (!room && kind === 'door' && FRONT_DOOR.test(lname)) room = entry
+    // The usual rooms are named in the language of the app, the devices maybe in another one
+    if (!room && !registry.areas.length) room = all.find((r) => types.get(r.id) === roomTypeOf(friendlyName(e)))
+    if (!room && any(TV, /backlight/).test(lname)) room = all.find((r) => itemsIn(r).some((i) => i.kind === 'tv'))
+    if (!room) room = homeOf(kind, all, types) ?? (kind === 'alarmPanel' ? all[0] : undefined)
+    // The gate to the street is where the cars drive in
+    if (house?.driveway && ['drivewayGate', 'barrier'].includes(kind)) room = house.driveway
     if (!room) {
       unplaced.push(e.entity_id)
       continue
     }
+    const { rooms, items } = floorOf.get(room.id)!
 
     if (kind === 'plant' && isOutdoor(room)) kind = room.type === 'garden' ? 'flowerBed' : 'planter'
     // A lamp that only says it is one: outside it stands on the ground or hangs on the house
     if (isOutdoor(room) && ['pendant', 'ceilingLight', 'floorLamp'].includes(kind)) kind = room.type === 'garden' ? 'gardenLight' : 'wallLight'
     // In the garage and the utility room a batten, in the bathroom a flush light
     else if (kind === 'pendant' && (room.type === 'garage' || TECH_ROOM.test(foldName(room.name)))) kind = 'utilityLight'
-    else if (kind === 'pendant' && roomTypeOf.get(room.id) === 'bathroom') kind = 'ceilingLight'
+    else if (kind === 'pendant' && types.get(room.id) === 'bathroom') kind = 'ceilingLight'
 
     const here = itemsIn(room)
     const same = here.find((i) => joins(i, e, kind))
@@ -1119,7 +1508,7 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
       continue
     }
     const tvHere = here.find((i) => i.kind === 'tv')
-    if (tvHere && domainOf(e.entity_id) === 'light' && (TV_BACKLIGHT.test(`${name} ${e.entity_id}`) || (kind === 'ledStrip' && TV.test(lname)))) {
+    if (tvHere && domainOf(e.entity_id) === 'light' && (TV_BACKLIGHT.test(`${name} ${idName(e.entity_id)}`) || (kind === 'ledStrip' && TV.test(lname)))) {
       tvHere.extras = [...(tvHere.extras ?? []), e.entity_id]
       tvHere.led = 'back'
       continue
@@ -1143,7 +1532,9 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
       }
     }
     // Bind to an unbound template item of the same kind.
-    const spare = here.find((i) => i.kind === kind && !i.entityId)
+    // A contact on the terrace or in the garden is the one of the door that leads there.
+    const outside = kind === 'door' && isOutdoor(room) ? items.filter((i) => i.kind === 'door' && doorSides(i, rooms).back === room) : []
+    const spare = [...here, ...outside].find((i) => i.kind === kind && !i.entityId && !isWallOpening(i))
     if (spare) {
       Object.assign(spare, { entityId: e.entity_id, name }, kind === 'window' ? extraFor(kind, e, model) : {}, role?.extra)
       if (pot) potted.set(pot, spare)
@@ -1158,6 +1549,7 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     const cooker = here.find((i) => i.kind === 'stove') ?? here.find((i) => i.kind === 'kitchenIsland')
     let p: { x: number; z: number; rot: number }
     let y: number | undefined
+    let len: number | undefined
     // HomePod: on the unit on the other side of the TV; without a TV on a nightstand; else a corner on the floor.
     const homepodAt = () => {
       if (tv) {
@@ -1187,19 +1579,27 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     } else if (CEILING.includes(kind)) {
       // Ceiling: the middle of the room, the next one beside it (further for fans so the blades fit)
       const n = here.filter((i) => CEILING.includes(i.kind)).length
-      const step = kind === 'ceilingFan' ? 1.2 : 0.9
-      const at = (dx: number, dz: number) => ({ x: room.x + room.w / 2 + dx * step, z: room.z + room.d / 2 + dz * step, rot: 0 })
+      const long = house?.halls.has(room.id) ? room.parts?.[0] : undefined
+      const step = long ? Math.max(1.5, long.w / 6) : kind === 'ceilingFan' ? 1.2 : 0.9
+      const { x, z, w, d } = long ?? room
+      const at = (dx: number, dz: number) => ({ x: x + w / 2 + dx * step, z: z + d / 2 + dz * step, rot: 0 })
       const fits = (c: typeof p) => inRoom(room, c.x, c.z) && checkItem({ id: 'gen', name: '', rooms, items }, { kind, ...c, len: extraFor(kind, e, model).len }).ok
       p = [at(n, 0), ...[1, 2, 3].flatMap((k) => [at(k, 0), at(-k, 0), at(0, k), at(0, -k)])].find(fits) ?? at(n, 0)
     } else if (kind === 'window') {
       // One more window sensor than windows: another one, in an outer wall if there is any
       const it = windowSpot(room, rooms, items, { w: 1.2, h: 1.2, y: 0.9 }, SIDES)
-      p = it ?? wallSlot(room, here, kind, WALL_PREF.window!)
+      p = it ?? wallSlot(room, rooms, here, kind, WALL_PREF.window!)
     } else if (CATALOG[kind].wall) {
-      p = (isOutdoor(room) && houseSlot(room, rooms, items, kind)) || wallSlot(room, here, kind, WALL_PREF[kind] ?? ['left', 'right', 'back', 'front'])
+      // The technology of the house stands by the walk to the garage rather than next to the terrace
+      const yard = floorOf.get(house?.driveway?.id ?? '') === floorOf.get(room.id) ? house?.driveway : undefined
+      const grounds = !isOutdoor(room) ? [] : !yard ? [room] : ['heatPump', 'acOutdoor'].includes(kind) ? [yard, room] : [room, yard]
+      p = grounds.reduce<typeof p | null>((at, r) => at ?? houseSlot(r, rooms, items, kind), null) ?? wallSlot(room, rooms, here, kind, WALL_PREF[kind] ?? ['left', 'right', 'back', 'front'])
     } else if (kind === 'drivewayGate' || kind === 'gate' || kind === 'barrier') {
       // At the front edge of the plot, where the street is
       p = { x: room.x + room.w / 2, z: room.z + room.d - 0.3, rot: 0 }
+      len = kind === 'gate' ? undefined : Math.min(CATALOG[kind].size[0], Math.floor((room.w - 0.3) * 10) / 10)
+    } else if (kind === 'car' && room.type === 'garage') {
+      p = { x: room.x + room.w / 2, z: room.z + room.d - 2.6, rot: 0 }
     } else {
       const desk = here.find((i) => i.kind === 'desk')
       if (desk && (kind === 'vibrationSensor' || kind === 'deskLamp' || kind === 'monitor')) {
@@ -1207,11 +1607,19 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
         y = 0.75
       } else p = floorSlot(room, here, kind)
     }
-    const it: Item = { id: uid('it'), kind, x: p.x, z: p.z, rot: p.rot, y, entityId: e.entity_id, name, ...extraFor(kind, e, model), ...role?.extra }
+    const it: Item = { id: uid('it'), kind, x: p.x, z: p.z, rot: p.rot, y, ...(len ? { len } : {}), entityId: e.entity_id, name, ...extraFor(kind, e, model), ...role?.extra }
     // Not a good place (in front of a door, on something else): the first free one in the room. Something large that fits
     // nowhere goes to the list of unplaced devices.
     if (y == null && !CEILING.includes(kind) && !checkItem({ id: 'gen', name: '', rooms, items }, it).ok) {
       const spot = freeSpot(room, rooms, items, it)
+      // A second car stands before the garage
+      const yard = !spot && kind === 'car' && house?.driveway && floorOf.get(house.driveway.id)
+      const before = yard && freeSpot(house!.driveway!, yard.rooms, yard.items, it)
+      if (before) {
+        Object.assign(it, before)
+        yard.items.push(it)
+        continue
+      }
       if (spot) Object.assign(it, spot)
       else if (LARGE(kind) || DESK_ONLY.includes(kind)) {
         unplaced.push(e.entity_id)
@@ -1228,37 +1636,40 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     items.push(it)
   }
 
-  // A television nothing else reports about lights up with the box that feeds it
-  for (const box of items) {
-    if (box.kind !== 'streamingBox' || !box.entityId?.startsWith('media_player.')) continue
-    const room = rooms.find((r) => inRoom(r, box.x, box.z))
-    const tv = room && itemsIn(room).find((i) => i.kind === 'tv' && !i.entityId)
-    if (tv) tv.entityId = box.entityId
+  for (const { rooms, items } of floors) {
+    // A television nothing else reports about lights up with the box that feeds it
+    for (const box of items) {
+      if (box.kind !== 'streamingBox' || !box.entityId?.startsWith('media_player.')) continue
+      const room = rooms.find((r) => inRoom(r, box.x, box.z))
+      const tv = room && itemsIn(room).find((i) => i.kind === 'tv' && !i.entityId)
+      if (tv) tv.entityId = box.entityId
+    }
   }
 
   // The other entities of the devices: the movement a camera sees, what a plug uses, the charge of a lock
-  for (const it of items) {
+  for (const it of everything()) {
     const things = bindingsOf(it)
     for (const id of things.flatMap((thing) => partsOf(roles, thing))) if (bindingsOf(it).length < 8) Object.assign(it, withBinding(it, id))
   }
 
   // Power strips: outlets in number order (outlet 1 is the main entity), the smallest size (2-8) holding all bound outlets.
   const outletNo = (id: string) => Number(id.match(/(\d+)$/)?.[1] ?? 99)
-  for (const it of items) {
+  for (const it of everything()) {
     if (it.kind !== 'powerStrip' || !it.entityId) continue
     const ids = [it.entityId, ...(it.extras ?? [])].sort((a, b) => outletNo(a) - outletNo(b))
-    const n = STRIP_SIZES.find((k) => k >= ids.length) ?? STRIP_SIZES[STRIP_SIZES.length - 1]
+    const sockets = ids.filter(isSocketEntity).length
+    const n = STRIP_SIZES.find((k) => k >= sockets) ?? STRIP_SIZES[STRIP_SIZES.length - 1]
     Object.assign(it, { entityId: ids[0], extras: ids.slice(1), variant: String(n), len: stripWidth(n) })
   }
 
   // Bind the temperature and humidity sensors of the same area to an AC/boiler as extras (shown on the card and in the room value).
-  for (const it of items) {
+  for (const { rooms, it } of floors.flatMap((f) => f.items.map((it) => ({ rooms: f.rooms, it })))) {
     if (!it.entityId || domainOf(it.entityId) !== 'climate') continue
     const room = rooms.find((r) => inRoom(r, it.x, it.z))
     if (!room?.areaId) continue
     const have = it.extras ?? []
     // Not what a fridge or a plant measures
-    const taken = new Set(items.flatMap((i) => (i.kind === 'tempSensor' ? [] : bindingsOf(i))))
+    const taken = new Set(everything().flatMap((i) => (i.kind === 'tempSensor' ? [] : bindingsOf(i))))
     const extras = Object.values(entities)
       .filter((e) => !taken.has(e.entity_id) && domainOf(e.entity_id) === 'sensor' && ['temperature', 'humidity'].includes(String(e.attributes.device_class)))
       .filter((e) => registry.entityArea[e.entity_id] === room.areaId && !skip.has(e.entity_id) && roles.get(e.entity_id)?.as !== 'setting')
@@ -1267,5 +1678,10 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     if (extras.length) it.extras = [...have, ...extras]
   }
 
-  return { layout: { version: 1, levels: [{ id: uid('lvl'), name: '', rooms, items }] }, unplaced }
+  // The usual rooms stand for no area
+  if (!registry.areas.length) for (const r of all) r.areaId = null
+  const levels = [...floors]
+    .sort((a, b) => a.elevation - b.elevation)
+    .map(({ id, name, elevation, rooms, items }) => ({ id, name, ...(floors.length > 1 ? { elevation } : {}), rooms, items: items.filter((i) => !keep.has(i.id)) }))
+  return { layout: { version: 1, levels }, unplaced }
 }

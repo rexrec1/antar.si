@@ -1,5 +1,6 @@
 import { deviceClass, domainOf, friendlyName, num } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
+import { keyName } from '@/ha/words'
 import { bindingsOf } from './bindings'
 import { plainName } from './doors'
 import { namedKind } from './recognize'
@@ -29,7 +30,7 @@ const OUTSIDE = /outdoor|outside|exterior|\bausse?n|draussen|zunaj|zunanj|\bdis 
 const cache = new Map<string, ItemKind | null | undefined>()
 /** The machine a sensor belongs to by its name (remembered: asked again on every state change) */
 function kindByName(e: HassEntity) {
-  const key = `${e.entity_id}|${e.attributes.friendly_name ?? ''}|${deviceClass(e) ?? ''}`
+  const key = `${e.entity_id}|${friendlyName(e)}|${deviceClass(e) ?? ''}|${keyName(e.entity_id)}`
   if (!cache.has(key)) cache.set(key, namedKind(e))
   return cache.get(key)
 }
@@ -49,7 +50,7 @@ export function ownersOf(items: Item[]): Map<string, ItemKind> {
 /** Whether a sensor of this class tells the air of the room it is in */
 function tellsAir(e: HassEntity, owner: ItemKind | undefined, outdoor: boolean) {
   if (owner && OWN.has(owner)) return false
-  const name = plainName(friendlyName(e))
+  const name = plainName(`${keyName(e.entity_id)} ${friendlyName(e)}`)
   if (THING.test(name) || (!outdoor && OUTSIDE.test(name))) return false
   // A sensor on its own (a temperature sensor of the plan is what it is): its name may still say it is a fridge's
   if (owner) return true

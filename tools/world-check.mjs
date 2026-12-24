@@ -2,6 +2,7 @@
 // `npm run dev` must be running first. Run: npm run check:world  (all at once: npm run check)
 // Intermediate screenshots: shots/world-*.png
 import { chromium } from 'playwright'
+import { daytime } from './daytime.mjs'
 import { roofOff } from './roof-off.mjs'
 import { mkdirSync } from 'node:fs'
 
@@ -9,7 +10,7 @@ const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 
 mkdirSync('shots', { recursive: true })
 let failures = 0
-const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
+const b = daytime(roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })))
 const p = await b.newPage({ viewport: { width: 1600, height: 900 }, locale: 'en-US' })
 const errors = []
 p.on('pageerror', (e) => errors.push(e.message))
@@ -29,13 +30,13 @@ const level = () =>
   })
 const entity = (id) => p.evaluate((x) => window.__homescape.entity(x), id)
 const roomAt = (L, x, z) => L.rooms.find((r) => x >= r.x && x <= r.x + r.w && z >= r.z && z <= r.z + r.d)
-const focus = async (roomId) => {
-  await p.evaluate((id) => window.__homescape.focusRoom(id), roomId)
-  await p.waitForTimeout(1700)
+const focus = async (roomId, page = p) => {
+  await page.evaluate((id) => window.__homescape.focusRoom(id), roomId)
+  await page.waitForTimeout(1700)
   // The flight ends when the camera stands still: without a GPU it takes longer
   let was = null
   await until(async () => {
-    const c = await p.evaluate(() => window.__homescape.camera())
+    const c = await page.evaluate(() => window.__homescape.camera())
     const here = [c.azimuth, c.distance, ...c.target].map((n) => n.toFixed(3)).join()
     const rests = here === was
     was = here
@@ -51,7 +52,10 @@ const until = async (fn, ms = 6000) => {
   }
   return false
 }
-/** Box of a part of the quick pill once the pill shows and stands still (hidden until it has its place, then it follows the item with every drawn frame) */
+/**
+ * Box of a part of the quick pill once the pill shows and stands still (hidden until it has its place, then it follows the item with every drawn frame).
+ * Go there in one move: between the steps of a slow one a frame drawn without a GPU can take longer than the pill waits for the pointer (0.42 s).
+ */
 const still = async (selector, page = p, ms = 6000) => {
   let last = null
   for (const end = Date.now() + ms; Date.now() < end; ) {
@@ -112,7 +116,7 @@ let L = await level()
   const before = it?.entityId ? (await entity(it.entityId))?.state : null
   const tb = await still('[data-quick-toggle]')
   if (tb) {
-    await p.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2, { steps: 3 })
+    await p.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2)
     await p.mouse.click(tb.x + tb.width / 2, tb.y + tb.height / 2)
   }
   if (it?.entityId) await until(async () => (await entity(it.entityId))?.state !== before, 3000)
@@ -153,7 +157,7 @@ let L = await level()
   const sl = await still('[data-quick-slider]')
   const b0 = (await entity(wl.entityId))?.attributes?.brightness
   if (sl) {
-    await p.mouse.move(sl.x + sl.width * 0.3, sl.y + sl.height / 2, { steps: 4 })
+    await p.mouse.move(sl.x + sl.width * 0.3, sl.y + sl.height / 2)
     await p.mouse.down()
     await p.mouse.move(sl.x + sl.width * 0.85, sl.y + sl.height / 2, { steps: 6 })
     await p.mouse.up()
@@ -177,13 +181,17 @@ let L = await level()
   await focus(roomAt(L, ac.x, ac.z).id)
   const ap = await p.evaluate(([x, z]) => window.__homescape.project(x, 2.15, z), [ac.x, ac.z])
   await p.mouse.move(ap.x, ap.y, { steps: 4 })
-  const plus = await still('[data-quick-plus]')
+  const plus = await still('[data-quick] [data-target-plus]')
   if (plus) {
-    await p.mouse.move(plus.x + plus.width / 2, plus.y + plus.height / 2, { steps: 5 })
+    await p.mouse.move(plus.x + plus.width / 2, plus.y + plus.height / 2)
     await p.mouse.click(plus.x + plus.width / 2, plus.y + plus.height / 2)
-    await p.waitForTimeout(400)
   }
-  const t1 = (await entity(ac.entityId))?.attributes?.temperature
+  // The command goes out a moment after the last press (ui/useDraft.ts)
+  let t1 = 22
+  for (const end = Date.now() + 5000; plus && t1 === 22 && Date.now() < end; ) {
+    await p.waitForTimeout(200)
+    t1 = (await entity(ac.entityId))?.attributes?.temperature
+  }
   ok(Boolean(plus) && t1 === 22.5, `Target temperature -/+ on the pill of a running air conditioner (22 -> ${t1})`)
   await p.evaluate((e) => window.__homescape.setEntity(e), e0)
   await p.mouse.move(5, 450)
@@ -587,8 +595,7 @@ let L = await level()
   await t.waitForTimeout(1200)
   const TL = await t.evaluate(() => window.__homescape.getState().layout.layout.levels[0])
   const lamp = TL.items.find((i) => i.kind === 'pendant' && i.entityId)
-  await t.evaluate((id) => window.__homescape.focusRoom(id), roomAt(TL, lamp.x, lamp.z).id)
-  await t.waitForTimeout(1700)
+  await focus(roomAt(TL, lamp.x, lamp.z).id, t)
   const lp = await t.evaluate(([x, z]) => window.__homescape.project(x, 2.0, z), [lamp.x, lamp.z])
   const states0 = await t.evaluate(() => Object.fromEntries(window.__homescape.entityIds().map((id) => [id, window.__homescape.entity(id).state])))
   await t.touchscreen.tap(lp.x, lp.y)
@@ -646,37 +653,44 @@ let L = await level()
     await w.goto(BASE)
     await w.waitForSelector('body[data-ready="1"]')
     await w.waitForTimeout(1200)
-    await w.evaluate((id) => window.__homescape.focusRoom(id), roomAt(TL, lamp.x, lamp.z).id)
-    await w.waitForTimeout(1700)
+    await focus(roomAt(TL, lamp.x, lamp.z).id, w)
     const wp = await w.evaluate(([x, z]) => window.__homescape.project(x, 2.0, z), [lamp.x, lamp.z])
     const w0 = (await w.evaluate((id) => window.__homescape.entity(id), lamp.entityId))?.state
     await w.touchscreen.tap(wp.x, wp.y)
-    await w.waitForTimeout(500)
+    const wpill = await until(() => w.isVisible('[data-quick]'), 4000)
     const w1 = (await w.evaluate((id) => window.__homescape.entity(id), lamp.entityId))?.state
     const wsel = await w.evaluate(() => window.__homescape.getState().layout.selection)
-    ok(w1 !== w0 && wsel === null && (await w.isVisible('[data-quick]')), `Even if the click is reported as "mouse" like on iPad, the tap toggles, the pill shows, nothing is selected (${w0} -> ${w1})`)
+    ok(w1 !== w0 && wsel === null && wpill, `Even if the click is reported as "mouse" like on iPad, the tap toggles, the pill shows, nothing is selected (${w0} -> ${w1})`)
     // On a cabinet bound to a light (under-counter LED) a tap does not open the doors, it opens the pill: the LED and the doors are controlled from there
     // (user feedback, 9 Oct 2026: "when I press the counter cabinet its doors open directly, how will I turn on the under-counter LED")
     const WL = await w.evaluate(() => window.__homescape.getState().layout.layout.levels[0])
     const counter = WL.items.find((i) => i.kind === 'kitchenCounter')
     const led = WL.items.find((i) => i.kind === 'wallLight' && i.entityId?.startsWith('light.'))?.entityId
     await w.evaluate(([id, e]) => window.__homescape.getState().layout.updateItem(id, { entityId: e, led: 'cabinet' }), [counter.id, led])
-    await w.evaluate((id) => window.__homescape.focusRoom(id), roomAt(WL, counter.x, counter.z).id)
-    await w.waitForTimeout(1700)
+    await focus(roomAt(WL, counter.x, counter.z).id, w)
     const cp = await w.evaluate(([x, z]) => window.__homescape.project(x, 0.5, z), [counter.x, counter.z])
+    const doors = async () => (await w.evaluate(() => window.__homescape.bins()))[counter.id] ?? false
+    // The pill stays for 5 seconds: on a slow computer it is gone before the finger is there, then the counter is tapped again
+    const onPill = async (button, done) => {
+      for (let i = 0; i < 5; i++) {
+        if (!(await w.isVisible(button))) {
+          await w.touchscreen.tap(cp.x, cp.y)
+          await until(() => w.isVisible(button), 4000)
+        }
+        const r = await w.evaluate((s) => document.querySelector(s)?.getBoundingClientRect().toJSON() ?? null, button)
+        if (r?.width) await w.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2)
+        if (await until(done, 2500)) return true
+      }
+      return false
+    }
+    const lit = async () => (await w.evaluate((id) => window.__homescape.entity(id), led))?.state
+    const l0 = await lit()
     await w.touchscreen.tap(cp.x, cp.y)
-    await w.waitForTimeout(500)
-    const doors0 = (await w.evaluate(() => window.__homescape.bins()))[counter.id] ?? false
-    const hasDoors = await w.isVisible('[data-quick-doors]')
-    const l0 = (await w.evaluate((id) => window.__homescape.entity(id), led))?.state
-    const pw = await still('[data-quick-toggle]', w)
-    if (pw) await w.touchscreen.tap(pw.x + pw.width / 2, pw.y + pw.height / 2)
-    await w.waitForTimeout(400)
-    const l1 = (await w.evaluate((id) => window.__homescape.entity(id), led))?.state
-    const dr = await still('[data-quick-doors]', w)
-    if (dr) await w.touchscreen.tap(dr.x + dr.width / 2, dr.y + dr.height / 2)
-    await w.waitForTimeout(400)
-    const doors1 = (await w.evaluate(() => window.__homescape.bins()))[counter.id] ?? false
+    const hasDoors = await until(() => w.isVisible('[data-quick-doors]'), 4000)
+    const doors0 = await doors()
+    await onPill('[data-quick-toggle]', async () => (await lit()) !== l0)
+    const l1 = await lit()
+    const doors1 = await onPill('[data-quick-doors]', doors)
     ok(!doors0 && hasDoors && l1 !== l0 && doors1, `Tapping a counter bound to a light does not open the doors, the pill shows: LED (${l0} -> ${l1}) and doors (opened ${doors1}) on the pill`)
     await ictx.close()
   }

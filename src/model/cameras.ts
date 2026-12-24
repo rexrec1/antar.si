@@ -1,5 +1,10 @@
-import type { Entities } from '@/ha/types'
+import { friendlyName } from '@/ha/derive'
+import { idName } from '@/ha/names'
+import { ofDomain } from '@/ha/states'
+import type { Entities, HassEntity } from '@/ha/types'
+import { keyName } from '@/ha/words'
 import { bindingsOf } from './bindings'
+import { plainName } from './doors'
 import type { Item, ItemKind, Layout, Level } from './types'
 
 /*
@@ -22,6 +27,30 @@ export const cameraIdOf = (item: Item): string | null => bindingsOf(item).find(i
  */
 export const opensCamera = (item: Item) =>
   (CAMERA_KINDS.includes(item.kind) && (cameraIdOf(item) !== null || !bindingsOf(item).length)) || (item.kind === 'intercom' && cameraIdOf(item) !== null)
+
+/** What a camera recognizes in its picture: the words of its sensors in 15 languages (doors.ts > plainName) */
+const SEES: [Seen, RegExp][] = [
+  ['animal', /animal|\b(pet|dog|cat|bird)s?\b|\btiere?\b|haustier|\bhund|katze|mascota|\bperro|\bgat[ot]o?\b|hayvan|\bkedi|\bkopek|\bchien|\bchat\b|\bcane\b|\b(huis)?dier(en)?\b|\bhond\b|zwierz|\bkot\b|zival|\bpes\b|\bmack[aeio]\b|животн|питом|собак|кошк|動物|ペット|동물|宠物|动物/],
+  ['vehicle', /vehicle|\bcars?\b|\btruck|fahrzeug|\bauto\b|vehicul|veicul|veicol|\barac\b|voertuig|pojazd|vozil|\bavt[oa]\b|транспорт|автомоб|車両|차량|车辆/],
+  ['package', /package|parcel|paket|paquete|pakiet|paczk|\bcolis\b|\bpacc(o|hetto)\b|pakket|pacote|encomenda|embalag|посылк|荷物|パッケージ|패키지|택배|包裹/],
+  ['person', /person|people|human|\bfaces?\b|gesicht|mensch|\bcara\b|\bkisi\b|insan|\byuz\b|visage|humain|\bviso\b|persoon|gezicht|\bosob|twarz|pessoa|\boseb|clovek|\bljudi|\bobraz\b|лицо|человек|люд[еи]|人|顔|フェイス|사람|얼굴/],
+]
+export type Seen = 'person' | 'animal' | 'vehicle' | 'package'
+const sees = new Map<string, Seen | null>()
+/**
+ * Whether a sensor tells of someone or something a camera has recognized, by the key of its integration or the end of its
+ * name ("Yard Person"): the first word is where it is, and the motion sensor of the "Cat room" is for people.
+ */
+export function seenOf(e: HassEntity): Seen | null {
+  const text = [keyName(e.entity_id), friendlyName(e).replace(/^\S+/, ''), idName(e.entity_id).replace(/^[^_]+/, '')].join(' | ')
+  let found = sees.get(text)
+  if (found === undefined) {
+    const plain = plainName(text)
+    found = SEES.find(([, words]) => words.test(plain))?.[0] ?? null
+    sees.set(text, found)
+  }
+  return found
+}
 
 export interface CameraRef {
   /** Stable key: the entity id, else the item id */
@@ -46,6 +75,6 @@ export function listCameras(layout: Layout | null, entities: Entities, skip: str
       // One camera on several items (a floodlight with its camera): the item that is the camera itself wins
       if (!had || (had.item && !CAMERA_KINDS.includes(had.item.kind) && CAMERA_KINDS.includes(item.kind))) out.set(key, { key, entityId, item, level })
     }
-  for (const id of Object.keys(entities)) if (isCamera(id) && !out.has(id) && !skip.includes(id)) out.set(id, { key: id, entityId: id, item: null, level: null })
+  for (const { entity_id: id } of ofDomain(entities, 'camera')) if (!out.has(id) && !skip.includes(id)) out.set(id, { key: id, entityId: id, item: null, level: null })
   return [...out.values()]
 }

@@ -3,16 +3,18 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { deviceClass, domainOf, isActive, num } from '@/ha/derive'
 import { currentLang, formatNumber } from '@/i18n'
+import { batteryFlow } from '@/model/energy'
 import { WALL_H } from '@/model/geometry'
 import { markShadows } from '../frame'
-import { entitiesOf, isUp } from './common'
+import { KEPT } from '../graphicsLoss'
+import { entitiesOf, isUp, planeG, useLine } from './common'
 import { Airflow, Glow, Mist, MusicNotes, Ripple, Spin, useAmbient, useEased, useLitMaterial } from './effects'
 import { Fire } from './fire'
 import { FloorHeat } from './floorHeat'
 import { C } from './palette'
 import { Ball, Box, Cyl, mat, rng } from './primitives'
 import { glowTexture, keyboardTexture } from './textures'
-import type { Visual } from './visual'
+import { DONE_LIGHT, type Visual } from './visual'
 
 /*
  * Smart home items: ceiling and table lights, climate devices, media, security, sensors, network devices, small kitchen
@@ -86,7 +88,7 @@ function textTexture(key: string, w: number, h: number, draw: (g: CanvasRenderin
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
-  draw(c.getContext('2d')!)
+  draw(c.getContext('2d', KEPT)!)
   t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
   t.anisotropy = 4
@@ -257,7 +259,7 @@ function perforated() {
   if (perfTex) return perfTex
   const c = document.createElement('canvas')
   c.width = c.height = 128
-  const g = c.getContext('2d')!
+  const g = c.getContext('2d', KEPT)!
   g.fillStyle = '#ffffff'
   g.fillRect(0, 0, 128, 128)
   g.fillStyle = 'rgba(40, 44, 64, 0.5)'
@@ -960,7 +962,7 @@ function dashboardTexture() {
   const c = document.createElement('canvas')
   c.width = W
   c.height = H
-  const g = c.getContext('2d')!
+  const g = c.getContext('2d', KEPT)!
   g.fillStyle = '#10152e'
   g.fillRect(0, 0, W, H)
   const tile = (x: number, y: number, w: number, h: number, fill: string) => {
@@ -1346,7 +1348,8 @@ function Printer3d({ v, printing }: P & { printing: boolean }) {
   const fil = v.opts.top ?? '#ff7a45'
   const part = useLitMaterial(fil, printing, fil, 0.3, 0.8)
   const nozzle = useLitMaterial('#c9a46a', printing, '#ff8a3d', 1, 2)
-  const screen = useLitMaterial(C.screenOff, v.on || printing, '#7fb2ff', 0.8, 1.2)
+  const ready = Boolean(v.done) && !printing
+  const screen = useLitMaterial(C.screenOff, v.on || printing || ready, ready ? DONE_LIGHT : '#7fb2ff', 0.8, 1.2)
   const gantry = useRef<THREE.Group>(null)
   const head = useRef<THREE.Group>(null)
   const bed = useRef<THREE.Group>(null)
@@ -1687,40 +1690,63 @@ export function WaterValve({ v }: P) {
   )
 }
 
+/** The light bar of the home battery: height and where it starts */
+const BAR = { h: 0.6, y: 0.24 }
+/** Length of the light that runs along it */
+const RUN = 0.09
 /**
  * Home battery (on the floor against the wall, ~1.15 m; solar storage, Powerwall style): slim white body with a vertical
- * light bar at the front. When the main entity is a percentage (%) sensor the bar fills that far (orange when low, otherwise
- * green); while charging (battery_charging on among related entities, or the main switch on) the bar pulses slowly.
+ * light bar and a small display at the front. A percentage (%) sensor fills the bar that far (orange when low, otherwise
+ * green) and shows as a number. While it charges a light runs up the bar, while it gives power one runs down, faster the
+ * more power flows (model/energy.ts > batteryFlow; with nothing that tells it, the switch that is on counts as charging).
  */
 export function HomeBattery({ v }: P) {
   const body = bodyOf(v, '#f4f4f6')
-  const pct = v.domain === 'sensor' && v.attrs.unit_of_measurement === '%' ? num(v.state) : null
-  const level = pct == null ? (v.bound ? 1 : 0) : Math.min(1, Math.max(0, pct / 100))
-  const charging = v.related.some((e) => domainOf(e.entity_id) === 'binary_sensor' && deviceClass(e) === 'battery_charging' && isActive(e)) || (v.domain === 'switch' && v.on)
+  const all = entitiesOf(v)
+  const store = all.find((e) => domainOf(e.entity_id) === 'sensor' && e.attributes.unit_of_measurement === '%' && num(e.state) != null)
+  const pct = store ? Math.min(100, Math.max(0, num(store.state)!)) : null
+  const level = pct == null ? (v.bound && !v.unavailable ? 1 : 0) : pct / 100
+  const flow = v.unavailable ? 0 : (batteryFlow(all) ?? (v.domain === 'switch' && v.on ? 1000 : 0))
   const color = pct != null && pct < 20 ? C.warn : C.ok
-  const bar = useRef<THREE.Mesh>(null)
+  const face = useLine(pct == null ? '' : `${formatNumber(Math.round(pct))}%`, pct == null ? null : '#f2f5f7', 256, 96, '#14171b')
+  const run = useRef<THREE.Mesh>(null)
   const invalidate = useThree((s) => s.invalidate)
-  useAmbient(charging, true)
-  useEffect(() => invalidate(), [charging, level, invalidate])
+  const moving = flow !== 0 && level > 0
+  useAmbient(moving, true)
+  useEffect(() => invalidate(), [moving, level, invalidate])
+  const h = BAR.h * level
   useFrame(({ clock }) => {
-    const m = bar.current?.material as THREE.MeshStandardMaterial | undefined
+    const m = run.current
     if (!m) return
-    m.emissiveIntensity = charging ? 0.9 + Math.sin(clock.elapsedTime * 2.4) * 0.5 : 1
+    // From 0.35 to 1.1 rounds a second; up while it charges, down while it gives
+    const t = (clock.elapsedTime * (0.35 + 0.75 * Math.min(1, Math.abs(flow) / 5000))) % 1
+    const at = flow > 0 ? t : 1 - t
+    const len = Math.min(RUN, h) * Math.sin(Math.PI * t)
+    m.scale.y = Math.max(0.001, len)
+    m.position.y = BAR.y + len / 2 + at * (h - len)
   })
-  const h = 0.6 * level
   return (
     <group>
       <Box size={[0.72, 1.12, 0.13]} position={[0, 0.58, -0.005]} color={body} radius={0.04} />
       <Box size={[0.66, 1.06, 0.01]} position={[0, 0.58, 0.061]} color={tint(body, 0.96)} radius={0.03} shadow={false} />
-      {/* light bar: empty track and filled part (bottom up) */}
-      <Box size={[0.02, 0.6, 0.006]} position={[0, 0.62, 0.068]} color="#d8dbe4" shadow={false} />
+      {/* display */}
+      <Box size={[0.2, 0.082, 0.006]} position={[0, 0.965, 0.067]} color="#14171b" radius={0.012} shadow={false} />
+      <mesh name="battery-charge" userData={{ state: pct == null ? '' : String(Math.round(pct)) }} position={[0, 0.965, 0.0705]} geometry={planeG(0.184, 0.069)} material={face} />
+      {/* light bar: empty track, filled part (bottom up) and the light that runs along it */}
+      <Box size={[0.03, BAR.h + 0.01, 0.006]} position={[0, BAR.y + BAR.h / 2, 0.068]} color="#d3d7de" radius={0.003} shadow={false} />
       {h > 0.005 && (
-        <mesh ref={bar} position={[0, 0.32 + h / 2, 0.071]}>
+        <mesh position={[0, BAR.y + h / 2, 0.071]}>
           <boxGeometry args={[0.022, h, 0.006]} />
-          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1} toneMapped={false} />
+          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={moving ? 0.75 : 1} toneMapped={false} />
         </mesh>
       )}
-      {v.night && level > 0 && <Glow position={[0, 0.32 + h / 2, 0.1]} color={color} opacity={0.3} size={0.5} />}
+      {moving && (
+        <mesh ref={run} name="battery-flow" userData={{ state: flow > 0 ? 'up' : 'down' }} position={[0, BAR.y, 0.0745]}>
+          <boxGeometry args={[0.022, 1, 0.004]} />
+          <meshBasicMaterial color="#ffffff" toneMapped={false} />
+        </mesh>
+      )}
+      {v.night && level > 0 && <Glow position={[0, BAR.y + h / 2, 0.1]} color={color} opacity={0.3} size={0.5} />}
     </group>
   )
 }

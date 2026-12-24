@@ -300,11 +300,11 @@ function Cloth({ bands, live }: { bands: string[]; live: boolean }) {
   )
 }
 
-/** Flagpole (5 m) with a waving flag: Item.variant 'bands' (default, three bands: white, Item.body, Item.top) or 'plain' (Item.body). */
+/** Flagpole (5 m) with a waving flag: Item.variant 'plain' (default, Item.body) or 'bands' (three bands: white, Item.body, Item.top). */
 export function Flagpole({ v }: P) {
   const body = bodyOf(v, '#2f5fb4')
   const top = v.opts.top ?? '#cf3b36'
-  const plain = v.opts.variant === 'plain'
+  const plain = v.opts.variant !== 'bands'
   const bands = useMemo(() => (plain ? [body] : ['#f7f7f5', body, top]), [plain, body, top])
   return (
     <group>

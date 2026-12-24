@@ -1,7 +1,7 @@
 import { createContext } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { FACADE_PARS, facadeUniforms, FACE_GLSL, FINISH, FINISH_GLSL, LEAF_GLSL, SHEEN_GLSL, SURFACE_GLSL, surfaceTime, wallCap } from './surface'
+import { END_GLSL, FACADE_PARS, facadeUniforms, FINISH, FINISH_GLSL, LEAF_GLSL, SHEEN_GLSL, SURFACE_GLSL, surfaceTime, WALL_GLSL, wallCap } from './surface'
 
 /*
  * Batches: a furnished home is thousands of small boxes, cylinders and spheres, and a draw call for each of them is what
@@ -142,8 +142,8 @@ function unitGeometry(shape: string) {
 
 const VERT_PARS = /* glsl */ `
 attribute vec4 aDim;
+attribute vec4 aSurf;
 #ifndef BATCH_DEPTH
-  attribute vec4 aSurf;
   flat varying vec2 vSurf;
   flat varying vec3 vFinish;
   varying vec3 vGrain;
@@ -153,25 +153,31 @@ attribute vec4 aDim;
 #endif
 #ifdef BATCH_LEAF
   uniform float sfTime;
-#endif`
+#endif
+${WALL_GLSL}`
 const VERT_NORMAL = /* glsl */ `
 vec3 objectNormal = normal;
 #ifdef BATCH_CYL
   if ( abs( normal.y ) < 0.5 ) objectNormal = normalize( vec3( normal.x, ( aDim.y - aDim.x ) / max( 2.0 * aDim.z, 1e-4 ), normal.z ) );
-#endif`
+#endif
+// Finish, seed, and whether this is a top face (cut walls) or one that looks out of the house
+wallPart( objectNormal );`
 const VERT_POSITION = /* glsl */ `
 #ifdef BATCH_CYL
   float bR = position.y > 0.0 ? aDim.x : aDim.y;
   float bB = min( aDim.w, 0.6 * bR );
   vec3 transformed = vec3( position.x * ( bR - aIn.x * bB ), position.y * ( aDim.z - aIn.y * bB ), position.z * ( bR - aIn.x * bB ) );
 #else
-  vec3 transformed = position * aDim.xyz + normal * aDim.w;
+  #ifdef BATCH_DEPTH
+    // The depth pass has no normals
+    vec3 bN = normal;
+    wallPart( bN );
+  #endif
+  vec3 transformed = ( position * aDim.xyz + normal * aDim.w + bCut ) * ( 1.0 - bGone );
 #endif
 #ifndef BATCH_DEPTH
   vSurf = aSurf.xy;
-  // Finish, seed, and whether this is a top face (cut walls) or one that looks out of the house
-  ${FACE_GLSL}
-  vFinish = vec3( aSurf.zw, sfFace );
+  vFinish = vec3( aSurf.z, aSurf.w > 1.5 ? 2.0 + mod( aSurf.w - 2.0, 8.0 ) : aSurf.w, bFace );
   #ifdef BATCH_CYL
     vGrain = transformed.yxz;
   #else
@@ -188,6 +194,7 @@ const patchVertex = (v: string) =>
     .replace('#include <common>', `#include <common>${LEAF_GLSL}${VERT_PARS}`)
     .replace('#include <beginnormal_vertex>', VERT_NORMAL)
     .replace('#include <begin_vertex>', VERT_POSITION)
+    .replace('#include <project_vertex>', `#include <project_vertex>\n#ifndef BATCH_DEPTH${END_GLSL}#endif`)
 
 const FRAG_PARS = /* glsl */ `
 flat varying vec2 vSurf;

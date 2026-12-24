@@ -66,6 +66,9 @@ function floorKit(prefix: string) {
   return { rooms, items, room, put, wall, garden }
 }
 
+/** Colors of the walls inside (houseLook.ts > WALL_COLORS) */
+const PAINT = { linen: '#e5dac6', yellow: '#e6cd8c', terracotta: '#c88a6f', pink: '#e2c0b7', sage: '#a9b79f', olive: '#7e8662', dusty: '#a2b6c5', navy: '#40526b', gray: '#c5c8ca', graphite: '#5b6067' }
+
 /* ---------- ground floor, yards and street ---------- */
 
 function groundFloor(): Level {
@@ -73,14 +76,14 @@ function groundFloor(): Level {
 
   // Indoors (house body x -7..6, z 0..10; garage x 6..12.5)
   const foyer = room('foyer', t('Foyer'), 'wood', -1.5, 5.5, 3, 4.5)
-  const living = room('living', t('Living room'), 'wood', -7, 5.5, 5.5, 4.5)
-  const office = room('office', t('Office'), 'wood', 1.5, 7, 4.5, 3)
-  const half = room('halfbath', t('Powder room'), 'tile', 1.5, 5.5, 2, 1.5)
+  const living = room('living', t('Living room'), 'wood', -7, 5.5, 5.5, 4.5, { paint: PAINT.sage })
+  const office = room('office', t('Office'), 'wood', 1.5, 7, 4.5, 3, { paint: PAINT.navy })
+  const half = room('halfbath', t('Powder room'), 'tile', 1.5, 5.5, 2, 1.5, { paint: PAINT.olive })
   const pantry = room('pantry', t('Pantry'), 'tile', 3.5, 5.5, 2.5, 1.5)
-  const family = room('family', t('Family room'), 'wood', -7, 0, 5.5, 5.5)
+  const family = room('family', t('Family room'), 'wood', -7, 0, 5.5, 5.5, { paint: PAINT.linen })
   const kitchen = room('kitchen', t('Kitchen and dining'), 'tile', -1.5, 0, 7.5, 5.5)
-  const laundry = room('laundry', t('Laundry room'), 'tile', 6, 0, 3.5, 3.5)
-  const garage = room('garage', t('Garage'), 'concrete', 6, 3.5, 6.5, 6.5, { type: 'garage' })
+  const laundry = room('laundry', t('Laundry room'), 'tile', 6, 0, 3.5, 3.5, { paint: PAINT.dusty })
+  const garage = room('garage', t('Garage'), 'concrete', 6, 3.5, 6.5, 6.5, { type: 'garage', paint: PAINT.gray })
 
   // Front yard and driveway
   const porch = room('porch', t('Front porch'), 'deck', -4, 10, 7, 2.2, { type: 'terrace' })
@@ -179,7 +182,7 @@ function groundFloor(): Level {
   put('tv', -5.3, 5.5 - WALL_IN - 0.1 - 0.01, PI, { ...bind('media_player.us_family_tv', 'light.us_family_tv_backlight'), y: 0.5, variant: 'stand', led: 'back' })
   put('soundbar', -5.3, 5.08, PI, { ...bind('media_player.us_family_soundbar'), y: 0.5 })
   put('console', -6.1, 5.25, PI, { ...bind('media_player.us_family_ps5'), y: 0.5, variant: 'ps5-v', len: 0.13 })
-  put('router', -4.45, 5.25, PI, { ...bind('switch.us_router'), y: 0.5 })
+  put('router', -4.5, 5.25, PI, { ...bind('switch.us_router'), y: 0.5 })
   put('rug', -5.3, 3.1, 0, { len: 3, len2: 2.3, variant: 'rect', body: '#a6bc9d' })
   put('sofa', -5.3, 1.95, 0)
   put('coffeeTable', -5.3, 3.25, 0)
@@ -196,6 +199,8 @@ function groundFloor(): Level {
   put('plant', -1.9, 0.5, 0)
   // The dog's home: bed and toy in the family room
   put('dogBed', -2.4, 1.85, 0, { body: '#9fb0e8' })
+  // On the TV unit, with the whole room in its picture
+  put('deskCamera', -4.28, 5.25, 2.96, { ...bind('camera.us_pet_camera'), y: 0.5, body: '#f4f4f6' })
   put('dog', -3.3, 4.05, PI, { variant: 'golden', name: 'Buddy' })
   put('petToy', -3.6, 1.6, 0, { variant: 'ball' })
 
@@ -205,7 +210,7 @@ function groundFloor(): Level {
   wall(kitchen, 'left', 2.3, 'oven', { variant: 'tall' })
   wall(kitchen, 'left', 2.9, 'tallCabinet', { variant: 'pantry', body: '#3a3f5c' })
   wall(kitchen, 'back', 0.5, 'kitchenCounter', { ...bind('light.us_kitchen_counter_led'), len: 2.4, sink: 'center', led: 'under', top: '#ecdcc4', body: '#3a3f5c' })
-  wall(kitchen, 'back', 2, 'dishwasher', bind('switch.us_dishwasher', 'sensor.us_dishwasher_power'))
+  wall(kitchen, 'back', 2, 'dishwasher', bind('switch.us_dishwasher', 'sensor.us_dishwasher_power', 'sensor.us_dishwasher_state'))
   // The leg of the L counter reaches into the room: island / bar
   wall(kitchen, 'back', 3.3, 'kitchenCounter', { len: 2, variant: 'lRight', len2: 2.4, sink: 'none', top: '#ecdcc4', body: '#3a3f5c' })
   const ON_COUNTER = 0.91
@@ -289,7 +294,7 @@ function groundFloor(): Level {
   wall(laundry, 'left', 1.45, 'shoeCabinet', { top: '#dcb98c', body: '#ffffff' })
   wall(laundry, 'left', 2.2, 'stickVacuum', { ...bind('vacuum.us_stick_vacuum'), body: '#7a4fc4' })
   put('laundryBasket', 8.55, 2.1, 0)
-  put('litterBox', 6.78, 2.05, PI / 2, { variant: 'covered', body: '#bfe3d4' })
+  put('litterBox', 6.6, 0.9, PI / 2, { variant: 'covered', body: '#bfe3d4' })
   put('dehumidifier', 8.4, 0.3, 0, bind('humidifier.us_laundry_dehumidifier'))
   wall(laundry, 'back', 8.6, 'waterValve', bind('valve.us_main_water'))
   put('leakSensor', 8.75, 1.5, 0, bind('binary_sensor.us_laundry_leak'))
@@ -581,15 +586,15 @@ function groundFloor(): Level {
 function upperFloor(): Level {
   const { rooms, items, room, put, wall } = floorKit('u')
   const hall = room('hall', t('Upstairs hall'), 'wood', -1.5, 3, 3, 7)
-  const master = room('master', t('Master bedroom'), 'carpet', -7, 4, 5.5, 6)
+  const master = room('master', t('Master bedroom'), 'carpet', -7, 4, 5.5, 6, { paint: PAINT.dusty })
   const ensuite = room('ensuite', t('Master bath'), 'tile', -7, 0, 3.5, 4)
-  const closet = room('closet', t('Walk-in closet'), 'wood', -3.5, 0, 2, 4)
+  const closet = room('closet', t('Walk-in closet'), 'wood', -3.5, 0, 2, 4, { paint: PAINT.linen })
   const bath = room('bath', t('Hall bath'), 'tile', -1.5, 0, 3, 3)
-  const mia = room('mia', t("Mia's room"), 'carpet', 1.5, 0, 4.5, 5)
-  const ethan = room('ethan', t("Ethan's room"), 'carpet', 1.5, 5, 4.5, 5)
+  const mia = room('mia', t("Mia's room"), 'carpet', 1.5, 0, 4.5, 5, { paint: PAINT.pink })
+  const ethan = room('ethan', t("Ethan's room"), 'carpet', 1.5, 5, 4.5, 5, { paint: PAINT.yellow })
   // Over the garage (a strip of its roof stays open at the side) and the laundry room
-  const bonus = room('bonus', t('Bonus room'), 'wood', 6, 3.5, 5, 6.5)
-  const gym = room('gym', t('Home gym'), 'wood', 6, 0, 3.5, 3.5)
+  const bonus = room('bonus', t('Bonus room'), 'wood', 6, 3.5, 5, 6.5, { paint: PAINT.terracotta })
+  const gym = room('gym', t('Home gym'), 'wood', 6, 0, 3.5, 3.5, { paint: PAINT.graphite })
 
   /* --- hall: top of the stairs (opening x -1.44..-0.44, z 5.6..8.8), reading nook --- */
   wall(master, 'right', 5.4, 'door')
@@ -704,7 +709,6 @@ function upperFloor(): Level {
   put('airQuality', 3.75, 4.72, PI, { ...bind('sensor.us_mia_pm25'), y: 0.75 })
   wall(mia, 'back', 1.85, 'wardrobeSingle', { top: '#f2b8c6', body: '#ffffff' })
   put('drawerUnit', 2.6, 0.33, 0, { top: '#ffffff', body: '#f2b8c6' })
-  put('deskCamera', 2.6, 0.33, 0, { ...bind('camera.us_mia_camera'), y: 0.72, body: '#f4f4f6' })
   wall(mia, 'front', 5.1, 'aquarium', { ...bind('light.us_mia_aquarium', 'sensor.us_aquarium_temperature'), body: '#ffffff' })
   put('catTree', 2, 1.45, 0, { body: '#f2b8c6' })
   put('catBed', 3.15, 0.65, 0, { body: '#f2b8c6' })
@@ -807,8 +811,8 @@ export function americanLayout(): Layout {
 const FAMILY: Resident[] = [
   { id: 'us-res-1', name: 'Emma', gender: 'female', bed: 'us-u-bed-1', entity: 'person.us_emma' },
   { id: 'us-res-2', name: 'James', gender: 'male', bed: 'us-u-bed-1', entity: 'person.us_james' },
-  { id: 'us-res-3', name: 'Ethan', gender: 'male', bed: 'us-u-bed-2', entity: 'person.us_ethan' },
-  { id: 'us-res-4', name: 'Mia', gender: 'female', bed: 'us-u-bed-3', entity: 'person.us_mia' },
+  { id: 'us-res-3', name: 'Ethan', gender: 'male', age: 'teen', bed: 'us-u-bed-2', entity: 'person.us_ethan' },
+  { id: 'us-res-4', name: 'Mia', gender: 'female', age: 'teen', bed: 'us-u-bed-3', entity: 'person.us_mia' },
 ]
 
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
@@ -825,7 +829,10 @@ const sw = (id: string, name: string, on: boolean, attrs: Record<string, unknown
 const bin = (id: string, name: string, on: boolean, device_class: string, min = 120) => ent(`binary_sensor.${id}`, on ? 'on' : 'off', name, { device_class }, min)
 const sensor = (id: string, name: string, value: number | string, device_class: string | null, unit: string) => ent(`sensor.${id}`, String(value), name, { ...(device_class ? { device_class } : {}), unit_of_measurement: unit, state_class: 'measurement' })
 const kwh = (id: string, name: string, value: number) => ent(`sensor.${id}`, String(value), name, { device_class: 'energy', unit_of_measurement: 'kWh', state_class: 'total_increasing' })
-const media = (id: string, name: string, state: string, attrs: Record<string, unknown> = {}) => ent(`media_player.${id}`, state, name, { supported_features: 152463, ...attrs })
+/** What a player of today can: volume, tracks, its library (MediaPlayerEntityFeature); some also play the same as others */
+const PLAYER = 152511
+const TOGETHER = PLAYER + 524288
+const media = (id: string, name: string, state: string, attrs: Record<string, unknown> = {}) => ent(`media_player.${id}`, state, name, { supported_features: PLAYER, ...attrs })
 const cover = (id: string, name: string, pos: number, device_class: string, attrs: Record<string, unknown> = {}) =>
   ent(`cover.${id}`, pos > 0 ? 'open' : 'closed', name, { device_class, current_position: pos, supported_features: 15, ...attrs })
 const bulbs = (b = 200) => warm(b)
@@ -926,9 +933,9 @@ export function americanEntities(): HassEntity[] {
     media('us_family_soundbar', t('Family Room Soundbar'), 'playing', { volume_level: 0.4, source: 'TV' }),
     media('us_family_ps5', 'PlayStation 5', 'off'),
     media('us_living_projector', t('Living Room Projector'), 'off'),
-    media('us_living_sonos', t('Living Room Sonos'), 'paused', { volume_level: 0.25, media_title: 'Fly Me to the Moon', media_artist: 'Frank Sinatra' }),
+    media('us_living_sonos', t('Living Room Sonos'), 'paused', { supported_features: TOGETHER, volume_level: 0.25, media_title: 'Fly Me to the Moon', media_artist: 'Frank Sinatra' }),
     media('us_kitchen_homepod', t('Kitchen HomePod'), 'playing', { volume_level: 0.3, media_title: 'Sweet Home Alabama', media_artist: 'Lynyrd Skynyrd' }),
-    media('us_kitchen_echo', t('Kitchen Echo'), 'idle', { volume_level: 0.4 }),
+    media('us_kitchen_echo', t('Kitchen Echo'), 'idle', { supported_features: TOGETHER, volume_level: 0.4 }),
     media('us_master_tv', t('Master Bedroom TV'), 'off'),
     media('us_ethan_tv', t('Ethan TV'), 'on', { volume_level: 0.2, source: 'Xbox' }),
     media('us_ethan_xbox', 'Xbox Series S', 'on'),
@@ -1008,6 +1015,8 @@ export function americanEntities(): HassEntity[] {
     sensor('us_washer_power', t('Washer Power'), 412, 'power', 'W'),
     sensor('us_dryer_power', t('Dryer Power'), 0, 'power', 'W'),
     sensor('us_dishwasher_power', t('Dishwasher Power'), 0, 'power', 'W'),
+    // It has finished and waits to be emptied (ui/machines.ts)
+    ent('sensor.us_dishwasher_state', 'finished', t('Dishwasher Status'), {}, 25),
     // The numbers add up: sun (roof 4100, carport 1850) and wind (640) cover the home (3950, the car included), the rest charges the battery and is sold
     sensor('us_ev_charger_power', t('EV Charger Power'), 1900, 'power', 'W'),
     sensor('us_home_power', t('Home Power'), 3950, 'power', 'W'),
@@ -1048,7 +1057,7 @@ export function americanEntities(): HassEntity[] {
     ent('camera.us_porch', 'streaming', t('Porch Camera'), {}),
     ent('camera.us_garage', 'idle', t('Garage Camera'), {}),
     ent('camera.us_backyard', 'recording', t('Backyard Camera'), {}),
-    ent('camera.us_mia_camera', 'streaming', t('Mia Baby Camera'), {}),
+    ent('camera.us_pet_camera', 'streaming', t('Pet Camera'), {}),
     ent('siren.us_garage_siren', 'off', t('Garage Siren'), {}),
     ent('siren.us_upstairs_siren', 'off', t('Upstairs Siren'), {}),
     ent('event.us_bedside_button', ago(300), t('Bedside Button'), { event_type: 'single', event_types: ['single', 'double', 'long'] }),
@@ -1063,6 +1072,23 @@ export function americanEntities(): HassEntity[] {
     sw('us_pet_fountain', t('Pet Fountain'), true),
     ent('lock.us_pet_door', 'locked', t('Cat Flap'), {}),
     cover('us_chicken_coop', t('Chicken Coop Door'), 100, 'door'),
+    // scenes, scripts, automations and helpers (what they do: ha/demoHelpers.ts)
+    ent('scene.us_movie_night', ago(1320), t('Movie night')),
+    ent('scene.us_good_morning', ago(610), t('Good morning')),
+    ent('scene.us_dinner', ago(1450), t('Dinner')),
+    ent('script.us_cleaning_time', 'off', t('Cleaning time'), { last_triggered: ago(4300) }),
+    ent('automation.us_sunset', 'on', t('Lights outside at sunset'), { last_triggered: ago(1210) }),
+    ent('automation.us_shades', 'on', t('Close the shades at night'), { last_triggered: ago(1130) }),
+    ent('automation.us_vacuum', 'on', t('Vacuum while nobody is home'), { last_triggered: ago(95) }),
+    ent('automation.us_christmas', 'on', t('Christmas lights every evening'), { last_triggered: ago(1200) }),
+    ent('automation.us_garage', 'off', t('Say when the garage stays open'), { last_triggered: null }),
+    ent('input_boolean.us_guest_mode', 'off', t('Guest mode')),
+    ent('input_select.us_house_mode', t('At home'), t('House mode'), { options: [t('At home'), t('Away'), t('Guests'), t('Vacation')] }),
+    ent('input_datetime.us_wake_up', '06:45:00', t('Wake-up time'), { has_date: false, has_time: true }),
+    ent('input_number.us_night_temperature', '18', t('Temperature at night'), { min: 15, max: 22, step: 0.5, mode: 'slider', unit_of_measurement: '°C' }),
+    ent('counter.us_parcels', '3', t('Parcels this week'), { initial: 0, step: 1, minimum: 0 }),
+    ent('input_text.us_note', t('Dinner at seven'), t('Note for everyone'), { min: 0, max: 60, mode: 'text' }),
+    ent('input_button.us_dinner_bell', ago(1455), t('Dinner bell')),
     ent('timer.us_kitchen', 'idle', t('Kitchen timer'), { duration: '0:10:00' }),
     ent('todo.us_shopping', '3', t('Shopping List'), {}),
     ent('calendar.us_family', 'off', t('Family Calendar'), {}),
@@ -1096,10 +1122,11 @@ export function americanEntities(): HassEntity[] {
     ent('lock.us_closet_safe', 'locked', t('Closet Safe'), {}),
     ent('event.us_doorbell_press', ago(600), t('Doorbell Press'), { event_type: 'ring', event_types: ['ring'] }),
     media('us_bonus_turntable', t('Bonus Room Turntable'), 'playing', { volume_level: 0.4, media_title: t('Vinyl') }),
-    media('us_gym_speaker', t('Gym Speaker'), 'idle', { volume_level: 0.6 }),
+    media('us_gym_speaker', t('Gym Speaker'), 'idle', { supported_features: TOGETHER, volume_level: 0.6 }),
     media('us_family_streamer', t('Family Room Streamer'), 'playing', { media_title: t('Nature documentary') }),
     media('us_kitchen_display', t('Kitchen Display'), 'idle', {}),
-    ent('assist_satellite.us_kitchen_voice', 'idle', t('Kitchen Voice Assistant'), {}),
+    ent('assist_satellite.us_kitchen_voice', 'idle', t('Kitchen Voice Assistant'), { supported_features: 1 }),
+    ent('tts.us_home_voice', 'unknown', t('Home Voice'), {}),
     ent('climate.us_gym_ac', 'cool', t('Gym Air Conditioner'), { hvac_modes: ['off', 'cool', 'dry', 'fan_only'], current_temperature: 24.5, temperature: 21, supported_features: 1 }),
     ent('climate.us_bonus_stove', 'heat', t('Bonus Room Stove'), { hvac_modes: ['off', 'heat'], current_temperature: 20.5, temperature: 22, supported_features: 1 }),
     ent('fan.us_bath_exhaust', 'off', t('Hall Bath Extractor Fan'), { percentage: 0 }),

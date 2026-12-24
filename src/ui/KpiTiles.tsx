@@ -1,11 +1,11 @@
 import { Cctv, DoorOpen, Lightbulb, type LucideIcon, Plug, ShieldHalf, Thermometer, Zap } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { canToggle, switchLights, toggle } from '@/ha/actions'
 import { friendlyName, isActive, stateLabel } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { t, tn } from '@/i18n'
-import { energyNow } from '@/model/energy'
 import { itemLightIds } from '@/model/bindings'
 import { isLightKind } from '@/model/catalog'
 import { levelName, useLayout } from '@/model/layoutStore'
@@ -28,7 +28,7 @@ import { TimerChip } from './Timers'
 import { nameIn } from './shortName'
 import { tintIn } from './tints'
 import { useCameraList } from './useCameraList'
-import { fmt, type HomeLists, type Place, useHomeLists, useRoles } from './useHome'
+import { fmt, type HomeLists, type Place, useEnergyNow, useHomeAlarm, useHomeLists } from './useHome'
 import { useWhereabouts } from './useHousehold'
 import { useWheelScrollX } from './useWheelScrollX'
 import { WeatherTile } from './WeatherTile'
@@ -125,10 +125,10 @@ function PlaceRow({ place, close, state }: { place: Place; close: () => void; st
 function Lights({ lists, close }: { lists: HomeLists; close: () => void }) {
   // Lights switched off here stay in the list (off) until it closes, so a wrong press can be undone
   const [seen, setSeen] = useState<Place[]>(lists.lit)
-  const entities = useHa((s) => s.entities)
+  const now = useHa(useShallow((s) => seen.map((p) => s.entities[p.e.entity_id])))
   const fresh = lists.lit.filter((p) => !seen.some((q) => q.e.entity_id === p.e.entity_id))
   if (fresh.length) setSeen([...seen, ...fresh])
-  const rows = seen.flatMap((p) => (entities[p.e.entity_id] ? [{ ...p, e: entities[p.e.entity_id] }] : []))
+  const rows = seen.flatMap((p, i) => (now[i] ? [{ ...p, e: now[i] }] : []))
   return (
     <>
       <div className={head}>
@@ -194,9 +194,7 @@ function Places({ title, places, close, none, state }: { title: string; places: 
 
 /** Power now (ui/Energy.tsx). Hidden while no sensor measures the home, the grid or the sun. */
 function EnergyChip() {
-  const entities = useHa((s) => s.entities)
-  const roles = useRoles()
-  const now = useMemo(() => energyNow(Object.values(entities).filter((e) => !roles.get(e.entity_id)?.carried)), [entities, roles])
+  const now = useEnergyNow()
   if (now.home == null && now.solar == null && now.grid == null) return null
   return (
     <Chip id="kpi-energy" icon={Zap} label={t('Power now')} value={powerText(mainPower(now) ?? 0)} tint={now.solar && now.solar > 50 ? 'var(--ok)' : null}>
@@ -215,6 +213,13 @@ function EnergyChip() {
 /** Security: the mode of the Home Assistant alarm; a press opens the mode buttons (AlarmControl). Hidden without an alarm. */
 function SecurityChip({ alarm }: { alarm: HassEntity }) {
   const [open, setOpen] = useState(false)
+  // The alarm goes off: the list closes, the way to stop it is the banner (AlarmBanner)
+  const sounding = alarm.state === 'triggered'
+  const [was, setWas] = useState(sounding)
+  if (was !== sounding) {
+    setWas(sounding)
+    if (sounding) setOpen(false)
+  }
   const ref = useRef<HTMLButtonElement>(null)
   const tint = alarm.state === 'disarmed' ? null : alarm.state === 'triggered' ? 'var(--miss)' : alarm.state.startsWith('armed') ? 'var(--ok)' : 'var(--sun)'
   return (
@@ -274,7 +279,7 @@ function PeopleChip() {
 
 export default function KpiTiles() {
   const lists = useHomeLists()
-  const alarm = useHa((s) => Object.values(s.entities).find((e) => e.entity_id.startsWith('alarm_control_panel.')))
+  const alarm = useHomeAlarm()
   const row = useWheelScrollX<HTMLDivElement>()
   return (
     // As wide as the right panel and the tool column leave (ui/panelState.ts, --panel); the quick pill avoids the chips
@@ -283,7 +288,7 @@ export default function KpiTiles() {
       id="kpi-tiles"
       ref={row}
       data-wheel-row="chips"
-      className="pointer-events-none absolute left-0 top-0 z-30 flex max-w-full gap-2 overflow-x-auto px-2 pb-12 pt-1 [mask-image:linear-gradient(90deg,#000_calc(100%-20px),transparent)] [scrollbar-width:none] *:pointer-events-auto sm:px-4 lg:max-w-[calc(100%-var(--panel)-60px)]"
+      className="pointer-events-none absolute left-0 top-0 z-30 flex max-w-full gap-2 overflow-x-auto px-2 pb-12 pt-1 [mask-image:linear-gradient(90deg,#000_calc(100%-20px),transparent)] [scrollbar-width:none] *:pointer-events-auto sm:px-4 wide:max-w-[calc(100%-var(--panel)-60px)]"
     >
       <AttentionChip />
       <TimerChip />

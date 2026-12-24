@@ -80,7 +80,7 @@ const reloadWith = async (p, r) => {
   await p.waitForTimeout(300)
   await addRoom(p, 'Second edit', 26)
   await p.waitForTimeout(SAVE)
-  ok((await remote(p)).schema === 99 && !(await rooms(p)).includes('nothing'), 'A plan saved by a newer Homescape version is not overwritten by this version')
+  ok((await remote(p)).schema === 99 && !(await rooms(p)).includes('nothing'), 'A plan saved by a newer Moj dom 3D version is not overwritten by this version')
   const newerFormat = { ...r, v: 2 }
   await put(p, newerFormat)
   await p.waitForTimeout(300)
@@ -109,6 +109,9 @@ const reloadWith = async (p, r) => {
 // --- Plans in Home Assistant are migrated when they arrive ---
 {
   const { p, r } = await synced()
+  // Today's copy is there already: only the older format asks for one more
+  await addRoom(p, 'Copied today', 22)
+  await p.waitForTimeout(SAVE)
   const old = JSON.parse(JSON.stringify(r))
   old.schema = 3
   old.device = 'old-device'
@@ -118,6 +121,11 @@ const reloadWith = async (p, r) => {
   await p.waitForTimeout(600)
   const kinds = await p.evaluate(() => window.__homescape.getState().layout.layout.levels[0].items.filter((i) => i.id === 'it-oldtv' || i.kind === 'tvUnit').map((i) => `${i.kind}:${i.variant ?? ''}`))
   ok(kinds.includes('tv:stand') && kinds.some((k) => k.startsWith('tvUnit')), `A plan from an older version is migrated on arrival (${kinds.join(', ')})`)
+  await addRoom(p, 'After the update', 24)
+  await p.waitForTimeout(SAVE)
+  const saved = await remote(p)
+  const copies = (await H(p, 'fakeBackups'))?.items ?? []
+  ok(saved.schema > 3 && remoteRooms(saved).includes('After the update') && copies.some((c) => c.schema === 3), `The first save in the new format keeps the plan as the older version left it (formats ${copies.map((c) => c.schema).join(', ')}, now ${saved.schema})`)
 }
 
 // --- A version bump migrates every home, not only the open one ---
@@ -195,7 +203,7 @@ const reloadWith = async (p, r) => {
   await addRoom(p, 'Storage full', 30)
   await p.waitForTimeout(400)
   ok(errors.length === n && (await rooms(p)).includes('Storage full'), 'With browser storage full an edit still works')
-  ok(/storage/i.test((await p.evaluate(() => document.querySelector('[role="status"]')?.textContent)) ?? ''), 'The user is told that this browser could not save')
+  ok(/storage/i.test((await p.evaluate(() => document.querySelector('[data-toast]')?.textContent)) ?? ''), 'The user is told that this browser could not save')
 }
 
 // --- All homes can be downloaded ---
@@ -229,14 +237,14 @@ const filePlan = (extra = {}) => ({
  * toast's timer, so it waits for the last toast to close first: otherwise a repeated message can vanish before it is read.
  */
 const importFile = async (p, body) => {
-  await p.waitForSelector('[role="status"]', { state: 'detached', timeout: 6000 }).catch(() => {})
+  await p.waitForSelector('[data-toast]', { state: 'detached', timeout: 6000 }).catch(() => {})
   await p.setInputFiles('#layout-import', { name: 'plan.json', mimeType: 'application/json', buffer: Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)) })
-  await p.waitForSelector('[role="status"]', { timeout: 3000 }).catch(() => {})
+  await p.waitForSelector('[data-toast]', { timeout: 3000 }).catch(() => {})
   await p.waitForTimeout(200)
-  return p.evaluate(() => document.querySelector('[role="status"]')?.textContent ?? '')
+  return p.evaluate(() => document.querySelector('[data-toast]')?.textContent ?? '')
 }
 const itemKinds = (p) => p.evaluate(() => window.__homescape.getState().layout.layout.levels[0].items.map((i) => `${i.kind}:${i.variant ?? ''}`))
-const NOT_PLAN = 'This file is not a Homescape plan.'
+const NOT_PLAN = 'This file is not a Moj dom 3D plan.'
 {
   const p = await device()
   await addRoom(p, 'Mine', 20)
@@ -248,6 +256,7 @@ const NOT_PLAN = 'This file is not a Homescape plan.'
     'a coordinate as text': (f) => (f.levels[0].rooms[0].x = '0'),
     'a room without size': (f) => (f.levels[0].rooms[0].w = 0),
     'an unknown floor': (f) => (f.levels[0].rooms[0].floor = 'lava'),
+    'a wall color that is none': (f) => (f.levels[0].rooms[0].paint = 'url(x)'),
     'an unknown item kind': (f) => (f.levels[0].items[0].kind = 'spaceship'),
     'an item without a position': (f) => (f.levels[0].items[0].x = null),
     'extra entities not a list': (f) => (f.levels[0].items[0].extras = 'light.a'),
@@ -315,6 +324,8 @@ const NOT_PLAN = 'This file is not a Homescape plan.'
 
 // --- Inside the Home Assistant frontend: its connection is used, the app stores no login ---
 {
+  await last?.close()
+  last = null
   const ctx = await b.newContext({ viewport: { width: 1280, height: 820 }, locale: 'en-US' })
   const host = await ctx.newPage()
   host.on('pageerror', (e) => errors.push(e.message))
@@ -345,13 +356,62 @@ const NOT_PLAN = 'This file is not a Homescape plan.'
   await host.route('**/__ha-shell', (route) => route.fulfill({ contentType: 'text/html', body: shell }))
   await host.goto(new URL('/__ha-shell', BASE).href)
   const frame = host.frameLocator('#app')
-  await frame.locator('body[data-ready="1"]').waitFor({ timeout: 30000 })
+  await frame.locator('body[data-ready="1"]').waitFor({ timeout: 90000 })
   await host.waitForTimeout(1200)
   const inner = host.frames().find((f) => f !== host.mainFrame())
   const state = await inner.evaluate(() => ({ lang: document.documentElement.lang, auth: localStorage.getItem('homescape-auth'), conn: localStorage.getItem('homescape-connection'), ids: window.__homescape.entityIds() }))
   ok(state.ids.includes('light.ha_lamp'), `Inside Home Assistant the app uses the frontend's connection (${state.ids.length} entities, no sign-in)`)
   ok(state.lang === 'de', `Inside Home Assistant the language follows the Home Assistant user (${state.lang})`)
   ok(!state.auth, 'Inside Home Assistant the app stores no login token')
+  await ctx.close()
+}
+
+// --- Back from Home Assistant's login page: its code works once, a tab opened again with the old address goes on without it ---
+{
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 820 }, locale: 'en-US' })
+  const p = await ctx.newPage()
+  p.on('pageerror', (e) => errors.push(e.message))
+  const codes = []
+  await p.route('**/auth/token', (route) => {
+    const code = /name="code"\s+([^\r\n]+)/.exec(route.request().postData() ?? '')?.[1]
+    const used = code && codes.includes(code)
+    if (code) codes.push(code)
+    return used ? route.fulfill({ status: 400, json: { error: 'invalid_request' } }) : route.fulfill({ json: { access_token: 'made-up', refresh_token: 'made-up', expires_in: 1800, token_type: 'Bearer' } })
+  })
+  await p.routeWebSocket(/\/api\/websocket/, (ws) => {
+    const say = (m) => ws.send(JSON.stringify(m))
+    ws.onMessage((raw) => {
+      for (const m of [JSON.parse(raw)].flat()) {
+        if (m.type === 'auth') say({ type: 'auth_ok', ha_version: '2026.9.1' })
+        else {
+          const result = m.type === 'auth/current_user' ? { id: 'user-a', name: 'A', is_admin: true } : m.type === 'frontend/get_user_data' ? { value: null } : m.type.endsWith('/list') ? [] : null
+          say({ id: m.id, type: 'result', success: true, result })
+          if (m.type === 'subscribe_entities') say({ id: m.id, type: 'event', event: { a: { 'light.ha_lamp': { s: 'on', a: { friendly_name: 'HA lamp' }, c: '1', lc: 1 } } } })
+        }
+      }
+    })
+    say({ type: 'auth_required', ha_version: '2026.9.1' })
+  })
+  const origin = new URL(BASE).origin
+  const back = `${BASE}?auth_callback=1&code=only-once&state=${encodeURIComponent(btoa(JSON.stringify({ hassUrl: origin, clientId: `${origin}/` })))}`
+  const visit = async (address) => {
+    await p.goto(address)
+    await p.waitForFunction(() => window.__homescape?.entityIds().includes('light.ha_lamp'), null, { timeout: 30000 }).catch(() => {})
+    return p.evaluate(() => ({ here: window.__homescape?.entityIds().includes('light.ha_lamp'), address: location.search, session: Boolean(localStorage.getItem('homescape-auth')), text: document.body.innerText }))
+  }
+  const first = await visit(back)
+  ok(first.here && !first.address && first.session && codes.length === 1, `Back from the login page the app is connected and the code is used once (${codes.length}), the address is clean again`)
+  const again = await visit(back)
+  ok(again.here && !again.address && again.session && codes.length === 2 && !/sign in again|authentication failed/i.test(again.text), 'The same address opened again (a restored tab) goes on with the saved session')
+  // The other way in: a token that was to be remembered
+  await p.evaluate((hassUrl) => {
+    localStorage.removeItem('homescape-auth')
+    localStorage.setItem('homescape-connection', JSON.stringify({ mode: 'live', hassUrl, token: 'made-up' }))
+  }, origin)
+  const third = await visit(BASE)
+  const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('homescape-connection')).token)
+  ok(third.here && kept === 'made-up' && codes.length === 2, `A remembered token connects and is still there for the next time (${kept})`)
+  await ctx.close()
 }
 
 // --- A browser that cannot run the app (GitHub issue #27): never a blank page ---
@@ -377,7 +437,7 @@ const NOT_PLAN = 'This file is not a Homescape plan.'
   await q.goto(BASE)
   const failed = await q.waitForSelector('#boot-failed', { timeout: 15000 }).then(() => true, () => false)
   const message = failed ? await q.locator('#boot-failed').innerText() : ''
-  ok(failed && message.includes('Homescape could not start in this browser'), `When the app's code cannot load the page says so instead of staying blank (${message.split('\n').pop()})`)
+  ok(failed && message.includes('Moj dom 3D could not start in this browser'), `When the app's code cannot load the page says so instead of staying blank (${message.split('\n').pop()})`)
   await ctx2.close()
 }
 

@@ -1,6 +1,6 @@
 # Importing a floor plan
 
-Homescape can turn a picture of your floor plan into rooms, walls, doors and windows. It suggests a result, you correct
+Moj dom 3D can turn a picture of your floor plan into rooms, walls, doors and windows. It suggests a result, you correct
 it, and nothing is added to your home until you generate it.
 
 Everything happens in your browser. The file is not uploaded anywhere.
@@ -27,7 +27,7 @@ result before you generate it.
 
 **HEIC photos:** on an iPhone or iPad, choose the photo with **Choose File**. Safari normally turns it into a JPEG by
 itself. On a computer, drop the HEIC file into the window: it opens if the browser can read HEIC, as Safari does. Most
-other browsers cannot, and Homescape then says so. Save the photo as JPEG or PNG and use that. On Windows, the Photos app
+other browsers cannot, and Moj dom 3D then says so. Save the photo as JPEG or PNG and use that. On Windows, the Photos app
 can do this (**Save as**) if it can open the photo. To take photos as JPEG from the start, choose **Settings > Camera >
 Formats > Most Compatible** on the iPhone.
 
@@ -58,7 +58,7 @@ results.**
 
 1. Choose **Calibrate scale** and draw a line along the longest labeled length.
 2. Type its length. `3.81 m`, `381 cm`, `12' 6"` and `12.5 ft` all work.
-3. Add a second line in the other direction. Homescape then tells you when the lengths do not agree, or when the picture
+3. Add a second line in the other direction. Moj dom 3D then tells you when the lengths do not agree, or when the picture
    is stretched, which it can correct.
 
 Measure between the same wall faces as the plan does. Mixing inside faces and wall centers changes a room by 10 to 20 cm
@@ -66,7 +66,7 @@ Measure between the same wall faces as the plan does. Mixing inside faces and wa
 
 ## 3. Detect
 
-Choose **Compare plan types**. Homescape tries several ways to read the plan and shows the best results for you to
+Choose **Compare plan types**. Moj dom 3D tries several ways to read the plan and shows the best results for you to
 choose from. **Detect rooms** runs the selected type again.
 
 | If | Try |
@@ -75,7 +75,7 @@ choose from. **Detect rooms** runs the selected type again.
 | Rooms run into each other, or are cut apart | **Gaps in walls** |
 | Furniture is taken for walls | **Ignore furniture** |
 | The walls are gray or colored | **Pick wall color from the plan** |
-| A room is missing | Click that place on the plan. Homescape shows the gap and offers to close it. |
+| A room is missing | Click that place on the plan. Moj dom 3D shows the gap and offers to close it. |
 
 Detecting again keeps your corrections, names and room types.
 
@@ -105,7 +105,7 @@ Choose one to see it on the plan.
   Home Assistant connection, a room is linked to its area when the match is clear. You can change that. Nothing is
   changed in Home Assistant.
 - **Doors and windows:** turn them on here to place them automatically. Many plans show which way a door opens, and
-  Homescape uses that where it is clear. Check it, since it can be read wrongly, and a door may have to open the other
+  Moj dom 3D uses that where it is clear. Check it, since it can be read wrongly, and a door may have to open the other
   way to fit.
 - **Preview 3D floor plan** shows the result on top of your picture. Select a door there to change its type, width, hinge
   or direction.
@@ -125,16 +125,16 @@ reload, but undo steps are not.
   plan, which is (see [where your data lives](home-assistant.md#where-your-data-lives)).
 - **Browsers can delete drafts**, for example when storage is low. **Save project file** makes a copy that you can open
   again here or in another browser. It contains the picture, so share it only with people who may see your floor plan.
-- **On a shared browser**, anyone who uses Homescape at the same address may be able to see your drafts, also when they
+- **On a shared browser**, anyone who uses Moj dom 3D at the same address may be able to see your drafts, also when they
   sign in to Home Assistant as someone else. When you are done, choose **Remove reference**, then delete its copy under
   **Other saved drafts**.
-- Before a floor plan is replaced or removed, Homescape normally keeps a copy under **Other saved drafts**. It asks first
+- Before a floor plan is replaced or removed, Moj dom 3D normally keeps a copy under **Other saved drafts**. It asks first
   if it cannot keep one when you remove a floor plan, and replaces nothing without one. The newest five of these copies
   stay.
 
 ## Files from other people
 
-Homescape checks every file before it opens it. Scripts in PDF and SVG files do not run, and nothing in a file is loaded
+Moj dom 3D checks every file before it opens it. Scripts in PDF and SVG files do not run, and nothing in a file is loaded
 from another server. Very large or unusual files are refused with a reason, but no check can catch everything. If the
 page ever stops responding, close the tab. A file that did not open has replaced nothing.
 

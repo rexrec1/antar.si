@@ -51,11 +51,11 @@ export interface ProjectData {
   session: SessionData | null
 }
 
-/** 'newer' data comes from a later version of Homescape and must never be overwritten by this one */
+/** 'newer' data comes from a later version of Moj dom 3D and must never be overwritten by this one */
 export class ProjectError extends UserError {
   code: 'unreadable' | 'newer'
   constructor(code: 'unreadable' | 'newer') {
-    super(code === 'newer' ? t('This floor plan was saved by a newer version of Homescape. Update Homescape to open it.') : t('This floor plan file cannot be read.'))
+    super(code === 'newer' ? t('This floor plan was saved by a newer version of Moj dom 3D. Update Moj dom 3D to open it.') : t('This floor plan file cannot be read.'))
     this.code = code
   }
 }

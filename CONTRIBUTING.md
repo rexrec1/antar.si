@@ -1,12 +1,12 @@
-# Contributing to Homescape
+# Contributing to Moj dom 3D
 
-Homescape aims to stay a browser-only app: no server, no account, every object drawn in code, and careful with the home
+Moj dom 3D aims to stay a browser-only app: no server, no account, every object drawn in code, and careful with the home
 plans people spend hours on. Contributions are welcome and are accepted under the GNU General Public License v3.0 or
 later ([LICENSE](LICENSE)).
 
 ## Ways to help
 
-- **Bug reports:** open an issue with your Home Assistant version, how you run Homescape (app, files in `/config/www` or
+- **Bug reports:** open an issue with your Home Assistant version, how you run Moj dom 3D (app, files in `/config/www` or
   standalone), the browser and device, the steps that show the problem, and a screenshot or console errors if you have
   them.
 - **Fixes, new device models and item kinds, translations and docs:** open a pull request.
@@ -17,8 +17,8 @@ later ([LICENSE](LICENSE)).
 You need Node.js 22.13 or newer (CI uses 22) and Google Chrome for the browser tests. A Home Assistant instance is optional.
 
 ```bash
-git clone https://github.com/muratozturkdev/homescape.git
-cd homescape
+git clone https://github.com/rexrec1/antar.si.git
+cd antar.si
 npm install
 npm run dev                  # http://localhost:5190
 ```
@@ -90,10 +90,14 @@ pull request). Then run the browser suites for what you changed, with the dev se
 | Doors and windows | `check:windows`, `check:home` |
 | The Dashboard | `check:dashboard`, `check:world` |
 | Floors, roofs, stairs, the walk | `check:building`, `check:world` |
+| The floor plan import | `check:floor-plan` |
 | Apartment mode | `check:apartment`, `check:building` |
-| People, pets, interiors | `check:interior`, `check:pets` |
+| People, pets, interiors | `check:interior`, `check:pets`, `check:persons`, `check:household` |
 | The yard and the street | `check:outdoor`, `check:street` |
 | Sound, weather, the sample home | `check:sound`, `check:weather`, `check:demo` |
+| Device recognition, the automatic plan, device controls | `check:devices` |
+| Cameras | `check:cameras` |
+| The wall tablet, alerts, timers, lists, the settings | `check:tablet` |
 
 `npm run check` runs every suite. The suites use the bundled sample data, never your Home Assistant, and accept
 `HOMESCAPE_URL` for a server on another port.
@@ -101,7 +105,7 @@ pull request). Then run the browser suites for what you changed, with the dev se
 - A new check should fail without your change and pass with it.
 - A visual change is done when a screenshot confirms it (`npm run shot`): the day and night overview, a room in Edit
   mode and a phone. Add before and after images to the pull request.
-- Say what you actually verified: browser, device, Home Assistant version and how Homescape ran (app, `/config/www` or
+- Say what you actually verified: browser, device, Home Assistant version and how Moj dom 3D ran (app, `/config/www` or
   standalone), and what you could not test.
 
 ## Pull requests
@@ -134,19 +138,22 @@ tn(count, '{count} light', '{count} lights')
 
 ## Security
 
-Please report vulnerabilities privately to [hello@muratozturk.dev](mailto:hello@muratozturk.dev), not in a public issue.
-Homescape talks to people's Home Assistant instances, so anything that could leak a token or send a command without the
+Please do not describe a vulnerability in a public issue. Open one that only says that you have found something, and the
+maintainer answers how to send the details. If the original [Homescape](https://github.com/muratozturkdev/homescape) has the same
+problem, tell its author too.
+
+Moj dom 3D talks to people's Home Assistant instances, so anything that could leak a token or send a command without the
 user's action matters.
 
 ## Releases (maintainers)
 
-- The Home Assistant app builds the release tag named in `homescape/Dockerfile` (`HOMESCAPE_REF`) when it is installed
-  or updated, so what is pushed to `main` reaches its users only with the next release. The demo site builds `main`.
-- Before a release: CI is green on `main` and `npm run check` passes against the dev server.
-- Raise the version in `package.json` and `homescape/config.yaml` (Home Assistant offers an update only when this
-  version changes), set `HOMESCAPE_REF` in `homescape/Dockerfile` to the new tag and add the notes to
-  `homescape/CHANGELOG.md`.
-- Tag `vX.Y.Z` (annotated) on that commit and push the tag before `main` (the app must never point to a missing tag),
-  then publish a GitHub release with the notes and
-  `homescape-X.Y.Z-www.zip`: the contents of `dist/` built from the tag, for installs without apps.
-- Never move a published tag or replace a published asset; fix forward with a new version.
+- A push to the default branch publishes the demo page and, next to it, the ready-made files of the app
+  (`.github/workflows/pages.yml`, `npm run build:pages`: `app/homescape-<version>.tar.gz`). Whoever installs or updates the app in
+  Home Assistant gets this package (`homescape/get-files.sh`); without one of this version it is built from the default branch on
+  the user's device (`HOMESCAPE_REF` in `homescape/Dockerfile`: a branch or tag to build instead).
+- Before a release: CI is green and `npm run check` passes against the dev server.
+- Raise the version in `package.json`, `package-lock.json` and `homescape/config.yaml` (Home Assistant offers an update only when
+  this version changes) and add the notes to `homescape/CHANGELOG.md`, all in the same commit as what is new.
+  `npm run release:check` compares them, and the addresses in the install links.
+- With tags: tag `vX.Y.Z` (annotated) on that commit and push the tag before the branch (the app must never point to a
+  missing tag). Never move a published tag; fix forward with a new version.

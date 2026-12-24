@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { deviceClass, domainOf, isActive, isBusy, isRunning, isWorking, num } from '@/ha/derive'
+import { countOf, ofDomain } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import type { Entities, HassEntity } from '@/ha/types'
 import { currentWeather } from '@/ha/weather'
@@ -7,6 +8,8 @@ import { bindingsOf } from '@/model/bindings'
 import { bounds, doorSides, isAperture, isOutdoor, rectsOf, roomAt } from '@/model/geometry'
 import { isWallOpening } from '@/model/catalog'
 import { activeLevel, useLayout } from '@/model/layoutStore'
+import { machineOf } from '@/model/machines'
+import { lateNight } from '@/model/people'
 import type { Item, ItemKind, Level } from '@/model/types'
 import { cameraApi, useView } from '@/scene/camera'
 import { fpsDebug } from '@/scene/FpsControls'
@@ -16,7 +19,9 @@ import { petsDebug } from '@/scene/petsDebug'
 import { robotAt } from '@/scene/robotLive'
 import { streetDebug } from '@/scene/streetPlan'
 import { sunOf } from '@/scene/sun'
+import { useMachines } from '@/ui/machines'
 import { useSaver } from '@/ui/saverState'
+import { isWall, useTablet } from '@/ui/tablet'
 import { amb } from './ambienceState'
 import { rand } from './dsp'
 import { type Bus, hush, installSound, type LoopSpec, play, setLoops, setMuffler, setPoseSource, useSound } from './engine'
@@ -418,12 +423,23 @@ function life(level: Level, now: number, out: LoopSpec[]) {
 
 const transient = new Map<string, { voice: VoiceName; until: number; p: number; it: Item }>()
 
+const boundTo = new WeakMap<Level, Map<string, Item>>()
+/** The item of the floor each entity is bound to (the first one) */
+function itemsBy(lv: Level) {
+  let index = boundTo.get(lv)
+  if (!index) {
+    index = new Map()
+    for (const it of lv.items) for (const id of bindingsOf(it)) if (!index.has(id)) index.set(id, it)
+    boundTo.set(lv, index)
+  }
+  return index
+}
+
 function onEntities(prev: Entities, next: Entities) {
-  if (!Object.keys(prev).length) return
+  if (!countOf(prev)) return
   const lv = activeLevel(useLayout.getState())
   if (!lv) return
-  const index = new Map<string, Item[]>()
-  for (const it of lv.items) for (const id of bindingsOf(it)) index.set(id, [...(index.get(id) ?? []), it])
+  const index = itemsBy(lv)
   let clicks = 0
   const now = Date.now()
   for (const id in next) {
@@ -431,7 +447,7 @@ function onEntities(prev: Entities, next: Entities) {
     const b = next[id]
     if (!a || a === b || (a.state === b.state && a.last_changed === b.last_changed)) continue
     const dom = domainOf(id)
-    const it = index.get(id)?.[0]
+    const it = index.get(id)
     if (dom === 'alarm_control_panel' && a.state !== b.state) {
       const at = it ? { x: it.x, y: heightOf(it), z: it.z } : null
       if (b.state.startsWith('armed_')) play('armed', at)
@@ -471,15 +487,22 @@ function onEntities(prev: Entities, next: Entities) {
     else if (dom === 'vacuum') shot = b.state === 'cleaning' && a.state !== 'cleaning' ? 'botStart' : b.state === 'docked' ? 'botDock' : null
     else if (['switch', 'input_boolean', 'fan', 'humidifier', 'water_heater'].includes(dom)) shot = 'relay'
     // Device finished its job
-    if (['washer', 'dryer', 'dishwasher'].includes(it.kind)) {
-      if (isBusy([a]) && !isBusy([b])) shot = 'done'
-      else if (dom === 'switch') shot = 'relay'
+    if (machineOf(it)) {
+      // The end of a wash comes from the watcher of the machines: they also rest between two turns of the drum (onFinished)
+      if (dom !== 'switch') shot = null
     } else if (was && !is) {
       if (it.kind === 'microwave') shot = 'microDone'
       else if (it.kind === 'kettle' || it.kind === 'coffeeMachine') shot = 'kettleClick'
     } else if (!was && is && it.kind === 'coffeeMachine') shot = 'grind'
     if (shot) play(shot, at)
   }
+}
+
+/** A machine has finished (ui/machines.ts): its melody, on the open floor where it stands; at night only the clock says it */
+function onFinished(id: string) {
+  if (lateNight(Date.now())) return
+  const it = activeLevel(useLayout.getState())?.items.find((x) => x.id === id)
+  if (it) play('done', { x: it.x, y: heightOf(it), z: it.z })
 }
 
 /* ---------- interface ---------- */
@@ -532,7 +555,7 @@ function tick() {
     else if (!out.some((o) => o.key === id)) out.push({ key: id, voice: tr.voice, x: tr.it.x, y: heightOf(tr.it), z: tr.it.z, gain: 0.7, p: tr.p })
   }
   // Alarm triggered but no panel item: siren from the middle of the house
-  const alarm = Object.values(ents).find((e) => domainOf(e.entity_id) === 'alarm_control_panel' && e.state === 'triggered')
+  const alarm = ofDomain(ents, 'alarm_control_panel').some((e) => e.state === 'triggered')
   if (alarm && !out.some((o) => o.voice === 'siren')) {
     const b = bounds(lv.rooms)
     out.push({ key: 'alarm', voice: 'siren', x: (b.minX + b.maxX) / 2, y: 2.4, z: (b.minZ + b.maxZ) / 2, gain: 1, ref: 5 })
@@ -544,7 +567,7 @@ function tick() {
 
 export function SoundScape() {
   useEffect(() => {
-    installSound()
+    installSound(isWall(useTablet.getState()))
     setPoseSource(() => cameraApi.pose())
     setMuffler(muffleAt)
     const id = setInterval(tick, TICK_MS)
@@ -552,6 +575,9 @@ export function SoundScape() {
       if (s.entities !== p.entities) onEntities(p.entities, s.entities)
     })
     const offLayout = useLayout.subscribe(onLayout)
+    const offMachines = useMachines.subscribe((s, p) => {
+      if (s.latest && s.latest !== p.latest) onFinished(s.latest.id)
+    })
     const offRun = useSound.subscribe((s, p) => {
       if (s.running && !p.running) tick()
     })
@@ -563,6 +589,7 @@ export function SoundScape() {
       clearInterval(id)
       offHa()
       offLayout()
+      offMachines()
       offRun()
       setLoops([])
       setPoseSource(null)

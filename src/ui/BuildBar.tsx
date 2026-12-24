@@ -1,13 +1,14 @@
 import { Bath, Car, DoorOpen, Keyboard, Lightbulb, PawPrint, Plug, Radar, Search, ShieldCheck, Sofa, SquareDashed, SquarePlus, Thermometer, Trees, Tv, WashingMachine, X } from 'lucide-react'
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CATALOG, GROUP_LABEL, ITEM_PRESETS, KINDS_BY_GROUP, OPTIONS, type KindGroup } from '@/model/catalog'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { rectBounds } from '@/model/geometry'
-import { presetRects, ROOM_PRESETS, usePlacement } from '@/model/placement'
+import { presetRects, ROOM_PRESETS, roomPicture, usePlacement } from '@/model/placement'
 import { DESK_ONLY, STACKABLE } from '@/model/rules'
 import type { ItemKind } from '@/model/types'
-import { english, lower, t } from '@/i18n'
+import { english, t } from '@/i18n'
 import { formatCardSize, useUnits, type Units } from '@/model/units'
+import { fold } from './fold'
 import { KIND_ICON } from './kindIcons'
 import { useThumbs } from './thumbStore'
 import { beginCardDrag } from './usePlacementInput'
@@ -35,13 +36,6 @@ const GROUP_ICON: Record<KindGroup, typeof Sofa> = {
 }
 const ORDER: KindGroup[] = ['furniture', 'light', 'climate', 'media', 'security', 'sensor', 'device', 'appliance', 'bath', 'decor', 'pet', 'outdoor', 'garage', 'structure']
 const TABS: { id: Tab; label: string; Icon: typeof Sofa }[] = [{ id: 'room', label: t('Rooms'), Icon: SquarePlus }, ...ORDER.map((g) => ({ id: g, label: GROUP_LABEL[g], Icon: GROUP_ICON[g] }))]
-
-/** Search ignores case and accents: "sofa", "SOFA" and "Sofá" all match; the dotless i matches i */
-const fold = (text: string) =>
-  lower(text)
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .replace(/\u0131/g, 'i')
 
 const DOMAIN_LABEL: Record<string, string> = {
   light: t('light'),
@@ -151,6 +145,16 @@ export default function BuildBar() {
       }
     : null
 
+  // The pictures of the cards on the screen are made first
+  const cards = (
+    found
+      ? [...found.rooms.map(roomPicture), ...found.kinds, ...found.presets.map((pr) => `preset:${pr.id}`)]
+      : tab === 'room'
+        ? ROOM_PRESETS.map(roomPicture)
+        : [...KINDS_BY_GROUP[tab], ...ITEM_PRESETS.filter((pr) => CATALOG[pr.kind].group === tab).map((pr) => `preset:${pr.id}`)]
+  ).join(' ')
+  useEffect(() => useThumbs.getState().show(cards.split(' ')), [cards])
+
   // What stands above the bar (the card, the selection bar) follows its height: --build (px)
   const bar = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -165,12 +169,12 @@ export default function BuildBar() {
   }, [])
 
   return (
-    <nav ref={bar} className="glass pointer-events-auto absolute inset-x-3 bottom-3 z-30 rounded-2xl lg:inset-x-4 lg:bottom-4" aria-label={t('Build bar')}>
+    <nav ref={bar} className="glass pointer-events-auto absolute inset-x-3 bottom-3 z-30 rounded-2xl transition-[right] duration-200 ease-out wide:inset-x-4 wide:bottom-4 wide:low:right-(--panel)" aria-label={t('Build bar')}>
       <Suspense fallback={null}>
         <ThumbnailFactory />
       </Suspense>
       <div className="flex items-center gap-1 border-b border-line px-2.5 pt-2">
-        <label className="mb-1.5 mr-1 flex h-8 w-40 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface px-2 focus-within:border-brand sm:w-52">
+        <label className="mb-1.5 mr-1 flex h-8 pointer-coarse:h-10 w-40 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface px-2 focus-within:border-brand sm:w-52">
           <Search size={14} className="shrink-0 text-ink-3" />
           <input
             id="build-search"
@@ -193,11 +197,12 @@ export default function BuildBar() {
             <button
               key={id}
               type="button"
+              data-build-tab={id}
               onClick={() => {
                 setTab(id)
                 setQuery('')
               }}
-              className={`flex shrink-0 items-center gap-1.5 rounded-t-lg border-b-2 px-3 pb-2 pt-1 text-[12.5px] font-semibold ${
+              className={`flex shrink-0 items-center gap-1.5 rounded-t-lg border-b-2 px-3 pb-2 pt-1 pointer-coarse:min-h-11 text-[12.5px] font-semibold ${
                 tab === id && !q ? 'border-brand text-brand' : 'border-transparent text-ink-2 hover:text-ink'
               }`}
             >
@@ -217,7 +222,7 @@ export default function BuildBar() {
                 <Card
                   key={p.label}
                   active={target?.type === 'room' && target.preset.label === p.label}
-                  img={(p.type === 'garden' && urls[`floor:${p.floor}`]) || (p.parts ? urls.roomL : urls.room)}
+                  img={urls[roomPicture(p)]}
                   Icon={SquarePlus}
                   label={p.label}
                   sub={formatCardSize(b.maxX, b.maxZ, units)}
@@ -263,7 +268,7 @@ export default function BuildBar() {
                 <Card
                   key={p.label}
                   active={target?.type === 'room' && target.preset.label === p.label}
-                  img={(p.type === 'garden' && urls[`floor:${p.floor}`]) || (p.parts ? urls.roomL : urls.room)}
+                  img={urls[roomPicture(p)]}
                   Icon={SquarePlus}
                   label={p.label}
                   sub={`${formatCardSize(b.maxX, b.maxZ, units)}${p.parts || p.turn ? ` · ${t('R rotates')}` : ''}`}

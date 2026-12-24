@@ -4,11 +4,12 @@ import { activeLevel, useLayout } from '@/model/layoutStore'
 import { useView } from '@/scene/camera'
 import { t } from '@/i18n'
 import { RoomIcon } from './RoomIcon'
-import { fmt, type RoomStats } from './useHome'
+import { fmt, useRoomStats } from './useHome'
 import { useWheelScrollX } from './useWheelScrollX'
 
 /** Bottom bar: rooms; a click selects the room and moves the camera there. A room's icon glows while a light is on in it. */
-export default function RoomBar({ stats }: { stats: Record<string, RoomStats> }) {
+export default function RoomBar() {
+  const stats = useRoomStats()
   const level = useLayout((s) => activeLevel(s))
   const selection = useLayout((s) => s.selection)
   const select = useLayout((s) => s.select)

@@ -6,7 +6,7 @@ export const body = 'panel-body grid overflow-y-auto overscroll-contain px-4 pb-
 
 /** Segmented choice button (Yes / No, On the wall / On a table...): easy to hit, text that does not fit is truncated. */
 export const seg = (on: boolean) =>
-  `min-h-10 min-w-0 flex-1 truncate rounded-xl px-2 text-[12.5px] font-semibold transition-colors ${on ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:bg-line hover:text-ink'}`
+  `min-h-10 pointer-coarse:min-h-11 min-w-0 flex-1 truncate rounded-xl px-2 text-[12.5px] font-semibold transition-colors ${on ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:bg-line hover:text-ink'}`
 
 /** Wide secondary button at the end of a card */
 export const wideButton = 'flex min-h-12 touch-manipulation items-center justify-center gap-2 rounded-2xl bg-surface-2 px-4 text-[13.5px] font-semibold text-ink-2 transition-colors hover:text-ink'

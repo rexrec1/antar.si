@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import { deviceClass, isActive, isWorking, lightColor, lightLevel } from '@/ha/derive'
+import { ofDomain } from '@/ha/states'
 import type { HassEntity } from '@/ha/types'
-import { bindingsOf, ledOf, ledSource } from '@/model/bindings'
-import { BEAM, gardenLightDimensions, gardenLightScale, isSlidingDoor, isWallOpening, SOLAR_LIGHT, treeScale } from '@/model/catalog'
+import { bindingsOf, itemLightIds, ledOf, ledSource } from '@/model/bindings'
+import { BEAM, gardenLightDimensions, gardenLightScale, isLightKind, isSlidingDoor, isWallOpening, SOLAR_LIGHT, treeScale } from '@/model/catalog'
 import { apertureOf, besideDoor, doorSides, exteriorSide, isOutdoor, rectsOf, roomAt, WALL_H, WALL_T } from '@/model/geometry'
 import type { Item, ItemKind, Level, Rect, Room } from '@/model/types'
 import { isSashMotor } from '@/model/sashes'
@@ -76,8 +77,17 @@ export const hsContact = {
   hsAoBox: { value: new THREE.Vector4() },
   hsAoOn: { value: 0 },
 }
+/** Weather on what lies under the open sky (scene/outside.ts): snow cover and wetness (0-1), the height at every point below which it stays dry, where that picture lies, how far the lid of the house is lifted */
+export const hsOutside = {
+  hsSnow: { value: 0 },
+  hsWet: { value: 0 },
+  hsSky: { value: null as THREE.Texture | null },
+  hsSkyBox: { value: new THREE.Vector4() },
+  hsSkyRise: { value: 0 },
+}
 const hsUniforms = {
   ...hsContact,
+  ...hsOutside,
   hsCount: { value: 0 },
   hsTex: { value: hsTex },
   /** Highlights of the lamps on glossy surfaces (floors, metal, glass): 0 off (lite mode), 1 full */
@@ -110,7 +120,26 @@ uniform float hsGloss;
 uniform sampler2D hsAo;
 uniform vec4 hsAoBox;
 uniform float hsAoOn;
+uniform float hsSnow;
+uniform float hsWet;
+uniform sampler2D hsSky;
+uniform vec4 hsSkyBox;
+uniform float hsSkyRise;
 varying vec3 vHsWorld;
+float hsHash( vec2 p ) {
+  vec3 q = fract( vec3( p.xyx ) * 0.1031 );
+  q += dot( q, q.yzx + 33.33 );
+  return fract( ( q.x + q.y ) * q.z );
+}
+/** Soft noise, freq cycles per meter; finer than a pixel (px) it is its average */
+float hsNoise( vec2 p, float freq, float px ) {
+  p *= freq;
+  vec2 i = floor( p );
+  vec2 f = fract( p );
+  f = f * f * ( 3.0 - 2.0 * f );
+  float n = mix( mix( hsHash( i ), hsHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( hsHash( i + vec2( 0.0, 1.0 ) ), hsHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
+  return mix( n, 0.5, smoothstep( 0.35, 0.95, freq * px ) );
+}
 #define hsAt( c, i ) texelFetch( hsTex, ivec2( c, i ), 0 )
 // How much light still arrives here: 1 open, less where furniture and walls close it in (scene/contact.ts)
 float hsOpen( vec3 n ) {
@@ -128,6 +157,37 @@ float hsOpen( vec3 n ) {
   float behind = clamp( ( m.g - 0.35 ) * 1.5, 0.0, 1.0 ) * ( 1.0 - smoothstep( 0.3, 1.1, y ) );
   return ( 1.0 - 0.32 * corner ) * ( 1.0 - 0.5 * behind ) * ( 1.0 - 0.24 * exp( - max( y, 0.0 ) * 10.0 ) );
 }`
+
+/** Snow lies on what faces up, first in patches; rain darkens it, makes it shine and stands in puddles on flat ground. HS_DRY: a material the weather leaves alone. HS_PATH: a road or a path. */
+const FRAG_WEATHER = /* glsl */ `
+#ifndef HS_DRY
+if ( hsSnow + hsWet > 0.004 ) {
+  float px = max( length( dFdx( vHsWorld ) ), length( dFdy( vHsWorld ) ) );
+  float up = inverseTransformDirection( nonPerturbedNormal, viewMatrix ).y;
+  float snow = hsSnow;
+  float rain = hsWet;
+  #ifdef HS_PATH
+    // Somebody has cleared it: a little snow stays, below it is wet
+    snow = min( hsSnow, 0.22 );
+    rain = max( hsWet, 0.7 * smoothstep( 0.1, 0.5, hsSnow ) );
+  #endif
+  if ( up > 0.2 && vHsWorld.y > textureLod( hsSky, ( vHsWorld.xz - hsSkyBox.xy ) * hsSkyBox.zw, 0.0 ).r + hsSkyRise ) {
+    float a = hsNoise( vHsWorld.xz, 0.6, px );
+    float b = hsNoise( vHsWorld.xz + 7.0, 2.7, px );
+    float c = hsNoise( vHsWorld.xz + 3.0, 15.0, px );
+    float lay = smoothstep( 0.0, 0.3, snow * 1.7 * smoothstep( 0.3, 0.8, up ) - 0.7 * ( 1.0 - 0.35 * a - 0.35 * b - 0.3 * c ) );
+    float damp = rain * smoothstep( 0.55, 0.95, up ) * ( 1.0 - lay );
+    float pool = damp * smoothstep( 0.55, 0.62, 0.65 * a + 0.35 * b ) * step( 0.99, up ) * step( roughnessFactor, 0.97 );
+    diffuseColor.rgb *= 1.0 - 0.3 * damp - 0.2 * pool;
+    roughnessFactor = mix( mix( roughnessFactor, roughnessFactor * 0.6, damp ), 0.06, pool );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.87, 0.905, 0.955 ) * ( 0.95 + 0.1 * a ), lay );
+    roughnessFactor = mix( roughnessFactor, 0.92, lay );
+    metalnessFactor *= 1.0 - lay;
+    normal = normalize( mix( normal, nonPerturbedNormal, max( lay * 0.8, pool ) ) + lay * 0.12 * ( viewMatrix * vec4( b - 0.5, 0.0, c - 0.5, 0.0 ) ).xyz );
+  }
+}
+#endif
+#include <lights_physical_fragment>`
 
 const FRAG_MAIN = /* glsl */ `
 vec3 hsN = inverseTransformDirection( normal, viewMatrix );
@@ -176,7 +236,8 @@ if ( hsCount > 0 ) {
       vis = smoothstep( Pt.y, Pt.y + 0.06, al ) * ( 1.0 - smoothstep( Pt.z - 0.06, Pt.z, al ) ) * ( 1.0 - smoothstep( 2.1, 2.2, X.y ) );
       if ( vis <= 0.0 ) continue;
     }
-    // Kind: 0 point, 1 spot, 2 ceiling strip; +10 for light through a door (no in-room bounce term)
+    // Kind: 0 point, 1 spot, 2 ceiling strip, 3 line, 4 daylight, 5 out of a window; +10 for light through a door (no
+    // in-room bounce term)
     float sp = step( 9.5, Cl.w );
     float ty = Cl.w - 10.0 * sp;
     // For a line light the source is the strip's point nearest to the surface; for daylight within the opening's rectangle (in height too)
@@ -230,7 +291,7 @@ if ( hsCount > 0 ) {
       // daylight: spreads from the opening into the room (normal Pt.xyz); bright in front, fading deeper, a little even bounce
       float emit = clamp( dot( Pt.xyz, - l ), 0.0, 1.0 );
       direct = win * emit * ( 0.9 / ( 1.0 + 0.3 * d * d ) + 0.8 / ( 1.0 + 4.0 * d * d ) );
-      k = win * 0.1 + direct * ( 0.2 + 0.8 * nl );
+      k = win * 0.1 * step( ty, 4.5 ) + direct * ( 0.2 + 0.8 * nl );
     } else if ( ty < 0.5 || ty > 2.5 ) {
       // point and line: a bright pool around the source (near field, ~1 m) + a soft falloff spreading into the room + a
       // little even bounce. The light looks like it comes from the source, and the room still fills.
@@ -257,6 +318,9 @@ if ( hsCount > 0 ) {
       hsSpec += Cl.rgb * ( vis * direct * nl * min( hsA2 / ( q * q * max( 0.1, lh * lh ) * ( material.roughness * 4.0 + 2.0 ) ), 12.0 ) );
     }
   }
+  // The eye gets used to a bright room: many lamps together, or one close by, do not burn it out
+  float hsTop = max( hsIrr.r, max( hsIrr.g, hsIrr.b ) );
+  if ( hsTop > 2.2 ) hsIrr *= ( 4.0 - 1.8 * exp( ( 2.2 - hsTop ) / 1.8 ) ) / hsTop;
   // Contact shadows hold back the lamps too
   hsIrr *= mix( 1.0, hsLit, 0.85 );
   // Metal mirrors the lit room around it: half of the light stays as a diffuse share, or steel would be black at night
@@ -271,20 +335,18 @@ if ( hsCount > 0 ) {
 THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (shader) {
   Object.assign(shader.uniforms, hsUniforms)
   shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${VERT_DECL}`).replace('#include <worldpos_vertex>', `#include <worldpos_vertex>${VERT_MAIN}`)
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>${FRAG_DECL}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${FRAG_MAIN}`)
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>${FRAG_DECL}`).replace('#include <lights_physical_fragment>', FRAG_WEATHER).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${FRAG_MAIN}`)
 }
 
-/** Room lights and contact shadows are turned off while drawing thumbnails (objects at the origin could fall inside a room). */
+/** Room lights, contact shadows and the weather are turned off while drawing thumbnails (objects at the origin could fall inside a room). */
 export function withoutRoomLights(fn: () => void) {
-  const n = hsUniforms.hsCount.value
-  const ao = hsContact.hsAoOn.value
-  hsUniforms.hsCount.value = 0
-  hsContact.hsAoOn.value = 0
+  const off = [hsUniforms.hsCount, hsContact.hsAoOn, hsOutside.hsSnow, hsOutside.hsWet]
+  const were = off.map((u) => u.value)
+  for (const u of off) u.value = 0
   try {
     fn()
   } finally {
-    hsUniforms.hsCount.value = n
-    hsContact.hsAoOn.value = ao
+    off.forEach((u, i) => (u.value = were[i]))
   }
 }
 
@@ -305,6 +367,8 @@ export interface RoomLight {
   /** Daylight (kind 4): the opening's normal facing the room and half its height */
   normal?: [number, number, number]
   halfH?: number
+  /** Light out of a window at night (kind 4 turned outwards): no even bounce, or the wall around the window would light up */
+  out?: boolean
   /** Alarm light (red in every room while the alarm is triggered; AlarmFlash pulses it) */
   alarm?: boolean
   /**
@@ -353,6 +417,7 @@ const SPEC: Partial<Record<ItemKind, { at: [number, number, number]; range: numb
   floodlight: { at: [0, 2.4, 0.3], range: 8, power: 6, type: 0 },
   lightPanels: { at: [0, 1.62, 0.1], range: 3, power: 1.6, type: 0 },
   neonSign: { at: [0, 1.7, 0.08], range: 2.4, power: 1.1, type: 0 },
+  candles: { at: [0, 0.2, 0], range: 1.8, power: 0.6, type: 0 },
   woodStove: { at: [0, 0.45, 0.35], range: 4.5, power: 2.4, type: 0 },
   sauna: { at: [0, 1.6, 0], range: 2.2, power: 1.4, type: 0 },
   alarmClock: { at: [0, 0.09, 0], range: 1.6, power: 0.6, type: 0 },
@@ -478,40 +543,96 @@ function daylightLights(level: Level, entities: Record<string, HassEntity>, sky:
   return out
 }
 
+/** Many lamps in one room make more light, but not as many times as much: levels off towards the average brightness cap */
+const soften = (c: THREE.Color, cap: number) => {
+  const s = (c.r + c.g + c.b) / 3
+  return s > 0 ? c.multiplyScalar((cap * (1 - Math.exp(-s / cap))) / s) : c
+}
+
+/** An opening of the house (window, glass door, open outer door) seen from outside at night */
+interface Opening {
+  it: Item
+  a: NonNullable<ReturnType<typeof apertureOf>>
+  /** How much light comes through: the shade, the glass */
+  pass: number
+  /** Summed color of the lamps in the room behind it */
+  color: THREE.Color
+  /** Away from the house */
+  nx: number
+  nz: number
+}
+function openingsOf(level: Level, entities: Record<string, HassEntity>, lamps: RoomLight[]): Opening[] {
+  const inner = lamps.filter((l) => l.type !== 4 && !l.portal)
+  return level.items.flatMap((it) => {
+    if (it.kind !== 'window' && it.kind !== 'door' && it.kind !== 'garageDoor') return []
+    const side = exteriorSide(it, level.rooms)
+    const a = side && apertureOf(it)
+    if (!a) return []
+    const pass = it.kind === 'window' ? shadePass(it, entities) : isWallOpening(it) || outerOpen(it, entities) ? 1 : isSlidingDoor(it) ? 0.85 : 0
+    const at = besideDoor(it, side, 0.4)
+    const from = inner.filter((l) => l.rects.some((r) => at.x > r.x && at.x < r.x + r.w && at.z > r.z && at.z < r.z + r.d))
+    const o = besideDoor(it, -side, 0.4)
+    return [{ it, a, pass, color: from.reduce((c, l) => c.add(l.color), new THREE.Color(0, 0, 0)), nx: a.horizontal ? 0 : Math.sign(o.x - a.line), nz: a.horizontal ? Math.sign(o.z - a.line) : 0 }]
+  })
+}
+
 /** Light out of a window at night: how far it reaches (m) and its strength against the lamps of the room */
 const GLOW_REACH = 5.5
-const GLOW_POWER = 1.9
+const GLOW_POWER = 1.35
 const MAX_GLOW = 10
 /**
  * At night a lit room shines out of its windows (and glass doors, open outer doors) onto the ground in front of the house:
  * one light per opening in the summed color of the room's lamps, spreading outwards like daylight does inwards (kind 4).
  */
-function windowGlow(level: Level, entities: Record<string, HassEntity>, lamps: (RoomLight & { power: number })[]): (RoomLight & { power: number })[] {
+function windowGlow(level: Level, entities: Record<string, HassEntity>, lamps: RoomLight[]): (RoomLight & { power: number })[] {
   const out: (RoomLight & { power: number })[] = []
-  for (const it of level.items) {
-    if (it.kind !== 'window' && it.kind !== 'door' && it.kind !== 'garageDoor') continue
-    const side = exteriorSide(it, level.rooms)
-    const a = side && apertureOf(it)
-    if (!a) continue
-    const pass = it.kind === 'window' ? shadePass(it, entities) : isWallOpening(it) || outerOpen(it, entities) ? 1 : isSlidingDoor(it) ? 0.85 : 0
-    if (pass < 0.05) continue
-    const inside = besideDoor(it, side, 0.4)
-    const from = lamps.filter((l) => l.rects.some((r) => inside.x > r.x && inside.x < r.x + r.w && inside.z > r.z && inside.z < r.z + r.d))
-    if (!from.length) continue
-    // Away from the house
-    const o = besideDoor(it, -side, 0.4)
-    const nx = a.horizontal ? 0 : Math.sign(o.x - a.line)
-    const nz = a.horizontal ? Math.sign(o.z - a.line) : 0
+  for (const { it, a, pass, color, nx, nz } of openingsOf(level, entities, lamps)) {
+    if (pass < 0.05 || color.r + color.g + color.b <= 0) continue
     const face = WALL_T / 2 + 0.02
     const hh = (a.y1 - a.y0) / 2
     const pos: [number, number, number] = a.horizontal ? [a.along, a.y0 + hh, a.line + nz * face] : [a.line + nx * face, a.y0 + hh, a.along]
     const rects = outdoorRegion(level, pos[0] + nx * GLOW_REACH * 0.5, pos[2] + nz * GLOW_REACH * 0.5, GLOW_REACH, true)
     if (!rects.length) continue
     const area = Math.max(0.35, Math.min(1.6, (2 * a.half * (a.y1 - a.y0)) / 1.44))
-    const color = from.reduce((c, l) => c.add(l.color), new THREE.Color(0, 0, 0)).multiplyScalar(pass * area * GLOW_POWER)
-    out.push({ key: `glow:${it.id}`, pos, range: GLOW_REACH, type: 4, rects, color, axis: a.horizontal ? [1, 0, 0, a.half] : [0, 0, 1, a.half], normal: [nx, 0, nz], halfH: hh, power: color.r + color.g + color.b })
+    soften(color, 2.6).multiplyScalar(pass * area * GLOW_POWER)
+    out.push({ key: `glow:${it.id}`, pos, range: GLOW_REACH, type: 4, out: true, rects, color, axis: a.horizontal ? [1, 0, 0, a.half] : [0, 0, 1, a.half], normal: [nx, 0, nz], halfH: hh, power: color.r + color.g + color.b })
   }
   return out
+}
+
+/** The hue of the lamps at full strength, darker only for a dim light (0 to 1 in every channel, so it keeps its color) */
+const hueOf = (c: THREE.Color) => {
+  const max = Math.max(c.r, c.g, c.b)
+  return max > 0 ? c.multiplyScalar((1 - Math.exp(-max / 0.6)) / max) : c
+}
+
+/** A pane of glass in the outer wall, seen from outside (scene/LitWindows.tsx) */
+export interface Pane {
+  id: string
+  /** Middle (local to its floor), width and height, heading of its outer side (radians) */
+  at: [number, number, number]
+  w: number
+  h: number
+  turn: number
+  /** What shines through it: black while the room behind it is dark */
+  color: THREE.Color
+}
+/** The windows and glass doors of a floor with the light of the rooms behind them; lamps: the floor's lights */
+export function litWindows(level: Level, entities: Record<string, HassEntity>, lamps: RoomLight[]): Pane[] {
+  return openingsOf(level, entities, lamps)
+    .filter(({ it }) => it.kind === 'window' || isSlidingDoor(it))
+    .map(({ it, a, pass, color, nx, nz }) => {
+      // Behind the sashes, in front of the shade: their frames stay dark against it
+      const line = a.line - (nx + nz) * 0.055
+      return {
+        id: it.id,
+        at: a.horizontal ? [a.along, (a.y0 + a.y1) / 2, line] : [line, (a.y0 + a.y1) / 2, a.along],
+        w: 2 * a.half - 0.06,
+        h: a.y1 - a.y0 - 0.06,
+        turn: Math.atan2(nx, nz),
+        color: hueOf(color).multiplyScalar(Math.min(1, pass * 1.15)),
+      }
+    })
 }
 
 /**
@@ -622,13 +743,15 @@ export function computeRoomLights(level: Level, entities: Record<string, HassEnt
 
   for (const it of level.items) {
     // An unbound item switched on here has a local entity (model/localDevices.ts)
-    const e = it.entityId ? entities[it.entityId] : localEntity(it, local)
+    // A lamp that stands for its camera or its sensor: the light beside it counts (model/bindings.ts > itemLightIds)
+    const id = (isLightKind(it.kind) && itemLightIds(it)[0]) || it.entityId
+    const e = id ? entities[id] : localEntity(it, local)
     const spec = SPEC[it.kind]
     if (spec) {
       // A street lamp or a solar garden light without a linked entity turns on by itself at night
       const solar = it.kind === 'gardenLight' && it.powerSource === 'solar' && !it.entityId && night
       const auto = (it.kind === 'streetLamp' && !it.entityId && night) || solar
-      if (!auto && (!e || !isActive(e))) continue
+      if (!auto && (!e || !isActive(e) || e.entity_id.startsWith('camera.'))) continue
       const level = auto ? 1 : lightLevel(e)
       if (level <= 0) continue
       // A recessed spot set to all directions (Item.variant 'omni') lights the whole room like a chandelier
@@ -802,9 +925,52 @@ export function computeRoomLights(level: Level, entities: Record<string, HassEnt
   return all
 }
 
+/**
+ * Lights of a floor that is not the open one: seen at night through the windows of the closed house, and below an open upper
+ * floor. One light per lit room (all its lamps together: nobody looks at them from close by), what stands outdoors, and the
+ * glow of the windows on the ground. dy: how far the floor is above the open one (m); street: as in computeRoomLights.
+ */
+export function floorLights(level: Level, entities: Record<string, HassEntity>, dy: number, street: number, local?: Record<string, true>): RoomLight[] {
+  const rooms = new Map<string, { light: RoomLight; sum: number }>()
+  const out: RoomLight[] = []
+  for (const l of computeRoomLights(level, entities, true, undefined, street, local)) {
+    // Light through an inner door cannot be told apart from out there
+    if (l.portal) continue
+    const light: RoomLight = { ...l, key: `${level.id}/${l.key}`, pos: [l.pos[0], l.pos[1] + dy, l.pos[2]], y: l.y && [l.y[0] + dy, l.y[1] + dy] }
+    const q = l.rects[0]
+    const room = q && !l.alarm && l.type !== 4 ? roomAt(level.rooms, q.x + q.w / 2, q.z + q.d / 2) : undefined
+    if (!room || isOutdoor(room)) {
+      out.push(light)
+      continue
+    }
+    const sum = l.color.r + l.color.g + l.color.b
+    const one = rooms.get(room.id)
+    if (!one) {
+      rooms.set(room.id, { light, sum })
+      out.push(light)
+      continue
+    }
+    const k = sum / (one.sum + sum || 1)
+    one.light.pos = [0, 1, 2].map((i) => one.light.pos[i] * (1 - k) + light.pos[i] * k) as [number, number, number]
+    one.light.color = one.light.color.clone().add(l.color)
+    one.light.range = Math.max(one.light.range, l.range, roomReach(l.rects))
+    one.light.type = 0
+    one.light.axis = undefined
+    one.sum += sum
+  }
+  return out
+}
+
+/** The open floor's lights with those of the other floors in one list: lamps before light through doors and glow, as many as the shader takes */
+export function addFloorLights(open: RoomLight[], others: RoomLight[]): RoomLight[] {
+  const minor = (l: RoomLight) => Boolean(l.portal) || l.type === 4
+  const all = [...open.filter((l) => !minor(l)), ...others.filter((l) => !minor(l)), ...open.filter(minor), ...others.filter(minor)]
+  return all.slice(0, HS_MAX)
+}
+
 const ALARM_RED = '#ff2a2a'
 /** Whether an alarm in the home is triggered (alarm_control_panel 'triggered'). */
-export const alarmTriggered = (entities: Record<string, HassEntity>) => Object.values(entities).some((e) => e.entity_id.startsWith('alarm_control_panel.') && e.state === 'triggered')
+export const alarmTriggered = (entities: Record<string, HassEntity>) => ofDomain(entities, 'alarm_control_panel').some((e) => e.state === 'triggered')
 
 /** Rows of the light texture: the light, its color now and the color it fades to; gone: switched off, fading out */
 interface Row {
@@ -848,7 +1014,7 @@ function joined(rects: Rect[], q: Rect, side: 'l' | 'r' | 't' | 'b') {
   })
 }
 
-const kindOf = (l: RoomLight) => l.type + (l.portal ? 10 : 0)
+const kindOf = (l: RoomLight) => (l.out ? 5 : l.type + (l.portal ? 10 : 0))
 
 /** Writes a light into its row (everything except its color, which fades: writeColor) */
 function writeRow(i: number, l: RoomLight) {
@@ -887,11 +1053,23 @@ function writeRows() {
   hsTex.needsUpdate = true
 }
 
+/** Whether two lists of lights or panes shine the same */
+export function sameLight(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  const x = a as Record<string, unknown>
+  const y = b as Record<string, unknown>
+  const keys = Object.keys(x)
+  return keys.length === Object.keys(y).length && keys.every((k) => sameLight(x[k], y[k]))
+}
+
 /**
  * Writes the light list into the shader's texture. A lamp that was just switched on starts dark, one that was switched off
  * stays in the list until it is dark (when there is room for it): stepRoomLights fades them. fade false: at once.
+ * false when the list says the same as the last one: nothing has to be drawn for it.
  */
 export function setRoomLights(list: RoomLight[], fade = true) {
+  if (fade && sameLight(last, list)) return false
   last = list
   const before = new Map(rows.map((r) => [r.key, r]))
   const next: Row[] = list.map((light, i) => {
@@ -908,6 +1086,7 @@ export function setRoomLights(list: RoomLight[], fade = true) {
     }
   rows = next
   writeRows()
+  return true
 }
 
 /** One frame of the fade; true while a light is still changing (the caller requests the next frame). */

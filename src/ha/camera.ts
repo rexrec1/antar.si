@@ -1,6 +1,9 @@
 import { num } from './derive'
+import { fullAddress } from './media'
+import { together } from './names'
 import { isSimulated } from './store'
 import type { HaRegistry, HaSource, HassEntity } from './types'
+import { keyName } from './words'
 
 /*
  * Live camera pictures from Home Assistant. A camera can arrive in four ways; cameraModes lists the ones it offers, best
@@ -21,27 +24,25 @@ const STREAM = 2
 const WAIT = { webrtc: 9000, hls: 20_000 }
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : null)
-/** Home Assistant gives paths ("/api/..."); the app may be opened from another origin */
-const full = (source: HaSource | null, path: string) => (/^(https?:|data:|blob:)/.test(path) ? path : (source?.url?.(path) ?? path))
 
 /** Address of an entity's picture as it is (a player's cover art, a person's photo); null when it has none */
 export function pictureOf(source: HaSource | null, e: HassEntity | undefined): string | null {
   const picture = text(e?.attributes.entity_picture)
-  return picture ? full(source, picture) : null
+  return picture ? fullAddress(source, picture) : null
 }
 
 /** Address of the camera's current picture; tick changes it, so the browser loads a new one */
 export function stillUrl(source: HaSource | null, e: HassEntity, tick: number | string): string | null {
   const picture = text(e.attributes.entity_picture)
   if (!picture) return null
-  const url = full(source, picture)
+  const url = fullAddress(source, picture)
   return /^(data:|blob:)/.test(url) ? url : `${url}${url.includes('?') ? '&' : '?'}t=${tick}`
 }
 
 /** Address of the camera's picture stream (multipart JPEG) */
 export function mjpegUrl(source: HaSource | null, e: HassEntity): string | null {
   const token = text(e.attributes.access_token)
-  return token ? full(source, `/api/camera_proxy_stream/${e.entity_id}?token=${token}`) : null
+  return token ? fullAddress(source, `/api/camera_proxy_stream/${e.entity_id}?token=${token}`) : null
 }
 
 /** The camera is switched off or gone: no picture to ask for */
@@ -225,7 +226,7 @@ export function startHls(source: HaSource, entityId: string, video: HTMLVideoEle
     if (!source.message) return fail('unsupported')
     const { url } = await source.message<{ url: string }>({ type: 'camera/stream', entity_id: entityId, format: 'hls' })
     if (done) return
-    const address = full(source, url)
+    const address = fullAddress(source, url)
     const { default: Hls } = await import('hls.js/light')
     if (done) return
     if (!Hls.isSupported()) {
@@ -260,11 +261,10 @@ export function startHls(source: HaSource, entityId: string, video: HTMLVideoEle
 
 /** Other entities of the camera's device: siren, spotlight, privacy switch, battery, pan and zoom buttons */
 export function deviceMates(registry: HaRegistry | null, entities: Record<string, HassEntity>, id: string): HassEntity[] {
-  const device = registry?.entityDevice?.[id]
-  if (!device) return []
-  return Object.entries(registry.entityDevice!)
-    .filter(([other, d]) => d === device && other !== id)
-    .map(([other]) => entities[other])
+  if (!registry?.entityDevice?.[id]) return []
+  return Object.keys(registry.entityDevice)
+    .filter((other) => other !== id && together(registry, id, other))
+    .map((other) => entities[other])
     .filter((e): e is HassEntity => Boolean(e))
 }
 
@@ -276,18 +276,19 @@ export function robotMap(registry: HaRegistry | null, entities: Record<string, H
   const own = id.slice(id.indexOf('.') + 1)
   const mates = registry?.entityDevice?.[id] ? deviceMates(registry, entities, id) : Object.values(entities).filter((e) => e.entity_id.includes(own))
   const pictures = mates.filter((e) => /^(image|camera)\./.test(e.entity_id) && text(e.attributes.entity_picture))
-  return pictures.find((e) => /map|karta|karte|zemljevid|tloris|mapa|carte|harita|kaart/.test(e.entity_id)) ?? pictures.find((e) => e.entity_id.startsWith('image.'))
+  return pictures.find((e) => /map|kart[ae]|zemljevid|tloris|carte|harita|kaart/.test(`${keyName(e.entity_id)} ${e.entity_id}`)) ?? pictures.find((e) => e.entity_id.startsWith('image.'))
 }
 
 export type PtzMove = 'left' | 'right' | 'up' | 'down' | 'zoom_in' | 'zoom_out' | 'stop'
 const PTZ_MOVES: PtzMove[] = ['zoom_in', 'zoom_out', 'left', 'right', 'up', 'down', 'stop']
 
-/** Pan, tilt and zoom buttons among the camera's entities ("button.yard_ptz_left"), by direction */
+/** Pan, tilt and zoom buttons among the camera's entities ("button.yard_ptz_left", or its key in a home with other names), by direction */
 export function ptzButtons(mates: HassEntity[]): Partial<Record<PtzMove, HassEntity>> {
   const out: Partial<Record<PtzMove, HassEntity>> = {}
   for (const e of mates) {
-    if (!e.entity_id.startsWith('button.') || !/ptz|pan|tilt|zoom|move/.test(e.entity_id)) continue
-    const move = PTZ_MOVES.find((m) => e.entity_id.endsWith(`_${m}`))
+    if (!e.entity_id.startsWith('button.')) continue
+    const name = [keyName(e.entity_id), e.entity_id].find((x) => /ptz|pan|tilt|zoom|move/.test(x))
+    const move = PTZ_MOVES.find((m) => name?.endsWith(`_${m}`))
     if (move && !out[move]) out[move] = e
   }
   return out

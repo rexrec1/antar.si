@@ -3,7 +3,7 @@ import { hasKiosk } from './kiosk'
 import { useTablet } from './tablet'
 
 /*
- * Keeps the screen on while Homescape is open. Browsers have a call for it (Screen Wake Lock), but only on a secure address
+ * Keeps the screen on while Moj dom 3D is open. Browsers have a call for it (Screen Wake Lock), but only on a secure address
  * (https, or localhost). Home Assistant at home is mostly plain http: there a tiny silent picture stream does it, since a
  * browser does not let the screen sleep while a video plays. Fully Kiosk Browser keeps the screen on by itself.
  */

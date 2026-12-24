@@ -1,5 +1,8 @@
 import { deviceClass, domainOf, friendlyName, num, watts } from '@/ha/derive'
-import type { HassEntity } from '@/ha/types'
+import { idName } from '@/ha/names'
+import { ofClass } from '@/ha/states'
+import type { Entities, HassEntity } from '@/ha/types'
+import { keyName } from '@/ha/words'
 import { plainName } from './doors'
 
 /*
@@ -15,6 +18,8 @@ interface Role {
   role: PowerRole
   /** Counts the other way around: fed into the grid, charged into the battery */
   out?: true
+  /** Named after both directions, the charging first ("charge/discharge power"): above zero it charges, below zero it gives */
+  flip?: true
   /** One phase, string or socket of something bigger */
   part?: true
   total?: true
@@ -32,6 +37,7 @@ const EXPORT = /export|feed ?in|einspeis|teruglever|return|inject|verso (la )?re
 const IMPORT = /import|bezug|consum|prevzem|odvzem|prejet|买电|買電/
 const CHARGE = /\bcharg(e|ing)\b|\bladen\b|\bladeleistung|carga\b|en charge|\bcarica\b|\bopladen|ladowani|polnjenj|sarj\b|зарядк|充電|충전|充电/
 const DISCHARGE = /discharg|entlad|descarga|decharge|scarica|ontlad|rozladow|praznjenj|desarj|разряд|放電|방전|放电/
+const FLIP = /(charg\w*|laden|lade|carga|carica|opladen|ladowani\w*|polnjenj\w*)\W{0,3}(and|or|und|oder|y|e|et|en|in|ali)?\W{0,3}(discharg|entlad|descarg|decharg|scaric|ontlad|rozladow|praznjenj)/
 const HOME =
   /\b(home|house|household|whole|total|overall|building|load)\b.{0,14}\b(power|consumption|usage|load|demand)|(power|consumption|usage) (of )?(the )?(home|house|total)|hausverbrauch|gesamt(verbrauch|leistung)|verbrauch (haus|gesamt)|haushalt|consumo (de )?(la )?(casa|hogar|total|general)|consommation (maison|totale)|consumo (casa|totale)|huisverbruik|totaal ?verbruik|zuzycie (domu|calkowite)|consumo (da )?casa|(skupna|trenutna|hisna|celotna) (poraba|moc)|poraba (hise|doma|skup)|(ev|toplam) (guc|tuketim)|потреблен(ие|ия) (дом|общ)|家全体|主幹|전체|总功率|总用电/
 const TOTAL = /total|gesamt|totaal|totale|calkowit|skupn|celotn|toplam|общ|合計|총|总/
@@ -39,15 +45,18 @@ const PART = /\b(phase|phasen?|fase|faza|faz|l) ?[123abc]\b|\bl[123]\b|\bstring 
 
 const roles = new Map<string, Role | null>()
 
+/** All that names the sensor: the key of its integration, its name, its id */
+const said = (e: HassEntity) => `${keyName(e.entity_id)} ${friendlyName(e)} ${idName(e.entity_id)}`
+
 /** What a power sensor measures; null for everything that is no power sensor */
 export function powerRole(e: HassEntity): Role | null {
   if (domainOf(e.entity_id) !== 'sensor') return null
   const unit = String(e.attributes.unit_of_measurement ?? '')
   if (deviceClass(e) !== 'power' && !['W', 'kW'].includes(unit)) return null
-  const key = `${e.entity_id}|${friendlyName(e)}`
+  const key = said(e)
   let r = roles.get(key)
   if (r === undefined) {
-    r = roleOf(plainName(`${friendlyName(e)} ${e.entity_id.slice(e.entity_id.indexOf('.') + 1)}`))
+    r = roleOf(plainName(key))
     roles.set(key, r)
   }
   return r
@@ -58,7 +67,7 @@ function roleOf(name: string): Role | null {
   const more = { ...(PART.test(name) ? { part: true as const } : {}), ...(TOTAL.test(name) ? { total: true as const } : {}) }
   const out = EXPORT.test(name) && !IMPORT.test(name)
   // The battery of a solar system carries the name of the system: ask for it first
-  if (BATTERY.test(name)) return { role: 'battery', ...(CHARGE.test(name) && !DISCHARGE.test(name) ? { out: true as const } : {}), ...more }
+  if (BATTERY.test(name)) return { role: 'battery', ...(FLIP.test(name) ? { flip: true as const } : CHARGE.test(name) && !DISCHARGE.test(name) ? { out: true as const } : {}), ...more }
   if (CAR.test(name)) return { role: 'car', ...more }
   if (HOME.test(name) && !SOLAR.test(name)) return { role: 'home', ...more }
   if (GRID.test(name) || (out && !SOLAR.test(name))) return { role: 'grid', ...(out ? { out: true as const } : {}), ...more }
@@ -96,10 +105,10 @@ const charge = new Map<string, boolean>()
 /** Whether a sensor tells how full the battery of the home is */
 export function isHomeStore(e: HassEntity): boolean {
   if (domainOf(e.entity_id) !== 'sensor' || deviceClass(e) !== 'battery' || e.attributes.unit_of_measurement !== '%') return false
-  const key = `${e.entity_id}|${friendlyName(e)}`
+  const key = said(e)
   let is = charge.get(key)
   if (is === undefined) {
-    const name = plainName(`${friendlyName(e)} ${e.entity_id.slice(e.entity_id.indexOf('.') + 1)}`)
+    const name = plainName(key)
     is = STORE.test(name) && !NOT_NOW.test(name)
     charge.set(key, is)
   }
@@ -113,7 +122,10 @@ export function energyNow(entities: Iterable<HassEntity>): EnergyNow {
   for (const e of entities) {
     stored ??= isHomeStore(e) ? num(e.state) : null
     const r = powerRole(e)
-    if (r) by.set(r.role, [...(by.get(r.role) ?? []), { e, r }])
+    if (!r) continue
+    const list = by.get(r.role)
+    if (list) list.push({ e, r })
+    else by.set(r.role, [{ e, r }])
   }
   /** Sum of one direction (or of a sensor that tells both by its sign) */
   const sum = (list: { e: HassEntity; r: Role }[]) => {
@@ -122,6 +134,8 @@ export function energyNow(entities: Iterable<HassEntity>): EnergyNow {
   }
   const signed = (role: PowerRole) => {
     const list = by.get(role) ?? []
+    const flipped = sum(list.filter((x) => x.r.flip))
+    if (flipped != null) return -flipped
     const plus = sum(list.filter((x) => !x.r.out))
     const minus = sum(list.filter((x) => x.r.out))
     if (plus == null && minus == null) return null
@@ -145,11 +159,30 @@ export function energyNow(entities: Iterable<HassEntity>): EnergyNow {
   return { solar, wind, grid, battery, home, car, stored, devices }
 }
 
-/** Whether the panels produce right now (more than their standby) */
-export function producing(entities: Record<string, HassEntity>): boolean {
-  for (const id in entities) {
-    const r = powerRole(entities[id])
-    if (r?.role === 'solar' && (watts(entities[id]) ?? 0) > 15) return true
-  }
-  return false
+/** Less than this is the battery's own electronics */
+const REST_W = 25
+/**
+ * What a home battery does by the entities of its item, in watts: above zero it charges, below zero it gives, 0 at rest;
+ * null when nothing tells it. A sensor of its power first, then a state in words or a charging contact (which know no number:
+ * ANY_W).
+ */
+const ANY_W = 1500
+export function batteryFlow(list: HassEntity[]): number | null {
+  const words = list.find((e) => domainOf(e.entity_id) === 'sensor' && /charg|entlad|lädt|laden/i.test(e.state))
+  const gives = words && /discharg|entlad/i.test(words.state)
+  const fills = words && !gives && /^(battery |grid |solar )?(charging|lädt|laden)\b/i.test(words.state.replaceAll('_', ' '))
+  const named = energyNow(list).battery
+  // A sensor that is only called "Power": its sign tells the direction, unless the state in words does
+  const power = list.find((e) => domainOf(e.entity_id) === 'sensor' && deviceClass(e) === 'power' && watts(e) != null)
+  const w = named ?? (power ? (fills ? -Math.abs(watts(power)!) : gives ? Math.abs(watts(power)!) : watts(power)!) : null)
+  if (w != null) return Math.abs(w) < REST_W ? 0 : -w
+  if (words) return gives ? -ANY_W : fills ? ANY_W : 0
+  const contact = list.find((e) => domainOf(e.entity_id) === 'binary_sensor' && deviceClass(e) === 'battery_charging')
+  return contact ? (contact.state === 'on' ? ANY_W : 0) : null
 }
+
+/** Every sensor that may tell something about the power of the home (energyNow) */
+export const powerSensors = (entities: Entities) => [...ofClass(entities, 'sensor', 'battery'), ...ofClass(entities, 'sensor', 'power')]
+
+/** Whether the panels produce right now (more than their standby) */
+export const producing = (entities: Entities) => ofClass(entities, 'sensor', 'power').some((e) => powerRole(e)?.role === 'solar' && (watts(e) ?? 0) > 15)

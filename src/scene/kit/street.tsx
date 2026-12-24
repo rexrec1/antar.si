@@ -4,7 +4,8 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { t } from '@/i18n'
-import { Glow, useAmbient, useEased, useLitMaterial, useWaterClock } from './effects'
+import { KEPT } from '../graphicsLoss'
+import { Glow, LightBeam, useAmbient, useEased, useLitMaterial, useWaterClock } from './effects'
 import { C, shadeOf, STREET_LAMP_AUTO } from './palette'
 import { PergolaVine } from './plants'
 import { Ball, Box, Cyl, mat, rng, Shape, shape } from './primitives'
@@ -115,7 +116,7 @@ function canvasTexture(key: string, w: number, h: number, draw: (g: CanvasRender
     const c = document.createElement('canvas')
     c.width = w
     c.height = h
-    draw(c.getContext('2d')!)
+    draw(c.getContext('2d', KEPT)!)
     const tex = new THREE.CanvasTexture(c)
     tex.colorSpace = THREE.SRGBColorSpace
     tex.anisotropy = 4
@@ -139,20 +140,6 @@ const _o = new THREE.Object3D()
 /* ---------- street lamp ---------- */
 
 const LAMP_H = 3.9
-/** Beam texture: full at the cone's apex (uv v = 1), fading towards the ground. */
-const beamTexture = () =>
-  cached('lamp-beam', () => {
-    const data = new Uint8Array(4 * 64 * 4)
-    for (let y = 0; y < 64; y++)
-      for (let x = 0; x < 4; x++) {
-        const i = (y * 4 + x) * 4
-        data.set([255, 255, 255, Math.round(Math.pow((y + 0.5) / 64, 1.3) * 255)], i)
-      }
-    const t = new THREE.DataTexture(data, 4, 64, THREE.RGBAFormat)
-    t.magFilter = THREE.LinearFilter
-    t.needsUpdate = true
-    return t
-  })
 
 /** Post, arms and luminaire housings (once per model). The arm's end is at local +z (turn the arm towards the road). */
 function streetLampGeometry(model: string) {
@@ -211,11 +198,6 @@ export function StreetLamp({ v: given }: P) {
   const lens = useLitMaterial('#eef0f6', v.on, v.color, v.level, 2)
   const night = v.on && v.night
   const halo = night ? Math.min(0.95, 0.4 + 0.5 * v.level) : 0
-  const beam = useMemo(
-    () => new THREE.MeshBasicMaterial({ map: beamTexture(), color: v.color, transparent: true, opacity: 0.1 * Math.max(0.3, v.level), depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }),
-    [v.color, v.level],
-  )
-  useEffect(() => () => beam.dispose(), [beam])
   const body = mat(v.unavailable ? DIM : IRON, { roughness: 0.55, metalness: 0.25 })
   const spots = STREET_LAMP_LIGHTS[model]
   return (
@@ -231,11 +213,7 @@ export function StreetLamp({ v: given }: P) {
           <group key={i}>
             <Box size={[0.17, 0.02, 0.38]} position={[0, s[1], s[2]]} material={lens} shadow={false} />
             <Glow position={[0, s[1] - 0.08, s[2]]} color={v.color} opacity={halo} size={1.5} />
-            {night && (
-              <mesh position={[0, s[1] / 2, s[2]]} material={beam} renderOrder={9} {...AID}>
-                <coneGeometry args={[1.5, s[1], 24, 1, true]} />
-              </mesh>
-            )}
+            {night && <LightBeam position={[0, s[1], s[2]]} r={1.5} h={s[1]} color={v.color} strength={0.2 * Math.max(0.3, v.level)} />}
           </group>
         ))
       )}

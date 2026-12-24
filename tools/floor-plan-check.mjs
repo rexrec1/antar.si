@@ -14,6 +14,16 @@ const report = (condition, name) => {
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 // A slow computer, such as a shared CI runner, needs more than Playwright's 30 s for some steps
 const SLOW = 120_000
+/** For what has to come: on a busy computer it comes late, and only a failure waits this long */
+const PATIENT = 45_000
+/** Asks until the answer is right, or for as long as PATIENT; gives the last answer */
+const until = async (ask, right) => {
+  for (const end = Date.now() + PATIENT; ; ) {
+    const answer = await ask()
+    if (right(answer) || Date.now() > end) return answer
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+}
 const newContext = browser.newContext.bind(browser)
 browser.newContext = async (options) => {
   const context = await newContext(options)
@@ -1587,7 +1597,7 @@ const transformBefore = await board.getAttribute('style')
 await unnamed.first().click()
 await page.locator('[data-focus-marker]').waitFor()
 // The marker is drawn one update before the view moves
-const zoomedIn = await page.waitForFunction((before) => document.querySelector('[data-floor-plan-overlay]').parentElement.getAttribute('style') !== before, transformBefore, { timeout: 5000 }).then(() => true, () => false)
+const zoomedIn = await page.waitForFunction((before) => document.querySelector('[data-floor-plan-overlay]').parentElement.getAttribute('style') !== before, transformBefore, { timeout: PATIENT }).then(() => true, () => false)
 report(unnamedBefore > 0 && zoomedIn && await reviewPanel.locator('[data-room-actions]').count() === 1, 'an entry of the review list zooms to its place and selects the room')
 await reviewPanel.getByLabel('Room name').fill('Study')
 await reviewPanel.getByLabel('Room name').press('Enter')
@@ -1675,7 +1685,7 @@ const generationEnabled = await page.getByRole('button', { name: 'Generate 3D fl
 console.log(`${readinessVisible && generationEnabled ? 'PASS' : 'FAIL'} readiness report is shown and permits structurally valid generation`)
 if (!readinessVisible || !generationEnabled) failures += 1
 await page.keyboard.press('Escape')
-await previewDialog.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {})
+await previewDialog.waitFor({ state: 'detached', timeout: PATIENT }).catch(() => {})
 report(await previewDialog.count() === 0 && await page.locator('[data-floor-plan-workspace]').isVisible() && await page.getByRole('button', { name: 'Generate 3D floor plan' }).isEnabled(), 'Escape closes only the 3D preview')
 await page.getByRole('button', { name: 'Generate 3D floor plan' }).click()
 const generated = await page.evaluate(async () => {
@@ -1714,17 +1724,30 @@ const clean3d = !generated.referenceVisible && !generated.planView
 console.log(`${clean3d ? 'PASS' : 'FAIL'} generation hides the reference image and restores the angled 3D camera`)
 if (!clean3d) failures += 1
 
+// Every open page draws its 3D home, which slows down the others
+await page.close()
+
 // Phone: touch input, and units that follow Home Assistant (a fake live source, never a real home)
 const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'en-US' })
 await phone.goto(BASE)
 await phone.waitForSelector('body[data-ready="1"]')
 await phone.evaluate(() => {
+  // When the field for the picture comes and goes
+  window.__field = []
+  new MutationObserver(() => {
+    const there = Boolean(document.querySelector('[data-reference-plan] input[type="file"]'))
+    if (there !== (window.__field.at(-1) ?? false)) window.__field.push(there)
+  }).observe(document.body, { childList: true, subtree: true })
   window.__homescape.setMode('edit')
   // Phones show the edit card only on an empty floor, which is also the only place a plan can be generated
   window.__homescape.getState().layout.addLevel({})
 })
 const openSheet = phone.locator('#panel-open-sheet')
 if (await openSheet.isVisible().catch(() => false)) await openSheet.tap()
+await phone.getByLabel('Upload reference image').waitFor({ state: 'attached' })
+await phone.waitForTimeout(1500)
+const fieldStays = await phone.evaluate(() => window.__field.join())
+report(fieldStays === 'true', `the field for the picture comes once the saved draft was read, and stays (${fieldStays})`)
 await phone.getByLabel('Upload reference image').setInputFiles({ name: 'phone-plan.png', mimeType: 'image/png', buffer: Buffer.from(floorPlanPng, 'base64') })
 const phoneNext = phone.locator('[data-image-next]')
 await phoneNext.waitFor()
@@ -1737,10 +1760,10 @@ const phoneWidth = phone.locator('#reference-width')
 await phoneWidth.waitFor()
 const regional = await phoneWidth.inputValue()
 await phone.evaluate(() => window.__homescape.fakeLive())
-await phone.waitForFunction(() => document.querySelector('#reference-width')?.value === '10.00 m', null, { timeout: 5000 }).catch(() => {})
+await phone.waitForFunction(() => document.querySelector('#reference-width')?.value === '10.00 m', null, { timeout: PATIENT }).catch(() => {})
 const fromHome = await phoneWidth.inputValue()
 await phone.evaluate(() => window.__homescape.demo())
-await phone.waitForFunction(() => document.querySelector('#reference-width')?.value !== '10.00 m', null, { timeout: 5000 }).catch(() => {})
+await phone.waitForFunction(() => document.querySelector('#reference-width')?.value !== '10.00 m', null, { timeout: PATIENT }).catch(() => {})
 report(regional.includes("'") && fromHome === '10.00 m' && await phoneWidth.inputValue() === regional, `automatic units follow Home Assistant and fall back to the region (${regional}, ${fromHome})`)
 await phone.getByRole('button', { name: 'Calibrate scale' }).tap()
 const phoneOverlay = phone.locator('[data-calibration-overlay]')
@@ -1779,7 +1802,9 @@ await phone.locator('[data-type-choice]').first().tap()
 await phone.locator('[data-detect-result]').waitFor()
 report(question && !phoneErrors.length, `on a phone the results start with the question and can be chosen ${phoneErrors.join('; ')}`)
 
-// Automatic plan type, running detections and photos, in a browser where the background file can be slowed or blocked
+await phone.close()
+
+// Automatic plan type, running detections and photos, in a browser where the background file can be blocked and its results held back
 const webpOf = async (tab, png) => Buffer.from(await tab.evaluate(async (data) => {
   const image = new Image()
   image.src = `data:image/png;base64,${data}`
@@ -1802,9 +1827,36 @@ let workerStarts = 0
 await lab.route(/floorPlanWorker\.ts\?.*worker_file/, async (route) => {
   workerStarts++
   if (workerMode === 'blocked') return route.abort()
-  if (workerMode === 'slow') await new Promise((resolve) => setTimeout(resolve, 2500))
   return route.continue().catch(() => {})
 })
+// A detection runs until the check lets its result through: any fixed delay is over too soon on a busy computer
+await lab.addInitScript(() => {
+  const results = (window.__results = { hold: false, held: [] })
+  const Real = window.Worker
+  window.Worker = class extends Real {
+    set onmessage(pass) {
+      super.onmessage = (event) => (results.hold && event.data?.type === 'done' ? results.held.push(() => pass.call(this, event)) : pass.call(this, event))
+    }
+  }
+})
+const holdResults = (hold) => lab.evaluate((on) => { window.__results.hold = on }, hold)
+const resultWaits = () => lab.waitForFunction(() => window.__results.held.length > 0)
+const letResultGo = async () => {
+  await resultWaits()
+  await lab.evaluate(() => window.__results.held.splice(0).forEach((pass) => pass()))
+}
+/** The longest wait for a frame of the page within 700 ms */
+const frameGap = () => lab.evaluate(() => new Promise((resolve) => {
+  let last = performance.now(), gap = 0
+  const began = last
+  const tick = (now) => {
+    gap = Math.max(gap, now - last)
+    last = now
+    if (now - began < 700) requestAnimationFrame(tick)
+    else resolve(Math.round(gap))
+  }
+  requestAnimationFrame(tick)
+}))
 await lab.goto(BASE)
 await lab.waitForSelector('body[data-ready="1"]')
 await lab.evaluate(() => { window.__homescape.setMode('edit'); window.__homescape.getState().layout.addLevel({}) })
@@ -1866,26 +1918,19 @@ report(await lab.locator('[data-outdated="settings"]').isVisible() && (await lab
 await lab.locator('[data-wall-color="auto"]').click()
 await lab.locator(`[data-plan-type="${bestPreset}"]`).click()
 
-workerMode = 'slow'
+await holdResults(true)
 const beforeCancel = await labSession()
+const calm = await frameGap()
 await lab.locator('[data-detect]').click()
 await lab.locator('[data-workspace-cancel]').waitFor()
-const ticks = await lab.evaluate(() => new Promise((resolve) => {
-  let last = performance.now(), gap = 0
-  const began = last
-  const tick = (now) => {
-    gap = Math.max(gap, now - last)
-    last = now
-    if (now - began < 700) requestAnimationFrame(tick)
-    else resolve(gap)
-  }
-  requestAnimationFrame(tick)
-}))
+const ticks = await frameGap()
+await resultWaits()
 await lab.locator('[data-workspace-cancel]').click()
 await lab.locator('[data-workspace-cancel]').waitFor({ state: 'detached' })
-await lab.waitForTimeout(2800)
+await letResultGo()
+await lab.waitForTimeout(1000)
 const afterCancel = await labSession()
-report(ticks < 400 && JSON.stringify(afterCancel) === JSON.stringify(beforeCancel) && await lab.locator('[data-detect-error]').count() === 0, 'a running detection can be cancelled, without an error and without a late result')
+report(ticks < Math.max(400, calm * 2) && JSON.stringify(afterCancel) === JSON.stringify(beforeCancel) && await lab.locator('[data-detect-error]').count() === 0, `a running detection can be cancelled, without an error and without a late result (longest frame ${ticks} ms, before ${calm} ms)`)
 // Rename a room while detection runs: the new result must keep it
 await lab.locator('[data-detect]').click()
 await lab.locator('[data-workspace-cancel]').waitFor()
@@ -1893,7 +1938,8 @@ await goToLab('review')
 await lab.locator('[data-room-row]').first().click()
 await lab.locator('[data-step-panel="review"]').getByLabel('Room name').fill('Attic')
 await lab.locator('[data-step-panel="review"]').getByLabel('Room name').press('Enter')
-await lab.locator('[data-workspace-cancel]').waitFor({ state: 'detached', timeout: 10000 })
+await letResultGo()
+await lab.locator('[data-workspace-cancel]').waitFor({ state: 'detached', timeout: PATIENT })
 report((await labSession()).names.includes('Attic'), 'a room renamed while detection runs keeps its name in the new result')
 await goToLab('detect')
 const steady = await labSession()
@@ -1903,12 +1949,14 @@ await goToLab('scale')
 await lab.locator('#reference-width').fill('16 m')
 await lab.locator('#reference-width').press('Enter')
 await goToLab('detect')
-await lab.locator('[data-detect-error]').waitFor({ timeout: 10000 })
+await letResultGo()
+await lab.locator('[data-detect-error]').waitFor({ timeout: PATIENT })
 const afterScale = await labSession()
 report(afterScale.rooms.length === steady.rooms.length && afterScale.history === steady.history && await lab.locator('[data-outdated="scale"]').isVisible(), 'a result for another scale is dropped and the reason is shown')
+await holdResults(false)
 workerMode = 'blocked'
 await lab.locator('[data-detect]').click()
-await lab.locator('[data-outdated="scale"]').waitFor({ state: 'detached', timeout: 15000 })
+await lab.locator('[data-outdated="scale"]').waitFor({ state: 'detached', timeout: PATIENT })
 const startsWhenBlocked = workerStarts
 await lab.locator('[data-detect]').click()
 await lab.waitForTimeout(1500)
@@ -2061,7 +2109,7 @@ await studio.close()
   const askAt = async (x, y) => { const rect = await askOverlay.boundingBox(); return [rect.x + rect.width * x / 1200, rect.y + rect.height * y / 900] }
   const askClick = async (x, y) => asker.mouse.click(...await askAt(x, y))
   const card = asker.locator('[data-area-place="plan"]')
-  const answered = (kind) => asker.locator(`[data-area-place="plan"][data-area-answer="${kind}"]`).waitFor({ timeout: 5000 }).then(() => true, () => false)
+  const answered = (kind) => asker.locator(`[data-area-place="plan"][data-area-answer="${kind}"]`).waitFor({ timeout: PATIENT }).then(() => true, () => false)
   const atFirst = await askSession()
   await askClick(350, 450)
   const openAnswer = await answered('open')
@@ -2074,7 +2122,7 @@ await studio.close()
   report(cardBox.x >= 0 && cardBox.y + cardBox.height <= 900 && !(gapX > cardBox.x && gapX < cardBox.x + cardBox.width && gapY > cardBox.y && gapY < cardBox.y + cardBox.height), 'the explanation is on the screen and does not cover the gap')
   const boardBefore = await askOverlay.locator('..').getAttribute('style')
   await card.locator('[data-area-gap="1"]').click()
-  const zoomedToGap = await asker.waitForFunction((before) => document.querySelector('[data-floor-plan-overlay]').parentElement.getAttribute('style') !== before, boardBefore, { timeout: 5000 }).then(() => true, () => false)
+  const zoomedToGap = await asker.waitForFunction((before) => document.querySelector('[data-floor-plan-overlay]').parentElement.getAttribute('style') !== before, boardBefore, { timeout: PATIENT }).then(() => true, () => false)
   const shownGap = await asker.locator('[data-gap-marker] line').first().evaluate((node) => { const rect = node.getBoundingClientRect(); return rect.x > 0 && rect.x < innerWidth && rect.y > 60 && rect.y < innerHeight })
   report(zoomedToGap && shownGap && await asker.locator('[data-focus-marker]').count() === 0, 'a gap in the list can be shown up close')
   await asker.getByLabel('Fit to view').click()
@@ -2083,7 +2131,7 @@ await studio.close()
   await askClick(350, 450)
   await answered('open')
   await card.locator('[data-area-fix="wall"]').click()
-  const became = await asker.waitForFunction(() => { const session = Object.values(window.__homescape.floorPlan().sessions)[0]; return session.rooms.length === 2 && session.selectedRoom !== null }, null, { timeout: 8000 }).then(() => true, () => false)
+  const became = await asker.waitForFunction(() => { const session = Object.values(window.__homescape.floorPlan().sessions)[0]; return session.rooms.length === 2 && session.selectedRoom !== null }, null, { timeout: PATIENT }).then(() => true, () => false)
   const closedState = await askSession()
   report(became && closedState.edits.length === 1 && closedState.edits[0].tool === 'wall' && closedState.history === atFirst.history + 1 && await card.count() === 0 && await asker.locator('[data-room-popover]').isVisible(), 'closing the gap makes the area a room and selects it')
   await asker.keyboard.press('Control+z')
@@ -2095,7 +2143,7 @@ await studio.close()
   await askClick(350, 450)
   const leftOutShown = await answered('excluded')
   await card.locator('[data-area-restore]').click()
-  const restored = await asker.waitForFunction(() => { const session = Object.values(window.__homescape.floorPlan().sessions)[0]; return session.rooms.length === 2 && !session.excluded.length && session.selectedRoom !== null }, null, { timeout: 5000 }).then(() => true, () => false)
+  const restored = await asker.waitForFunction(() => { const session = Object.values(window.__homescape.floorPlan().sessions)[0]; return session.rooms.length === 2 && !session.excluded.length && session.selectedRoom !== null }, null, { timeout: PATIENT }).then(() => true, () => false)
   report(leftOutShown && restored && await card.count() === 0, 'a room that was left out says so and can be brought back')
   await askClick(1030, 170)
   const smallShown = await answered('closed') && /too small/.test(await card.innerText())
@@ -2135,7 +2183,7 @@ await studio.close()
   await asker.waitForTimeout(300)
   await askClick(40, 30)
   const panelCard = asker.locator('[data-area-place="panel"][data-area-answer="outside"]')
-  await panelCard.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {})
+  await panelCard.waitFor({ state: 'visible', timeout: PATIENT }).catch(() => {})
   await asker.waitForTimeout(200)
   const titleSeen = await panelCard.locator('strong').evaluate((node) => { const rect = node.getBoundingClientRect(); const top = document.elementFromPoint(rect.x + 5, rect.y + rect.height / 2); return node === top || node.contains(top) }).catch(() => false)
   const panelBox = await panelCard.boundingBox()
@@ -2229,7 +2277,7 @@ await studio.close()
       }
     }
   }
-  const focused = (selector) => keys.waitForFunction((query) => document.activeElement?.matches(query), selector, { timeout: 3000 }).then(() => true, () => false)
+  const focused = (selector) => keys.waitForFunction((query) => document.activeElement?.matches(query), selector, { timeout: PATIENT }).then(() => true, () => false)
 
   await keys.getByRole('button', { name: 'Return to 3D' }).focus()
   await keys.keyboard.press('Tab')
@@ -2247,7 +2295,7 @@ await studio.close()
   await go(350, 450)
   const overNone = await hint.textContent()
   await keys.keyboard.press('Enter')
-  const explained = await keys.locator('[data-area-place="plan"][data-area-answer="open"]').waitFor({ timeout: 5000 }).then(() => true, () => false)
+  const explained = await keys.locator('[data-area-place="plan"][data-area-answer="open"]').waitFor({ timeout: PATIENT }).then(() => true, () => false)
   await keys.keyboard.press('Escape')
   report(/press Enter to select it/.test(overRoom) && chosen !== null && /No room here/.test(overNone) && explained && await hint.getAttribute('role') === 'status', `Enter selects a room or explains a missing one, and the place is announced (${overRoom})`)
   await keys.screenshot({ path: 'shots/floor-plan-keyboard.png' })
@@ -2276,7 +2324,7 @@ await studio.close()
   await keys.mouse.move(700, 600)
   await keys.mouse.move(720, 620)
   await keys.keyboard.press('Enter')
-  await keys.waitForFunction(() => Object.values(window.__homescape.floorPlan().sessions)[0].rooms.length === 2, null, { timeout: 15_000 }).catch(() => {})
+  await keys.waitForFunction(() => Object.values(window.__homescape.floorPlan().sessions)[0].rooms.length === 2, null, { timeout: PATIENT }).catch(() => {})
   await settled()
   const drawnLine = await keySession(), line = drawnLine.edits[0]
   report(dot === 0 && drawnLine.rooms === 2 && drawnLine.edits.length === 1 && line.tool === 'wall' && line.from.y === line.to.y && Math.abs(line.to.x * 1200 - 170) < 20 && await focused('[data-floor-plan-overlay]'), `a wall drawn with the keyboard closes a room, snaps like the mouse and keeps the focus (${drawnLine.rooms} rooms)`)
@@ -2313,7 +2361,7 @@ await studio.close()
   await go(600, 450)
   const pickHint = await hint.textContent()
   await keys.keyboard.press('Enter')
-  await keys.waitForFunction(() => Object.values(window.__homescape.floorPlan().sessions)[0].options.wallHex, null, { timeout: 5000 }).catch(() => {})
+  await keys.waitForFunction(() => Object.values(window.__homescape.floorPlan().sessions)[0].options.wallHex, null, { timeout: PATIENT }).catch(() => {})
   await settled()
   report(/use the color here/.test(pickHint) && Boolean((await keySession()).hex), `Enter picks the wall color (${(await keySession()).hex})`)
 
@@ -2441,7 +2489,7 @@ await studio.close()
   const generatedStairs = await tab.waitForFunction(() => {
     const { layout, levelId } = window.__homescape.getState().layout
     return layout.levels.find((level) => level.id === levelId).rooms.length === 2
-  }, null, { timeout: 10_000 }).then(built, () => -1)
+  }, null, { timeout: PATIENT }).then(built, () => -1)
   report(generatedStairs === 1 && !stairsErrors.length, `added stairs are generated with the floor, without errors (${generatedStairs}) ${stairsErrors.slice(0, 2).join('; ')}`)
   await stairsContext.close()
 }
@@ -2502,7 +2550,7 @@ const openTab = async () => {
   await tab.locator('[data-reference-plan]').waitFor()
   return tab
 }
-const draftState = (tab, status) => tab.locator(`[data-draft-status="${status}"]`).waitFor({ timeout: 8000 }).then(() => true, () => false)
+const draftState = (tab, status) => tab.locator(`[data-draft-status="${status}"]`).waitFor({ timeout: PATIENT }).then(() => true, () => false)
 /** Reads or changes the stored records directly, like another version of the app would */
 const records = (tab, change) => tab.evaluate((source) => new Promise((resolve, reject) => {
   const request = indexedDB.open('homescape-floor-plans')
@@ -2607,7 +2655,7 @@ await tabF.waitForSelector('body[data-ready="1"]')
 await tabF.evaluate(() => window.__homescape.setMode('edit'))
 const unread = await draftState(tabF, 'unread')
 await tabF.getByLabel('Upload reference image').setInputFiles(png)
-const usable = await tabF.locator('[data-image-next]').waitFor({ timeout: 8000 }).then(() => true, () => false)
+const usable = await tabF.locator('[data-image-next]').waitFor({ timeout: PATIENT }).then(() => true, () => false)
 report(unread && usable && await tabF.locator('[data-draft-status="unread"]').count() === 1, 'without browser storage the guide still works and says that nothing is saved')
 await tabF.close()
 
@@ -2618,9 +2666,9 @@ const removeButton = tabG.locator('[data-remove-reference]')
 await removeButton.click()
 const stillThere = await tabG.locator('[data-reference-plan] [data-guide-step]').count() > 0
 await removeButton.click()
-await tabG.waitForTimeout(1300)
-const afterRemove = await records(tabG)
-report(stillThere && !afterRemove.some((record) => record.key === draftKey) && afterRemove.some((record) => record.key.startsWith('kept:')), 'removing a floor plan takes two clicks and leaves the kept copies alone')
+const hasDraft = (all) => all.some((record) => record.key === draftKey)
+const afterRemove = await until(() => records(tabG), (all) => !hasDraft(all))
+report(stillThere && !hasDraft(afterRemove) && afterRemove.some((record) => record.key.startsWith('kept:')), 'removing a floor plan takes two clicks and leaves the kept copies alone')
 report(afterRemove.filter((record) => record.key.startsWith('removed:')).length === 1, 'a removed floor plan stays as a copy')
 const copies = afterRemove.length
 await tabG.locator('[data-other-drafts] summary').click()
@@ -2629,9 +2677,8 @@ await tabG.locator('[data-other-drafts] [role="alert"], [data-reference-plan] [d
 const opened = tabG.locator('[data-reference-plan] [data-guide-step]')
 if (!await opened.count()) await tabG.locator('[data-other-drafts] [data-draft-open]').nth(1).click()
 await opened.first().waitFor()
-await tabG.waitForTimeout(1300)
-const afterOpen = await records(tabG)
-report(afterOpen.length === copies && afterOpen.some((record) => record.key === draftKey), 'a kept copy can be opened on this floor and becomes its draft')
+const afterOpen = await until(() => records(tabG), (all) => all.length === copies && hasDraft(all))
+report(afterOpen.length === copies && hasDraft(afterOpen), 'a kept copy can be opened on this floor and becomes its draft')
 
 // Replacing: the old plan stays as a copy, unless the new file cannot be opened
 {
@@ -2671,12 +2718,13 @@ report(afterOpen.length === copies && afterOpen.some((record) => record.key === 
   report(await planName(tabG) === 'plan-6.png' && /nothing was replaced/.test(await tabG.locator('[data-upload-error]').textContent()), 'without a copy nothing is replaced')
   await tabG.locator('[data-remove-reference="idle"]').click()
   await tabG.locator('[data-remove-reference="armed"]').click()
-  const asksAgain = await tabG.locator('[data-remove-reference="no-copy"]').waitFor({ timeout: 5000 }).then(() => true, () => false)
+  const asksAgain = await tabG.locator('[data-remove-reference="no-copy"]').waitFor({ timeout: PATIENT }).then(() => true, () => false)
   const stillOpen = await planName(tabG) === 'plan-6.png'
   await tabG.locator('[data-remove-reference="no-copy"]').click()
-  await tabG.waitForTimeout(1300)
-  report(asksAgain && stillOpen && await planName(tabG) === undefined && !(await records(tabG)).some((record) => record.key === draftKey), 'removing without a copy needs another decision')
+  const left = await until(() => records(tabG), (all) => !hasDraft(all))
+  report(asksAgain && stillOpen && await planName(tabG) === undefined && !hasDraft(left), 'removing without a copy needs another decision')
 }
+await context.close()
 
 // Images are stored once, apart from the drafts
 {
@@ -2709,8 +2757,10 @@ report(afterOpen.length === copies && afterOpen.some((record) => record.key === 
     if (!await tab.locator('#reference-width').isVisible()) await tab.locator('[data-image-next], [data-guide-step="scale"]').first().click()
     await tab.locator('#reference-width').fill(value)
     await tab.locator('#reference-width').press('Enter')
-    await tab.waitForTimeout(1300)
+    await until(() => stored(tab), (state) => state.drafts.some((draft) => draft.width === parseFloat(value)))
   }
+  const shape = (state) => `${state.drafts.map((draft) => draft.key.split(':')[0] === 'removed' ? 'copy' : 'draft').join('+')} ${state.images.length}`
+  const storedAs = (tab, wanted) => until(() => stored(tab), (state) => shape(state) === wanted)
   const context = await browser.newContext({ locale: 'en-GB' })
   await context.addInitScript(() => {
     // How often an image was written
@@ -2726,7 +2776,7 @@ report(afterOpen.length === copies && afterOpen.some((record) => record.key === 
   })
   const tab = await open(context)
   await tab.getByLabel('Upload reference image').setInputFiles(png)
-  await tab.waitForTimeout(1300)
+  await storedAs(tab, 'draft 1')
   for (const width of ['11 m', '12 m', '13 m']) await setWidth(tab, width)
   const first = await stored(tab), writes = await tab.evaluate(() => window.imageWrites)
   await tab.reload()
@@ -2740,30 +2790,26 @@ report(afterOpen.length === copies && afterOpen.some((record) => record.key === 
   // A copy shares the image; it goes with the last one that uses it
   await tab.locator('[data-remove-reference]').click()
   await tab.locator('[data-remove-reference]').click()
-  await tab.waitForTimeout(1500)
-  const removed = await stored(tab)
+  const removed = await storedAs(tab, 'copy 1')
   await tab.locator('[data-other-drafts] summary').click()
   await tab.locator('[data-draft-open]').click()
-  await tab.waitForTimeout(1500)
-  const back = await stored(tab)
+  const back = await storedAs(tab, 'draft 1')
   await tab.locator('[data-remove-reference]').click()
   await tab.locator('[data-remove-reference]').click()
-  await tab.waitForTimeout(1500)
+  await storedAs(tab, 'copy 1')
   if (!await tab.locator('[data-draft-delete]').isVisible()) await tab.locator('[data-other-drafts] summary').click()
   await tab.locator('[data-draft-delete]').click()
   await tab.locator('[data-draft-delete]').click()
-  await tab.waitForTimeout(800)
-  const gone = await stored(tab)
-  const shape = (state) => `${state.drafts.map((draft) => draft.key.split(':')[0] === 'removed' ? 'copy' : 'draft').join('+')} ${state.images.length}`
+  const gone = await storedAs(tab, ' 0')
   report(shape(removed) === 'copy 1' && removed.images.join() === first.images.join() && shape(back) === 'draft 1' && back.images.join() === first.images.join() && shape(gone) === ' 0', `copies share the image, and it is deleted with the last of them (${shape(removed)}; ${shape(back)};${shape(gone)})`)
   // The sixth copy pushes out the oldest one with its image
   for (let round = 0; round < 6; round++) {
     await tab.getByLabel('Upload reference image').setInputFiles({ ...png, name: `copy-${round}.png` })
     await tab.locator('[data-image-next]').waitFor()
-    await tab.waitForTimeout(1100)
+    await until(() => stored(tab), (state) => state.drafts.some((draft) => !draft.key.startsWith('removed:')))
     await tab.locator('[data-remove-reference]').click()
     await tab.locator('[data-remove-reference]').click()
-    await tab.waitForTimeout(1300)
+    await until(() => stored(tab), (state) => state.drafts.every((draft) => draft.key.startsWith('removed:')))
   }
   const many = await stored(tab)
   report(many.drafts.length === 5 && many.images.length === 5 && many.drafts.every((draft) => many.images.includes(draft.image)) && !many.drafts.some((draft) => draft.name === 'copy-0.png'), `old copies leave no images behind (${many.drafts.length} copies, ${many.images.length} images)`)
@@ -2860,7 +2906,7 @@ for (const granted of [false, true]) {
   const early = await tab.evaluate(() => window.persistCalls)
   await tab.getByLabel('Upload reference image').setInputFiles(png)
   const note = tab.locator(`[data-draft-persistent="${granted}"]`)
-  const noteShown = await note.waitFor({ state: 'attached', timeout: 5000 }).then(() => true, () => false)
+  const noteShown = await note.waitFor({ state: 'attached', timeout: PATIENT }).then(() => true, () => false)
   const warns = noteShown && /may delete drafts/.test(await note.textContent())
   report(early === 0 && await tab.evaluate(() => window.persistCalls) === 1 && noteShown && warns === !granted, granted ? 'with persistent storage the note has no warning' : 'persistent storage is asked for after an upload, and without it the note warns')
   await storageContext.close()
@@ -3062,9 +3108,9 @@ for (const granted of [false, true]) {
   report(linkIgnored && await planNow() === undefined && await tab.locator('[data-plan-drop]').count() === 0, 'links and text that are pasted or dropped are ignored')
 
   const overTaken = await send('dragover', ['plan.png'])
-  const zone = await tab.locator('[data-plan-drop]').waitFor({ timeout: 3000 }).then(() => true, () => false)
+  const zone = await tab.locator('[data-plan-drop]').waitFor({ timeout: PATIENT }).then(() => true, () => false)
   await tab.evaluate(() => window.dispatchEvent(new DragEvent('dragleave')))
-  const zoneGone = await tab.locator('[data-plan-drop]').waitFor({ state: 'detached', timeout: 3000 }).then(() => true, () => false)
+  const zoneGone = await tab.locator('[data-plan-drop]').waitFor({ state: 'detached', timeout: PATIENT }).then(() => true, () => false)
   await send('drop', ['one.png', 'two.png'])
   const several = await tab.locator('[data-upload-error]').first().textContent()
   await tab.getByLabel('Close', { exact: true }).click()
@@ -3073,8 +3119,8 @@ for (const granted of [false, true]) {
   // Closed, the panel has to open for questions and errors
   await tab.locator('#panel-toggle').click()
   const dropTaken = await send('drop', ['notes.txt'])
-  const refused = await tab.locator('[data-upload-error]').first().waitFor({ timeout: 5000 }).then(() => tab.locator('[data-upload-error]').first().textContent(), () => '')
-  const panelBack = await tab.waitForFunction(() => document.querySelector('[data-reference-plan]').getBoundingClientRect().right <= innerWidth, null, { timeout: 3000 }).then(() => true, () => false)
+  const refused = await tab.locator('[data-upload-error]').first().waitFor({ timeout: PATIENT }).then(() => tab.locator('[data-upload-error]').first().textContent(), () => '')
+  const panelBack = await tab.waitForFunction(() => document.querySelector('[data-reference-plan]').getBoundingClientRect().right <= innerWidth, null, { timeout: PATIENT }).then(() => true, () => false)
   report(dropTaken && /not a readable/.test(refused) && panelBack && await planNow() === undefined, 'a dropped file that is no plan never opens in the browser, and the reason is shown')
 
   await send('paste', ['pasted.png'])
@@ -3090,11 +3136,10 @@ for (const granted of [false, true]) {
   report(asked === 'pasted.png' && cancelled && replaced, 'a pasted image opens, and a dropped one asks before it replaces it')
   const officeText = await send('paste', ['chart.png'], { text: 'A name', target: '[data-image-angle]' })
   const picture = await send('paste', ['picture.png'], { target: '[data-image-angle]' })
-  report(!officeText && picture && await tab.locator('[data-reference-plan] [data-replace-plan]').waitFor({ timeout: 3000 }).then(() => true, () => false), 'in a field, copied text with a picture stays text, and a picture alone is taken')
+  report(!officeText && picture && await tab.locator('[data-reference-plan] [data-replace-plan]').waitFor({ timeout: PATIENT }).then(() => true, () => false), 'in a field, copied text with a picture stays text, and a picture alone is taken')
   await tab.locator('[data-reference-plan] [data-replace-plan]').getByRole('button', { name: 'Cancel' }).click()
 
   // The sample, after removing this plan
-  await tab.waitForTimeout(1200)
   await tab.locator('[data-remove-reference]').click()
   await tab.locator('[data-remove-reference]').click()
   await tab.locator('[data-plan-help] summary').click()
@@ -3241,7 +3286,7 @@ for (const granted of [false, true]) {
   report(!messages.length && /under 50 MB/.test(tooLarge), `PDFs that cannot be used say why ${messages.join('; ')}`)
   const scan = await open(scannedPdf(), [[.3, .5], [.9, .9]])
   const japanese = await open(japanesePdf(), points)
-  report(scan.colors === '0,255' && japanese.colors === plain.colors && loaded.sort().join() === '90ms-RKSJ-H.bcmap,Adobe-Japan1-UCS2.bcmap,jbig2.wasm', `scanned pages and Japanese text use the decoders and character maps that come with Homescape (${scan.error ?? scan.colors}; ${japanese.error ?? ''}; ${loaded.join()})`)
+  report(scan.colors === '0,255' && japanese.colors === plain.colors && loaded.sort().join() === '90ms-RKSJ-H.bcmap,Adobe-Japan1-UCS2.bcmap,jbig2.wasm', `scanned pages and Japanese text use the decoders and character maps that come with Moj dom 3D (${scan.error ?? scan.colors}; ${japanese.error ?? ''}; ${loaded.join()})`)
   await tab.waitForTimeout(1500)
   const workers = tab.workers().filter((worker) => /pdf[.]worker/.test(worker.url())).length
   await tab.route(/pdf[.]worker/, (route) => route.abort())
@@ -3263,7 +3308,7 @@ for (const granted of [false, true]) {
   })
   const book = { name: 'House plans.pdf', mimeType: 'application/pdf', buffer: makePdf(Array.from({ length: 14 }, (_, index) => ({ draw: index === 1 ? '' : planPage(index * 5) }))) }
   const picker = tab.locator('[data-pdf-pages]')
-  const drawn = (count) => tab.waitForFunction((n) => document.querySelectorAll('[data-pdf-page][data-drawn="yes"]').length === n, count, { timeout: 20_000 }).then(() => true, () => false)
+  const drawn = (count) => tab.waitForFunction((n) => document.querySelectorAll('[data-pdf-page][data-drawn="yes"]').length === n, count, { timeout: PATIENT }).then(() => true, () => false)
   await field.setInputFiles(book)
   await picker.waitFor()
   const firstBatch = await drawn(12)
@@ -3296,11 +3341,11 @@ for (const granted of [false, true]) {
   await tab.locator('[data-reference-plan] [data-guide-step="image"]').click()
   await field.setInputFiles({ name: 'empty', mimeType: '', buffer: makePdf([{}]) })
   await tab.locator('[data-replace-confirm]').click()
-  const emptyError = await tab.locator('[data-upload-error]').waitFor({ timeout: 10_000 }).then(() => tab.locator('[data-upload-error]').textContent(), () => '')
+  const emptyError = await tab.locator('[data-upload-error]').waitFor({ timeout: PATIENT }).then(() => tab.locator('[data-upload-error]').textContent(), () => '')
   const kept = (await planNow()).name === 'House plans, page 13'
   await field.setInputFiles({ name: 'single', mimeType: '', buffer: makePdf([{ draw: planPage() }]) })
   await tab.locator('[data-replace-confirm]').click()
-  const replaced = await tab.waitForFunction(() => Object.values(window.__homescape.floorPlan().plans)[0]?.name === 'single', null, { timeout: 10_000 }).then(() => true, () => false)
+  const replaced = await tab.waitForFunction(() => Object.values(window.__homescape.floorPlan().plans)[0]?.name === 'single', null, { timeout: PATIENT }).then(() => true, () => false)
   report(/is empty/.test(emptyError) && kept && replaced, 'PDFs are known by their content, a single page opens at once, and an empty one replaces nothing')
 
   // Another floor while choosing: nothing opens anywhere
@@ -3396,8 +3441,8 @@ for (const granted of [false, true]) {
   const twice = await open(Buffer.concat([avif, avif.subarray(32, meta)]), false)
   report(broken.failed === 0 && broken.cutRead === 0 && [animated, many, twice].every((file) => file.header === null), `damaged, animated and unusual AVIF and HEIC files are refused safely (${JSON.stringify(broken)})`)
 
-  /** What Homescape makes of an SVG: the size and some colors (shares of the image), or the message */
-  const svg = (text, points = []) => tab.evaluate(async ({ text, points }) => {
+  /** What Moj dom 3D makes of an SVG: the size and some colors (shares of the image), or the message */
+  const svg = (text, points = [], page = tab) => page.evaluate(async ({ text, points }) => {
     const { isSvg, svgImage } = await import('/src/model/floorPlanSvg.ts')
     const file = new File([text], 'House.svg'), known = await isSvg(file), start = performance.now()
     try {
@@ -3487,9 +3532,13 @@ for (const granted of [false, true]) {
     'many entities': `<!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa">]>${svgFile(`<text>${'&a;'.repeat(20_000)}</text>`)}`,
     'a huge picture': svgFile(`<image width="9" height="9" href="data:image/png;base64,${hugePng.toString('base64')}"/>`),
   }
+  // How long it takes is measured on an empty page: a slow computer that draws the 3D home would be measured instead
+  const bare = await formatContext.newPage()
+  await bare.route('**/empty.html', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Empty</title>' }))
+  await bare.goto(`${BASE}empty.html`)
   const survived = []
   for (const [name, text] of Object.entries(bombs)) {
-    const made = await svg(text)
+    const made = await svg(text, [], bare)
     if (!/too complex/.test(made.error) || made.ms > 3000) survived.push(`${name}: ${made.error ?? 'opened'} ${Math.round(made.ms ?? 0)} ms`)
   }
   report(!survived.length && !far.length, `SVG files that would hang the browser are refused at once ${survived.join('; ')}`)
@@ -3506,10 +3555,11 @@ for (const granted of [false, true]) {
   const slow = []
   for (const [name, text] of Object.entries(long)) {
     const start = Date.now()
-    await svg(text)
+    await svg(text, [], bare)
     if (Date.now() - start > 8000) slow.push(`${name} ${Date.now() - start} ms`)
   }
   report(!slow.length, `long texts in an SVG never hang the page ${slow.join('; ')}`)
+  await bare.close()
 
   const messages = []
   for (const [name, text, expected] of [
@@ -3543,18 +3593,16 @@ for (const granted of [false, true]) {
   await tab.locator('[data-reference-plan] [data-guide-step="image"]').click()
   await field.setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(svgFile('')) })
   await tab.locator('[data-replace-confirm]').click()
-  const refusal = await tab.locator('[data-upload-error]').waitFor({ timeout: 10_000 }).then(() => tab.locator('[data-upload-error]').textContent(), () => '')
+  const refusal = await tab.locator('[data-upload-error]').waitFor({ timeout: PATIENT }).then(() => tab.locator('[data-upload-error]').textContent(), () => '')
   const kept = await planNow()
   await field.setInputFiles({ name: 'plan', mimeType: '', buffer: avif })
   await tab.locator('[data-replace-confirm]').click()
-  const replaced = await tab.waitForFunction(() => Object.values(window.__homescape.floorPlan().plans)[0]?.name === 'plan', null, { timeout: 10_000 }).then(planNow, () => '')
+  const replaced = await tab.waitForFunction(() => Object.values(window.__homescape.floorPlan().plans)[0]?.name === 'plan', null, { timeout: PATIENT }).then(planNow, () => '')
   report(/AVIF or SVG/.test(hint) && /[.]avif,[.]svg/.test(accepted) && !/heic/.test(accepted) && first === `Ground floor ${plain.w} 2048` && /is empty/.test(refusal) && kept === first && replaced === 'plan 128 128', `SVG and AVIF files open like other images, whatever they are called (${first}; ${refusal}; ${replaced})`)
   const after = await tab.evaluate(() => ['hacked' in globalThis, document.querySelector('foreignObject, svg script') !== null].join())
   report(after === 'false,false' && !dialogs && !far.length && !problems.length, `no errors, requests or scripts with the new formats ${after} ${far.join()} ${problems.join('; ')}`)
   await formatContext.close()
 }
-
-await context.close()
 
 await browser.close()
 if (failures) process.exit(1)

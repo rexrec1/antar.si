@@ -158,7 +158,7 @@ export function TodoList({ e }: { e: HassEntity }) {
         ))}
       </div>
       {done.length > 0 && (
-        <button type="button" data-todo-clear onClick={() => (tick(), clear())} className="h-10 touch-manipulation justify-self-start rounded-full px-3 text-[13px] font-semibold text-ink-2 hover:bg-surface-2 hover:text-ink">
+        <button type="button" data-todo-clear onClick={() => (tick(), clear())} className="h-11 touch-manipulation justify-self-start rounded-full px-3 text-[13px] font-semibold text-ink-2 hover:bg-surface-2 hover:text-ink">
           {t('Clear done')}
         </button>
       )}
@@ -194,7 +194,7 @@ export function TodoChip() {
                   type="button"
                   aria-pressed={e.entity_id === shown.entity_id}
                   onClick={() => (tick(), setAt(e.entity_id))}
-                  className={`h-10 max-w-full touch-manipulation truncate rounded-full px-4 text-[13px] font-semibold ${e.entity_id === shown.entity_id ? 'bg-ink text-surface-solid' : 'bg-surface-2 text-ink-2'}`}
+                  className={`h-11 max-w-full touch-manipulation truncate rounded-full px-4 text-[13px] font-semibold ${e.entity_id === shown.entity_id ? 'bg-ink text-surface-solid' : 'bg-surface-2 text-ink-2'}`}
                 >
                   {friendlyName(e)}
                 </button>

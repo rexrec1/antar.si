@@ -1,10 +1,11 @@
 import type CameraControlsImpl from 'camera-controls'
 import type { Camera } from 'three'
 import { create } from 'zustand'
+import { isApartment } from '@/model/apartment'
 import { bounds, homeBounds } from '@/model/geometry'
-import { useLayout } from '@/model/layoutStore'
-import type { RoofStyle, Room } from '@/model/types'
-import { panelSpace, sheetSpace } from '@/ui/panelState'
+import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
+import type { Layout, RoofStyle, Room } from '@/model/types'
+import { isWide, panelSpace, sheetSpace } from '@/ui/panelState'
 import { isLite, type Quality, useAuto } from './quality'
 
 /*
@@ -138,6 +139,12 @@ interface ViewState {
   names: boolean
   /** Roof display (scene/Roofs.tsx). Remembered. */
   roof: RoofMode
+  /** Whether the home is to be seen closed, from outside: roofs down, all floors in place (written by scene/Roofs.tsx) */
+  closed: boolean
+  /** The roof and the floors above the open one have flown off, nothing of them is left in the picture (written by scene/Roofs.tsx) */
+  lidGone: boolean
+  /** Edit mode: the house from outside is being chosen, so it is shown closed (ui/Inspector.tsx > HouseExterior) */
+  exterior: boolean
   /** Roof styles of earlier versions (by home id); read only, ui/useHouseLook.ts */
   roofStyle: Record<string, RoofStyle>
   /** Whether first person (FPS) walk mode is on (scene/FpsControls.tsx) */
@@ -163,6 +170,7 @@ interface ViewState {
   setLabels: (on: boolean) => void
   setNames: (on: boolean) => void
   setRoof: (mode: RoofMode) => void
+  setExterior: (on: boolean) => void
   setFps: (on: boolean) => void
   setDashboard: (on: boolean) => void
   request: (focus: FocusTarget) => void
@@ -185,6 +193,9 @@ export const useView = create<ViewState>()((set, get) => ({
   names: readPref(NAMES_KEY) !== '0',
   roof: (['auto', 'on', 'off'] as const).find((m) => m === readPref(ROOF_KEY)) ?? 'auto',
   roofStyle: readRoofStyle(),
+  closed: false,
+  lidGone: true,
+  exterior: false,
   fps: false,
   dashboard: false,
   focus: { kind: 'house' },
@@ -238,6 +249,10 @@ export const useView = create<ViewState>()((set, get) => ({
     writePref(ROOF_KEY, roof)
     set({ roof })
   },
+  setExterior: (exterior) => {
+    if (exterior === get().exterior) return
+    set({ exterior, ...(exterior ? { plan: false, focus: { kind: 'house' }, nonce: get().nonce + 1 } : {}) })
+  },
   setFps: (fps) => set({ fps, ...(fps ? { plan: false, dashboard: false } : { nonce: get().nonce + 1 }) }),
   setDashboard: (dashboard) => set({ dashboard }),
   request: (focus) => set({ focus, nonce: get().nonce + 1 }),
@@ -282,29 +297,52 @@ function viewport() {
   const w = window.innerWidth
   const h = window.innerHeight
   const edit = useLayout.getState().mode === 'edit'
-  const wide = w >= 1024
+  const wide = isWide()
+  // On a narrow screen the card of what is selected stands above the build bar, over the scene (px)
+  const card = edit && !wide && useLayout.getState().selection ? sheetSpace() * h : 0
   // Extra vertical space taken by the UI (px): the framing fits into an area that much shorter.
-  const used = !edit ? 0 : wide ? BUILD_BAR_EXTRA_PX : NARROW_EDIT_USED_PX
-  return { w, h, wide, edit, used }
+  const used = !edit ? 0 : wide ? BUILD_BAR_EXTRA_PX : Math.min(NARROW_EDIT_USED_PX + card, 0.72 * h)
+  return { w, h, wide, edit, used, card }
 }
+
+/** The interface is off the screen (the clock over the living home, ui/Saver.tsx): the home has all of it */
+let bare = false
 
 const tanHalf = Math.tan((FOV * Math.PI) / 360)
 const worldPerPx = (d: number, h: number) => (2 * d * tanHalf) / h
 
 function panelOffset(d: number): [number, number, number] {
-  const { h, wide, edit, used } = viewport()
+  if (bare) return [0, 0, 0]
+  const { h, wide, edit, used, card } = viewport()
   const wpp = worldPerPx(d, h)
   // +y moves the scene up. On a wide screen by half the build bar's extra height;
-  // on a phone above the bottom card in view mode, between the top bar and the build bar in edit mode.
+  // on a phone above the bottom card in view mode, between the top bar and the build bar (or the card over it) in edit mode.
   // It is centered between what stands on the left (the edit toolbar) and on the right (the tool column and the panel, ui/panelState.ts)
   if (wide) return [((panelSpace() + TOOLS_PX - (edit ? EDIT_TOOLS_PX : 0)) / 2) * wpp, (-BIAS_PX + used / 2) * wpp, 0]
   // On a narrow screen the scene moves up while the bottom card is open (proportional to the card height), centered when closed
-  return [0, (edit ? NARROW_EDIT_UP_PX : Math.min(0.5, sheetSpace()) * 0.4 * h) * wpp, 0]
+  return [0, (edit ? NARROW_EDIT_UP_PX + card / 2 : Math.min(0.5, sheetSpace()) * 0.4 * h) * wpp, 0]
 }
 
-function fit(b: ReturnType<typeof bounds>, plan: boolean) {
+/** Whether the whole home is looked at from above, room by room: in edit mode (unless its exterior is being chosen) and in the plan view */
+const drawing = () => useView.getState().plan || (useLayout.getState().mode === 'edit' && !useView.getState().exterior)
+
+/**
+ * The closed house (scene/Roofs.tsx) shows all its floors: how much taller than one floor it is, and how far its middle is
+ * above the open floor (m). Nothing while the roof is hidden and while drawing: there only open floors show.
+ */
+function tallness(rooms: Room[], layout: Layout | null) {
+  const v = useView.getState()
+  const open = (layout?.levels.find((l) => l.rooms === rooms) ?? activeLevel(useLayout.getState()))?.elevation ?? 0
+  if (!layout || (v.roof === 'off' && !v.exterior) || drawing() || open < 0 || isApartment(layout)) return { more: 0, mid: 0 }
+  const top = Math.max(0, ...layout.levels.filter((l) => l.rooms.length).map((l) => l.elevation ?? 0))
+  // With the lower floors switched off the open one stands on the ground
+  const base = v.lowerFloors ? 0 : open
+  return { more: (top - base) * FLOOR_H, mid: ((top + base) / 2 - open) * FLOOR_H }
+}
+
+function fit(b: ReturnType<typeof bounds>, plan: boolean, more = 0) {
   const { w, h, wide, edit, used } = viewport()
-  const free = wide ? w - panelSpace(w) - TOOLS_PX - (edit ? EDIT_TOOLS_PX : 0) - 24 : w
+  const free = wide && !bare ? w - panelSpace(w) - TOOLS_PX - (edit ? EDIT_TOOLS_PX : 0) - 24 : w
   const vfree = (h - used) / h
   const bw = b.maxX - b.minX
   const bd = b.maxZ - b.minZ
@@ -315,7 +353,7 @@ function fit(b: ReturnType<typeof bounds>, plan: boolean) {
     return Math.max(dW, dH, 6)
   }
   const span = (bw * 0.78 + bd * 0.63) * 1.08
-  const vspan = (bw * 0.45 + bd * 0.62) * 0.75 + 2.4
+  const vspan = (bw * 0.45 + bd * 0.62) * 0.75 + 2.4 + more * 0.75
   return Math.max(span / (2 * tanHalf * (free / h)), (vspan / (2 * tanHalf * vfree)) * 1.25, 7)
 }
 
@@ -351,6 +389,7 @@ export const cameraApi = {
     const t = controls.getTarget(controls.camera.position.clone())
     return {
       target: [t.x, t.y, t.z],
+      at: controls.camera.position.toArray(),
       azimuth: controls.azimuthAngle,
       polar: controls.polarAngle,
       distance: controls.distance,
@@ -403,6 +442,12 @@ export const cameraApi = {
     if (!controls || useView.getState().fps) return
     void controls.setFocalOffset(...panelOffset(controls.distance), true)
   },
+  /** The interface leaves the screen or comes back: what is framed gets the place it had, or gives it back */
+  setBare: (on: boolean) => {
+    bare = on
+    const v = useView.getState()
+    v.request(v.focus)
+  },
   zoomIn: () => controls?.dolly(3, true),
   zoomOut: () => controls?.dolly(-3, true),
   /** Two-finger horizontal swipe on a trackpad: instant rotation in radians. */
@@ -424,13 +469,15 @@ export const cameraApi = {
    * Framing: target, camera position (before the focal offset) and focal offset. `frame` applies it; the flight between
    * homes (scene/HomeFlight.tsx) uses it as the arrival framing. y: height of the floor framed (a flat's street is lower);
    * home: the rooms are the whole home, its grounds may reach out of the picture (geometry.ts > homeBounds; not while
-   * drawing it, nor in the plan view).
+   * drawing it, nor in the plan view), and all its floors are in it (layout: the plan they belong to).
    */
-  framePose: (rooms: Room[], pad = 0, y = 0, home = false) => {
-    const b = home && !useView.getState().plan && !viewport().edit ? homeBounds(rooms) : bounds(rooms)
+  framePose: (rooms: Room[], pad = 0, y = 0, home = false, layout = useLayout.getState().layout) => {
+    const b = home && !drawing() ? homeBounds(rooms) : bounds(rooms)
     const bb = { minX: b.minX - pad, maxX: b.maxX + pad, minZ: b.minZ - pad, maxZ: b.maxZ + pad }
     const plan = useView.getState().plan
-    const d = fit(bb, plan)
+    const { more, mid } = home ? tallness(rooms, layout) : { more: 0, mid: 0 }
+    y += mid
+    const d = fit(bb, plan, more)
     const cx = (bb.minX + bb.maxX) / 2
     const cz = (bb.minZ + bb.maxZ) / 2
     const len = Math.hypot(...DIR)
@@ -443,6 +490,16 @@ export const cameraApi = {
     const f = cameraApi.framePose(rooms, pad, y, home)
     controls.setLookAt(...f.position, ...f.target, true)
     controls.setFocalOffset(...f.focal, true)
+  },
+
+  /**
+   * Another floor was opened: the scene keeps the open floor at height 0, so everything moved by dy (m). The camera moves
+   * along at once and nothing jumps on the screen.
+   */
+  follow: (dy: number) => {
+    if (!controls || !dy) return
+    const t = controls.getTarget(controls.camera.position.clone(), false)
+    void controls.moveTo(t.x, t.y + dy, t.z, false)
   },
 
   /** Close-up of an item. */
@@ -478,10 +535,11 @@ export const flightDebug = {
 }
 
 /**
- * Whether the active floor's roof is down (written by scene/Roofs.tsx; kept in this three-free file so the UI bundle does
- * not pull in three): while it is down, exterior walls facing the camera are not cut (RoomMesh > Wall)
+ * The closed house (written by scene/Roofs.tsx every frame; kept in this three-free file so the UI bundle does not pull in
+ * three). covered: the roof is down, exterior walls facing the camera are not cut (RoomMesh > Wall); lid: how far it is
+ * down (0 lifted, 1 down); alpha: how much of each floor's roof shows.
  */
-export const roofView = { covered: false, alpha: {} as Record<string, number> }
+export const roofView = { covered: false, lid: 0, alpha: {} as Record<string, number> }
 
 /**
  * Removes the roof completely / brings it back (roof button in the right tool column and T): from Hidden to Auto (down

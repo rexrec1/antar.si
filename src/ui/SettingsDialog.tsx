@@ -1,18 +1,23 @@
-import { AppWindow, Bell, BellRing, Check, ChevronDown, Clock, Eye, House, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Palette, Radar, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Users, Vibrate, Wifi, X, type LucideIcon } from 'lucide-react'
+import { AppWindow, Bell, BellRing, Check, ChevronDown, Clock, Code, Download, Eye, House, Images, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Palette, Radar, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Users, Vibrate, WashingMachine, Wifi, X, type LucideIcon } from 'lucide-react'
 import { createElement, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { version } from '../../package.json'
 import { deviceClass, friendlyName } from '@/ha/derive'
+import { servedByHomeAssistant } from '@/ha/embed'
+import { countOf } from '@/ha/states'
 import { useHa } from '@/ha/store'
-import { currentLang, LANGUAGES, type Lang, savedLang, setLang, t, tn } from '@/i18n'
+import { currentLang, LANGUAGES, type Lang, msg, savedLang, setLang, t, tn } from '@/i18n'
 import { levelName, type Theme, useLayout } from '@/model/layoutStore'
+import { BEDTIME } from '@/model/people'
 import { useView } from '@/scene/camera'
 import type { Quality } from '@/scene/quality'
+import { INSTALL_URL, ORIGIN, REPO_URL } from '@/site'
 import { useAwake } from './awake'
 import { useDoorbellSetting } from './doorbell'
 import { tick } from './haptics'
 import { hasKiosk } from './kiosk'
 import { UnitPicker } from './LengthField'
+import { PhotoFolder } from './PhotoFolder'
 import { PinKeys } from './PinPad'
 import { usePin } from './pin'
 import { useSaver } from './saverState'
@@ -20,7 +25,8 @@ import { Segments } from './Segments'
 import { useSettings, type SettingsPage } from './settingsState'
 import { SoundPanel } from './SoundMenu'
 import { Switch } from './Switch'
-import { HOME_MIN, isWall, SAVER_MIN, useTablet, WALL } from './tablet'
+import { HOME_MIN, isWall, SAVER_MIN, type SaverLook, useTablet, WALL } from './tablet'
+import { clockText } from './useClock'
 import { useWheelScrollX } from './useWheelScrollX'
 
 /*
@@ -135,13 +141,29 @@ function Pin() {
 /** How the screen is kept on, honestly: some browsers and addresses do not allow it */
 function awakeHint(on: boolean, how: string) {
   if (!on) return t('A tablet otherwise turns its screen off after a while.')
-  if (how === 'lock') return t('The screen stays on while Homescape is open.')
+  if (how === 'lock') return t('The screen stays on while Moj dom 3D is open.')
   if (how === 'kiosk') return t('Fully Kiosk Browser keeps the screen on; its own settings decide.')
   if (how === 'video') return t('A tiny silent video keeps the screen on, because the address is not https. If the tablet still sleeps, turn its screen timeout off in Android.')
   return t('This browser does not allow it here. Touch the screen once, or turn the screen timeout off in the settings of the tablet.')
 }
 
 const MOTION_CLASSES = ['motion', 'occupancy', 'presence']
+
+const LOOK_HINT: Record<SaverLook, string> = {
+  clock: msg('The 3D home rests meanwhile, which saves power and keeps the tablet cool.'),
+  photos: msg('Your photos in random order, with a small clock and what is worth knowing right now. The 3D home rests meanwhile.'),
+  home: msg('The camera walks slowly around the home. This uses more power than the clock.'),
+}
+
+const hour = (h: number) => clockText(new Date(2026, 0, 1, h))
+const nightHint = (look: SaverLook) =>
+  [
+    t('From {from} to {to}, and while the alarm is set to night.', { from: hour(BEDTIME.from), to: hour(BEDTIME.to) }),
+    look === 'photos' && t('At night the dark clock replaces the photos.'),
+    hasKiosk() && t('Fully Kiosk Browser also turns the brightness of the screen down.'),
+  ]
+    .filter(Boolean)
+    .join(' ')
 
 function TabletPage() {
   const s = useTablet()
@@ -179,19 +201,21 @@ function TabletPage() {
                 value={s.look}
                 options={[
                   ['clock', t('Large clock'), Clock],
+                  ['photos', t('Photos'), Images],
                   ['home', t('Living home'), House],
                 ]}
                 onPick={(look) => s.set({ look })}
               />
-              <p className="text-[12.5px] text-ink-3">{s.look === 'clock' ? t('The 3D home rests meanwhile, which saves power and keeps the tablet cool.') : t('The camera walks slowly around the home. This uses more power than the clock.')}</p>
+              <p className="text-[12.5px] text-ink-3">{t(LOOK_HINT[s.look])}</p>
+              {s.look === 'photos' && <PhotoFolder />}
               <button type="button" id="saver-preview" onClick={() => (useSettings.getState().close(), useSaver.getState().start())} className="flex h-11 touch-manipulation items-center justify-center gap-2 rounded-xl bg-surface-2 px-4 text-[13px] font-semibold text-ink-2 hover:text-ink sm:justify-self-start">
                 <Eye size={17} />
                 {t('Show it now')}
               </button>
             </div>
           </Row>
-          {s.look === 'clock' && (
-            <Row Icon={MoonStar} title={t('Darker at night')} hint={hasKiosk() ? t('Fully Kiosk Browser also turns the brightness of the screen down.') : undefined}>
+          {s.look !== 'home' && (
+            <Row Icon={MoonStar} title={t('Darker at night')} hint={nightHint(s.look)}>
               <Switch id="tablet-dim" on={s.dim} label={t('Darker at night')} onChange={() => s.set({ dim: !s.dim })} />
             </Row>
           )}
@@ -319,6 +343,9 @@ function SoundPage() {
       <Row Icon={Bell} title={t('Messages of Home Assistant')} hint={t('New messages appear at the top of the screen and stay in the list until you dismiss them.')}>
         <Switch id="settings-notices" on={s.notices} label={t('Messages of Home Assistant')} onChange={() => s.set({ notices: !s.notices })} />
       </Row>
+      <Row Icon={WashingMachine} title={t('Say when a machine has finished')} hint={t('Washing machine, dryer, dishwasher and 3D printer: by their state, or by a power sensor of their plug.')}>
+        <Switch id="settings-machines" on={s.machines} label={t('Say when a machine has finished')} onChange={() => s.set({ machines: !s.machines })} />
+      </Row>
       <Row Icon={Vibrate} title={t('Short buzz under the finger')} hint={t('On phones and tablets that can vibrate.')}>
         <Switch id="settings-haptics" on={s.haptics} label={t('Short buzz under the finger')} onChange={() => s.set({ haptics: !s.haptics })} />
       </Row>
@@ -334,7 +361,8 @@ function HomePage({ onConnect }: { onConnect: () => void }) {
   const source = useHa((s) => s.source)
   const offline = useHa((s) => s.offline)
   const live = source?.kind === 'live'
-  const count = useHa((s) => Object.keys(s.entities).length)
+  const inside = useHa((s) => s.embedded) || servedByHomeAssistant()
+  const count = useHa((s) => countOf(s.entities))
   const button = 'flex h-11 touch-manipulation items-center justify-center gap-2 rounded-xl px-4 text-[13px] font-semibold'
   return (
     <div className={list}>
@@ -347,12 +375,24 @@ function HomePage({ onConnect }: { onConnect: () => void }) {
           {live ? t('Connection') : t('Connect')}
         </button>
       </Row>
-      <Row Icon={RotateCcw} title={t('Load the app again')} hint={t('After an update of Homescape, or when something looks wrong. The plan stays.')}>
+      {!live && !inside && (
+        <Row Icon={Download} title={t('Install in Home Assistant')} hint={t('Opens the app in your own Home Assistant, with its install button.')}>
+          <a id="settings-install" href={INSTALL_URL} target="_blank" rel="noopener" className={`${button} bg-surface-2 text-ink-2 hover:text-ink`}>
+            {t('Install')}
+          </a>
+        </Row>
+      )}
+      <Row Icon={RotateCcw} title={t('Load the app again')} hint={t('After an update of Moj dom 3D, or when something looks wrong. The plan stays.')}>
         <button type="button" onClick={() => location.reload()} className={`${button} bg-surface-2 text-ink-2 hover:text-ink`}>
           {t('Reload')}
         </button>
       </Row>
       <Row Icon={Smartphone} title={t('Version {version}', { version })} hint={t('These settings belong to this device only; the plan of the home is shared through Home Assistant.')} />
+      <Row Icon={Code} title={t('Source code on GitHub')} hint={t('Free software under the GPL-3.0 license, based on {name} by {author}.', { name: ORIGIN.name, author: ORIGIN.author })}>
+        <a id="settings-source" href={REPO_URL} target="_blank" rel="noopener" className={`${button} bg-surface-2 text-ink-2 hover:text-ink`}>
+          GitHub
+        </a>
+      </Row>
     </div>
   )
 }

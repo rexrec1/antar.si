@@ -54,7 +54,7 @@ export function LengthField({ value, label, hideLabel = false, id, min = 0, max 
         placeholder={formatLength(3.81, units)}
         aria-invalid={invalid}
         aria-describedby={`${fieldId}-hint`}
-        className={`w-full min-w-0 rounded-xl border bg-surface px-3 py-2 text-[13px] tabular-nums outline-none focus:border-brand ${invalid ? 'border-red-500' : 'border-line'}`}
+        className={`w-full min-w-0 rounded-xl border bg-surface px-3 py-2 pointer-coarse:min-h-11 text-[13px] tabular-nums outline-none focus:border-brand ${invalid ? 'border-red-500' : 'border-line'}`}
         onChange={(event) => {
           const text = event.target.value
           setDraft((previous) => ({ text, from: previous ? previous.from : value }))

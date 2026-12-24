@@ -1,7 +1,7 @@
 {
   "name": "homescape",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.8.0",
   "license": "GPL-3.0-or-later",
   "description": "Your Home Assistant home as a live, interactive 3D dollhouse in the browser",
   "keywords": [
@@ -14,13 +14,13 @@
     "floor-plan",
     "dashboard"
   ],
-  "homepage": "https://github.com/muratozturkdev/homescape#readme",
+  "homepage": "https://rexrec1.github.io/antar.si/",
   "bugs": {
-    "url": "https://github.com/muratozturkdev/homescape/issues"
+    "url": "https://github.com/rexrec1/antar.si/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/muratozturkdev/homescape.git"
+    "url": "git+https://github.com/rexrec1/antar.si.git"
   },
   "engines": {
     "node": ">=22.13"
@@ -31,10 +31,12 @@
     "build": "tsc -b && vite build",
     "build:app": "npm run build && node scripts/copy-app.mjs",
     "build:site": "tsc -b && vite build --mode site --outDir dist-site",
+    "build:pages": "npm run build:site && vite build && node scripts/pack-app.mjs",
     "dev:site": "vite --mode site",
     "lint": "oxlint",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
     "i18n:check": "node scripts/i18n-check.mjs",
+    "release:check": "node scripts/release-check.mjs",
     "preview": "vite preview",
     "shot": "node tools/shot.mjs",
     "check:cameras": "node tools/cameras-check.mjs",
@@ -44,9 +46,10 @@
     "check:apartment": "node tools/apartment-check.mjs",
     "check:home": "node tools/home-check.mjs",
     "perf": "node tools/perf-check.mjs",
-    "check": "node tools/controls-check.mjs && node tools/home-check.mjs && node tools/windows-check.mjs && node tools/apartment-check.mjs && node tools/world-check.mjs && node tools/interior-check.mjs && node tools/outdoor-check.mjs && node tools/pets-check.mjs && node tools/sound-check.mjs && node tools/demo-check.mjs && node tools/street-check.mjs && node tools/building-check.mjs && node tools/sync-check.mjs && node tools/data-safety-check.mjs && node tools/weather-check.mjs && node tools/dashboard-check.mjs && node tools/household-check.mjs && node tools/persons-check.mjs && node tools/cameras-check.mjs && node tools/tablet-check.mjs",
+    "check": "node tools/controls-check.mjs && node tools/home-check.mjs && node tools/windows-check.mjs && node tools/apartment-check.mjs && node tools/world-check.mjs && node tools/interior-check.mjs && node tools/outdoor-check.mjs && node tools/pets-check.mjs && node tools/sound-check.mjs && node tools/demo-check.mjs && node tools/street-check.mjs && node tools/building-check.mjs && node tools/house-check.mjs && node tools/sync-check.mjs && node tools/data-safety-check.mjs && node tools/weather-check.mjs && node tools/dashboard-check.mjs && node tools/helpers-check.mjs && node tools/household-check.mjs && node tools/persons-check.mjs && node tools/cameras-check.mjs && node tools/tablet-check.mjs && node tools/devices-check.mjs",
     "check:world": "node tools/world-check.mjs",
     "check:interior": "node tools/interior-check.mjs",
+    "check:house": "node tools/house-check.mjs",
     "check:outdoor": "node tools/outdoor-check.mjs",
     "check:pets": "node tools/pets-check.mjs",
     "check:sound": "node tools/sound-check.mjs",
@@ -57,11 +60,14 @@
     "check:data": "node tools/data-safety-check.mjs",
     "check:weather": "node tools/weather-check.mjs",
     "check:dashboard": "node tools/dashboard-check.mjs",
+    "check:helpers": "node tools/helpers-check.mjs",
     "check:household": "node tools/household-check.mjs",
     "check:tablet": "node tools/tablet-check.mjs",
+    "check:devices": "node tools/devices-check.mjs",
     "check:floor-plan": "node tools/floor-plan-check.mjs",
     "bench:floor-plan": "node tools/floor-plan-bench.mjs",
     "media": "node tools/readme-media.mjs",
+    "icon": "node tools/icon.mjs",
     "promo": "node tools/promo-video.mjs",
     "promo:x": "node tools/promo-x.mjs"
   },

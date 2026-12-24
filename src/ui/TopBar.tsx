@@ -26,7 +26,7 @@ const THEMES: { id: Theme; label: string; Icon: typeof Sun }[] = [
 ]
 
 /** Icon button of the header: no frame of its own, the pill around the group is the frame */
-export const ghost = 'size-10 shrink-0 touch-manipulation place-items-center rounded-full text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink'
+export const ghost = 'reach size-10 shrink-0 touch-manipulation place-items-center rounded-full text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink'
 
 /** State of the Home Assistant connection in a word and a color: the dot on the settings button, the row in the "More" menu */
 function useConnection() {
@@ -44,7 +44,7 @@ function useConnection() {
 function SettingsButton() {
   const { dot, text } = useConnection()
   return (
-    <button type="button" id="settings-open" onClick={() => useSettings.getState().show()} className={`${ghost} relative hidden lg:grid`} title={`${t('Settings')} · ${text}`} aria-label={t('Settings')}>
+    <button type="button" id="settings-open" onClick={() => useSettings.getState().show()} className={`${ghost} hidden lg:grid`} title={`${t('Settings')} · ${text}`} aria-label={t('Settings')}>
       <Settings size={18} />
       {dot && <span className={`absolute right-1.5 top-1.5 size-2 rounded-full ring-2 ring-surface ${dot}`} />}
     </button>
@@ -69,7 +69,7 @@ function ConnectButton({ onOpen }: { onOpen: () => void }) {
   )
 }
 
-/** Demo site (src/site.ts): instead of the connection, how to get Homescape and the source on GitHub */
+/** Demo site (src/site.ts): instead of the connection, how to install Moj dom 3D and the source on GitHub */
 function SiteLinks() {
   return (
     <div className="flex items-center gap-2">
@@ -78,10 +78,10 @@ function SiteLinks() {
         id="site-intro-open"
         onClick={openSiteIntro}
         className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-brand px-3 text-[12.5px] font-semibold text-on-brand hover:bg-brand-600"
-        title={t('About Homescape and how to install it')}
+        title={t('About Moj dom 3D and how to install it')}
       >
         <Download size={15} />
-        <span className="hidden 2xl:inline">{t('Get Homescape')}</span>
+        <span className="hidden xl:inline">{t('Install')}</span>
       </button>
       <a
         id="site-github"
@@ -123,7 +123,7 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
   const row = 'flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-[13px] text-ink hover:bg-surface-2'
   const fullscreen = useFullscreen()
   const labels = useView((s) => s.labels)
-  // The People panel lives in the tool column, which narrow screens do not have: here it opens as a sheet (ui/MapControls.tsx)
+  // The People panel and the room names live in the tool column, which narrow screens do not have: here the panel opens as a sheet (ui/MapControls.tsx)
   const floorPlan = useFloorPlanActive((s) => s.workspace !== null)
   return (
     <div ref={ref} className="relative lg:hidden">
@@ -182,7 +182,7 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
             <button
               type="button"
               id="people-open-mobile"
-              className={row}
+              className={`${row} wide:hidden`}
               onClick={() => {
                 setOpen(false)
                 // The sheet belongs to the scene view: leave the Dashboard and the walk first
@@ -196,7 +196,7 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
               {t('People and pets')}
             </button>
           )}
-          <button type="button" id="labels-toggle-mobile" className={row} aria-pressed={labels} onClick={() => useView.getState().setLabels(!labels)}>
+          <button type="button" id="labels-toggle-mobile" className={`${row} wide:hidden`} aria-pressed={labels} onClick={() => useView.getState().setLabels(!labels)}>
             <Tag size={16} className={labels ? 'text-brand' : 'text-ink-3'} />
             {labels ? t('Hide room names') : t('Show room names')}
           </button>
@@ -227,7 +227,7 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
                 }}
               >
                 <Download size={16} className="text-brand" />
-                {t('Get Homescape')}
+                {t('Get Moj dom 3D')}
               </button>
               <a href={REPO_URL} target="_blank" rel="noopener" className={row}>
                 <Code size={16} className="text-ink-3" />
@@ -298,7 +298,7 @@ export default function TopBar({ onConnect }: { onConnect: () => void }) {
     // so they fit; below 1024 px (portrait tablets too) sound, theme and settings move into the "More" menu
     <header className="pointer-events-none relative z-40 flex h-16 items-center gap-1.5 px-2 sm:gap-2.5 sm:px-4">
       <div className="glass pointer-events-auto flex h-12 items-center gap-0.5 rounded-full pl-1 pr-1">
-        <div className="hidden size-10 place-items-center rounded-full bg-ink text-surface sm:grid" title="Homescape">
+        <div className="hidden size-10 place-items-center rounded-full bg-ink text-surface sm:grid" title="Moj dom 3D">
           <House size={19} strokeWidth={2.3} />
         </div>
         <HomeSwitcher />
@@ -321,7 +321,7 @@ export default function TopBar({ onConnect }: { onConnect: () => void }) {
             aria-label={label}
             title={label}
             onClick={() => pick(id)}
-            className={`flex touch-manipulation items-center gap-2 rounded-full px-3 text-[13.5px] font-semibold transition-colors sm:px-4 ${tab === id ? 'bg-ink text-surface' : 'text-ink-2 hover:text-ink'}`}
+            className={`reach flex touch-manipulation items-center gap-2 rounded-full px-3 text-[13.5px] font-semibold transition-colors sm:px-4 ${tab === id ? 'bg-ink text-surface' : 'text-ink-2 hover:text-ink'}`}
           >
             <Icon size={17} />
             {/* Between phone and laptop widths only the active tab is labelled (longer languages fit the bar) */}
@@ -347,7 +347,7 @@ export default function TopBar({ onConnect }: { onConnect: () => void }) {
             useView.getState().setFps(on)
           }}
           aria-pressed={fps}
-          className={fps ? 'flex h-10 shrink-0 touch-manipulation items-center gap-1.5 whitespace-nowrap rounded-full bg-brand px-3 text-[13px] font-semibold text-on-brand' : `${ghost} grid`}
+          className={fps ? 'reach flex h-10 shrink-0 touch-manipulation items-center gap-1.5 whitespace-nowrap rounded-full bg-brand px-3 text-[13px] font-semibold text-on-brand' : `${ghost} grid`}
           title={fps ? t('Exit first-person walk (Esc)') : t('First-person walk: explore the home through the eyes of a person and control devices')}
         >
           <PersonStanding size={18} />

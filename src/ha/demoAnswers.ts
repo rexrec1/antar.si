@@ -1,10 +1,11 @@
 import { t } from '@/i18n'
 import { deviceClass, domainOf, friendlyName, num } from './derive'
+import { demoFolder, demoLibrary, demoPhoto } from './demoMedia'
 import type { Entities, HaMessage, HassEntity } from './types'
 
 /*
  * What the demo source answers when it is asked like a Home Assistant: the history of an entity, the weather forecast,
- * messages, a to-do list, a calendar. Nothing here was measured: it is worked out from the present state, the same on every
+ * messages, a to-do list, a calendar, something to play (demoMedia.ts). Nothing here was measured: it is worked out from the present state, the same on every
  * look, so the charts and cards can be tried before anything is connected. The charts say "Sample data" then.
  */
 
@@ -197,6 +198,9 @@ export const demoTodos = (): DemoTodo[] => [
   { uid: 'd', summary: t('Coffee'), status: 'completed' },
 ]
 
+/** The hour of today's call: in the evening, and still to come for whoever opens the page late */
+const CALL = Math.min(23, Math.max(18, new Date().getHours() + 2))
+
 /** Events of the next days */
 function eventsOf(start: number) {
   const at = (day: number, hour: number, minute = 0) => new Date(new Date(start).setHours(hour, minute, 0, 0) + day * DAY).toISOString()
@@ -205,7 +209,7 @@ function eventsOf(start: number) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   }
   return [
-    { start: at(0, 23, 15), end: at(0, 23, 45), summary: t('Call with grandma') },
+    { start: at(0, CALL), end: at(0, CALL, 30), summary: t('Call with grandma') },
     { start: at(1, 9, 30), end: at(1, 10, 15), summary: t('Dentist') },
     { start: at(1, 17, 0), end: at(1, 18, 30), summary: t('Football practice') },
     { start: date(2), end: date(3), summary: t('Paper collection') },
@@ -234,6 +238,13 @@ export function demoAnswer(msg: HaMessage, entities: Entities, todos: (id: strin
     const id = (msg.target as { entity_id?: string } | undefined)?.entity_id
     return { response: id ? { [id]: { events: eventsOf(Date.now()) } } : {} }
   }
+  if (msg.type === 'media_player/browse_media') return demoLibrary(msg.media_content_id as string | undefined)
+  if (msg.type === 'media_source/browse_media') return demoFolder(String(msg.media_content_id ?? ''))
+  if (msg.type === 'media_source/resolve_media') {
+    const url = demoPhoto(String(msg.media_content_id))
+    return url && { url, mime_type: 'image/svg+xml' }
+  }
+  if (msg.type === 'tts/engine/list') return { providers: Object.keys(entities).flatMap((id) => (id.startsWith('tts.') ? [{ engine_id: id, supported_languages: [String(msg.language)] }] : [])) }
   if (msg.type === 'conversation/process') return { conversation_id: null, response: { response_type: 'query_answer', speech: { plain: { speech: t('This is the sample home. Connect your Home Assistant and Assist answers here.') } } } }
   return undefined
 }

@@ -1,4 +1,4 @@
-import { domainOf, isActive } from './derive'
+import { domainOf, isActive, num } from './derive'
 import { useHa } from './store'
 import type { HassEntity } from './types'
 
@@ -29,6 +29,7 @@ const ACTIONABLE = [
   'input_button',
   'scene',
   'script',
+  'group',
 ]
 
 /** Domains that run once per press and have no on/off state. */
@@ -67,6 +68,8 @@ export function toggle(e: HassEntity) {
     case 'scene':
     case 'script':
       return call(d, 'turn_on', { entity_id })
+    case 'group':
+      return call('homeassistant', 'toggle', { entity_id })
     default:
       // light, switch, fan, humidifier, media_player, cover, input_boolean
       return call(d, 'toggle', { entity_id })
@@ -127,8 +130,21 @@ export const setWaterTemp = (e: HassEntity, temperature: number) => call('water_
 export const setWaterMode = (e: HassEntity, operation_mode: string) => call('water_heater', 'set_operation_mode', { entity_id: e.entity_id, operation_mode })
 export const setValvePosition = (e: HassEntity, p: number) => call('valve', 'set_valve_position', { entity_id: e.entity_id, position: Math.round(p) })
 export const coverCommand = (e: HassEntity, cmd: 'open_cover' | 'close_cover' | 'stop_cover') => call('cover', cmd, { entity_id: e.entity_id })
+/** Several blinds, windows or doors in one command */
+export const moveCovers = (ids: string[], cmd: 'open_cover' | 'close_cover' | 'stop_cover') => call('cover', cmd, { entity_id: ids })
 export const mediaCommand = (e: HassEntity, cmd: 'media_next_track' | 'media_previous_track' | 'volume_mute') =>
   call('media_player', cmd, cmd === 'volume_mute' ? { entity_id: e.entity_id, is_volume_muted: !e.attributes.is_volume_muted } : { entity_id: e.entity_id })
+/** Plays something from its library (ha/media.ts) */
+export const playMedia = (e: HassEntity, what: { id: string; type: string }) => call('media_player', 'play_media', { entity_id: e.entity_id, media_content_id: what.id, media_content_type: what.type })
+/** Several speakers play the same: another one joins the player, or leaves the group again */
+export const joinPlayer = (e: HassEntity, other: string) => call('media_player', 'join', { entity_id: e.entity_id, group_members: [other] })
+export const unjoinPlayer = (id: string) => call('media_player', 'unjoin', { entity_id: id })
+/** Switches a player off; one that cannot be switched off stops, or at least pauses */
+export function playerOff(e: HassEntity) {
+  const features = num(e.attributes.supported_features)
+  const can = (bit: number) => features == null || (features & bit) !== 0
+  return call('media_player', can(256) ? 'turn_off' : can(4096) ? 'media_stop' : 'media_pause', { entity_id: e.entity_id })
+}
 export const selectSource = (e: HassEntity, source: string) => call('media_player', 'select_source', { entity_id: e.entity_id, source })
 export const vacuumCommand = (e: HassEntity, cmd: 'start' | 'pause' | 'return_to_base' | 'locate') => call('vacuum', cmd, { entity_id: e.entity_id })
 /** Cleans these areas only (Home Assistant 2026.3 or newer; ha/cleaning.ts tells which ones the robot knows) */
@@ -138,4 +154,25 @@ export const setVacuumSpeed = (e: HassEntity, fan_speed: string) => call('vacuum
 export const lockCommand = (e: HassEntity, cmd: 'lock' | 'unlock' | 'open', code?: string) => call('lock', cmd, { entity_id: e.entity_id, ...(code ? { code } : {}) })
 export const mowerCommand = (e: HassEntity, cmd: 'start_mowing' | 'pause' | 'dock') => call('lawn_mower', cmd, { entity_id: e.entity_id })
 export const setNumber = (e: HassEntity, value: number) => call(e.entity_id.split('.')[0], 'set_value', { entity_id: e.entity_id, value })
+export const setText = (e: HassEntity, value: string) => call(domainOf(e.entity_id), 'set_value', { entity_id: e.entity_id, value })
+export const countBy = (e: HassEntity, up: boolean) => call('counter', up ? 'increment' : 'decrement', { entity_id: e.entity_id })
+export const resetCounter = (e: HassEntity) => call('counter', 'reset', { entity_id: e.entity_id })
+/** Runs the actions of an automation now, whatever its conditions say (as "Run" in Home Assistant does) */
+export const runAutomation = (e: HassEntity) => call('automation', 'trigger', { entity_id: e.entity_id })
+/** Day ("2026-12-24") and time ("07:30") of a helper or a setting of a device; what is not given stays as it is */
+export function setMoment(e: HassEntity, { date, time }: { date?: string; time?: string }) {
+  const entity_id = e.entity_id
+  const clock = time && (time.length === 5 ? `${time}:00` : time)
+  switch (domainOf(entity_id)) {
+    case 'date':
+      return call('date', 'set_value', { entity_id, date })
+    case 'time':
+      return call('time', 'set_value', { entity_id, time: clock })
+    case 'datetime':
+      // With the time zone of this device: Home Assistant may live in another one
+      return call('datetime', 'set_value', { entity_id, datetime: new Date(`${date}T${clock}`).toISOString() })
+    default:
+      return call('input_datetime', 'set_datetime', { entity_id, ...(date ? { date } : {}), ...(clock ? { time: clock } : {}) })
+  }
+}
 export const selectOption = (e: HassEntity, option: string) => call(e.entity_id.split('.')[0], 'select_option', { entity_id: e.entity_id, option })

@@ -1,6 +1,6 @@
 {
-  "name": "Homescape",
-  "short_name": "Homescape",
+  "name": "Moj dom 3D",
+  "short_name": "Moj dom 3D",
   "description": "View and control your Home Assistant home in 3D",
   "lang": "en",
   "start_url": "./",

@@ -49,12 +49,12 @@ function useDismiss(open: boolean, close: () => void) {
 }
 
 // Below 1280 px the top bar is full: long home and floor names are cut with an ellipsis
-const trigger = 'flex h-10 max-w-[124px] xl:max-w-[190px] touch-manipulation items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold text-ink hover:bg-surface-2 sm:px-3'
-const menu = 'pop-in glass absolute left-0 top-[calc(100%+8px)] z-50 grid w-[290px] gap-1 rounded-2xl p-2'
-const row = (on: boolean) => `group flex min-h-10 items-center gap-2 rounded-xl px-2.5 text-left text-[13px] ${on ? 'bg-brand-50 font-semibold text-brand' : 'text-ink hover:bg-surface-2'}`
-const iconBtn = 'grid size-7 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface hover:text-ink'
+const trigger = 'reach flex h-10 max-w-[124px] xl:max-w-[190px] touch-manipulation items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold text-ink hover:bg-surface-2 sm:px-3'
+const menu = 'pop-in glass absolute left-0 top-[calc(100%+8px)] z-50 grid max-h-[calc(100dvh-90px)] w-[290px] auto-rows-max gap-1 overflow-y-auto overscroll-contain rounded-2xl p-2'
+const row = (on: boolean) => `group flex min-h-11 items-center gap-2 rounded-xl px-2.5 text-left text-[13px] ${on ? 'bg-brand-50 font-semibold text-brand' : 'text-ink hover:bg-surface-2'}`
+const iconBtn = 'grid size-7 shrink-0 pointer-coarse:size-11 place-items-center rounded-lg text-ink-3 hover:bg-surface hover:text-ink'
 /** Button waiting for confirmation (deletes on the second click): red. A separate class because the hover colors of iconBtn overrode the red and left a white icon on white. */
-const confirmBtn = 'grid size-7 shrink-0 place-items-center rounded-lg bg-miss text-white'
+const confirmBtn = 'grid size-7 shrink-0 pointer-coarse:size-11 place-items-center rounded-lg bg-miss text-on-tint'
 
 /** Inline name editing: Enter saves, Esc cancels. */
 function NameInput({ initial, onDone }: { initial: string; onDone: (name: string | null) => void }) {
@@ -70,7 +70,7 @@ function NameInput({ initial, onDone }: { initial: string; onDone: (name: string
         if (e.key === 'Escape') onDone(null)
       }}
       onBlur={() => onDone(v)}
-      className="min-h-9 min-w-0 flex-1 rounded-lg border border-brand bg-surface px-2 text-[13px] outline-none"
+      className="min-h-11 min-w-0 flex-1 rounded-lg border border-brand bg-surface px-2 text-[13px] outline-none"
     />
   )
 }
@@ -119,7 +119,7 @@ export function HomeSwitcher() {
                 <button
                   type="button"
                   data-home={h.name}
-                  className="flex min-h-10 min-w-0 flex-1 items-center gap-2"
+                  className="flex min-h-11 min-w-0 flex-1 items-center gap-2"
                   onClick={() => {
                     setOpen(false)
                     if (h.id === homeId) return
@@ -232,7 +232,7 @@ function ExampleHomes({ resetAsk, setResetAsk, close }: { resetAsk: boolean; set
     <>
       <p className="px-2 pb-1 pt-2 text-[12px] font-semibold text-ink-3">{t('Example homes')}</p>
       <div className={row(false)}>
-        <button type="button" id="home-demo-american" className="flex min-h-10 min-w-0 flex-1 items-center gap-2" onClick={() => open(false)} title={t('Example home that uses every item: for testing and trying things out')}>
+        <button type="button" id="home-demo-american" className="flex min-h-11 min-w-0 flex-1 items-center gap-2" onClick={() => open(false)} title={t('Example home that uses every item: for testing and trying things out')}>
           <Sparkles size={15} className="shrink-0 text-brand" />
           <span className="truncate">{AMERICAN_NAME}</span>
         </button>
@@ -315,7 +315,7 @@ export function FloorSwitcher() {
                 <button
                   type="button"
                   data-level={levelName(l)}
-                  className="flex min-h-10 min-w-0 flex-1 items-center gap-2"
+                  className="flex min-h-11 min-w-0 flex-1 items-center gap-2"
                   onClick={() => {
                     L().setLevel(l.id)
                     setOpen(false)
@@ -356,11 +356,11 @@ export function FloorSwitcher() {
             <Plus size={15} className="text-brand" />
             {t('Add a basement')}
           </button>
-          <label className="flex min-h-9 items-center gap-2 px-2.5 text-[12.5px] text-ink-2">
+          <label className="flex min-h-11 items-center gap-2 px-2.5 text-[12.5px] text-ink-2">
             <input type="checkbox" checked={copy} onChange={(e) => setCopy(e.target.checked)} />
             {t("Copy this floor's rooms to the new floor")}
           </label>
-          <label className="flex min-h-9 items-center gap-2 px-2.5 text-[12.5px] text-ink-2">
+          <label className="flex min-h-11 items-center gap-2 px-2.5 text-[12.5px] text-ink-2">
             <input type="checkbox" checked={lower} onChange={(e) => useView.getState().setLowerFloors(e.target.checked)} />
             {t('Show lower floors below')}
           </label>
@@ -377,7 +377,7 @@ export function FloorSwitcher() {
                     role="radio"
                     aria-checked={roof === m}
                     onClick={() => useView.getState().setRoof(m)}
-                    className={`min-h-8 flex-1 rounded-lg text-[12px] font-semibold ${roof === m ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
+                    className={`min-h-9 flex-1 rounded-lg pointer-coarse:min-h-11 text-[12px] font-semibold ${roof === m ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
                   >
                     {label}
                   </button>
@@ -394,7 +394,7 @@ export function FloorSwitcher() {
                     role="radio"
                     aria-checked={roofStyle === m}
                     onClick={() => useLayout.getState().setLook({ roof: m })}
-                    className={`min-h-8 flex-1 rounded-lg text-[12px] font-semibold ${roofStyle === m ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
+                    className={`min-h-9 flex-1 rounded-lg pointer-coarse:min-h-11 text-[12px] font-semibold ${roofStyle === m ? 'bg-brand text-on-brand' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
                   >
                     {t(label)}
                   </button>

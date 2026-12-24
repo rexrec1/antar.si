@@ -10,7 +10,9 @@ import {
 } from 'home-assistant-js-websocket'
 import { t } from '@/i18n'
 import { hostConnection, servedByHomeAssistant } from './embed'
-import type { Entities, HaArea, HaRegistry, HaSource } from './types'
+import { toRegistry, type RegDevice, type RegEntity } from './registry'
+import { subscribeTo } from './subscription'
+import type { Entities, HaArea, HaFloor, HaRegistry, HaSource } from './types'
 
 /*
  * Live source: the Home Assistant WebSocket API.
@@ -60,29 +62,28 @@ export function isAuthCallback() {
   return new URLSearchParams(location.search).has('auth_callback')
 }
 
-interface RegEntity {
-  entity_id: string
-  area_id: string | null
-  device_id: string | null
-  hidden_by: string | null
-  disabled_by: string | null
-  entity_category: string | null
-  options?: { vacuum?: { area_mapping?: Record<string, string[]> | null } } | null
-}
-
-/** Areas a robot vacuum can clean on their own (at least one room of its map belongs to them) */
-function mappedAreas(e: RegEntity): string[] {
-  const map = e.options?.vacuum?.area_mapping
-  return map ? Object.keys(map).filter((area) => map[area]?.length) : []
+/** Without a session this goes to Home Assistant's login page, which comes back with a code in the address */
+async function signIn(hassUrl: string) {
+  const ask = () => getAuth({ hassUrl, saveTokens, loadTokens })
+  if (!isAuthCallback()) return ask()
+  const dropCode = () => history.replaceState(null, '', location.pathname)
+  try {
+    const auth = await ask()
+    dropCode()
+    return auth
+  } catch (err) {
+    // Not reached: the next try needs the code
+    if (err !== ERR_INVALID_AUTH) throw err
+    // A code works once: a page opened again with its old address (a restored tab) goes on with the session saved then
+    dropCode()
+    if (!hasSavedTokens()) throw err
+    return ask()
+  }
 }
 
 export async function connectLive(opts: { hassUrl: string; token?: string }): Promise<HaSource> {
   const hassUrl = opts.hassUrl.replace(/\/$/, '')
-  const auth = opts.token
-    ? createLongLivedTokenAuth(hassUrl, opts.token)
-    : await getAuth({ hassUrl, saveTokens, loadTokens }) // without a session, redirects to Home Assistant's login page
-
-  if (isAuthCallback()) history.replaceState(null, '', location.pathname)
+  const auth = opts.token ? createLongLivedTokenAuth(hassUrl, opts.token) : await signIn(hassUrl)
 
   let conn
   try {
@@ -105,7 +106,7 @@ const hostLabel = (hassUrl: string) => {
 
 /**
  * Inside the Home Assistant frontend (app panel or Webpage dashboard, ha/embed.ts): uses the frontend's own connection,
- * so there is no sign-in. Returns null when Homescape is not shown inside Home Assistant.
+ * so there is no sign-in. Returns null when Moj dom 3D is not shown inside Home Assistant.
  */
 export async function connectEmbedded(): Promise<HaSource | null> {
   const host = hostConnection()
@@ -129,21 +130,14 @@ function sourceFromConnection(conn: Connection, label: string, owned: boolean, h
       await callService(conn, domain, service, data)
     },
     async registry(): Promise<HaRegistry> {
-      const [areas, ents, devices] = await Promise.all([
+      const [areas, entities, devices, floors] = await Promise.all([
         conn.sendMessagePromise<HaArea[]>({ type: 'config/area_registry/list' }),
         conn.sendMessagePromise<RegEntity[]>({ type: 'config/entity_registry/list' }),
-        conn.sendMessagePromise<{ id: string; area_id: string | null; manufacturer?: string | null; model?: string | null }[]>({ type: 'config/device_registry/list' }),
+        conn.sendMessagePromise<RegDevice[]>({ type: 'config/device_registry/list' }),
+        // Home Assistant has floors since 2024.4
+        conn.sendMessagePromise<HaFloor[]>({ type: 'config/floor_registry/list' }).catch(() => []),
       ])
-      const deviceArea = new Map(devices.map((d) => [d.id, d.area_id]))
-      const deviceModel = new Map(devices.filter((d) => d.model).map((d) => [d.id, [d.manufacturer, d.model].filter(Boolean).join(' ')]))
-      return {
-        areas: areas.map(({ area_id, name, icon }) => ({ area_id, name, icon })),
-        entityArea: Object.fromEntries(ents.map((e) => [e.entity_id, e.area_id ?? (e.device_id ? deviceArea.get(e.device_id) ?? null : null)])),
-        skip: ents.filter((e) => e.hidden_by || e.disabled_by || e.entity_category).map((e) => e.entity_id),
-        entityModel: Object.fromEntries(ents.flatMap((e) => (e.device_id && deviceModel.has(e.device_id) ? [[e.entity_id, deviceModel.get(e.device_id)!]] : []))),
-        entityDevice: Object.fromEntries(ents.flatMap((e) => (e.device_id ? [[e.entity_id, e.device_id]] : []))),
-        cleanAreas: Object.fromEntries(ents.flatMap((e) => (mappedAreas(e).length ? [[e.entity_id, mappedAreas(e)]] : []))),
-      }
+      return toRegistry({ areas, entities, devices, floors })
     },
     async lengthUnit() {
       const config = await conn.sendMessagePromise<{ unit_system?: { length?: string } } | null>({ type: 'get_config' })
@@ -157,10 +151,7 @@ function sourceFromConnection(conn: Connection, label: string, owned: boolean, h
       }
     },
     message: (msg) => conn.sendMessagePromise(msg),
-    async listen(msg, cb, once = false) {
-      const off = await conn.subscribeMessage(cb, msg, { resubscribe: !once })
-      return () => void off().catch(() => {})
-    },
+    listen: (msg, cb, once) => subscribeTo(conn, msg, cb, once),
     onStatus(cb) {
       const lost = () => cb('lost')
       const ready = () => cb('ready')
@@ -192,8 +183,7 @@ function sourceFromConnection(conn: Connection, label: string, owned: boolean, h
       },
       async subscribe(key, cb) {
         try {
-          const off = await conn.subscribeMessage<{ value?: unknown } | null>((m) => cb(m?.value ?? null), { type: 'frontend/subscribe_user_data', key })
-          return () => void off().catch(() => {})
+          return await subscribeTo<{ value?: unknown } | null>(conn, { type: 'frontend/subscribe_user_data', key }, (m) => cb(m?.value ?? null))
         } catch {
           return null
         }

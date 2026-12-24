@@ -8,6 +8,7 @@ import { formatNumber } from '@/i18n'
 import { WALL_H } from '@/model/geometry'
 import { assistRing, clockHands, clockText, distanceM, parkingBar, phoneState } from '@/model/household'
 import { markShadows } from '../frame'
+import { KEPT } from '../graphicsLoss'
 import { useRecent } from './common'
 import { Airflow, Glow, Mist, MusicNotes, Ripple, Spin, useAmbient, useLitMaterial, useWaterClock } from './effects'
 import { Fire } from './fire'
@@ -94,7 +95,7 @@ function textTexture(key: string, w: number, h: number, draw: (g: CanvasRenderin
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
-  draw(c.getContext('2d')!)
+  draw(c.getContext('2d', KEPT)!)
   t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
   t.anisotropy = 4
@@ -191,12 +192,13 @@ function useBlink(active: boolean, hz = 1.5) {
 
 /**
  * Plug-in night light (in an outlet, 30 cm up): a small dome that glows warm when on, brighter while a bound motion or
- * occupancy sensor sees someone (or when the sensor itself is the main entity).
+ * occupancy sensor sees someone. Without a light or a relay among its entities it goes on and off with that sensor.
  */
 export function NightLight({ v }: P) {
-  const motion = v.related.some((e) => domainOf(e.entity_id) === 'binary_sensor' && ['motion', 'occupancy', 'presence'].includes(deviceClass(e)) && isActive(e))
-  const lit = v.on || motion
-  const k = lit ? (motion || v.domain === 'binary_sensor' ? 1 : 0.55) : 0
+  const all = [v.main, ...v.related].filter((e) => e != null)
+  const motion = all.some((e) => domainOf(e.entity_id) === 'binary_sensor' && ['motion', 'occupancy', 'presence'].includes(deviceClass(e)) && isActive(e))
+  const lit = v.on || (motion && !all.some((e) => ['light', 'switch'].includes(domainOf(e.entity_id))))
+  const k = lit ? (motion ? 1 : 0.2 + 0.4 * v.level) : 0
   const lens = useLitMaterial('#f1ede4', lit, v.color, Math.max(k, 0.3), 2.2)
   const Y = 0.3
   return (
@@ -273,7 +275,7 @@ export function LightPanels({ v }: P) {
       {HEX_TILES.map(([x, y], i) => (
         <mesh key={i} position={[x, Y + y, -0.012]} rotation={[Math.PI / 2, 0, 0]} geometry={hexTile()} material={v.on ? glowing(tiles[i], true, k) : mat('#eceef4')} castShadow />
       ))}
-      {v.on && <Glow position={[0, Y, 0.1]} color={v.color} opacity={v.night ? 0.7 : 0.3} size={1.4} />}
+      {v.on && <Glow position={[0, Y, 0.1]} color={v.color} opacity={v.night ? 0.4 : 0.15} size={1.2} />}
     </group>
   )
 }
@@ -324,8 +326,8 @@ export function NeonSign({ v }: P) {
   return (
     <group position={[0, Y, -0.012]}>
       <Box size={[0.6, 0.46, 0.008]} position={[0, 0, -0.008]} material={clear('#ffffff', 0.16, 0.2)} shadow={false} />
-      <mesh geometry={neonTube(kind)} material={v.on ? glowing(color, true, 2.4) : mat('#dcdde6', { roughness: 0.3 })} />
-      {v.on && <Glow position={[0, 0, 0.06]} color={color} opacity={v.night ? 0.95 : 0.45} size={1.1} />}
+      <mesh geometry={neonTube(kind)} material={v.on ? glowing(color, true, 0.9 + 1.5 * Math.min(1.4, v.level)) : mat('#dcdde6', { roughness: 0.3 })} />
+      {v.on && <Glow position={[0, 0, 0.06]} color={color} opacity={(v.night ? 0.5 : 0.25) * (0.3 + 0.7 * Math.min(1.4, v.level))} size={0.95} />}
     </group>
   )
 }
@@ -1557,7 +1559,7 @@ export function Candles({ v }: P) {
           </mesh>
         ))}
       </group>
-      {on && <Glow position={[0, 0.18, 0]} color="#ffb35a" opacity={v.night ? 0.8 : 0.35} size={0.6} />}
+      {on && <Glow position={[0, 0.18, 0]} color="#ffb35a" opacity={(v.night ? 0.8 : 0.35) * (0.4 + 0.6 * Math.min(1.2, v.level))} size={0.6} />}
     </group>
   )
 }
@@ -1939,7 +1941,7 @@ export function Greenhouse({ v }: P) {
       <Box size={[1.9, 0.62, 0.42]} position={[0, 0.37, 0.6]} color={C.oak} radius={0.006} />
       <Box size={[1.82, 0.02, 0.34]} position={[0, 0.685, 0.6]} color="#4b3a2f" shadow={false} />
       <GreenhouseCrops />
-      {grow && <Glow position={[0, 1.2, 0]} color="#c77dff" opacity={v.night ? 0.7 : 0.35} size={2.6} />}
+      {grow && <Glow position={[0, 1.2, 0]} color="#c77dff" opacity={v.night ? 0.45 : 0.16} size={1.8} />}
     </group>
   )
 }
@@ -1993,7 +1995,7 @@ export function PatioHeater({ v }: P) {
       <Cyl r={0.03} h={1.5} position={[0, 1.3, 0]} material={steel} segments={12} />
       <Cyl r={0.06} h={0.3} position={[0, 2.0, 0]} material={glowing('#ff7a3d', on, 2.2)} segments={16} />
       <Cyl r={0.4} rTop={0.06} h={0.18} position={[0, 2.25, 0]} material={steel} segments={28} />
-      {on && <Glow position={[0, 1.95, 0]} color="#ff8a3d" opacity={v.night ? 0.9 : 0.4} size={1.6} />}
+      {on && <Glow position={[0, 1.95, 0]} color="#ff8a3d" opacity={v.night ? 0.4 : 0.2} size={0.75} />}
     </group>
   )
 }

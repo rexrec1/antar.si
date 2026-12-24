@@ -1,5 +1,6 @@
+import { toRegistry, type RegLists } from '@/ha/registry'
 import { useHa } from '@/ha/store'
-import type { Entities, HaArea, HaMessage, HaSource, HassEntity } from '@/ha/types'
+import type { Entities, HaArea, HaFloor, HaMessage, HaSource, HassEntity } from '@/ha/types'
 
 /*
  * Test hook (window.__homescape.fakeLive): a source that imitates a live HA connection. It connects to no real home; it
@@ -34,13 +35,23 @@ export const fakeHome = {
   entities: {} as Entities,
   devices: {} as Record<string, string>,
   areas: {} as Record<string, string>,
+  /** Its floors; an area says which one it is on (floor_id) */
+  floors: [] as HaFloor[],
   models: {} as Record<string, string>,
+  /** Where the texts of an entity's states are: "integration.translation_key" */
+  words: {} as Record<string, string>,
+  /** Entities somebody hid in Home Assistant, and settings of devices */
+  skip: [] as string[],
   /** Areas a robot vacuum knows, by its entity */
   cleanAreas: {} as Record<string, string[]>,
+  /** Home Assistant's own lists of areas, devices and entities: read like those of a real connection (ha/registry.ts) in place of the above */
+  lists: null as RegLists | null,
   /** Stream kinds its cameras offer, as Home Assistant reports them; webrtc: whether the offered WebRTC stream works */
   camera: { types: ['web_rtc'] as string[], webrtc: true },
   /** Answers to other commands (a value, or a function of the command); a missing one fails like an unknown command */
   answers: {} as Record<string, unknown>,
+  /** Services it refuses ("tts.speak") and the reason it gives */
+  refuses: {} as Record<string, string>,
   /** Commands received, newest last */
   messages: [] as HaMessage[],
 }
@@ -141,9 +152,12 @@ export async function fakeLive(areas: HaArea[] = []) {
     },
     async callService(domain, service, data) {
       fakeCalls.push({ domain, service, data })
+      const reason = fakeHome.refuses[`${domain}.${service}`]
+      if (reason) throw { code: 'home_assistant_error', message: reason }
     },
     async registry() {
-      return { areas, entityArea: { ...fakeHome.areas }, skip: [], entityDevice: { ...fakeHome.devices }, entityModel: { ...fakeHome.models }, cleanAreas: { ...fakeHome.cleanAreas } }
+      if (fakeHome.lists) return toRegistry(fakeHome.lists)
+      return { areas, floors: fakeHome.floors, entityArea: { ...fakeHome.areas }, skip: [...fakeHome.skip], entityDevice: { ...fakeHome.devices }, entityModel: { ...fakeHome.models }, entityWords: { ...fakeHome.words }, cleanAreas: { ...fakeHome.cleanAreas } }
     },
     async lengthUnit() {
       return 'km'

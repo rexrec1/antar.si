@@ -1,3 +1,4 @@
+import { ofDomain } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import { useRinging } from '@/ha/timers'
 import { floorPlanWorkspaceActive } from '@/model/floorPlanActive'
@@ -100,7 +101,7 @@ export function startIdle() {
     if (s.entities === p.entities || !useSaver.getState().on) return
     const { wakeOn } = useTablet.getState()
     if (wakeOn && s.entities[wakeOn]?.state === 'on' && p.entities[wakeOn]?.state !== 'on') return wake()
-    for (const id in s.entities) if (id.startsWith('alarm_control_panel.') && s.entities[id].state === 'triggered' && p.entities[id]?.state !== 'triggered') return wake()
+    if (ofDomain(s.entities, 'alarm_control_panel').some((e) => e.state === 'triggered' && p.entities[e.entity_id]?.state !== 'triggered')) wake()
   })
   // Someone rings: the picture of the door opens by itself (ui/doorbell.ts)
   const offCamera = useCameras.subscribe((s, p) => {

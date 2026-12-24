@@ -10,32 +10,37 @@ import { isSimulated, useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { toggle } from '@/ha/actions'
 import { t } from '@/i18n'
-import { isBound } from '@/model/bindings'
+import { isBound, itemLightIds } from '@/model/bindings'
 import { cameraIdOf, opensCamera } from '@/model/cameras'
 import { localDomain, toggleLocal } from '@/model/localDevices'
 import { CATALOG, isLightKind, sizeOf, SOLAR_LIGHT } from '@/model/catalog'
-import { backOnWall, doorSides, HALF_WALL_H, isAperture, isOutdoor, openingOnHalfWall, snap, wallSnap } from '@/model/geometry'
+import { backOnWall, doorSides, HALF_WALL_H, isAperture, isOutdoor, openingOnHalfWall, roomAt, snap, WALL_H, wallSnap } from '@/model/geometry'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
-import { APPLIANCE_STACK, checkItem, FREE_SNAP, FREESTANDING, isWallMounted, snapsToWall, STACKABLE, surfaceAt, wallTop } from '@/model/rules'
+import { APPLIANCE_STACK, checkItem, FREE_SNAP, FREESTANDING, isWallMounted, snapsToWall, STACKABLE, surfaceAt, wallSpan, wallTop } from '@/model/rules'
 import { stairsWallRuns } from '@/model/stairs'
 import { counterSink } from '@/model/counter'
 import { carryPatches, containerOf, contentsOf, DRAWER_SLIDE, interiorOf, OPENS, shelfAt, toLocal } from '@/model/containers'
 import type { Item } from '@/model/types'
-import { cameraApi, cameraKey, clickSlop, DRAG_PX, isTouchPointer, pointerKind } from './camera'
+import { cameraApi, cameraKey, clickSlop, DRAG_PX, isTouchPointer, pointerKind, useView } from './camera'
 import { DEFAULT_Y, KIT } from './kit/registry'
+import { enterRoom, houseClosed, pointAtHouse } from './enterRoom'
 import { useFps } from './fps'
+import { useMachines } from '@/ui/machines'
 import { useCameras } from '@/ui/cameraState'
 import { pointAt, quickTarget, useQuick } from '@/ui/quickState'
 import { quickObjects } from './hoverTargets'
 import { ItemSelection } from './Selection'
 import { OFF_VISUAL, type Visual } from './kit/visual'
+import { useWallHeight } from './kit/wallHeight'
 import { binsDebug, useBinOpen, useBins } from './bins'
 
 const UP = new THREE.Vector3(0, 1, 0)
 const plane = new THREE.Plane(UP, 0)
 /** Cabinets whose drawer slides out when opened (the others swing a door) */
 const DRAWER_KINDS: Item['kind'][] = ['dresser', 'drawerUnit', 'nightstand']
+/** Decoration on a wall: it goes with its wall when that is cut away, instead of hanging in the air with its back to the camera */
+const HUNG: Item['kind'][] = ['painting', 'mirror', 'whiteboard', 'pegboard', 'toolWall', 'wallClock']
 const hit = new THREE.Vector3()
 
 interface Props {
@@ -68,6 +73,25 @@ export const ItemNode = memo(ItemNodeImpl, (a, b) => {
   return a.related.length === b.related.length && a.related.every((e, i) => e === b.related[i])
 })
 
+/** Shows what hangs on a wall as long as the wall reaches its middle */
+function OnWall({ wall, interior, middle, always, children }: { wall: React.RefObject<THREE.Group | null>; interior: boolean; middle: number; always: boolean; children: React.ReactNode }) {
+  const group = useRef<THREE.Group>(null)
+  const height = useRef(WALL_H)
+  const show = () => {
+    if (group.current) group.current.visible = always || height.current > middle
+  }
+  useEffect(show)
+  useWallHeight(wall, interior, WALL_H, (h) => {
+    height.current = h
+    show()
+  })
+  return (
+    <group ref={group} name="on-wall">
+      {children}
+    </group>
+  )
+}
+
 function ItemNodeImpl({ item, entity, related, night, levelId, still = false, drop = 0 }: Props) {
   const Comp = KIT[item.kind]
   // The item's floor (the active floor when not given)
@@ -83,9 +107,11 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   // When an outdoor area (garden, porch) is behind it, it is in an exterior wall (same as geometry.ts > wallRuns and
   // roomLights): when facing the camera it is cut with its wall, otherwise a garden-facing window or door would stay full
   // height above the cut wall.
+  const hung = HUNG.includes(item.kind)
   const interior = useLayout((s) => {
-    if (!isAperture(item.kind)) return false
-    const back = doorSides(item, lvOf(s)?.rooms ?? []).back
+    if (!isAperture(item.kind) && !hung) return false
+    const rooms = lvOf(s)?.rooms ?? []
+    const back = hung ? roomAt(rooms, item.x - Math.sin(item.rot) * 0.4, item.z - Math.cos(item.rot) * 0.4) : doorSides(item, rooms).back
     return Boolean(back && !isOutdoor(back))
   })
   // A kitchen cabinet or appliance standing away from a wall (an island): the counter draws no wall cabinets then
@@ -98,6 +124,10 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   const opensKind = OPENS(item.kind)
   const live = opensCamera(item)
   const interactive = !still && (edit || isBound(item) || opensKind || live || localDomain(item) !== null)
+  // On the closed house the cameras of the other floors can be pressed too (elsewhere a press there opens the room)
+  const outside = useView((s) => Boolean(still && live && s.closed && !s.fps))
+  // An unbound window or door of the closed house is part of its wall
+  const shell = !still && !interactive && isAperture(item.kind)
   // In first person walk mode the item under the crosshair is highlighted
   const aimed = useFps((s) => s.aim?.itemId === item.id)
   const hingeRight = item.hinge === 'right'
@@ -107,6 +137,8 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   const { len, drawers, top, body, fedAt, shape, variant, cover, len2, led, ledEntity, intensity, mount, beam, sink, dishwasher, walls, tilt, powerSource } = item
   // Built-in sink of the kitchen counter (model/counter.ts): in the middle unless there is a separate sink next to it
   const sinkAt = useLayout((s) => (item.kind === 'kitchenCounter' ? (counterSink(lvOf(s)?.items ?? [], item) ?? undefined) : undefined))
+  // Waits to be emptied: its lights turn green
+  const done = useMachines((s) => s.done[item.id] != null)
   // A doorless opening in a half wall is as high as the wall
   const halfOpening = useLayout((s) => item.kind === 'door' && item.variant === 'opening' && openingOnHalfWall(item, lvOf(s)?.rooms ?? []))
   const openingHeight = halfOpening ? HALF_WALL_H : len2
@@ -174,22 +206,26 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
     state.invalidate()
   })
 
+  // A lamp that stands for its camera or its motion sensor is on with the light or the relay beside it
+  const lampId = isLightKind(item.kind) ? itemLightIds(item)[0] : undefined
   const v: Visual = useMemo(() => {
-    const opening = { main: entity, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, at: { x: item.x, z: item.z, rot: item.rot, y: item.y, level: levelId } }
+    const opening = { main: entity, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, done, at: { x: item.x, z: item.z, rot: item.rot, y: item.y, level: levelId } }
     if (!entity) {
       // An unbound solar garden light turns on by itself at night (roomLights.ts lights the garden)
       const solar = item.kind === 'gardenLight' && opts.powerSource === 'solar' && !item.entityId && night
       const glow = solar ? { on: true, level: intensity ?? 1, color: SOLAR_LIGHT } : {}
       return { ...OFF_VISUAL, bound: Boolean(item.entityId), night, unavailable: Boolean(item.entityId), ...opening, ...glow, open: open ? 1 : 0, openParts }
     }
-    const on = isActive(entity)
+    const lamp = related.find((e) => e.entity_id === lampId) ?? entity
+    // A camera that films is no light
+    const on = isActive(lamp) && !(isLightKind(item.kind) && domainOf(lamp.entity_id) === 'camera')
     return {
       ...opening,
       bound: true,
       on,
       // The light intensity factor (Item.intensity) is applied to the shown level: bulbs, strips and glows shine with it.
-      level: (isLightKind(item.kind) ? lightLevel(entity) : on ? 1 : 0) * (intensity ?? 1),
-      color: lightColor(entity),
+      level: (!on ? 0 : isLightKind(item.kind) ? lightLevel(lamp) : 1) * (intensity ?? 1),
+      color: lightColor(lamp),
       unavailable: isUnavailable(entity),
       state: entity.state,
       attrs: entity.attributes,
@@ -198,7 +234,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
       open: open ? 1 : 0,
       openParts,
     }
-  }, [entity, item.entityId, item.kind, item.x, item.z, item.rot, item.y, levelId, night, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, intensity, open, openParts])
+  }, [entity, lampId, item.entityId, item.kind, item.x, item.z, item.rot, item.y, levelId, night, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, done, intensity, open, openParts])
 
   const y = item.y ?? DEFAULT_Y[item.kind] ?? 0
   // The model is not re-rendered unless its look changes (selection, hover and floor change only update this node)
@@ -281,6 +317,20 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
     usePlacement.getState().setMoving(null)
   }
 
+  const showLive = (e: ThreeEvent<MouseEvent>) => {
+    useQuick.getState().hide()
+    useCameras.getState().show(cameraIdOf(item) ?? item.id, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })
+  }
+  const watch = (e: ThreeEvent<MouseEvent>) => {
+    if (!houseClosed() || e.delta > clickSlop(pointerKind.last) || cameraKey()) return
+    e.stopPropagation()
+    showLive(e)
+  }
+  const point = (e: ThreeEvent<PointerEvent>) => {
+    e.stopPropagation()
+    pointAtHouse(true)
+  }
+
   return (
     <group ref={outer} position={[item.x, -drop, item.z]} rotation-y={item.rot}>
       <group
@@ -290,10 +340,14 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
         onPointerDown={interactive ? onDown : undefined}
         onPointerMove={interactive ? onMove : undefined}
         onPointerUp={interactive ? onUp : undefined}
-        onClick={still ? undefined : (e) => {
+        onClick={still ? (outside ? watch : undefined) : (e) => {
           const s = useLayout.getState()
           // An unlinked item is not clickable but does not pass the click through either (a sofa in front must not toggle the lamp behind it)
-          if (!interactive) return e.stopPropagation()
+          if (!interactive) {
+            e.stopPropagation()
+            if (shell) enterRoom(e)
+            return
+          }
           // In first person walk mode with a locked pointer FpsControls handles the click (crosshair)
           if (document.pointerLockElement) return
           if (s.tool !== 'select' || e.delta > clickSlop(pointerKind.last) || busy()) return
@@ -308,10 +362,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
           }
           if (s.mode === 'view' && opens) return useBins.getState().toggle(item.id)
           // A camera: its live picture opens, growing out of the camera
-          if (s.mode === 'view' && live) {
-            useQuick.getState().hide()
-            return useCameras.getState().show(cameraIdOf(item) ?? item.id, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })
-          }
+          if (s.mode === 'view' && live) return showLive(e)
           if (s.mode === 'view' && localDomain(item)) return toggleLocal(item)
           // On touch in view mode a tap toggles the item directly; the pill stays for a few seconds with "Details".
           // A mouse click does the same on the demo home's locally simulated devices; in other homes a click opens the detail
@@ -319,7 +370,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
           // What a stray touch must not switch (ha/guard.ts: a lock, the garage, the alarm) opens its card, where it is held to act
           const touch = isTouchPointer()
           const sim = s.mode === 'view' ? quickTarget(entity, related) : null
-          if (sim && isSimulated(sim.entity_id) && !needsHold(sim)) {
+          if (sim && isSimulated(sim.entity_id) && !needsHold(sim, item.kind)) {
             void toggle(sim)
             pointAt(item.id, e.point)
             useQuick.getState().show(item.id, true)
@@ -327,7 +378,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
           }
           if (touch && s.mode === 'view') {
             const target = quickTarget(entity, related)
-            if (target && !needsHold(target)) {
+            if (target && !needsHold(target, item.kind)) {
               void toggle(target)
               pointAt(item.id, e.point)
               useQuick.getState().show(item.id, true)
@@ -349,9 +400,10 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
           e.stopPropagation()
           cameraApi.focusPoint(item.x, Math.min(1.2, y + 0.5) - drop, item.z)
         }}
-        onPointerOver={still ? undefined : (e) => {
+        onPointerOver={still ? (outside ? point : undefined) : (e) => {
           e.stopPropagation()
           if (document.pointerLockElement) return
+          if (shell) pointAtHouse(true)
           if (!interactive) return
           setHover(true)
           if (!edit && !busy()) {
@@ -359,12 +411,22 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
             useQuick.getState().show(item.id)
           }
         }}
-        onPointerOut={still ? undefined : () => {
+        onPointerOut={still ? (outside ? () => pointAtHouse(false) : undefined) : () => {
+          pointAtHouse(false)
           setHover(false)
           if (!edit) useQuick.getState().leave()
         }}
       >
-        <group ref={ride}>{model}</group>
+        <group ref={ride}>
+          {hung ? (
+            // In Edit, and with something of Home Assistant bound to it, it always shows: it can be pressed
+            <OnWall wall={outer} interior={interior} middle={(wallSpan(item)[0] + wallSpan(item)[1]) / 2} always={edit || isBound(item)}>
+              {model}
+            </OnWall>
+          ) : (
+            model
+          )}
+        </group>
       </group>
       <ItemSelection item={item} mode={single ? 'single' : inMulti ? 'multi' : (hover && interactive && !busy()) || aimed ? 'hover' : 'none'} bad={bad} target={inner} frame={outer} />
     </group>

@@ -10,11 +10,11 @@
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Homescape" />
+    <meta name="apple-mobile-web-app-title" content="Moj dom 3D" />
     <!-- Transparent status bar, the app paints under it (index.css > body[data-standalone]): the night sky at night, graphite by day -->
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="description" content="View and control your Home Assistant home in 3D" />
-    <title>Homescape</title>
+    <title>Moj dom 3D</title>
   </head>
   <body>
     <div id="root"></div>
@@ -30,8 +30,8 @@
           if (!root || root.childElementCount) return
           root.innerHTML =
             '<div id="boot-failed" role="alert" style="font:15px/1.5 system-ui,sans-serif;max-width:460px;margin:15vh auto;padding:0 16px;color:#1d2340">' +
-            '<b>Homescape could not start in this browser.</b>' +
-            '<p>Update the browser or the Home Assistant app, or open Homescape in another browser.</p>' +
+            '<b>Moj dom 3D could not start in this browser.</b>' +
+            '<p>Update the browser or the Home Assistant app, or open Moj dom 3D in another browser.</p>' +
             '<p style="font:12px ui-monospace,monospace;color:#6b7290;overflow-wrap:anywhere"></p></div>'
           root.querySelector('p:last-child').textContent = detail || ''
         }

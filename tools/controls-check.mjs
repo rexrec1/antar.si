@@ -3,6 +3,7 @@
 // Intermediate screenshots: shots/controls-*.png
 import { chromium } from 'playwright'
 import { roofOff } from './roof-off.mjs'
+import { pressTool } from './tool-column.mjs'
 import { mkdirSync } from 'node:fs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
@@ -22,7 +23,7 @@ const level = () => H(() => {
   const s = window.__homescape.getState().layout
   const l = s.layout.levels[0]
   return {
-    rooms: l.rooms.map(({ id, name, x, z, w, d }) => ({ id, name, x, z, w, d })),
+    rooms: l.rooms.map(({ id, name, x, z, w, d, paint }) => ({ id, name, x, z, w, d, paint })),
     items: l.items.map(({ id, kind, x, z, rot }) => ({ id, kind, x, z, rot })),
     sel: s.selection,
     past: s.past.length,
@@ -134,7 +135,7 @@ await p.waitForTimeout(1200)
 ok(Math.abs((await cam()).azimuth - wb.azimuth) > 0.2, 'Trackpad sideways scroll (horizontal wheel) rotates')
 
 // Hand mode: left drag pans; ⌥ / ⇧ rotates; the choice is remembered
-await p.click('button[title^="Left drag: pan"]')
+await pressTool(p, 'Left drag: pan')
 await p.waitForTimeout(1500) // let the soft ending of the previous trackpad rotation settle
 ok(await p.evaluate(() => localStorage.getItem('homescape-left-drag-v2') === 'pan'), 'The left drag choice is remembered')
 const h0 = await cam()
@@ -147,12 +148,12 @@ for (const key of ['Alt', 'Shift']) {
   const before = await cam()
   await p.keyboard.down(key)
   await p.waitForTimeout(150)
-  await drag(await labelCenter('Entrance'), 160, 0)
+  await drag(await emptyPoint(), 160, 0)
   await p.keyboard.up(key)
   const after = await cam()
   ok(Math.abs(after.azimuth - before.azimuth) > 0.2 && moved(after, before) < 0.05, `In hand mode ${key === 'Alt' ? '⌥' : '⇧'} + left drag rotates`)
 }
-await p.click('button[title^="Left drag: rotate"]')
+await pressTool(p, 'Left drag: rotate')
 await p.waitForTimeout(200)
 c2 = await cam()
 
@@ -362,6 +363,37 @@ if (spot) {
     await p.keyboard.press('Meta+z')
     await p.keyboard.press('Meta+z')
 
+    // The color of the walls: a swatch in the room card, seen on the walls of this room only
+    const pastPaint = (await level()).past
+    await p.click('#room-paint button[title="Sage"]')
+    await p.waitForTimeout(500)
+    const painted = await level()
+    const sage = painted.rooms.find((r) => r.id === home.id)?.paint
+    // Color of the walls 35 cm in front of their middle, from inside the room (null where an item stands in the way)
+    const colorsIn = (room) =>
+      p.evaluate(async (r) => {
+        const out = []
+        for (const w of await window.__homescape.walls(r.id)) {
+          if (!w.at || w.open) continue
+          const dx = r.x + r.w / 2 - w.at.x
+          const dz = r.z + r.d / 2 - w.at.z
+          const l = Math.hypot(dx, dz)
+          const hit = await window.__homescape.pick(w.at.x + (dx / l) * 0.35, 0.25, w.at.z + (dz / l) * 0.35, -dx, 0, -dz)
+          if (hit && !hit.itemId) out.push(hit.color)
+        }
+        return out
+      }, room)
+    // Without the selection: its handles stand in front of the walls
+    await H(() => window.__homescape.select(null))
+    await p.waitForTimeout(400)
+    const mine = await colorsIn(home)
+    const next = await colorsIn(L.rooms.find((r) => r.id === wall.neighbor))
+    await H((id) => window.__homescape.select({ type: 'room', id }), home.id)
+    ok(Boolean(sage) && mine.length > 0 && mine.every((c) => c === sage) && next.every((c) => c !== sage) && painted.past === pastPaint + 1, `A color from the room card paints the walls of this room only, in one undo step (${sage}; inside ${mine.join(', ')}; next door ${next.join(', ')})`)
+    await p.keyboard.press('Meta+z')
+    await p.waitForTimeout(300)
+    ok((await level()).rooms.find((r) => r.id === home.id)?.paint === undefined, '⌘Z takes the color back')
+
     // Half wall (GitHub issue #6): from the room card; the door in it goes, the wall stays a wall in the walk and the grid
     const pastHalf = (await level()).past
     await p.click(`#walls-${home.id} [data-wall="${wall.key}"] [data-wall-state="half"]`)
@@ -437,6 +469,22 @@ if (spot) {
   ok(rice.includes('Multicooker') && rice.includes('Rice cooker'), `Searching "rice cooker" finds the multicooker and the Rice cooker card (${rice.join(', ')})`)
 }
 
+// --- The 3D pictures of the cards: those on the screen are made before all others, however late in the catalog they stand ---
+{
+  await p.click('[data-build-tab="garage"]')
+  const cards = '[data-wheel-row="cards"] button'
+  const count = () => p.$$eval(cards, (els) => ({ all: els.length, made: els.filter((e) => e.querySelector('img')).length }))
+  let now = await count()
+  for (let i = 0; i < 240 && now.made < now.all; i++) {
+    await p.waitForTimeout(500)
+    now = await count()
+  }
+  await p.click('[data-build-tab="outdoor"]')
+  const next = await count()
+  ok(now.all > 10 && now.made === now.all && next.made < next.all, `The cards of the open tab get their pictures first (Garage and vehicles ${now.made} of ${now.all}, Garden and balcony still ${next.made} of ${next.all})`)
+  await p.click('[data-build-tab="furniture"]')
+}
+
 // --- Horizontal rows: a plain mouse wheel scrolls the build bar's tab and card rows (Edit) and the room bar (View)
 // sideways, and does not zoom the camera ---
 {
@@ -508,7 +556,7 @@ if (spot) {
   await context.close()
 }
 
-await p.click('button[title="Controls and shortcuts"]')
+await pressTool(p, 'Controls and shortcuts')
 await p.waitForTimeout(300)
 ok(await p.isVisible('text=Left click + drag'), 'The help card shows the new controls')
 await p.screenshot({ path: 'shots/controls.png' })

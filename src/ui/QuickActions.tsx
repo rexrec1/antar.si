@@ -1,14 +1,15 @@
-import { Blinds, ChevronDown, ChevronUp, House, Lock, LockOpen, type LucideIcon, Minus, Pause, Play, Plus, Power, ShieldCheck, ShieldOff, Square } from 'lucide-react'
+import { Blinds, ChevronDown, ChevronUp, House, Lock, LockOpen, type LucideIcon, Pause, Play, Power, ShieldCheck, ShieldOff, Square } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { coverCommand, MOMENTARY, mediaPlayPause, setBrightness, setFanPercentage, setTemperature, toggle, vacuumCommand } from '@/ha/actions'
+import { coverCommand, MOMENTARY, mediaPlayPause, setBrightness, setFanPercentage, toggle, vacuumCommand } from '@/ha/actions'
 import { domainOf, isActive, num } from '@/ha/derive'
 import { needsHold } from '@/ha/guard'
 import type { HassEntity } from '@/ha/types'
-import { formatNumber, t, tc } from '@/i18n'
+import { t, tc } from '@/i18n'
 import type { Item } from '@/model/types'
 import { tick } from './haptics'
 import { HOLD_MS, useHold } from './HoldButton'
 import { useQuick } from './quickState'
+import { TargetSteps } from './TargetSteps'
 import { onTint, tintIn, tintOf } from './tints'
 
 /*
@@ -47,13 +48,8 @@ export function QuickMain({ target, item }: { target: HassEntity; item?: Item })
   } else if (d === 'vacuum' || d === 'lawn_mower') {
     Icon = on ? House : Play
     label = on ? t('Send to dock') : t('Start')
-  } else if (d === 'alarm_control_panel') {
-    const off = target.state === 'disarmed'
-    Icon = off ? ShieldOff : ShieldCheck
-    label = off ? t('Arm alarm (away)') : t('Disarm alarm')
-    active = !off
-  }
-  if (needsHold(target)) return <QuickHold target={target} Icon={Icon} />
+  } else if (d === 'alarm_control_panel') Icon = target.state === 'disarmed' ? ShieldOff : ShieldCheck
+  if (needsHold(target, item?.kind)) return <QuickHold target={target} Icon={Icon} />
   return (
     <button
       type="button"
@@ -79,7 +75,7 @@ function QuickHold({ target, Icon }: { target: HassEntity; Icon: LucideIcon }) {
   const { held, hint, handlers } = useHold(() => void toggle(target))
   const keep = () => useQuick.getState().keep()
   const d = domainOf(target.entity_id)
-  const label = d === 'lock' ? t('Hold to unlock') : d === 'alarm_control_panel' ? t('Hold to disarm') : d === 'siren' ? t('Hold to turn on') : t('Hold to open')
+  const label = d === 'lock' ? t('Hold to unlock') : d === 'alarm_control_panel' ? (target.state === 'disarmed' ? t('Hold to arm (away)') : t('Hold to disarm')) : d === 'siren' ? t('Hold to turn on') : t('Hold to open')
   const tint = tintOf(target)
   return (
     <button
@@ -151,7 +147,7 @@ function QuickSlider({ value, label, onSet }: { value: number; label: string; on
 }
 
 /** Extra control by type (null when there is none) */
-export function QuickExtras({ target }: { target: HassEntity }) {
+export function QuickExtras({ target, item }: { target: HassEntity; item?: Item }) {
   const d = domainOf(target.entity_id)
   const on = isActive(target)
   const keep = () => useQuick.getState().keep()
@@ -166,26 +162,7 @@ export function QuickExtras({ target }: { target: HassEntity }) {
     return <QuickSlider value={num(target.attributes.percentage) ?? 0} label={t('Fan speed')} onSet={(v) => void setFanPercentage(target, v)} />
   }
   if (d === 'climate' && target.state !== 'off') {
-    const temp = num(target.attributes.temperature)
-    if (temp == null) return null
-    const step = num(target.attributes.target_temp_step) ?? 0.5
-    const min = num(target.attributes.min_temp) ?? 7
-    const max = num(target.attributes.max_temp) ?? 35
-    const set = (v: number) => {
-      keep()
-      void setTemperature(target, Math.min(max, Math.max(min, Math.round(v / step) * step)))
-    }
-    return (
-      <div className="flex shrink-0 items-center gap-0.5">
-        <button type="button" className={ghost} onClick={() => set(temp - step)} aria-label={t('Lower temperature')} title={t('Lower temperature')} data-quick-minus>
-          <Minus size={15} />
-        </button>
-        <span className="min-w-12 text-center text-[13px] font-semibold tabular-nums text-ink pointer-coarse:text-[14px]">{formatNumber(temp, 1, step < 1 ? 1 : 0)}°</span>
-        <button type="button" className={ghost} onClick={() => set(temp + step)} aria-label={t('Raise temperature')} title={t('Raise temperature')} data-quick-plus>
-          <Plus size={15} />
-        </button>
-      </div>
-    )
+    return <TargetSteps key={target.entity_id} e={target} button={ghost} value="text-[13px] pointer-coarse:text-[14px]" onPress={keep} />
   }
   if (d === 'media_player' && on && target.state !== 'standby') {
     const playing = target.state === 'playing'
@@ -208,9 +185,12 @@ export function QuickExtras({ target }: { target: HassEntity }) {
     const moving = target.state === 'opening' || target.state === 'closing'
     return (
       <div className="flex shrink-0 items-center">
-        <button type="button" className={ghost} onClick={() => (keep(), void coverCommand(target, 'open_cover'))} aria-label={t('Open cover')} title={t('Open cover')}>
-          <ChevronUp size={16} />
-        </button>
+        {/* A closed garage door or gate opens with the held button on the left only */}
+        {!needsHold(target, item?.kind) && (
+          <button type="button" className={ghost} onClick={() => (keep(), void coverCommand(target, 'open_cover'))} aria-label={t('Open cover')} title={t('Open cover')}>
+            <ChevronUp size={16} />
+          </button>
+        )}
         {moving && (
           <button type="button" className={ghost} onClick={() => (keep(), void coverCommand(target, 'stop_cover'))} aria-label={t('Stop')} title={t('Stop')}>
             <Square size={13} />

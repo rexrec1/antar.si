@@ -1,6 +1,6 @@
 import { BedDouble, Cat, Dog, Lock, Plus, Trash2, UserPlus } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { t } from '@/i18n'
+import { msg, t } from '@/i18n'
 import { CATALOG, OPTIONS, sizeOf } from '@/model/catalog'
 import { activeLevel, levelName, useLayout } from '@/model/layoutStore'
 import { nameOfPerson } from '@/model/persons'
@@ -13,15 +13,15 @@ import { Switch } from './Switch'
 import { useHousehold, useWhereabouts, type Whereabouts } from './useHousehold'
 
 /*
- * Household editor in the People panel (ui/MapControls.tsx): who lives in the home (Layout.household: name, gender and
- * bed of each person, up to MAX_RESIDENTS) and the pets (cat and dog items on every floor: name, coat or breed, bed). Home
+ * Household editor in the People panel (ui/MapControls.tsx): who lives in the home (Layout.household: name, bed and what
+ * each person is, a woman, a man, a teenage girl or boy, up to MAX_RESIDENTS) and the pets (cat and dog items on every floor: name, coat or breed, bed). Home
  * Assistant's people are in the list by themselves with their photo and whether they are home (model/persons.ts); someone
  * removed stays out until added back here. The first change turns the household shown into the plan's own. Saved with the
  * plan: synced to Home Assistant, in backups and plan files; every change is one undo step.
  */
 
-const field = 'min-w-0 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[13px] outline-none focus:border-brand'
-const iconBtn = 'grid size-8 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent'
+const field = 'min-w-0 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[13px] outline-none focus:border-brand pointer-coarse:min-h-11'
+const iconBtn = 'grid size-8 pointer-coarse:size-11 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent'
 
 /** Text field that saves when it loses focus or on Enter (one undo step per name, not per key); Escape restores it. */
 function NameField({ id, value, placeholder, label, onSave }: { id: string; value: string; placeholder: string; label: string; onSave: (v: string) => void }) {
@@ -70,6 +70,14 @@ function SwitchRow({ id, label, on, onChange }: { id: string; label: string; on:
   )
 }
 
+/** What someone can be: their look (scene/humanLook.ts) follows from it */
+const KINDS: { id: string; label: string; gender: Gender; age?: 'teen' }[] = [
+  { id: 'female', label: msg('Woman'), gender: 'female' },
+  { id: 'male', label: msg('Man'), gender: 'male' },
+  { id: 'girl', label: msg('Teen girl'), gender: 'female', age: 'teen' },
+  { id: 'boy', label: msg('Teen boy'), gender: 'male', age: 'teen' },
+]
+
 interface PersonRowProps {
   person: Resident
   /** Where Home Assistant sees them (nothing for someone it does not follow) */
@@ -83,8 +91,6 @@ interface PersonRowProps {
 }
 
 function PersonRow({ person, where, index, count, beds, floors, onChange, onRemove }: PersonRowProps) {
-  const seg = (on: boolean) => `min-h-8 px-2.5 text-[12px] font-semibold ${on ? 'bg-brand text-on-brand' : 'bg-surface text-ink-2 hover:text-ink'}`
-  const gender = (g: Gender) => g !== person.gender && onChange({ ...person, gender: g })
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 rounded-xl bg-surface-2 p-2" id={`resident-${index}`} data-person={person.entity}>
       {where?.entity && (
@@ -98,17 +104,27 @@ function PersonRow({ person, where, index, count, beds, floors, onChange, onRemo
       )}
       <div className="flex items-center gap-1.5">
         <NameField id={`resident-name-${index}`} label={t('Name')} value={person.name} placeholder={t('Name')} onSave={(name) => onChange({ ...person, name })} />
-        <div className="flex shrink-0 overflow-hidden rounded-lg border border-line" role="group" aria-label={t('Gender')}>
-          <button type="button" id={`resident-female-${index}`} className={seg(person.gender === 'female')} aria-pressed={person.gender === 'female'} onClick={() => gender('female')}>
-            {t('Woman')}
-          </button>
-          <button type="button" id={`resident-male-${index}`} className={seg(person.gender === 'male')} aria-pressed={person.gender === 'male'} onClick={() => gender('male')}>
-            {t('Man')}
-          </button>
-        </div>
         <button type="button" className={iconBtn} onClick={onRemove} disabled={count <= 1} title={t('Remove')} aria-label={t('Remove')}>
           <Trash2 size={14} />
         </button>
+      </div>
+      <div className="grid grid-cols-4 overflow-hidden rounded-lg border border-line" role="group" aria-label={t('Appearance')}>
+        {KINDS.map(({ id, label, gender, age }) => {
+          const on = person.gender === gender && person.age === age
+          return (
+            <button
+              key={id}
+              type="button"
+              id={`resident-${id}-${index}`}
+              aria-pressed={on}
+              title={t(label)}
+              onClick={() => on || onChange({ ...person, gender, age })}
+              className={`min-h-9 min-w-0 truncate px-1 text-[12px] font-semibold pointer-coarse:min-h-11 ${on ? 'bg-brand text-on-brand' : 'bg-surface text-ink-2 hover:text-ink'}`}
+            >
+              {t(label)}
+            </button>
+          )
+        })}
       </div>
       <label className="flex items-center gap-2 text-ink-3" title={t('Bed they sleep in at night')}>
         <BedDouble size={15} className="shrink-0" />
@@ -204,7 +220,7 @@ export default function HouseholdEditor() {
     // in view mode the new pet is not selected (its card would cover the panel)
     if (s.mode === 'view') useLayout.getState().select(keep)
   }
-  const addBtn = 'flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-surface-2 text-[12.5px] font-semibold text-ink-2 hover:text-ink disabled:opacity-40'
+  const addBtn = 'flex min-h-9 pointer-coarse:min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-surface-2 text-[12.5px] font-semibold text-ink-2 hover:text-ink disabled:opacity-40'
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3" id="household-editor">
       {locked && (
@@ -232,7 +248,7 @@ export default function HouseholdEditor() {
           {others.length > 0 && people.length < MAX_RESIDENTS && (
             <div className="flex flex-wrap gap-1.5" id="resident-others">
               {others.map((e) => (
-                <button key={e.entity_id} type="button" data-add-person={e.entity_id} onClick={() => addPerson(e.entity_id)} className="flex min-h-9 items-center gap-1.5 rounded-full border border-dashed border-line px-3 text-[12px] font-semibold text-ink-2 hover:border-brand hover:text-brand">
+                <button key={e.entity_id} type="button" data-add-person={e.entity_id} onClick={() => addPerson(e.entity_id)} className="flex min-h-9 pointer-coarse:min-h-11 items-center gap-1.5 rounded-full border border-dashed border-line px-3 text-[12px] font-semibold text-ink-2 hover:border-brand hover:text-brand">
                   <UserPlus size={14} />
                   {nameOfPerson(e)}
                 </button>

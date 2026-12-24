@@ -6,6 +6,7 @@ import { cleanRooms, cleansRooms, cleanSpots, useCleanJobs, type CleanSpot } fro
 import { isActive, isUnavailable, num, stateLabel } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
+import { wordOf } from '@/ha/words'
 import { t, tc } from '@/i18n'
 import { useLayout } from '@/model/layoutStore'
 import { BigSlider } from './BigSlider'
@@ -29,7 +30,7 @@ export function Action({ label, Icon, onRun, active, tint, disabled }: { label: 
         tick()
         onRun()
       }}
-      className={`grid h-16 min-w-0 touch-manipulation place-items-center content-center gap-1 rounded-[18px] px-1 text-[12px] font-semibold transition-colors disabled:opacity-40 ${active ? (tint ? 'text-white' : 'bg-ink text-surface') : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
+      className={`grid h-16 min-w-0 touch-manipulation place-items-center content-center gap-1 rounded-[18px] px-1 text-[12px] font-semibold transition-colors disabled:opacity-40 ${active ? (tint ? 'text-on-tint' : 'bg-ink text-surface') : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
       style={active && tint ? { background: tint } : undefined}
     >
       <Icon size={20} strokeWidth={2.2} />
@@ -107,7 +108,7 @@ export function LockControl({ e }: { e: HassEntity }) {
             tick()
             run('lock')
           }}
-          className="flex h-16 touch-manipulation items-center justify-center gap-2.5 rounded-[20px] text-[15px] font-semibold text-white disabled:opacity-50"
+          className="flex h-16 touch-manipulation items-center justify-center gap-2.5 rounded-[20px] text-[15px] font-semibold text-on-tint disabled:opacity-50"
           style={{ background: 'var(--ok)' }}
         >
           <Lock size={20} strokeWidth={2.2} />
@@ -136,7 +137,7 @@ export function PowerTile({ e, tint }: { e: HassEntity; tint: string }) {
         tick()
         void toggle(e)
       }}
-      className={`grid size-16 shrink-0 touch-manipulation place-items-center rounded-[20px] transition-colors disabled:opacity-50 ${on ? 'text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
+      className={`grid size-16 shrink-0 touch-manipulation place-items-center rounded-[20px] transition-colors disabled:opacity-50 ${on ? 'text-on-tint' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
       style={on ? { background: tint } : undefined}
     >
       <Fan size={24} strokeWidth={2.1} className={on ? 'motion-safe:animate-[spin_2.4s_linear_infinite]' : ''} />
@@ -171,7 +172,7 @@ export function FanControl({ e }: { e: HassEntity }) {
                   tick()
                   void setFanPercentage(e, Math.min(100, n * step))
                 }}
-                className={`flex h-16 min-w-0 flex-1 touch-manipulation items-end justify-center gap-[3px] rounded-[18px] pb-5 transition-colors ${on && now >= n ? 'text-white' : 'bg-surface-2 text-ink-3 hover:text-ink'}`}
+                className={`flex h-16 min-w-0 flex-1 touch-manipulation items-end justify-center gap-[3px] rounded-[18px] pb-5 transition-colors ${on && now >= n ? 'text-on-tint' : 'bg-surface-2 text-ink-3 hover:text-ink'}`}
                 style={on && now >= n ? { background: 'var(--air)' } : undefined}
               >
                 {Array.from({ length: n }, (_, i) => (
@@ -181,7 +182,7 @@ export function FanControl({ e }: { e: HassEntity }) {
             ))}
           </div>
         ) : pct != null || on ? (
-          <BigSlider label={t('Speed')} Icon={Waves} color="var(--air)" ink="#fff" value={on ? (pct ?? 100) : 0} text={on ? undefined : t('Off')} disabled={dead} onSet={(v) => void setFanPercentage(e, v)} />
+          <BigSlider label={t('Speed')} Icon={Waves} color="var(--air)" ink="var(--on-tint)" value={on ? (pct ?? 100) : 0} text={on ? undefined : t('Off')} disabled={dead} onSet={(v) => void setFanPercentage(e, v)} />
         ) : (
           <span className="flex flex-1 items-center rounded-[20px] bg-surface-2 px-4 text-[15px] font-semibold text-ink-2">{stateLabel(e)}</span>
         )}
@@ -199,7 +200,7 @@ export function FanControl({ e }: { e: HassEntity }) {
           )}
         </div>
       )}
-      <Choices label={t('Preset')} items={presets.map((m) => [m, m])} value={typeof e.attributes.preset_mode === 'string' ? e.attributes.preset_mode : undefined} onPick={(m) => void setFanPreset(e, m)} disabled={dead} />
+      <Choices label={t('Preset')} items={presets.map((m) => [m, wordOf(e, m, 'preset_mode')])} value={typeof e.attributes.preset_mode === 'string' ? e.attributes.preset_mode : undefined} onPick={(m) => void setFanPreset(e, m)} disabled={dead} />
     </div>
   )
 }
@@ -307,7 +308,7 @@ export function RobotControl({ e }: { e: HassEntity }) {
         {!mower && <Action label={t('Locate')} Icon={Crosshair} disabled={dead} onRun={() => void vacuumCommand(e, 'locate')} />}
       </div>
       {!mower && <RoomPick e={e} spots={spots} picked={picked} onPick={setOwn} />}
-      <Choices label={t('Suction power')} items={speeds.map((s) => [s, s])} value={typeof e.attributes.fan_speed === 'string' ? e.attributes.fan_speed : undefined} onPick={(s) => void setVacuumSpeed(e, s)} disabled={dead} />
+      <Choices label={t('Suction power')} items={speeds.map((s) => [s, wordOf(e, s, 'fan_speed')])} value={typeof e.attributes.fan_speed === 'string' ? e.attributes.fan_speed : undefined} onPick={(s) => void setVacuumSpeed(e, s)} disabled={dead} />
     </div>
   )
 }

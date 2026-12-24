@@ -11,7 +11,7 @@
 //   FPS=12 npm run promo   quick preview at a lower frame rate
 import { chromium } from 'playwright'
 import { spawn } from 'node:child_process'
-import { mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, renameSync, statSync } from 'node:fs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 const FPS = Number(process.env.FPS ?? 30)
@@ -27,7 +27,7 @@ p.on('pageerror', (e) => errors.push(e.message))
 await p.addInitScript(() => {
   localStorage.setItem('homescape-hint-controls', '1')
   localStorage.setItem('homescape-labels', '0')
-  localStorage.setItem('homescape-capture', '1')
+  localStorage.setItem('homescape-capture', '2')
 })
 await p.clock.install({ time: new Date('2026-10-27T13:00:00') })
 await p.goto(BASE)
@@ -230,7 +230,7 @@ await clickLight('light.us_kitchen_island', ['us-g-pendant-2', 'us-g-pendant-3']
 await hold(0.25)
 await clickLight('light.us_kitchen_dining', ['us-g-pendant-4'], [1.6, 1.95, 3.6], 0.5, 0)
 await hold(0.25)
-await clickLight('light.us_kitchen_downlights', ['us-g-downlight-5', 'us-g-downlight-6', 'us-g-downlight-7'], [1.2, 2.2, 1.15], 0.5, 0)
+await clickLight('light.us_kitchen_downlights', ['us-g-downlight-5', 'us-g-downlight-6', 'us-g-downlight-7'], [1.2, 2.4, 1.15], 0.5, 0)
 await hold(0.7)
 
 // 5. Away from the house: the whole home at night (about twice the distance, the zoom goes toward the middle of the view)

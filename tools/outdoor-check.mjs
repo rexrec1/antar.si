@@ -16,6 +16,8 @@ const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-un
 const p = await b.newPage({ viewport: { width: 1600, height: 900 }, locale: 'en-US' })
 const errors = []
 p.on('pageerror', (e) => errors.push(e.message))
+// No cars or people on the street: they would stand on what is measured
+await p.addInitScript(() => localStorage.setItem('homescape-street', JSON.stringify({ cars: false, walkers: false, kids: false })))
 await p.goto(BASE)
 await p.waitForSelector('body[data-ready="1"]')
 await p.waitForTimeout(1200)
@@ -275,6 +277,38 @@ const focus = async (id) => {
 await p.evaluate(() => window.__homescape.setMode('view'))
 await focus(scene.rooms.walk)
 await shot('street-day')
+
+// --- The markings as they are drawn: a crosswalk has a stripe a meter, a parking lot a line per space, a road its edges and its center ---
+{
+  /** How many strips of light paint one crosses on the way from one point of the ground to another, on the screen */
+  const strips = async (from, to) => {
+    const [a, c] = [await project(...from), await project(...to)]
+    const clip = { x: Math.floor(Math.min(a.x, c.x)) - 3, y: Math.floor(Math.min(a.y, c.y)) - 3, width: Math.ceil(Math.abs(a.x - c.x)) + 6, height: Math.ceil(Math.abs(a.y - c.y)) + 6 }
+    const png = await p.screenshot({ clip, style: '[data-room-tag] { visibility: hidden !important }' })
+    return p.evaluate(async ([b64, a, c]) => {
+      const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob())
+      const g = Object.assign(document.createElement('canvas'), { width: bmp.width, height: bmp.height }).getContext('2d')
+      g.drawImage(bmp, 0, 0)
+      const n = Math.ceil(Math.hypot(a[0] - c[0], a[1] - c[1]))
+      const light = Array.from({ length: n + 1 }, (_, i) => {
+        const [r, v, l] = g.getImageData(Math.round(a[0] + ((c[0] - a[0]) * i) / n), Math.round(a[1] + ((c[1] - a[1]) * i) / n), 1, 1).data
+        return 0.2126 * r + 0.7152 * v + 0.0722 * l
+      })
+      const mid = (Math.min(...light) + Math.max(...light)) / 2
+      return light.filter((v, i) => v > mid && !(light[i - 1] > mid)).length
+    }, [png.toString('base64'), [a.x - clip.x, a.y - clip.y], [c.x - clip.x, c.y - clip.y]])
+  }
+  await focus(scene.rooms.cross)
+  await shot('street-crosswalk')
+  const stripes = await strips([X0 + 8.5, 7.6], [X0 + 8.5, 14.4])
+  const lines = await strips([X0 + 12.5, 7.6], [X0 + 12.5, 14.4])
+  await focus(scene.rooms.park)
+  await shot('street-parking')
+  const spaces = await strips([X0 + 15.2, 9.6], [X0 + 24.8, 9.6])
+  ok(stripes >= 6 && stripes <= 8, `On the screen a 7 m wide crosswalk has a stripe a meter (${stripes})`)
+  ok(lines >= 2 && lines <= 3, `The road beside it has a line along both edges and one in the middle (${lines})`)
+  ok(spaces >= 3 && spaces <= 5, `A 10 m parking lot has four spaces with a line between them (${spaces} lines)`)
+}
 
 // --- Street lamp: lights the road (under the arm) and the sidewalk (the pole's room) at night ---
 const lampId = scene.res.find((r) => r.kind === 'streetLamp').id

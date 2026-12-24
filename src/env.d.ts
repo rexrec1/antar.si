@@ -10,7 +10,7 @@ interface Window {
     focusRoom: (roomId: string) => void
     planView: (on: boolean) => void
     getState: () => unknown
-    camera: () => { target: number[]; azimuth: number; polar: number; distance: number } | null
+    camera: () => { target: number[]; at: number[]; azimuth: number; polar: number; distance: number } | null
     floorPlan: () => unknown
     project: (x: number, y: number, z: number) => { x: number; y: number } | null
     /** Pans the camera (x right, z forward; on the ground plane) */
@@ -28,18 +28,23 @@ interface Window {
     lighting: () => Promise<{ sunDir: number[]; sunI: number; hemiI: number; fps: number; indoor: number }>
     /** Plan of the people at home (mode, count, rooms with motion, spots) and their current positions (scene/People.tsx) */
     people: () => Promise<unknown>
+    /** The name tags on the screen (x, y in the middle of the lower edge, in shares of the screen's height) */
+    nameTags: () => Promise<{ x: number; y: number; w: number; h: number }[]>
     /** Street life (scene/streetPlan.ts > streetDebug): cars, walkers, dog, kids; force('car' | 'walker' | 'dog' | 'kids' | 'leave') */
     street: () => Promise<unknown>
     /** Roof state (scene/roof.ts > roofView): whether the active floor's roof is down, roof visibility per floor */
-    roof: () => Promise<{ covered: boolean; alpha: Record<string, number> }>
+    roof: () => Promise<{ covered: boolean; lid: number; alpha: Record<string, number> }>
+    /** Windows and glass doors with the light behind them (scene/LitWindows.tsx): item id, floor id, 0 dark to 1 */
+    windows: () => Promise<{ id: string; level: string; light: number }[]>
     /** Weather in the scene (scene/weatherState.ts): sky, preview or not, visible precipitation, wind, lightning count; values applied to the light */
     weather: () => Promise<{ sky: string; preview: boolean; rain: number; snow: number; hail: number; wind: number; windVec: [number, number]; flashes: number; drawn: boolean; light: { cloud: number; fog: number; flash: number; snow: number; wet: number } }>
     /** Weather preview (ha/weather.ts): 'rain', 'snow', 'storm'... or null (from Home Assistant) */
-    weatherPreview: (sky: string | null) => Promise<void>
+    /** settled: as if it had been like that for a while (snow cover, puddles) */
+    weatherPreview: (sky: string | null, settled?: boolean) => Promise<void>
     /** Doors opened by walkers (scene/doorTraffic.ts): door position keys "x,z" */
     doorTraffic: () => Promise<string[]>
     /** Source that imitates a live Home Assistant connection (dev/fakeLive.ts); received service calls in fakeLiveCalls(); demo() goes back */
-    fakeLive: (areas?: { area_id: string; name: string }[]) => Promise<boolean>
+    fakeLive: (areas?: { area_id: string; name: string; floor_id?: string }[]) => Promise<boolean>
     /** Home plan sync (ha/planSync.ts): status, this device's record, last seen Home Assistant version */
     sync: () => Promise<{ status: string; at: string | null; conflict: unknown; meta: { device: string; base: string | null; sig: string | null; editedAt: string | null }; remote: { updatedAt: string; device: string; homes: number } | null }>
     /** The plan in the fake live source's Home Assistant storage (a given value is stored as if another device wrote it) */
@@ -49,7 +54,7 @@ interface Window {
     /** Plan backups in the fake live source */
     fakeBackups: () => Promise<unknown>
     fakeLiveCalls: () => Promise<{ domain: string; service: string; data: Record<string, unknown> }[]>
-    /** Settings of the fake live source (dev/fakeLive.ts > fakeHome): entities, devices, areas, camera streams, answers to commands. Returns the commands received */
+    /** Settings of the fake live source (dev/fakeLive.ts > fakeHome): entities, devices, areas, floors, camera streams, answers to commands. Returns the commands received */
     fakeHome: (patch?: Record<string, unknown>) => Promise<{ type: string; [key: string]: unknown }[]>
     /** A state change in the fake live home */
     fakeEntity: (e: { entity_id: string; state: string; attributes: Record<string, unknown>; last_changed?: string }) => Promise<void>
@@ -60,8 +65,10 @@ interface Window {
     demo: () => Promise<void>
     /** As if nobody had touched the screen for so many minutes (ui/idle.ts) */
     idle: (minutes: number) => void
+    /** The runs of the washing machine, dryer, dishwasher... by item id, as if this many more minutes had passed (ui/machines.ts) */
+    machines: (minutes?: number) => Record<string, import('@/model/machines').Cycle>
     /** Ray in the scene: height, distance and item of the first visible hit (dev/sceneProbe.ts) */
-    pick: (x: number, y: number, z: number, dx: number, dy: number, dz: number) => Promise<{ y: number; distance: number; itemId: string | null } | null>
+    pick: (x: number, y: number, z: number, dx: number, dy: number, dz: number) => Promise<{ y: number; distance: number; itemId: string | null; color: string | null } | null>
     /** The item's group in the scene: its id (changes when rebuilt), world height, visible or not, size and named parts */
     itemObject: (id: string) => Promise<{
       uuid: string

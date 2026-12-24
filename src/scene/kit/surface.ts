@@ -44,11 +44,15 @@ export const FINISH = { plain: 0, wood: 1, fabric: 2, wall: 3, stone: 4, leaf: 5
 export type Finish = keyof typeof FINISH
 
 /*
- * The outside of the house: a wall piece's seed (aSurf.w) says which of its faces looks outwards and whether the cladding
- * of the entrance covers it. That face is drawn as the facade (Layout.look, model/houseLook.ts), the others as the room's wall.
+ * The outside of the house: a wall piece's seed (aSurf.w) says which of its faces looks outwards, whether the cladding of
+ * the entrance covers it, how its two ends are cut, and whether it is a sleeve: open above and below, where other walls
+ * reach into it. The outer face is drawn as the facade (Layout.look,
+ * model/houseLook.ts), the others as the room's wall.
  */
 export const OUTER_SIDE = { back: 0, front: 1, left: 2, right: 3 } as const
-export const outerSeed = (side: keyof typeof OUTER_SIDE, accent: boolean) => 2 + OUTER_SIDE[side] + (accent ? 4 : 0)
+/** The end of a wall piece: straight, or cut at 45 degrees where it meets the next wall at an outer corner or at one that points into the room */
+export type WallEnd = 0 | 1 | 2
+export const outerSeed = (side: keyof typeof OUTER_SIDE, accent: boolean, start: WallEnd, end: WallEnd, sleeve = false) => 2 + OUTER_SIDE[side] + (accent ? 4 : 0) + 8 * (start + 3 * end) + (sleeve ? 72 : 0)
 const ACCENT = { none: 0, wood: 1, stone: 2, panel: 3 } as const
 const facade = {
   sfFacade: { value: new THREE.Color('#f1efea') },
@@ -56,24 +60,85 @@ const facade = {
   /** Height of the ground the house stands on; how far the eaves shade the wall below them */
   sfGround: { value: 0 },
   sfEave: { value: 0 },
+  /** Height above which there are eaves: below the top floor another floor stands on the wall */
+  sfEaveFrom: { value: 0 },
+  /** 1 while no outer wall is cut */
+  sfWhole: { value: 0 },
 }
 export function setFacade(color: string, accent: keyof typeof ACCENT, ground: number) {
   facade.sfFacade.value.set(color)
   facade.sfAccent.value = ACCENT[accent]
   facade.sfGround.value = ground
 }
-export const setEaves = (k: number) => {
+export const setEaves = (k: number, from = 0) => {
   facade.sfEave.value = k
+  facade.sfEaveFrom.value = from
+}
+export const setWhole = (on: boolean) => {
+  facade.sfWhole.value = on ? 1 : 0
 }
 /** Uniforms of the wall finish (kit/batch.ts) */
 export const facadeUniforms = facade
 
-/** Vertex code: 1 on a top face, 2 on the face of an outer wall that looks outwards (finish, seed in aSurf.zw) */
-export const FACE_GLSL = /* glsl */ `
-  float sfFace = step( 0.5, normal.y );
-  if ( aSurf.w > 1.5 && abs( normal.y ) < 0.5 ) {
-    float k = mod( aSurf.w - 2.0, 4.0 );
-    if ( ( k < 0.5 ? - normal.z : k < 1.5 ? normal.z : k < 2.5 ? - normal.x : normal.x ) > 0.5 ) sfFace = 2.0;
+/**
+ * Vertex function for the pieces of outer walls (seed in aSurf.w, outerSeed). bFace: 1 on a top face, 2 on the face that
+ * looks outwards. bEnd: 1 on the two ends. bCut: how far this corner of the box moves, so that two walls meet at a corner of
+ * the house like the sides of a picture frame: none of their faces lies in the other's plane or runs into it. bGone: 1 on
+ * those slanted ends while no wall is cut (sfWhole): nobody sees them then, except for single pixels along the corner. A
+ * sleeve never has a top and a bottom.
+ */
+export const WALL_GLSL = /* glsl */ `
+uniform float sfWhole;
+float bFace = 0.0;
+float bEnd = 0.0;
+float bGone = 0.0;
+vec3 bCut = vec3( 0.0 );
+void wallPart( inout vec3 n ) {
+  bFace = step( 0.5, normal.y );
+  if ( aSurf.w < 1.5 ) return;
+  float k = aSurf.w - 2.0;
+  if ( k > 71.5 ) {
+    k -= 72.0;
+    if ( abs( normal.y ) > 0.5 ) bGone = 1.0;
+  }
+  float side = mod( k, 4.0 );
+  float ends = floor( k / 8.0 + 0.01 );
+  bool alongX = side < 1.5;
+  // Along and across the wall, across: positive outwards
+  float outer = mod( side, 2.0 ) < 0.5 ? - 1.0 : 1.0;
+  vec2 p = alongX ? vec2( position.x, position.z * outer ) : vec2( position.z, position.x * outer );
+  vec2 f = alongX ? vec2( normal.x, normal.z * outer ) : vec2( normal.z, normal.x * outer );
+  float s = p.x < 0.0 ? - 1.0 : 1.0;
+  float turn = s < 0.0 ? mod( ends, 3.0 ) : floor( ends / 3.0 + 0.01 );
+  if ( f.y > 0.5 ) bFace = 2.0;
+  if ( abs( f.x ) > 0.5 ) {
+    bEnd = 1.0;
+    if ( turn > 0.5 ) {
+      bGone = sfWhole;
+      vec2 m = vec2( s, turn > 1.5 ? 1.0 : - 1.0 ) * 0.7071;
+      n = alongX ? vec3( m.x, 0.0, m.y * outer ) : vec3( m.y * outer, 0.0, m.x );
+    }
+  }
+  if ( turn > 1.5 ? p.y > 0.0 : turn > 0.5 && p.y < 0.0 ) {
+    // By the thickness of the wall; its size may be in the instance's matrix
+    float lx = length( instanceMatrix[ 0 ].xyz );
+    float lz = length( instanceMatrix[ 2 ].xyz );
+    float d = - s * 2.0 * ( alongX ? aDim.z * lz / lx : aDim.x * lx / lz );
+    bCut = alongX ? vec3( d, 0.0, 0.0 ) : vec3( 0.0, 0.0, d );
+  }
+}
+`
+
+/**
+ * Vertex code after three's project_vertex: the ends of an outer wall count as lying a few centimeters deeper than they
+ * are. Where the wall goes on, the next piece's faces run right over them, and a graphics chip that places the corners of a
+ * triangle on a coarse grid let them through: a dotted line at every joint of the facade.
+ */
+export const END_GLSL = /* glsl */ `
+  if ( bEnd > 0.5 ) {
+    float bD = length( mvPosition.xyz );
+    vec4 bP = projectionMatrix * vec4( mvPosition.xyz * ( 1.0 + ( 0.02 + 0.001 * bD ) / max( bD, 0.01 ) ), 1.0 );
+    gl_Position.z = bP.z / bP.w * gl_Position.w;
   }
 `
 
@@ -83,6 +148,7 @@ uniform vec3 sfFacade;
 uniform float sfAccent;
 uniform float sfGround;
 uniform float sfEave;
+uniform float sfEaveFrom;
 vec3 sfOutside( vec2 q, float accent, float px, inout float rough ) {
   vec3 c = sfFacade * ( 1.0 + 0.035 * ( sfNoise( q * 1.1 ) - 0.5 ) + 0.09 * ( sfNoise( q * 95.0 ) - 0.5 ) * sfFade( 90.0, px ) );
   rough = 0.0;
@@ -93,8 +159,10 @@ vec3 sfOutside( vec2 q, float accent, float px, inout float rough ) {
       float x = q.x - n * 0.1;
       float s = sfHash( vec2( n, 7.0 ) );
       float g = sfGrain( vec2( q.y, x + s * 3.0 ), s, px );
-      c = sfWood( mix( vec3( 0.36, 0.21, 0.115 ), vec3( 0.47, 0.29, 0.165 ), s ), g );
-      c *= mix( 0.22, 1.0, sfJoint( min( x, 0.1 - x ), 0.006, px ) );
+      // The joints run over the picture as thin upright lines: softened over more than a pixel, they do not break into dashes
+      float ax = 1.7 * fwidth( q.x );
+      c = sfWood( mix( vec3( 0.36, 0.21, 0.115 ), vec3( 0.47, 0.29, 0.165 ), mix( 0.5, s, sfFade( 5.0, ax ) ) ), g );
+      c *= mix( 0.22, 1.0, mix( 0.88, sfJoint( min( x, 0.1 - x ), 0.006, ax ), sfFade( 5.0, ax ) ) );
       rough = - 0.25;
     } else if ( accent < 2.5 ) {
       // Ledge stone: thin rows of stones of random length
@@ -147,7 +215,7 @@ if ( vFinish.x > 0.5 ) {
       float k = vFinish.y - 2.0;
       vec2 q = vec2( mod( k, 4.0 ) < 1.5 ? vHsWorld.x : vHsWorld.z, vHsWorld.y - sfGround );
       diffuseColor.rgb = sfOutside( q, k > 3.5 ? sfAccent : 0.0, px, sfRough );
-      diffuseColor.rgb *= ( 1.0 - 0.25 * exp( - max( q.y, 0.0 ) * 8.0 ) ) * ( 1.0 - 0.3 * sfEave * smoothstep( 2.0, 2.6, y ) );
+      diffuseColor.rgb *= ( 1.0 - 0.25 * exp( - max( q.y, 0.0 ) * 8.0 ) ) * ( 1.0 - 0.3 * sfEave * step( sfEaveFrom, vHsWorld.y ) * smoothstep( 2.0, 2.6, y ) );
     } else {
       float up = vFinish.z;
       diffuseColor.rgb *= 1.0 - 0.3 * exp( - y * 7.0 ) * ( 1.0 - up );
@@ -244,6 +312,7 @@ export interface WaterLook {
  */
 export function waterMaterial(o: WaterLook) {
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.06, emissive: o.glow ?? '#000000', emissiveIntensity: o.glow ? (o.level ?? 1) : 0 })
+  m.defines = { ...m.defines, HS_DRY: '' }
   const uniforms = { wtA: { value: new THREE.Color(o.a) }, wtB: { value: new THREE.Color(o.b) }, wtHalf: { value: new THREE.Vector3(o.half[0], o.half[1], o.round ? 1 : 0) }, wtTiles: { value: o.tiles ? 1 : 0 }, wtTime: o.time }
   m.onBeforeCompile = (shader, renderer) => {
     THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(m, shader, renderer)
@@ -295,7 +364,10 @@ const ROOF_GLSL: Record<'tile' | 'metal' | 'concrete', string> = {
     float fu = uu - col * 0.3;
     float s = sfHash( vec2( row, col ) + 0.5 );
     float near = sfFade( 3.2, px );
-    float shade = ( 0.9 + 0.2 * s ) * ( 1.0 - 0.6 * ( 1.0 - smoothstep( 0.0, 0.055, fv ) ) ) * mix( 0.55, 1.0, sfJoint( min( fu, 0.3 - fu ), 0.005, px ) );
+    // The shadow under the row above, 5.5 cm; where a pixel is wider than that, it gets wider and fainter instead of dotted
+    float pv = fwidth( v ) + 1e-4;
+    float under = max( 1.0 - smoothstep( 0.0, 0.055 + pv, fv ), smoothstep( 0.36 - pv, 0.36, fv ) ) * 0.055 / ( 0.055 + 2.0 * pv );
+    float shade = ( 0.9 + 0.2 * s ) * ( 1.0 - 0.6 * under ) * mix( 0.55, 1.0, sfJoint( min( fu, 0.3 - fu ), 0.005, fwidth( u ) ) );
     c *= mix( 0.93, shade, near );
     c *= 0.96 + 0.08 * sfNoise( vec2( u, v ) * 0.7 );
     r += 0.12 * ( s - 0.5 ) * near;
@@ -325,6 +397,7 @@ const ROOF_GLSL: Record<'tile' | 'metal' | 'concrete', string> = {
 export function roofMaterial(style: 'tile' | 'metal' | 'concrete', color: string, snow: { value: number }) {
   const look = { tile: { roughness: 0.62, metalness: 0 }, metal: { roughness: 0.42, metalness: 0.45 }, concrete: { roughness: 0.95, metalness: 0 } }[style]
   const m = new THREE.MeshStandardMaterial({ color, ...look, flatShading: true, transparent: true })
+  m.defines = { ...m.defines, HS_DRY: '' }
   m.onBeforeCompile = (shader, renderer) => {
     THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(m, shader, renderer)
     shader.uniforms.rfSnow = snow
@@ -596,6 +669,10 @@ function patchFloor(shader: { vertexShader: string; fragmentShader: string }, pa
     .replace('#include <opaque_fragment>', `${SHEEN_GLSL}#include <opaque_fragment>`)
 }
 
+/** Snow is cleared from these (roomLights.ts > FRAG_WEATHER), and from the roads with their markings */
+const PATHS: FloorMaterial[] = ['paving', 'sidewalk', 'gravel', 'concrete', 'deck']
+export const PATH = { STANDARD: '', HS_PATH: '' }
+
 const floors = new Map<FloorMaterial, THREE.MeshStandardMaterial>()
 
 /** Material of a floor's top face (shared by all rooms with it); null for road surfaces */
@@ -605,6 +682,8 @@ export function floorMaterial(floor: FloorMaterial): THREE.MeshStandardMaterial 
   let m = floors.get(floor)
   if (!m) {
     const made = new THREE.MeshStandardMaterial({ color: '#ffffff' })
+    if (floor === 'water') made.defines = { ...made.defines, HS_DRY: '' }
+    else if (PATHS.includes(floor)) made.defines = PATH
     const uniforms = { colA: { value: new THREE.Color(look.a) }, colB: { value: new THREE.Color(look.b) }, colC: { value: new THREE.Color(look.c ?? look.a) }, sfTime: surfaceTime }
     made.onBeforeCompile = (shader, renderer) => {
       THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(made, shader, renderer)
@@ -618,12 +697,22 @@ export function floorMaterial(floor: FloorMaterial): THREE.MeshStandardMaterial 
   return m
 }
 
-/** Slab of a floor part; the top face's uv are meters from the origin (the room's corner), so parts continue each other's pattern and it moves with the room */
-export function floorSlab(rect: Rect, ox: number, oz: number, thick = 0.12) {
+/**
+ * Slab of a floor part; the top face's uv are meters from the origin (the room's corner), so parts continue each other's
+ * pattern and it moves with the room. drawn: its top is a picture (road markings), which covers it once: uv 0 to 1.
+ */
+const LAP = 0.0006
+export function floorSlab(rect: Rect, ox: number, oz: number, drawn = false, thick = 0.12) {
   const g = new THREE.BoxGeometry(rect.w, thick, rect.d)
   const pos = g.attributes.position as THREE.BufferAttribute
   const uv = g.attributes.uv as THREE.BufferAttribute
-  // Box faces: +x, -x, +y, -y, +z, -z with 4 vertices each
-  for (let i = 8; i < 12; i++) uv.setXY(i, pos.getX(i) + rect.x + rect.w / 2 - ox, pos.getZ(i) + rect.z + rect.d / 2 - oz)
+  // Box faces: +x, -x, +y, -y, +z, -z with 4 vertices each. The top laps over its neighbor by a hair and the sides end just
+  // below it: in one plane with the neighbor's top they would show as a dotted line
+  for (let i = 0; i < 24; i++) if ((i < 8 || i > 15) && pos.getY(i) > 0) pos.setY(i, pos.getY(i) - 0.002)
+  for (let i = 8; i < 12; i++) {
+    pos.setX(i, pos.getX(i) + Math.sign(pos.getX(i)) * LAP)
+    pos.setZ(i, pos.getZ(i) + Math.sign(pos.getZ(i)) * LAP)
+    if (!drawn) uv.setXY(i, pos.getX(i) + rect.x + rect.w / 2 - ox, pos.getZ(i) + rect.z + rect.d / 2 - oz)
+  }
   return g
 }

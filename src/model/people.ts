@@ -1,11 +1,15 @@
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
 import { bindingsOf, itemLightIds } from './bindings'
-import { isActive } from '@/ha/derive'
+import { seenOf } from './cameras'
+import { domainOf, friendlyName, isActive, isBusy, num } from '@/ha/derive'
+import { idName } from '@/ha/names'
+import { ofDomain } from '@/ha/states'
 import { CATALOG, sizeOf } from './catalog'
 import { counterSink } from './counter'
 import { APERTURE_INSET, besideDoor, doorSides, exteriorSide, frontDoor, inRoom, isOutdoor, rectsOf, roomAt } from './geometry'
-import { buildPetGrid, findPath, gridRoom, isFree, nearestFree, type PetGrid } from './pets'
+import { buildPetGrid, findPath, gridRoom, isFree, nearestFree, openSpot, type PetGrid } from './pets'
 import type { PersonPlace } from './persons'
+import { isParkingSpot } from './recognize'
 import { isSectional, sofaSeats } from './sofa'
 import { isUStairs, stairsSize, U_FLIGHT, U_GAP, uSecondSide } from './stairs'
 import { stairwellsOf } from './stairwell'
@@ -75,19 +79,23 @@ export interface PeoplePlan {
 /** Motion and presence sensors */
 const PRESENCE = ['motion', 'occupancy', 'presence']
 /** What a camera recognizes beside people: a car in the garage or a parcel at the door is nobody */
-const NOBODY = /vehicle|animal|package|parcel|vozil|zival|paket|fahrzeug|\btier|[_ ](car|dog|cat|pet|bird|avto|pes|macka)([_ ]|$)/i
+const isNobody = (e: HassEntity) => ['vehicle', 'animal', 'package'].includes(seenOf(e) ?? '') || isParkingSpot(e)
+/** What is in these is a car, a parcel or a pet */
+const NOT_FOR_PEOPLE: ItemKind[] = ['parkingSensor', 'car', 'caravan', 'motorcycle', 'evCharger', 'parcelBox', 'mailbox', 'litterBox', 'petFeeder', 'petBowl', 'petDoor', 'catBed', 'dogBed', 'dogHouse', 'catTree', 'chickenCoop', 'birdFeeder', 'robotVacuum', 'lawnMower']
 /** After motion ends the person stays in that room this long (so brief motion does not make them leave at once) */
 export const HOLD_MS = 3 * 60_000
 /** Sleeping hours (without motion people are in bed at these hours even when night mode is not set) */
-const lateNight = (now: number) => {
+export const BEDTIME = { from: 23, to: 7 }
+export const lateNight = (now: number) => {
   const h = new Date(now).getHours()
-  return h >= 23 || h < 7
+  return h >= BEDTIME.from || h < BEDTIME.to
 }
 
 /** The sensor's room: the room of the item it is bound to in the plan, else its HA area (if a room is linked to it). */
 function sensorRoom(level: Level, registry: HaRegistry | null | undefined, id: string) {
   const it = level.items.find((i) => bindingsOf(i).includes(id))
   if (it) {
+    if (NOT_FOR_PEOPLE.includes(it.kind)) return undefined
     const room = roomAt(level.rooms, it.x, it.z)
     // Whoever a camera sees in front of the house is a visitor, the wind or a neighbor
     return room && isOutdoor(room) && (it.kind === 'camera' || it.kind === 'doorbell') ? undefined : room?.id
@@ -151,8 +159,8 @@ export function roomSignals(level: Level, entities: Entities, registry: HaRegist
       lights.get(room)!.add(id)
     }
   }
-  for (const e of Object.values(entities)) {
-    if (!e.entity_id.startsWith('light.') || seen.has(e.entity_id)) continue
+  for (const e of ofDomain(entities, 'light')) {
+    if (seen.has(e.entity_id)) continue
     const room = sensorRoom(level, registry, e.entity_id)
     if (!room) continue
     if (!lights.has(room)) lights.set(room, new Set())
@@ -175,8 +183,8 @@ export function roomSignals(level: Level, entities: Entities, registry: HaRegist
       if (it && !['pendant', 'downlight', 'ceilingStrip'].includes(it.kind) && at >= (anchors.get(room)?.at ?? -1)) anchors.set(room, { at, x: it.x, z: it.z })
     }
   }
-  for (const e of Object.values(entities)) {
-    if (!e.entity_id.startsWith('binary_sensor.') || !PRESENCE.includes(String(e.attributes.device_class)) || NOBODY.test(e.entity_id)) continue
+  for (const e of ofDomain(entities, 'binary_sensor')) {
+    if (!PRESENCE.includes(String(e.attributes.device_class)) || isNobody(e)) continue
     if (e.state !== 'on' && e.state !== 'off') continue
     const changed = changedAt(e.entity_id)
     if (e.state === 'off' && now - changed > HOLD_MS) continue
@@ -304,10 +312,18 @@ function workSpots(level: Level, room: Room): Spot[] {
     })
 }
 
-/** Middle of the room (the largest part of a multi-part room) */
-function centre(room: Room): Spot {
+const middles = new WeakMap<Level, Map<string, Spot>>()
+/** Middle of the room (of the largest part of a multi-part room), or where there is room to stand nearest to it; away from `taken` */
+function centre(level: Level, room: Room, taken?: { x: number; z: number }[]): Spot {
+  let known = middles.get(level)
+  if (!known) middles.set(level, (known = new Map()))
+  const had = taken ? undefined : known.get(room.id)
+  if (had) return had
   const r = rectsOf(room).sort((a, b) => b.w * b.d - a.w * a.d)[0]
-  return { x: r.x + r.w / 2, z: r.z + r.d / 2, y: 0, rot: 0, pose: 'stand', roomId: room.id }
+  const m = { x: r.x + r.w / 2, z: r.z + r.d / 2 }
+  const s: Spot = { ...m, ...openSpot(personGrid(level), m.x, m.z, level.rooms.indexOf(room), taken), y: 0, rot: 0, pose: 'stand', roomId: room.id }
+  if (!taken) known.set(room.id, s)
+  return s
 }
 
 /** Beds: two spots in a double bed, one in a single; on the back, head at the headboard (local -z). */
@@ -387,10 +403,8 @@ function activeSpot(level: Level, room: Room, used: Set<string>, anchor?: { x: n
   const work = workSpots(level, room)
   const pool = (work.length ? [...work, ...seats(level, room), ...browseSpots(level, room)] : [...seats(level, room), ...browseSpots(level, room), ...work]).filter((s) => !used.has(key(s)))
   if (pool.length) return pool[turn % pool.length]
-  const c = centre(room)
-  let k = 0
-  while (used.has(key({ ...c, x: c.x + k * 0.5 }))) k++
-  return { ...c, x: c.x + k * 0.5 }
+  const c = centre(level, room)
+  return used.has(key(c)) ? centre(level, room, [...used].map((k) => ({ x: Number(k.split(',')[0]), z: Number(k.split(',')[1]) }))) : c
 }
 const key = (s: { x: number; z: number }) => `${s.x.toFixed(2)},${s.z.toFixed(2)}`
 
@@ -403,9 +417,14 @@ export const WANDER_MS = 90_000
  */
 const BROWSE: Partial<Record<ItemKind, number>> = { bookshelf: 0.45, window: 0.55, aquarium: 0.5 }
 function browseSpots(level: Level, room: Room): Spot[] {
-  return itemsIn(level, room)
-    .filter((i) => BROWSE[i.kind] != null && (i.kind !== 'window' || exteriorSide(i, level.rooms) > 0))
-    .map((it) => ({ ...local(it, 0, sizeOf(it.kind, it.len)[1] / 2 + BROWSE[it.kind]!), y: 0, rot: it.rot + Math.PI, pose: 'stand' as const, roomId: room.id, use: it.kind }))
+  const g = personGrid(level)
+  return (
+    itemsIn(level, room)
+      .filter((i) => BROWSE[i.kind] != null && (i.kind !== 'window' || exteriorSide(i, level.rooms) > 0))
+      .map((it) => ({ ...local(it, 0, sizeOf(it.kind, it.len)[1] / 2 + BROWSE[it.kind]!), y: 0, rot: it.rot + Math.PI, pose: 'stand' as const, roomId: room.id, use: it.kind }))
+      // Nobody looks out of a window with a sofa in front of it
+      .filter((s) => isFree(g, s.x, s.z, true))
+  )
 }
 
 /**
@@ -470,7 +489,9 @@ export function touchSpots(level: Level, entities: Entities, now: number): Spot[
     if (!it.entityId || (TOUCH[it.kind] == null && !CEILING_LIGHTS.includes(it.kind))) continue
     const e = entities[it.entityId]
     const at = Date.parse(e?.last_changed ?? '') || 0
-    if (!e || !at || now - at > TOUCH_MS || !isActive(e)) continue
+    if (!e || !at || now - at > TOUCH_MS) continue
+    // What a sensor measures changes all the time: only its words ("run") tell that somebody started the machine
+    if (domainOf(e.entity_id) === 'sensor' ? num(e.state) != null || !isBusy([e]) : !isActive(e)) continue
     events.push({ it, at })
   }
   const out: Spot[] = []
@@ -542,9 +563,9 @@ export function desksInUse(level: Level, entities: Entities, registry: HaRegistr
     const roomId = roomAt(level.rooms, it.x, it.z)?.id
     if (on.length && roomId) out.push({ roomId, at: Math.max(...on.map(changedAt)), anchor: { x: it.x, z: it.z } })
   }
-  for (const e of Object.values(entities)) {
+  for (const e of ofDomain(entities, 'binary_sensor')) {
     if (!isPing(e) || e.state !== 'on' || seen.has(e.entity_id)) continue
-    if (!COMPUTER_NAME.test(`${String(e.attributes.friendly_name ?? '')} ${e.entity_id}`)) continue
+    if (!COMPUTER_NAME.test(`${friendlyName(e)} ${idName(e.entity_id)}`)) continue
     const room = level.rooms.find((r) => r.id === sensorRoom(level, registry, e.entity_id))
     if (!room) continue
     const inside = itemsIn(level, room)
@@ -577,7 +598,7 @@ function deskSpot(level: Level, room: Room, used: Set<string>, anchor?: { x: num
 function idleSpots(level: Level): Spot[] {
   const living = level.rooms.filter((r) => itemsIn(level, r).some((i) => i.kind === 'sofa' || i.kind === 'tv'))
   const others = level.rooms.filter((r) => !living.includes(r))
-  return [...living.flatMap((r) => seats(level, r)), ...others.flatMap((r) => seats(level, r)), ...level.rooms.map(centre)]
+  return [...living.flatMap((r) => seats(level, r)), ...others.flatMap((r) => seats(level, r)), ...level.rooms.map((r) => centre(level, r))]
 }
 
 /* ---------- daily routine of idle people ---------- */
@@ -623,7 +644,7 @@ function roamSpots(level: Level, entities: Entities, now: number, lit: string[])
     }
     for (const s of browseSpots(level, room)) add(s, s.use === 'bookshelf' ? 1 : 0.8)
     for (const s of toiletSpots(level, room)) add(s, 0.35)
-    add(centre(room), 0.25)
+    add(centre(level, room), 0.25)
   }
   return out
 }
@@ -670,15 +691,19 @@ export interface PeopleInput {
 
 /** Plan of the people: mode, how many, who is where. */
 export function planPeople({ level, entities, registry, alarm, now, residents, beds, places, apartment = false }: PeopleInput): PeoplePlan {
-  const signals = roomSignals(level, entities, registry, now)
-  const anchorOf = new Map(signals.map((s) => [s.roomId, s.anchor]))
+  const roomOf = (id: string | undefined) => level.rooms.find((r) => r.id === id)
   // Someone sits at a computer that is on: strong activity; that room's motion and light are the same person
   const desks = desksInUse(level, entities, registry)
+  const every = roomSignals(level, entities, registry, now)
+  // At night a cat or the wind sets off the sensors outside: they get nobody out of bed, and count while someone is up inside
+  const outside = (s: RoomSignal) => isOutdoor(roomOf(s.roomId) ?? {})
+  const abed = alarm === 'armed_night' || (lateNight(now) && !desks.length && !every.some((s) => s.strong && !outside(s)))
+  const signals = abed ? every.filter((s) => !outside(s)) : every
+  const anchorOf = new Map(signals.map((s) => [s.roomId, s.anchor]))
   const desk = [...new Set(desks.map((d) => d.roomId))]
   const moved = signals.filter((s) => s.strong && !desk.includes(s.roomId)).map((s) => s.roomId)
   const active = [...desk, ...moved]
   const lit = signals.filter((s) => !s.strong && !desk.includes(s.roomId)).map((s) => s.roomId)
-  const roomOf = (id: string | undefined) => level.rooms.find((r) => r.id === id)
   // The household by where Home Assistant sees them: out, on another floor, in a room of this floor, or simply at home
   const all = Array.from({ length: residents }, (_, i) => i)
   const out = all.filter((i) => places?.[i]?.away)
@@ -811,8 +836,13 @@ function sleepInBeds(level: Level, spots: Spot[], used: Set<string>, here: numbe
   return sleepers
 }
 
-/** Whether the TV is on (player or plug; not off, standby or unavailable) */
-const tvIsOn = (tv: Item, entities: Entities) => bindingsOf(tv).some((id) => entities[id] && !['off', 'standby', 'unavailable', 'unknown'].includes(entities[id].state))
+/** Whether the TV shows a picture (as on its screen, kit/devices.tsx): its player, remote or plug; what it uses or a light behind it tells nothing */
+const TV_DOMAINS = ['media_player', 'remote', 'switch']
+function tvIsOn(tv: Item, entities: Entities) {
+  const bound = bindingsOf(tv).flatMap((id) => entities[id] ?? [])
+  const own = bound.filter((e) => TV_DOMAINS.includes(domainOf(e.entity_id)))
+  return own.length ? own.some(isActive) : bound.slice(0, 1).some((e) => !['light', 'sensor'].includes(domainOf(e.entity_id)) && isActive(e))
+}
 const tvOn = (level: Level, room: Room, entities: Entities) => itemsIn(level, room).some((i) => i.kind === 'tv' && tvIsOn(i, entities))
 
 /**
@@ -913,24 +943,21 @@ export function personGrid(level: Level) {
 
 /**
  * Walking route, so people do not walk through items and walls: A* on the grid as for pets (model/pets.ts; walls are only
- * crossed through door openings, large items are passed with an 18 cm margin, the front door leads to the garden); the
- * last point is the exact target (in front of the seat). Without a path on the grid (the target is outside the plan: the
- * waiting spot outside) the room route through the doors.
+ * crossed through door openings, large items are passed with an 18 cm margin, more closely where nothing else leads
+ * there; the front door leads to the garden); the last point is the exact target (in front of the seat), or as near to it
+ * as furniture lets them. Without a path on the grid (the target is outside the plan: the waiting spot outside) the room
+ * route through the doors.
  */
 export function route(level: Level, from: { x: number; z: number }, to: Spot) {
-  const end = { x: to.x, z: to.z }
-  if (level.rooms.length) {
-    const g = personGrid(level)
-    const inside = roomAt(level.rooms, to.x, to.z)
-    const path = inside ? findPath(g, from, end, true) : null
-    if (path?.length) {
-      // Exactly to the target if it is free; if it falls inside an item (e.g. a diffuser on a TV unit) they stop at the
-      // nearest free point instead of stepping into the item
-      if (isFree(g, end.x, end.z, true)) path[path.length - 1] = end
-      return path
-    }
-  }
-  return doorRoute(level, from, to)
+  return wayTo(level, from, { x: to.x, z: to.z }) ?? doorRoute(level, from, to)
+}
+
+/** Around walls and furniture between two points of the plan; null when one lies outside it or no door leads there. */
+function wayTo(level: Level, from: { x: number; z: number }, to: { x: number; z: number }) {
+  if (!roomAt(level.rooms, to.x, to.z)) return null
+  // Through the house rather than around it
+  const path = findPath(personGrid(level), from, to, true, { close: true, tight: buildPetGrid(level, 'squeeze'), outside: 3 })
+  return path?.length ? path : null
 }
 
 function doorRoute(level: Level, from: { x: number; z: number }, to: Spot) {
@@ -962,5 +989,11 @@ function doorRoute(level: Level, from: { x: number; z: number }, to: Spot) {
     pts.unshift(p.fwd ? p.e.pa : p.e.pb)
     n = p.node
   }
-  return pts
+  // From door to door around the furniture too
+  let at = from
+  return pts.flatMap((p) => {
+    const way = roomAt(level.rooms, at.x, at.z) ? wayTo(level, at, p) : null
+    at = p
+    return way ? [...way.slice(0, -1), p] : [p]
+  })
 }

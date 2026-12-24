@@ -1,7 +1,9 @@
 name: Pages
 
-# Builds the plain web app (demo mode, no Home Assistant needed) and publishes it on GitHub Pages,
-# so it can be tried from any browser, phones and tablets included, at https://<owner>.github.io/<repository>/.
+# Publishes two things on GitHub Pages, at https://<owner>.github.io/<repository>/, with every push to the default branch:
+#   - the demo page: the app with its sample home and the button that installs it in Home Assistant (site mode, src/site.ts)
+#   - app/homescape-<version>.tar.gz: the ready-made files of the app, which Home Assistant downloads when someone installs or
+#     updates it (homescape/get-files.sh), so nothing has to be built on a small computer at home
 # One-time setup in the repository: Settings > Pages > Source: GitHub Actions.
 on:
   push:
@@ -27,11 +29,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run release:check
       # base './' in vite.config.ts: the build works under the /<repository>/ subpath as it is
-      - run: npm run build
+      - run: npm run build:pages
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: dist-site
 
   deploy:
     needs: build

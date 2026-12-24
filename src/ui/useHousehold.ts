@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { pictureOf } from '@/ha/camera'
-import { hasDemoExtras, isDemoExtra } from '@/ha/demoSource'
+import { isOfThisHome } from '@/ha/demoSource'
+import { countOf } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
 import { t } from '@/i18n'
@@ -18,10 +19,7 @@ import { useView } from '@/scene/camera'
  */
 
 /** The people of the open home: while the sample home is open only its own family, never the people of the connected Home Assistant */
-const peopleHere = (entities: Entities, registry: HaRegistry | null) => {
-  const all = personEntities(entities, registry)
-  return hasDemoExtras() ? all.filter((e) => isDemoExtra(e.entity_id)) : all
-}
+const peopleHere = (entities: Entities, registry: HaRegistry | null) => personEntities(entities, registry).filter((e) => isOfThisHome(e.entity_id))
 
 export function useHousehold() {
   const household = useLayout((s) => s.layout?.household)
@@ -35,7 +33,7 @@ export function useHousehold() {
 /** Sensors that may name the room of each linked person (by person entity); worked out again only when entities come or go */
 export function useRoomSensors(people: Resident[], persons: HassEntity[]) {
   const registry = useHa((s) => s.registry)
-  const total = useHa((s) => Object.keys(s.entities).length)
+  const total = useHa((s) => countOf(s.entities))
   // Only what the search reads: which people are linked and their trackers (a moving phone changes the person's attributes all the time)
   const key = people.map((p) => (p.entity ? `${p.entity}=${JSON.stringify(persons.find((e) => e.entity_id === p.entity)?.attributes.device_trackers ?? '')}` : '')).join('|')
   return useMemo(() => {

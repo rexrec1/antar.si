@@ -1,21 +1,23 @@
 import { create } from 'zustand'
 
 /*
- * Homescape on a tablet on the wall: what this one device does by itself. The screen stays on, a clock takes over while
+ * Moj dom 3D on a tablet on the wall: what this one device does by itself. The screen stays on, a clock takes over while
  * nobody touches it, the whole home is back after a while, a PIN keeps the plan and the settings from guests and children.
  * Every choice belongs to the device (this browser), never to the home: a phone and a wall tablet need different ones.
  * The settings window is ui/SettingsDialog.tsx; idle time is watched in ui/idle.ts. No three.js here.
  */
 
-export type SaverLook = 'clock' | 'home'
+export type SaverLook = 'clock' | 'photos' | 'home'
 
 export interface TabletSettings {
-  /** Keep the screen on while Homescape is open (ui/awake.ts) */
+  /** Keep the screen on while Moj dom 3D is open (ui/awake.ts) */
   awake: boolean
   /** Minutes without a touch until the clock shows; 0: never */
   saver: number
-  /** The clock on a quiet background (3D rests), or the living home with a small clock */
+  /** The clock on a quiet background or over photos (3D rests), or the living home with a small clock */
   look: SaverLook
+  /** The media folder of Home Assistant its photos come from; null: all of "My media" */
+  photos: { id: string; name: string } | null
   /** Darker clock at night */
   dim: boolean
   /** Minutes without a touch until open cards close and the whole home shows; 0: never */
@@ -28,12 +30,14 @@ export interface TabletSettings {
   wakeOn: string | null
   /** Messages of Home Assistant (persistent notifications) appear on this screen */
   notices: boolean
+  /** Says when the washing machine, the dryer or the dishwasher has finished (ui/machines.ts) */
+  machines: boolean
   /** A short buzz under the finger, where the device has one */
   haptics: boolean
 }
 
 const KEY = 'homescape-tablet'
-const DEFAULTS: TabletSettings = { awake: false, saver: 0, look: 'clock', dim: true, goHome: 0, start: 'home', level: null, wakeOn: null, notices: true, haptics: true }
+const DEFAULTS: TabletSettings = { awake: false, saver: 0, look: 'clock', photos: null, dim: true, goHome: 0, start: 'home', level: null, wakeOn: null, notices: true, machines: true, haptics: true }
 /** What a tablet on the wall needs: one button in the settings turns it on */
 export const WALL: Partial<TabletSettings> = { awake: true, saver: 5, goHome: 2, dim: true }
 /** Choices of minutes in the settings */
@@ -43,18 +47,20 @@ export const HOME_MIN = [0, 1, 2, 5, 10]
 function read(): TabletSettings {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<TabletSettings>
-    const bool = (k: 'awake' | 'dim' | 'notices' | 'haptics') => (typeof v[k] === 'boolean' ? v[k] : DEFAULTS[k])
+    const bool = (k: 'awake' | 'dim' | 'notices' | 'machines' | 'haptics') => (typeof v[k] === 'boolean' ? v[k] : DEFAULTS[k])
     const min = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 240 ? n : 0)
     return {
       awake: bool('awake'),
       saver: min(v.saver),
-      look: v.look === 'home' ? 'home' : 'clock',
+      look: v.look === 'home' || v.look === 'photos' ? v.look : 'clock',
+      photos: typeof v.photos?.id === 'string' && typeof v.photos.name === 'string' ? { id: v.photos.id, name: v.photos.name } : null,
       dim: bool('dim'),
       goHome: min(v.goHome),
       start: v.start === 'dashboard' ? 'dashboard' : 'home',
       level: typeof v.level === 'string' ? v.level : null,
       wakeOn: typeof v.wakeOn === 'string' ? v.wakeOn : null,
       notices: bool('notices'),
+      machines: bool('machines'),
       haptics: bool('haptics'),
     }
   } catch {

@@ -1,20 +1,22 @@
-import { Bot, ChartSpline, ChevronDown, ChevronUp, Droplets, Fish, Group, Link, Pencil, PersonStanding, Sparkles, Thermometer, TriangleAlert, Wind } from 'lucide-react'
-import { useEffect, useState, type CSSProperties } from 'react'
+import { Bot, ChartSpline, Check, ChevronDown, ChevronUp, Droplets, Fish, Group, Link, Pencil, PersonStanding, SlidersHorizontal, Sparkles, Star, Thermometer, TriangleAlert, Wind, type LucideIcon } from 'lucide-react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { switchLights, toggle, vacuumCommand } from '@/ha/actions'
 import { cleanerOf, cleanRooms, useCleanJobs } from '@/ha/cleaning'
 import { domainOf, friendlyName, isActive, isReading, isUnavailable, num, relativeTime, supportsBrightness } from '@/ha/derive'
+import { countOf, ofDomain } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { t, tn } from '@/i18n'
-import { bindingsOf, isBound } from '@/model/bindings'
+import { bindingsOf, boundStates, isBound } from '@/model/bindings'
 import { CATALOG } from '@/model/catalog'
-import { isRowHidden } from '@/model/dashboardLayout'
+import { isPinned, isRowHidden, roomKey, togglePin } from '@/model/dashboardLayout'
 import { isOutdoor, isStreetSurface } from '@/model/geometry'
 import { activeHomeId, activeLevel, homesOf, levelName, useLayout } from '@/model/layoutStore'
 import { localDomain } from '@/model/localDevices'
 import type { Item, Room } from '@/model/types'
 import { useView } from '@/scene/camera'
-import { AttentionTop } from './Attention'
+import { AttentionTop, finishedText } from './Attention'
 import { BindingSummary, itemName, itemStateLabel } from './Bindings'
 import { CardHeader } from './CardHeader'
 import { body, mainButton, panel, wideButton } from './cardStyles'
@@ -22,18 +24,27 @@ import { ClockText } from './ClockText'
 import { EntityControls } from './Controls'
 import { DeviceTile } from './DeviceTile'
 import { enterEdit } from './editMode'
+import { EntityRow } from './EntityRow'
+import { goToItem } from './goToItem'
 import { tick } from './haptics'
 import { hasHistory, HistoryChart } from './HistoryChart'
 import { KIND_ICON } from './kindIcons'
+import { emptied, useMachines } from './machines'
+import { guarded } from './pin'
 import { regenerateFromHa } from './regenerate'
 import { RoomIcon } from './RoomIcon'
 import { roomIcon } from './roomIcons'
 import { RoomLights } from './RoomLights'
+import { AnnounceButton } from './AnnounceDialog'
+import { useSpeakers } from './announceState'
+import { RoutineButtons } from './RoutineDialog'
 import { rich } from './rich'
+import { nameIn } from './shortName'
 import { tintIn } from './tints'
 import { dayText, useClock } from './useClock'
 import { useGroupSize, useHeatingSummary } from './useGroups'
-import { fmt, itemsOf, type RoomStats } from './useHome'
+import { useHelpers, useScenes } from './useHelpers'
+import { fmt, itemsOf, useBound, useItemOf, useRoomStats, type RoomStats } from './useHome'
 import { useWheelScrollX } from './useWheelScrollX'
 
 /*
@@ -69,6 +80,25 @@ const tellsItself = (e: HassEntity) => {
   return ['climate', 'media_player', 'lock', 'alarm_control_panel'].includes(d) || (d === 'light' && supportsBrightness(e)) || (d === 'cover' && num(e.attributes.current_position) != null)
 }
 
+/** Pins a device to the favorites: they stand on the card of the home and on top of the Dashboard */
+function PinButton({ e }: { e: HassEntity }) {
+  const pinned = useLayout((s) => isPinned(s.layout?.dashboard, e.entity_id))
+  const label = pinned ? t('Remove from favorites') : t('Pin to favorites')
+  return (
+    <button
+      type="button"
+      data-pin-favorite
+      aria-pressed={pinned}
+      aria-label={label}
+      title={label}
+      onClick={() => guarded(() => (tick(), useLayout.getState().updateDashboard((d) => togglePin(d, e.entity_id))))}
+      className="grid size-11 shrink-0 touch-manipulation place-items-center rounded-full bg-surface-2 text-ink-2 transition-[color,scale] hover:text-ink active:scale-90"
+    >
+      <Star size={18} className={pinned ? 'fill-sun text-sun' : ''} />
+    </button>
+  )
+}
+
 export function ItemView({ item, room }: { item: Item; room?: Room }) {
   const entity = useHa((s) => (item.entityId ? s.entities[item.entityId] : undefined))
   const select = useLayout((s) => s.select)
@@ -77,10 +107,11 @@ export function ItemView({ item, room }: { item: Item; room?: Room }) {
   const groupSize = useGroupSize(item)
   const heating = useHeatingSummary(item)
   const on = isActive(entity) && !isUnavailable(entity)
+  useClock() // "5 min ago" goes on
 
   return (
     <div className={panel}>
-      <CardHeader eyebrow={[room?.name, kind !== title ? kind : null].filter(Boolean).join(' · ') || kind} title={title} Icon={KIND_ICON[item.kind]} tint={on ? tintIn(item, entity) : null} onClose={() => select(null)} />
+      <CardHeader eyebrow={[room?.name, kind !== title ? kind : null].filter(Boolean).join(' · ') || kind} title={title} Icon={KIND_ICON[item.kind]} tint={on ? tintIn(item, entity) : null} extra={entity && <PinButton e={entity} />} onClose={() => select(null)} />
       <div className={`${body} gap-4`}>
         {entity && (
           <>
@@ -91,6 +122,7 @@ export function ItemView({ item, room }: { item: Item; room?: Room }) {
                 {friendlyName(entity) !== title && <span className="min-w-0 truncate text-ink-3">{friendlyName(entity)}</span>}
               </p>
             )}
+            <FinishedRow item={item} />
             <EntityControls key={entity.entity_id} e={entity} item={item} />
           </>
         )}
@@ -134,14 +166,36 @@ export function ItemView({ item, room }: { item: Item; room?: Room }) {
   )
 }
 
+/** A washing machine, dryer, dishwasher or 3D printer that has finished: since when, until somebody says it is emptied */
+function FinishedRow({ item }: { item: Item }) {
+  const at = useMachines((s) => s.done[item.id])
+  useClock() // "20 min ago" goes on
+  if (at == null) return null
+  return (
+    <div data-finished className="flex items-center gap-3 rounded-2xl bg-ok-50 py-2 pl-4 pr-2">
+      <span className="min-w-0 flex-1 text-[14px] font-semibold first-letter:uppercase">{finishedText(at)}</span>
+      <button
+        type="button"
+        data-emptied
+        onClick={() => {
+          tick()
+          emptied(item.id)
+        }}
+        className="flex h-11 shrink-0 touch-manipulation items-center gap-2 rounded-xl bg-surface px-4 text-[13.5px] font-semibold text-ok"
+      >
+        <Check size={18} strokeWidth={2.4} />
+        {t('Emptied')}
+      </button>
+    </div>
+  )
+}
+
 const FEEDER = /feed|yem|besle|futter|voer|karm|aliment|comida|nourri|mangiat|hran|krmil|корм|餌|먹이|喂|饲|खिला/i
 
 /** Aquarium: feed the fish (they come up to the surface). Also runs a bound automatic feeder if there is one. */
 function AquariumFeed({ item }: { item: Item }) {
-  const entities = useHa((s) => s.entities)
-  const feeder = bindingsOf(item)
-    .map((id) => entities[id])
-    .find((e) => e && ['button', 'input_button', 'script', 'switch'].includes(e.entity_id.split('.')[0]) && FEEDER.test(`${friendlyName(e)} ${e.entity_id}`))
+  const bound = useBound(item)
+  const feeder = bound.find((e) => e && ['button', 'input_button', 'script', 'switch'].includes(e.entity_id.split('.')[0]) && FEEDER.test(`${friendlyName(e)} ${e.entity_id}`))
   const [, again] = useState(0)
   useEffect(() => {
     const id = setInterval(() => again((n) => n + 1), 30000)
@@ -186,10 +240,10 @@ function Reading({ Icon, value, label }: { Icon: typeof Thermometer; value: stri
 /** Sends the robot vacuum to clean this room only, when one can (ha/cleaning.ts); pressed again it goes home */
 function CleanRoom({ room }: { room: Room }) {
   const layout = useLayout((s) => s.layout)
-  const entities = useHa((s) => s.entities)
   const registry = useHa((s) => s.registry)
+  const robots = useHa((s) => ofDomain(s.entities, 'vacuum'))
   const jobs = useCleanJobs()
-  const found = cleanerOf(room, entities, layout, registry)
+  const found = cleanerOf(room, robots, layout, registry)
   if (!found) return null
   const { robot, spot } = found
   const here = Boolean(jobs[robot.entity_id]?.includes(room.id))
@@ -212,10 +266,36 @@ function CleanRoom({ room }: { room: Room }) {
   )
 }
 
-export function RoomView({ room, stats }: { room: Room; stats?: RoomStats }) {
+/** Heading of a group of rows in a card */
+const Heading = ({ Icon, children }: { Icon: LucideIcon; children: React.ReactNode }) => (
+  <p className="flex items-center gap-2 px-1 text-[13.5px] font-semibold text-ink-2">
+    <Icon size={16} className="shrink-0" />
+    {children}
+  </p>
+)
+
+/** Helpers of Home Assistant that belong to this room (ha/helpers.ts); the ones hidden on the Dashboard stay hidden here */
+function RoomHelpers({ room }: { room: Room }) {
+  const dash = useLayout((s) => s.layout?.dashboard)
+  const list = (useHelpers().rooms.get(room.id) ?? []).filter((e) => !isRowHidden(dash, roomKey(room.id), `helper|${e.entity_id}`))
+  if (!list.length) return null
+  return (
+    <div className="grid grid-cols-1 gap-1" data-room-helpers>
+      <Heading Icon={SlidersHorizontal}>{t('Helpers')}</Heading>
+      {list.map((e) => (
+        <EntityRow key={e.entity_id} e={e} name={nameIn(friendlyName(e), room)} />
+      ))}
+    </div>
+  )
+}
+
+export function RoomView({ room }: { room: Room }) {
+  const stats = useRoomStats()[room.id] as RoomStats | undefined
   const level = useLayout((s) => activeLevel(s))
   const floors = useLayout((s) => s.layout?.levels.length ?? 1)
-  const entities = useHa((s) => s.entities)
+  // Drawn again when something bound on this floor changes, not with every reading of the home
+  useHa((s) => boundStates(s.entities, level))
+  const { entities } = useHa.getState()
   const select = useLayout((s) => s.select)
   const bound = (level ? itemsOf(level, room.id) : []).filter((it) => bindingsOf(it).some((id) => entities[id]))
   // The big readings are up at the top: a plain temperature sensor needs no tile of its own
@@ -252,6 +332,7 @@ export function RoomView({ room, stats }: { room: Room; stats?: RoomStats }) {
         ) : (
           bound.length === 0 && <p className="px-1 text-[13px] text-ink-3">{t('No bound devices in this room.')}</p>
         )}
+        <RoomHelpers room={room} />
         <CleanRoom room={room} />
         {/* The first-person walk starts in this room (FpsControls starts from the selected room) */}
         <button type="button" id="room-walk" onClick={() => useView.getState().setFps(true)} className={wideButton}>
@@ -267,7 +348,6 @@ export function RoomView({ room, stats }: { room: Room; stats?: RoomStats }) {
 
 /** Scenes and scripts of Home Assistant, run with one press. The ones hidden on the Dashboard stay hidden here. */
 function Scenes() {
-  const entities = useHa((s) => s.entities)
   const dash = useLayout((s) => s.layout?.dashboard)
   const row = useWheelScrollX<HTMLDivElement>()
   const [ran, setRan] = useState<string | null>(null)
@@ -276,12 +356,14 @@ function Scenes() {
     const id = setTimeout(() => setRan(null), 1600)
     return () => clearTimeout(id)
   }, [ran])
-  const scenes = Object.values(entities)
-    .filter((e) => /^(scene|script)\./.test(e.entity_id) && !isUnavailable(e) && !isRowHidden(dash, 'scenes', e.entity_id))
+  const scenes = useScenes()
+    .filter((e) => !isRowHidden(dash, 'scenes', e.entity_id))
     .slice(0, 16)
-  if (!scenes.length) return null
+  const speaks = useSpeakers().all.length > 0
+  if (!scenes.length && !speaks) return null
   return (
     <div ref={row} data-wheel-row="scenes" className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
+      <AnnounceButton />
       {scenes.map((e) => (
         <button
           key={e.entity_id}
@@ -298,6 +380,24 @@ function Scenes() {
           <span className="truncate">{friendlyName(e)}</span>
         </button>
       ))}
+    </div>
+  )
+}
+
+/** What was pinned with the star, with its controls: on this floor or another, in the plan or not */
+function Favorites() {
+  const ids = useLayout((s) => s.layout?.dashboard?.favorites)
+  const list = useHa(useShallow((s) => (ids ?? []).flatMap((id) => s.entities[id] ?? [])))
+  const places = useItemOf()
+  if (!list.length) return null
+  return (
+    <div className="grid grid-cols-1 gap-0.5" data-favorites>
+      <Heading Icon={Star}>{t('Favorites')}</Heading>
+      {list.map((e) => {
+        const at = places.get(e.entity_id)
+        const main = at?.item.entityId === e.entity_id
+        return <EntityRow key={e.entity_id} e={e} item={at?.item} name={at && main ? itemName(at.item, e) : undefined} Icon={at && main ? KIND_ICON[at.item.kind] : undefined} onOpen={at && (() => goToItem(at.item, at.level))} />
+      })}
     </div>
   )
 }
@@ -337,13 +437,15 @@ function RoomTile({ room, stats }: { room: Room; stats?: RoomStats }) {
   )
 }
 
-export function Overview({ stats }: { stats: Record<string, RoomStats> }) {
+export function Overview() {
+  const stats = useRoomStats()
   const level = useLayout((s) => activeLevel(s))
-  const entities = useHa((s) => s.entities)
   const now = useClock()
-  const boundIds = (level?.items ?? []).flatMap(bindingsOf)
-  const missing = boundIds.filter((id) => !entities[id]).length
-  const mismatch = boundIds.length > 0 && Object.keys(entities).length > 0 && missing / boundIds.length > 0.5
+  // How much of what is bound on this floor Home Assistant has at all
+  const ids = useMemo(() => (level?.items ?? []).flatMap(bindingsOf), [level])
+  const missing = useHa((s) => ids.filter((id) => !s.entities[id]).length)
+  const connected = useHa((s) => countOf(s.entities) > 0)
+  const mismatch = ids.length > 0 && connected && missing / ids.length > 0.5
   // Collapsible: when collapsed only the header shows; the choice is remembered
   const [small, setSmall] = useState(() => {
     try {
@@ -362,7 +464,7 @@ export function Overview({ stats }: { stats: Record<string, RoomStats> }) {
   }
   const home = useLayout((s) => homesOf(s).find((h) => h.id === activeHomeId(s))?.name ?? t('My home'))
   // Street surfaces are no rooms of the home; an outdoor area shows once something in it is bound
-  const rooms = (level?.rooms ?? []).filter((r) => !isStreetSurface(r) && (!isOutdoor(r) || (level && itemsOf(level, r.id).some((it) => bindingsOf(it).some((id) => entities[id])))))
+  const rooms = useHa(useShallow((s) => (level?.rooms ?? []).filter((r) => !isStreetSurface(r) && (!isOutdoor(r) || (level && itemsOf(level, r.id).some((it) => bindingsOf(it).some((id) => s.entities[id])))))))
 
   return (
     <div className={panel} data-overview>
@@ -408,7 +510,9 @@ export function Overview({ stats }: { stats: Record<string, RoomStats> }) {
             </div>
           )}
           <AttentionTop />
+          {missing < ids.length && <RoutineButtons className="grid grid-cols-2 gap-2" />}
           <Scenes />
+          <Favorites />
           {rooms.length > 0 && (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-2">
               {rooms.map((r) => (

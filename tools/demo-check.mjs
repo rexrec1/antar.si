@@ -9,6 +9,7 @@
 // `npm run dev` must be running first. Run: node tools/demo-check.mjs
 // Screenshots: shots/us-*.png
 import { chromium } from 'playwright'
+import { daytime } from './daytime.mjs'
 import { roofOff } from './roof-off.mjs'
 import { mkdirSync } from 'node:fs'
 
@@ -16,7 +17,7 @@ const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 
 mkdirSync('shots', { recursive: true })
 let failures = 0
-const b = roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }))
+const b = daytime(roofOff(await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })))
 const p = await b.newPage({ viewport: { width: 1600, height: 900 }, locale: 'en-US' })
 const errors = []
 p.on('pageerror', (e) => errors.push(`${e.message} ${(e.stack ?? '').split('\n').slice(1, 3).join(' ')}`))
@@ -348,9 +349,23 @@ ok(
   await p.waitForTimeout(300)
   const blending = await spin()
   await set('switch.us_blender', 'off')
-  await p.waitForTimeout(300)
-  const stopped = await spin()
+  // It runs down by frames: on a slow computer that takes a while
+  let stopped = null
+  for (const end = Date.now() + 45_000; Date.now() < end && stopped !== 0; ) {
+    await p.waitForTimeout(300)
+    stopped = await spin()
+  }
   ok(still === 0 && blending > 0.5 && stopped === 0, `The blender's contents spin while its plug is on (turned ${blending?.toFixed(2)} rad in 0.4 s; off: ${still}, ${stopped})`)
+  // The home battery in the garage: its charge in numbers, and a light that runs up while it charges and down while it gives
+  const cell = async (power) => {
+    await set('sensor.us_battery_power', power)
+    await p.waitForTimeout(500)
+    return (await part('homeBattery', 'battery-flow'))?.state ?? 'rest'
+  }
+  const flows = [await cell('-1400'), await cell('2300'), await cell('4')]
+  const charge = (await part('homeBattery', 'battery-charge'))?.state
+  const said = await p.evaluate(() => window.__homescape.entity('sensor.us_home_battery').state)
+  ok(flows.join() === 'up,down,rest' && charge === String(Math.round(Number(said))), `The home battery shows its charge (${charge}%) and which way the power flows (charging, giving, at rest: ${flows.join(', ')})`)
   const floor = await p.evaluate(async () => {
     const rules = await import('/src/model/rules.ts')
     const lv = window.__homescape.getState().layout.layout.levels.find((l) => (l.elevation ?? 0) === 0)
@@ -501,7 +516,8 @@ await p.waitForTimeout(800)
   await p.evaluate(() => window.__homescape.fpsTeleport(-0.94, 7.2 + 1.75, 0, 0))
   await p.waitForTimeout(300)
   await p.keyboard.down('KeyW')
-  await p.waitForTimeout(2600)
+  // The steps are as long as the frames: on a slow computer the way up takes its time
+  for (const end = Date.now() + 60_000; Date.now() < end && (await store()).levelId !== upper; ) await p.waitForTimeout(200)
   await p.keyboard.up('KeyW')
   await p.waitForTimeout(500)
   const up = await store()

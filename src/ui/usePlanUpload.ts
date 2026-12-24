@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { t } from '@/i18n'
-import { keepBeforeRemoving, placeProject, requestPersistence, useDraftStatus } from '@/model/floorPlanDrafts'
+import { isDraftRead, keepBeforeRemoving, placeProject, requestPersistence, useDraftStatus } from '@/model/floorPlanDrafts'
 import { readProjectFile } from '@/model/floorPlanProject'
 import { isSvg, svgImage } from '@/model/floorPlanSvg'
 import { activeHomeId, activeLevel, useLayout } from '@/model/layoutStore'
@@ -119,8 +119,7 @@ export function usePlanUpload(planKey: string): PlanUploadState {
 
   // Paste and drop work anywhere in the window while the floor plan panel is there
   useEffect(() => {
-    // Until the saved draft was read, an upload could end up in conflict with it
-    const ready = () => !running.current && useDraftStatus.getState().status[planKey] !== 'loading'
+    const ready = () => !running.current && isDraftRead(useDraftStatus.getState().status[planKey])
     const take = (files: FileList) => {
       // The question or the error must be visible, also when the side panel is closed
       usePanel.getState().setOpen(true)
@@ -139,7 +138,7 @@ export function usePlanUpload(planKey: string): PlanUploadState {
     const hasFiles = (event: DragEvent) => Boolean(event.dataTransfer?.types.includes('Files'))
     const over = (event: DragEvent) => {
       if (!hasFiles(event)) return
-      // Always, or the browser would leave Homescape to show the file
+      // Always, or the browser would leave Moj dom 3D to show the file
       event.preventDefault()
       event.dataTransfer!.dropEffect = ready() ? 'copy' : 'none'
       setDragging(ready())

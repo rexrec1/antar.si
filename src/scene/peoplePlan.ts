@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { ofDomain } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import { isApartment } from '@/model/apartment'
+import { boundThings, homeAlarm } from '@/model/bindings'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { planPeople, stairsPoint } from '@/model/people'
 import { placesOf } from '@/model/persons'
@@ -26,7 +29,6 @@ export function usePeoplePlan() {
       }),
     [people, layout, level?.id],
   )
-  const entities = useHa((s) => s.entities)
   const registry = useHa((s) => s.registry)
   // Clock for the wait after motion ends and for bedtime (every 15 s)
   const [now, setNow] = useState(() => Date.now())
@@ -34,12 +36,23 @@ export function usePeoplePlan() {
     const id = window.setInterval(() => setNow(Date.now()), 15_000)
     return () => window.clearInterval(id)
   }, [])
-  const alarm = useMemo(() => Object.values(entities).find((e) => e.entity_id.startsWith('alarm_control_panel.'))?.state, [entities])
+  const alarm = useHa((s) => homeAlarm(s.entities, layout?.levels)?.state)
   const apartment = useLayout((s) => isApartment(s.layout))
   // Home or away, and the room a presence sensor sees them in (model/persons.ts)
   const sensors = useRoomSensors(people, persons)
-  const places = useMemo(() => placesOf(people, sensors, entities, layout, level, registry), [people, sensors, entities, layout, level, registry])
-  const plan = useMemo(() => (level ? planPeople({ level, entities, registry, alarm, now, residents, beds, places, apartment }) : null), [level, entities, registry, alarm, now, residents, beds, places, apartment])
+  const seen = useHa(useShallow((s) => Object.values(sensors).flatMap((ids) => ids.map((id) => s.entities[id]?.state))))
+  const places = useMemo(() => {
+    void [persons, seen]
+    return placesOf(people, sensors, useHa.getState().entities, layout, level, registry)
+  }, [people, persons, sensors, seen, layout, level, registry])
+  // What people go by: the things of this floor, motion and computers, lights that are not in the plan
+  const things = useHa((s) => boundThings(s.entities, level))
+  const contacts = useHa((s) => ofDomain(s.entities, 'binary_sensor'))
+  const lights = useHa((s) => ofDomain(s.entities, 'light'))
+  const plan = useMemo(() => {
+    void [things, contacts, lights]
+    return level ? planPeople({ level, entities: useHa.getState().entities, registry, alarm, now, residents, beds, places, apartment }) : null
+  }, [level, things, contacts, lights, registry, alarm, now, residents, beds, places, apartment])
   const stairs = useMemo(() => (layout && level ? stairsPoint(layout.levels, level) : null), [layout, level])
   // Names above the heads: of a household the user set up and of Home Assistant's people (not "Person 1")
   const nameKey = people.map((p) => (household || p.entity ? p.name.trim() : '')).join('\u0001')

@@ -1,7 +1,12 @@
 @import "tailwindcss";
 
+/* The panel stands beside the home (ui/panelState.ts > isWide): laptops and tablets on their side, small ones too */
+@custom-variant wide (&:where([data-wide] *));
+/* A low screen: 7 and 8 inch tablets on their side */
+@custom-variant low (@media (max-height: 719px));
+
 /*
- * Homescape UI tokens. The single source of truth is DESIGN.md.
+ * Moj dom 3D UI tokens. The single source of truth is DESIGN.md.
  * Neutral glass over the 3D home: white frosted cards by day, graphite at night (main[data-night]); color belongs to the
  * devices (warm light, blue cold, green safe, red alarm).
  */
@@ -23,6 +28,8 @@
   --brand-50: #edf0ff;
   --brand-100: #dce2ff;
   --on-brand: #ffffff;
+  /* Text and signs on every other filled color: white by day; the colors of the night are light, white would drown in them */
+  --on-tint: #ffffff;
   --sun: #f7b52c;
   --sun-50: #fff2d4;
   --on-sun: #2b1d00;
@@ -68,6 +75,7 @@ body[data-night='1'] {
   --brand-50: #272d49;
   --brand-100: #333c66;
   --on-brand: #0f1430;
+  --on-tint: #12151c;
   --sun: #ffc650;
   --sun-50: #3b2f14;
   --on-sun: #2b1d00;
@@ -109,6 +117,7 @@ body[data-night='1'] {
   --color-brand-50: var(--brand-50);
   --color-brand-100: var(--brand-100);
   --color-on-brand: var(--on-brand);
+  --color-on-tint: var(--on-tint);
   --color-sun: var(--sun);
   --color-sun-50: var(--sun-50);
   --color-on-sun: var(--on-sun);
@@ -232,6 +241,11 @@ input[type='range'] {
   height: 28px;
   background: transparent;
   cursor: pointer;
+}
+@media (pointer: coarse) {
+  input[type='range'] {
+    height: 40px;
+  }
 }
 input[type='range']::-webkit-slider-runnable-track {
   height: 6px;
@@ -406,8 +420,19 @@ body[data-glass='0'] .pop-in {
  * their own columns.
  */
 @layer components {
+  /* A button drawn a little lower than a fingertip (44 px) inside a pill: its touch area reaches to the pill's edge */
+  .reach {
+    position: relative;
+  }
+  .reach::before {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
+  }
+  /* Rows keep their full height: one that scrolls sideways (the scenes) counts as empty for an automatic row and was squeezed to nothing in a short window */
   .panel-body {
     overflow-x: hidden;
+    grid-auto-rows: max-content;
   }
   .panel-body,
   .panel-body :where(.grid) {

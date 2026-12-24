@@ -75,7 +75,7 @@ ok(now[0] === last && now[1] === before[0], `Dragging a room by its handle onto 
 // --- Hide a room, a summary tile, a side card and a device row ---
 const hideRoom = now[1]
 await card(hideRoom).locator('[data-dash-hide]').first().click()
-await p.locator('[data-dash-chip="chip:power"] [data-dash-hide]').click()
+await p.locator('[data-dash-chip="chip:openings"] [data-dash-hide]').click()
 const sideCard = await p.$eval('#dashboard [data-dash-card^="side:"]', (el) => el.getAttribute('data-dash-card'))
 await p.locator(`[data-dash-card="${sideCard}"] [data-dash-hide]`).first().click()
 const rowRoom = now[0]
@@ -101,7 +101,7 @@ ok(favOrder.join() === [pinned[1], pinned[0]].join(), `Pinned devices gather in 
 await edit(false)
 const view = await p.evaluate(([hideRoom, side, row]) => ({
   room: Boolean(document.querySelector(`#dashboard [data-dash-room="${hideRoom}"]`)),
-  chip: Boolean(document.querySelector('[data-dash-chip="chip:power"]')),
+  chip: Boolean(document.querySelector('[data-dash-chip="chip:openings"]')),
   side: Boolean(document.querySelector(`[data-dash-card="${side}"]`)) || document.querySelectorAll('#dashboard .glass').length === 0,
   row: [...document.querySelectorAll(`#dashboard [data-dash-room] [data-dash-row="${row}"]`)].length,
   fav: document.querySelectorAll('#dash-favorites [data-dash-row]').length,
@@ -145,7 +145,7 @@ await p.click('#dash-reset')
 await p.click('#dash-reset')
 await p.waitForTimeout(300)
 await edit(false)
-const reset = await p.evaluate(() => ({ dash: window.__homescape.getState().layout.layout.dashboard ?? null, fav: Boolean(document.getElementById('dash-favorites')), chip: Boolean(document.querySelector('[data-dash-chip="chip:power"]')) }))
+const reset = await p.evaluate(() => ({ dash: window.__homescape.getState().layout.layout.dashboard ?? null, fav: Boolean(document.getElementById('dash-favorites')), chip: Boolean(document.querySelector('[data-dash-chip="chip:openings"]')) }))
 ok(reset.dash === null && !reset.fav && reset.chip, `"Reset layout" (two clicks) restores the default: nothing hidden, no favorites (${JSON.stringify(reset.dash)})`)
 await p.screenshot({ path: 'shots/dashboard-customize.png' })
 

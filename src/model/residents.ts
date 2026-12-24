@@ -16,8 +16,8 @@ export const MAX_RESIDENTS = 6
 export const MAX_PETS = 6
 
 /**
- * Genders of the default household, in the order of the default looks (scene/humanModel.ts > LOOKS: bun, ponytail, spiky,
- * tousled), so a home without a household keeps the looks it always had.
+ * Genders of the default household, in the order of the default looks (scene/humanLook.ts > LOOKS: two women, two men), so a
+ * home without a household has the same people on every device.
  */
 const DEFAULT_GENDERS: Gender[] = ['female', 'female', 'male', 'male', 'female', 'male']
 

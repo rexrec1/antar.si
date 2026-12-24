@@ -270,10 +270,10 @@ function extrude(lines: Line[], profile: [number, number][], extend: number): TH
 }
 /** Half round ridge cap */
 const CAP: [number, number][] = [-1, -0.8, -0.35, 0.35, 0.8, 1].map((t) => [t * 0.1, Math.sqrt(1 - t * t) * 0.055 - 0.012])
-/** Square gutter: from the fascia out, down and back (across is outwards) */
+/** Square gutter: from under the last row of tiles out, down and back (across is outwards); the light fascia behind it does not show */
 const GUTTER = 0.11
 const GUTTER_SHAPE: [number, number][] = [
-  [0, -0.015],
+  [-0.02, 0.008],
   [GUTTER, -0.015],
   [GUTTER, -0.105],
   [0, -0.105],
@@ -412,10 +412,13 @@ export function roofGeometry(level: Level, above: Level[], style: RoofStyle = 't
       if (dot(n, sub(V(far), V(u))) < -1e-3) ridge.push({ u, w, up: unit([n[0] + m[0], n[1] + m[1], n[2] + m[2]]) })
       continue
     }
-    // Vertical strip facing outwards (same winding as the triangle: u -> w faces out on the outer edge)
-    tpos.push(...P(u), ...P(w, THICK), ...P(w), ...P(u), ...P(u, THICK), ...P(w, THICK))
     // The eaves (not the edge leaning against an upper floor, which lies higher)
-    if (pos[u * 3 + 1] < low && pos[w * 3 + 1] < low) rim.push({ u, w, up: [0, 1, 0] })
+    const eaves = pos[u * 3 + 1] < low && pos[w * 3 + 1] < low
+    // Vertical strip facing outwards (same winding as the triangle: u -> w faces out on the outer edge). At the eaves it starts
+    // behind the gutter: its light color would show in single pixels between the tiles and the gutter
+    const y = eaves ? 0.06 : 0
+    tpos.push(...P(u, y), ...P(w, THICK), ...P(w, y), ...P(u, y), ...P(u, THICK), ...P(w, THICK))
+    if (eaves) rim.push({ u, w, up: [0, 1, 0] })
   }
   const caps = extrude(join(ridge, V), CAP, 0.03)
   // The run of an eave looks outwards to its right (u -> w)
