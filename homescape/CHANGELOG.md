@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.1
+
+- **Install it from the Marketplace**: Moj dom 3D now installs on every Home Assistant, also on one that runs in a container or on
+  the tablet itself, where there are no apps. Press the new button on the project's page, or paste the link of the repository
+  into **Marketplace > Installed > Add from link**. There is nothing to set, and Home Assistant tells you when there is an
+  update. Before Home Assistant 2026.11, HACS does the same.
+- **The right button for everybody**: the demo page, the settings and the connection window offer the Marketplace first; the app
+  for Home Assistant OS stays as the second way.
+- **A cleaner house from outside**: the dotted line between two floors and the light specks along the edges of the roof are gone,
+  and a flat roof no longer lets the sun shine through the house.
+
 ## 0.8.0
 
 - **A new name: Moj dom 3D** ("my home in 3D"). The app was called Homescape until now and is still a modified version of
