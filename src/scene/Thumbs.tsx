@@ -47,7 +47,7 @@ function nextKey() {
 
 function thumbVisual(kind: ItemKind): Visual {
   // Lamps (including those in other groups, such as garden lamps and string lights) and devices with screens look on in thumbnails
-  const lit = isLightKind(kind) || kind === 'tv' || kind === 'monitor' || kind === 'console'
+  const lit = isLightKind(kind) || kind === 'tv' || kind === 'laserProjector' || kind === 'monitor' || kind === 'console'
   return { ...OFF_VISUAL, bound: true, on: lit, level: lit ? 0.9 : 0, state: lit ? 'on' : 'off', domain: lit ? 'light' : '' }
 }
 

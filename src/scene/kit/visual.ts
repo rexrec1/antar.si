@@ -1,5 +1,6 @@
 import { deviceClass, domainOf, isActive, isBusy, tellsWork } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
+import type { WallBehind } from '@/model/projection'
 import type { Item } from '@/model/types'
 
 /** Values derived from entity state that decide how an item looks in the scene. */
@@ -35,6 +36,8 @@ export interface Visual {
   double?: boolean
   /** Kitchen cabinet or appliance standing away from a wall (an island): a counter has no wall cabinets */
   free?: boolean
+  /** The wall right behind it (model/projection.ts): where a laser projector shines its picture */
+  wall?: WallBehind
   /** Edit mode: swing direction marks (arcs) show on every door and window */
   edit: boolean
   /** User settings of the item: desk length, drawers, colors, last aquarium feeding */

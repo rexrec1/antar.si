@@ -377,7 +377,7 @@ const TV_DOMAINS = ['media_player', 'remote', 'switch']
  * entity with the TV remote as a related one still shows the screen on). With only a light bound the screen stays off
  * (the light is the backlight).
  */
-function tvScreenOf(v: Visual) {
+export function tvScreenOf(v: Visual) {
   const self = v.bound && TV_DOMAINS.includes(v.domain)
   const ents = v.related.filter((e) => TV_DOMAINS.includes(domainOf(e.entity_id)))
   if (!self && !ents.length) return { on: v.bound && v.domain !== 'light' && v.on, paused: false }

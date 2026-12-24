@@ -723,7 +723,7 @@ function upperFloor(): Level {
   wall(bonus, 'back', 10.1, 'window', { ...bind('cover.us_bonus_shutters'), variant: 'shutter', len: 1 })
   wall(bonus, 'right', 6.9, 'window', { variant: 'curtain', len: 1.2, body: '#dcb98c' })
   wall(bonus, 'front', 9, 'window', { ...bind('cover.us_bonus_shutters'), variant: 'shutter', len: 1.4 })
-  wall(bonus, 'left', 7, 'tvUnit', { len: 1.4, top: '#8a5a3b', body: '#8a5a3b' })
+  wall(bonus, 'left', 7, 'tvUnit', { len: 1.6, top: '#8a5a3b', body: '#8a5a3b' })
   wall(bonus, 'right', 4.6, 'desk', { len: 1.2, top: '#dcb98c', body: '#2a2c33' })
   put('ceilingLight', 8.5, 6.75, 0, { ...bind('light.us_bonus'), variant: 'round' })
 
@@ -743,7 +743,8 @@ function upperFloor(): Level {
   wall(bath, 'left', 0.6, 'exhaustFan', bind('fan.us_bath_exhaust'))
 
   /* --- media: a turntable on the bonus room sideboard, a floor-standing speaker in the gym --- */
-  put('turntable', bonus.x + WALL_IN + 0.22, 6.75, PI / 2, { ...bind('media_player.us_bonus_turntable'), y: 0.5 })
+  put('turntable', bonus.x + WALL_IN + 0.22, 6.45, PI / 2, { ...bind('media_player.us_bonus_turntable'), y: 0.5 })
+  wall(bonus, 'left', 7.3, 'laserProjector', { ...bind('media_player.us_bonus_projector'), variant: '80', y: 0.5 })
   put('floorSpeaker', 9.2, 3.1, -PI / 2, bind('media_player.us_gym_speaker'))
 
   /* --- security: a safe in the walk-in closet --- */
@@ -770,9 +771,9 @@ function upperFloor(): Level {
   /* --- decor: a clock and a memo board in the gym, a shelf with a vase, candles, a tree and a hanging plant in the bonus room --- */
   wall(gym, 'left', 2, 'wallClock')
   wall(gym, 'left', 1, 'whiteboard', bind('todo.us_shopping', 'calendar.us_family'))
-  wall(bonus, 'left', 7, 'wallShelf')
-  put('vase', bonus.x + WALL_IN + 0.12, 7.2, PI / 2, { y: 1.52, variant: 'tulips' })
-  put('candles', bonus.x + WALL_IN + 0.22, 7.42, PI / 2, { y: 0.5 })
+  wall(bonus, 'front', 7.4, 'wallShelf')
+  put('vase', 7.2, bonus.z + bonus.d - WALL_IN - 0.12, PI, { y: 1.52, variant: 'tulips' })
+  put('candles', bonus.x + WALL_IN + 0.22, 7.69, PI / 2, { y: 0.5 })
   put('christmasTree', 8, 9.35, 0, bind('light.us_christmas_tree'))
   put('hangingPlant', 7.4, 9.65, 0, bind('sensor.us_pothos_soil'))
   put('chevalMirror', 10.45, 9.5, (-3 * PI) / 4)
@@ -1122,6 +1123,7 @@ export function americanEntities(): HassEntity[] {
     ent('lock.us_closet_safe', 'locked', t('Closet Safe'), {}),
     ent('event.us_doorbell_press', ago(600), t('Doorbell Press'), { event_type: 'ring', event_types: ['ring'] }),
     media('us_bonus_turntable', t('Bonus Room Turntable'), 'playing', { volume_level: 0.4, media_title: t('Vinyl') }),
+    media('us_bonus_projector', 'Hisense PX3-PRO', 'playing', { device_class: 'tv', volume_level: 0.3 }),
     media('us_gym_speaker', t('Gym Speaker'), 'idle', { supported_features: TOGETHER, volume_level: 0.6 }),
     media('us_family_streamer', t('Family Room Streamer'), 'playing', { media_title: t('Nature documentary') }),
     media('us_kitchen_display', t('Kitchen Display'), 'idle', {}),

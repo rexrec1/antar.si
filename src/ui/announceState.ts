@@ -56,7 +56,7 @@ export const rememberSaid = (text: string) => {
 }
 
 /** Things with a picture or a record: they speak only when they are picked */
-const NO_SPEAKER: ItemKind[] = ['tv', 'projector', 'streamingBox', 'console', 'avReceiver', 'turntable', 'arcade']
+const NO_SPEAKER: ItemKind[] = ['tv', 'projector', 'laserProjector', 'streamingBox', 'console', 'avReceiver', 'turntable', 'arcade']
 
 /** A player says something new every few seconds while it plays: who can speak stays the same */
 const foundOf = keep((entities: Entities, registry: HaRegistry | null) => [registry, homeMark(), ...['assist_satellite', 'notify', 'media_player', 'tts'].map((d) => ofDomain(entities, d))], speakersOf, sameRecords)

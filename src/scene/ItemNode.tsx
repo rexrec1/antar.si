@@ -18,6 +18,7 @@ import { backOnWall, doorSides, HALF_WALL_H, isAperture, isOutdoor, openingOnHal
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
 import { APPLIANCE_STACK, checkItem, FREE_SNAP, FREESTANDING, isWallMounted, snapsToWall, STACKABLE, surfaceAt, wallSpan, wallTop } from '@/model/rules'
+import { wallBehind, type WallBehind } from '@/model/projection'
 import { stairsWallRuns } from '@/model/stairs'
 import { counterSink } from '@/model/counter'
 import { carryPatches, containerOf, contentsOf, DRAWER_SLIDE, interiorOf, OPENS, shelfAt, toLocal } from '@/model/containers'
@@ -116,6 +117,8 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   })
   // A kitchen cabinet or appliance standing away from a wall (an island): the counter draws no wall cabinets then
   const free = useLayout((s) => FREESTANDING.includes(item.kind) && !backOnWall(lvOf(s)?.rooms ?? [], item, stairsWallRuns(lvOf(s)?.items ?? [])))
+  // A laser projector: the wall its picture falls on
+  const behind = useLayout((s) => (item.kind === 'laserProjector' ? JSON.stringify(wallBehind(item, lvOf(s)?.rooms ?? [])) : ''))
   const edit = useLayout((s) => s.mode === 'edit') && !still
   // In view mode only linked (controllable) items are clickable
   // Cabinets and drawers are clickable in view mode too: opens and closes the door (scene/bins.ts), and so is an unbound
@@ -209,7 +212,8 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   // A lamp that stands for its camera or its motion sensor is on with the light or the relay beside it
   const lampId = isLightKind(item.kind) ? itemLightIds(item)[0] : undefined
   const v: Visual = useMemo(() => {
-    const opening = { main: entity, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, done, at: { x: item.x, z: item.z, rot: item.rot, y: item.y, level: levelId } }
+    const wall = behind ? ((JSON.parse(behind) as WallBehind | null) ?? undefined) : undefined
+    const opening = { main: entity, related, interior, hingeRight, swingOut, fixed, double, free, wall, edit, opts, done, at: { x: item.x, z: item.z, rot: item.rot, y: item.y, level: levelId } }
     if (!entity) {
       // An unbound solar garden light turns on by itself at night (roomLights.ts lights the garden)
       const solar = item.kind === 'gardenLight' && opts.powerSource === 'solar' && !item.entityId && night
@@ -284,7 +288,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
     // Appliance stack: after snapping to the wall it climbs onto a machine below it, if there is one.
     if (APPLIANCE_STACK.includes(item.kind)) ny = surfaceAt(level.items, x, z, item.id, APPLIANCE_STACK)?.y
     // A TV on a stand climbs onto the unit/table below it after snapping to the wall; a wall mounted TV stays hung above the floor.
-    if (item.kind === 'tv' && !mounted) ny = surfaceAt(level.items, x, z, item.id)?.y
+    if ((item.kind === 'tv' || item.kind === 'laserProjector') && !mounted) ny = surfaceAt(level.items, x, z, item.id)?.y
     if (mounted) ny = item.y
     // An item inside a cabinet stays in its compartment while dragged inside the cabinet (does not climb on top)
     const cur = level.items.find((i) => i.id === item.id) ?? item
