@@ -251,13 +251,16 @@ export function seats(level: Level, room: Room): Spot[] {
   return out
 }
 
+/** What people sit down in front of */
+const isScreen = (i: Item) => i.kind === 'tv' || i.kind === 'laserProjector'
+
 /**
  * Watching TV (people sit and watch while the TV is on, and eat and drink something): seats in the room of a TV that is on,
  * facing it (less than 60° off) and at most 6.5 m away, nearest first. Sofas, armchairs and chairs; chairs at a table or a
  * computer do not count.
  */
 function tvSeats(level: Level, room: Room, entities: Entities): Spot[] {
-  const tvs = itemsIn(level, room).filter((i) => i.kind === 'tv' && tvIsOn(i, entities))
+  const tvs = itemsIn(level, room).filter((i) => isScreen(i) && tvIsOn(i, entities))
   if (!tvs.length) return []
   const work = itemsIn(level, room).filter((i) => ['desk', 'computer', 'monitor', 'diningTable', 'roundTable'].includes(i.kind))
   return seats(level, room)
@@ -458,6 +461,7 @@ const TOUCH: Partial<Record<ItemKind, number>> = {
   airPurifier: 0.75,
   printer: 0.25,
   projector: 0.1,
+  laserProjector: 0.12,
   fireplace: 0.7,
   floorLamp: 1.0,
   tableLamp: 0.2,
@@ -596,7 +600,7 @@ function deskSpot(level: Level, room: Room, used: Set<string>, anchor?: { x: num
 
 /** Idle spots for people in a house without motion: seats in the living room first, then other seats, then room middles. */
 function idleSpots(level: Level): Spot[] {
-  const living = level.rooms.filter((r) => itemsIn(level, r).some((i) => i.kind === 'sofa' || i.kind === 'tv'))
+  const living = level.rooms.filter((r) => itemsIn(level, r).some((i) => i.kind === 'sofa' || isScreen(i)))
   const others = level.rooms.filter((r) => !living.includes(r))
   return [...living.flatMap((r) => seats(level, r)), ...others.flatMap((r) => seats(level, r)), ...level.rooms.map((r) => centre(level, r))]
 }
@@ -843,7 +847,7 @@ function tvIsOn(tv: Item, entities: Entities) {
   const own = bound.filter((e) => TV_DOMAINS.includes(domainOf(e.entity_id)))
   return own.length ? own.some(isActive) : bound.slice(0, 1).some((e) => !['light', 'sensor'].includes(domainOf(e.entity_id)) && isActive(e))
 }
-const tvOn = (level: Level, room: Room, entities: Entities) => itemsIn(level, room).some((i) => i.kind === 'tv' && tvIsOn(i, entities))
+const tvOn = (level: Level, room: Room, entities: Entities) => itemsIn(level, room).some((i) => isScreen(i) && tvIsOn(i, entities))
 
 /**
  * What the person does at their spot: typing on the desk's chair, eating at the dining table (drinking water now and

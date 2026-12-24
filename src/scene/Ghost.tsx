@@ -121,6 +121,7 @@ function ItemGhost({ kind, extra }: { kind: ItemKind; extra?: Partial<Item> }) {
     }
     if (STACKABLE.includes(kind) && extra?.mount !== 'wall') y = surfaceAt(level.items, x, z)?.y ?? shelfAt(level.items, x, z, kind)
     else if (APPLIANCE_STACK.includes(kind)) y = surfaceAt(level.items, x, z, undefined, APPLIANCE_STACK)?.y
+    if (kind === 'laserProjector') y = surfaceAt(level.items, x, z)?.y
     let tvMode: string | undefined
     if (kind === 'tv') {
       y = surfaceAt(level.items, x, z)?.y

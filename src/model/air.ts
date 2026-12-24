@@ -16,7 +16,7 @@ const OWN = new Set<ItemKind>([
   'fridge', 'freezer', 'wineFridge', 'oven', 'stove', 'rangeHood', 'multicooker', 'standMixer', 'kettle', 'coffeeMachine', 'microwave', 'airFryer', 'toaster', 'blender',
   'washer', 'dryer', 'dishwasher', 'waterDispenser', 'waterHeater', 'bufferTank', 'manifold', 'heatPump', 'acOutdoor', 'ventilation', 'waterSoftener', 'waterPump', 'waterValve', 'flowMeter',
   'rainBarrel', 'well', 'pool', 'hotTub', 'sauna', 'bathtub', 'shower', 'outdoorShower', 'aquarium', 'fishbowl', 'greenhouse', 'smartGarden', 'plant', 'deskPlant', 'deskPalm', 'hangingPlant', 'planter', 'flowerBed', 'beehive', 'chickenCoop', 'woodStove', 'pizzaOven', 'grill',
-  'computer', 'monitor', 'monitorV', 'nas', 'serverRack', 'ups', 'router', 'accessPoint', 'smartHub', 'printer', 'tv', 'console', 'streamingBox', 'phone',
+  'computer', 'monitor', 'monitorV', 'nas', 'serverRack', 'ups', 'router', 'accessPoint', 'smartHub', 'printer', 'tv', 'laserProjector', 'console', 'streamingBox', 'phone',
   'homeBattery', 'solarInverter', 'solarPanel', 'generator', 'evCharger', 'powerMeter', 'fuseBox', 'plug', 'powerStrip', 'wallSwitch', 'irrigation', 'sprinkler',
   'lawnMower', 'robotVacuum', 'stickVacuum', 'camera', 'deskCamera', 'car', 'caravan', 'tractor', 'eScooter', 'bicycle', 'motorcycle', 'toothbrush', 'bathScale', 'weatherStation',
 ])

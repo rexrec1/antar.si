@@ -16,6 +16,7 @@ import * as Pt from './pets'
 import * as Pl from './plants'
 import * as R from './robots'
 import * as Se from './sensors'
+import { LaserProjector } from './laser'
 import * as S from './smart'
 import * as St from './street'
 import { thirsty } from './thirst'
@@ -125,6 +126,7 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   soundbar: S.Soundbar,
   projector: S.Projector,
   projectorScreen: S.ProjectorScreen,
+  laserProjector: LaserProjector,
   computer: S.Computer,
   doorbell: Cm.Doorbell,
   smokeDetector: S.SmokeDetector,

@@ -40,7 +40,7 @@ automatically from your Home Assistant areas and devices; you shape it further d
 - **Live 3D home**: lights, climate, covers, media players, fans, vacuums, locks, alarms, sensors and more, each with its
   own 3D look and movement. Real materials, soft shadows, lamps that light their rooms and shine out of the windows at
   night. Day and night follow the sun; when your weather entity says snow, it settles on the trees and the roof.
-- **292 kinds of things**, from light bulbs, blinds and heat pumps to a robot mower, a litter box and a pizza oven. They
+- **293 kinds of things**, from light bulbs, blinds and heat pumps to a robot mower, a litter box and a pizza oven. They
   show what their entities say: readings on displays, open doors and lids, turning drums, a charging car, a thirsty plant.
 - **Recognizes your devices**: names in 15 languages, one device is one item however many entities it has, and everything
   gets a sensible place.

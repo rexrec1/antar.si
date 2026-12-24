@@ -50,6 +50,8 @@ const MONITOR = kw(/monitör|monitor|bildschirm|монитор|モニター|모�
 const CAMERA = kw(/kamera|camera|cámara|camara|caméra|câmera|камера|カメラ|카메라|摄像头|摄像机|监控|कैमरा/)
 const DESK = kw(/masa|desk|schreibtisch|escritorio|bureau|scrivania|biurk|mesa|デスク|책상|书桌|डेस्क|मेज़|pisaln[aei]|\bmiz[aeio]\b|namizn/)
 const BABY = kw(/bebek|baby|bebé|bebe|bébé|neonat|niemowl|детск|ベビー|아기|베이비|婴儿|宝宝|बेबी|dojenc|otrosk/)
+/** Ultra short throw projectors that stand in front of the wall */
+const LASER_PROJECTOR = /\bpx[1-3][- ]?(pro|se)\b|\b(laser|trichroma)[- ]?(tv|cinema|projector|projektor|beamer)/i
 const PROJECTOR = kw(/projeksiyon|projector|projektor|beamer|proyector|projecteur|proiettore|projetor|проектор|プロジェクター|프로젝터|投影仪|प्रोजेक्टर/)
 const SCREEN = kw(/projection|screen|leinwand|pantalla|écran|ecran|schermo|scherm|ekran|экран|スクリーン|스크린|幕布|स्क्रीन|\bplatno/)
 const SPEAKER = kw(/hoparlör|hoparlor|speaker|lautsprecher|altavoz|bocina|enceinte|haut-parleur|altoparlante|luidspreker|głośnik|glosnik|alto-falante|колонк|динамик|スピーカー|스피커|音箱|扬声器|स्पीकर|zvocnik/)
@@ -808,6 +810,7 @@ export function kindFor(e: HassEntity, model = ''): ItemKind | null {
       if (MICROWAVE.test(n)) return 'microwave'
       if (AIR_FRYER.test(n)) return 'airFryer'
       if (BLENDER.test(n)) return 'blender'
+      if (LASER_PROJECTOR.test(n)) return 'laserProjector'
       if (PROJECTOR.test(n)) return 'projector'
       if (ROUTER.test(n)) return 'router'
       if (/\bnas\b|synology|qnap/.test(n)) return 'nas'
@@ -847,6 +850,7 @@ export function kindFor(e: HassEntity, model = ''): ItemKind | null {
       if (STREAMER.test(`${n} ${foldName(model)}`)) return 'streamingBox'
       if (/homepod|home pod/.test(`${n} ${foldName(model)}`)) return 'homepod'
       if (/soundbar|sonos arc|sonos beam|playbar/.test(`${n} ${foldName(model)}`)) return 'soundbar'
+      if (LASER_PROJECTOR.test(`${n} ${foldName(model)}`)) return 'laserProjector'
       if (PROJECTOR.test(n)) return 'projector'
       if (any(/echo|alexa|google home|nest (hub|mini|audio)|sonos/, SPEAKER).test(`${n} ${foldName(model)}`)) return 'speaker'
       return CONSOLE.test(n) ? 'console' : 'tv'
@@ -987,6 +991,7 @@ function surfaceSpot(here: Item[], kind: ItemKind, kinds: ItemKind[], fits: (c: 
 /** Preferred surfaces of devices placed on surfaces (automatic plan): kitchen appliances on the counter, speakers on the unit... */
 const ON_SURFACE: Partial<Record<ItemKind, ItemKind[]>> = {
   smartButton: ['nightstand', 'coffeeTable', 'shoeCabinet', 'desk', 'dresser', 'tvUnit', 'roundTable', 'kitchenCounter'],
+  laserProjector: ['tvUnit', 'shoeCabinet', 'dresser'],
   coffeeMachine: ['kitchenCounter'],
   kettle: ['kitchenCounter'],
   microwave: ['kitchenCounter'],
@@ -1031,7 +1036,7 @@ const HOME_OF: [ItemKind[], (RegExp | RoomType)[]][] = [
   [['stickVacuum'], [TECH_ROOM, LAUNDRY, 'entrance', 'other', 'kitchen']],
   [['plant'], ['living', 'office', 'other', 'bedroom']],
   [['alarmPanel', 'doorbell', 'intercom', 'keypad', 'chime', 'accessPoint'], ['entrance', 'other', 'living']],
-  [['acUnit', 'radiator', 'thermostat', 'tv', 'avReceiver', 'subwoofer', 'soundbar', 'voiceAssistant', 'irBlaster', 'router', 'woodStove', 'fireplace', 'turntable'], ['living']],
+  [['acUnit', 'radiator', 'thermostat', 'tv', 'laserProjector', 'avReceiver', 'subwoofer', 'soundbar', 'voiceAssistant', 'irBlaster', 'router', 'woodStove', 'fireplace', 'turntable'], ['living']],
   [['car', 'evCharger', 'parkingSensor', 'motorcycle', 'bicycle', 'eScooter', 'garageDoor', 'generator', 'tractor'], ['garage', 'garden', 'terrace']],
   [['heatPump', 'acOutdoor', 'drivewayGate', 'gate', 'barrier', 'carport', 'caravan', 'windTurbine', 'pizzaOven', 'beehive', 'well', 'satelliteDish', 'pool', 'hotTub', 'sauna', 'sprinkler', 'irrigation', 'lawnMower', 'gardenLight', 'streetLamp', 'stringLights', 'floodlight', 'grill', 'solarPanel', 'weatherStation', 'mailbox', 'parcelBox', 'greenhouse', 'gardenShed', 'chickenCoop', 'rainBarrel', 'hoseReel', 'fountain', 'outdoorShower', 'patioHeater', 'birdFeeder', 'awning'], ['garden', 'terrace', 'balcony']],
 ]
@@ -1505,6 +1510,16 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     if (fanHere && kind === 'ceilingFan' && fanHere.entityId !== e.entity_id) {
       Object.assign(fanHere, withBinding(fanHere, e.entity_id))
       if (domainOf(e.entity_id) === 'light') fanHere.led = 'under'
+      continue
+    }
+    // It takes the place of the television nobody has bound, on the same unit
+    const spareTv = kind === 'laserProjector' ? here.find((i) => i.kind === 'tv' && !i.entityId && !i.extras?.length) : undefined
+    if (spareTv) {
+      const out = (CATALOG.laserProjector.size[1] - CATALOG.tv.size[1]) / 2
+      if (spareTv.variant === 'wall') delete spareTv.y
+      delete spareTv.variant
+      delete spareTv.led
+      Object.assign(spareTv, { kind, entityId: e.entity_id, x: spareTv.x + Math.sin(spareTv.rot) * out, z: spareTv.z + Math.cos(spareTv.rot) * out })
       continue
     }
     const tvHere = here.find((i) => i.kind === 'tv')

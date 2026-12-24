@@ -292,6 +292,7 @@ export const KIND_ICON: Record<ItemKind, LucideIcon> = {
   soundbar: Speaker,
   projector: Projector,
   projectorScreen: RectangleHorizontal,
+  laserProjector: Projector,
   computer: Laptop,
   doorbell: BellRing,
   smokeDetector: Siren,

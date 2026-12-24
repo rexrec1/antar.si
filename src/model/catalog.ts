@@ -161,6 +161,7 @@ export const CATALOG: Record<ItemKind, KindMeta> = {
   soundbar: { label: t('Soundbar'), group: 'media', domains: ['media_player', 'switch'], size: [0.9, 0.1], labelY: 0.3 },
   projector: { label: t('Projector'), group: 'media', domains: ['media_player', 'switch'], size: [0.35, 0.3], labelY: 2.75 },
   projectorScreen: { label: t('Projector screen'), group: 'media', domains: ['cover', 'switch'], size: [2, 0.1], labelY: 2.65, wall: true },
+  laserProjector: { label: t('Hisense PX3-PRO projector'), group: 'media', domains: ['media_player', 'switch', 'remote'], size: [0.55, 0.35], labelY: 0.45, wall: true },
   computer: { label: t('Computer'), group: 'media', domains: ['binary_sensor', 'switch'], size: [0.25, 0.45], labelY: 0.7 },
   doorbell: { label: t('Video doorbell'), group: 'security', domains: ['camera', 'binary_sensor', 'event'], size: [0.06, 0.04], labelY: 1.65, wall: true },
   smokeDetector: { label: t('Smoke / gas detector'), group: 'security', domains: ['binary_sensor', 'sensor'], size: [0.13, 0.13], labelY: 2.75 },
@@ -914,6 +915,8 @@ export const OPTIONS: Partial<
   },
   desk: { top: t('Top color'), topDef: '#dcb98c', body: t('Leg and drawer color'), drawers: true },
   gamingChair: { body: t('Seat color'), bodyDef: '#1f2440', top: t('Stripe color'), topList: ACCENT_COLORS, topDef: '#e2564b' },
+  // The diagonal of the picture on the wall in inches (kit/laser.tsx)
+  laserProjector: { variantLabel: t('Picture size'), variants: [['80', '80"'], ['100', '100"'], ['120', '120"']], variantDef: '100', body: t('Color'), bodyDef: '#2f3138' },
   tvUnit: { top: t('Door color'), topList: BODY_COLORS, topDef: '#e2dcd2', body: t('Body color'), bodyDef: '#8a5a3b' },
   drawerUnit: { top: t('Top color'), body: t('Body color') },
   wardrobe: { top: t('Door color'), topList: BODY_COLORS, topDef: '#e2dcd2', body: t('Body color') },

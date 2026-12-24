@@ -80,6 +80,7 @@ function itemVoice(it: Item, main: HassEntity | undefined, rel: HassEntity[]): {
       const s = tvState(main, rel)
       return s.playing ? { voice: 'tvShow', p: seedOf(it.id), gain: 0.9, ref: 2 } : s.on ? { voice: 'tvMenu', gain: 0.5 } : null
     }
+    case 'laserProjector':
     case 'projector': {
       const s = tvState(main, rel)
       return s.playing ? { voice: 'tvShow', p: seedOf(it.id), gain: 0.9, ref: 2 } : s.on ? { voice: 'pcFan', p: 1, gain: 0.7 } : null

@@ -129,7 +129,7 @@ export function isSettled(task: TaskId, e: HassEntity, kind?: ItemKind, alarm?: 
       return !isActive(e)
     case 'players':
       // A television without a picture is still on; a speaker that waits is quiet
-      return kind === 'tv' || kind === 'projector' || deviceClass(e) === 'tv' ? !isActive(e) : !['playing', 'buffering', 'on'].includes(e.state)
+      return kind === 'tv' || kind === 'projector' || kind === 'laserProjector' || deviceClass(e) === 'tv' ? !isActive(e) : !['playing', 'buffering', 'on'].includes(e.state)
     case 'cooling':
       return domainOf(e.entity_id) === 'climate' ? !COOLING.includes(e.state) : !isActive(e)
     case 'locks':

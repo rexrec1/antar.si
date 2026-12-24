@@ -91,6 +91,7 @@ export type ItemKind =
   | 'soundbar'
   | 'projector'
   | 'projectorScreen'
+  | 'laserProjector'
   | 'computer'
   | 'doorbell'
   | 'smokeDetector'

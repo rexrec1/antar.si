@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.2
+
+- **Hisense PX3-PRO projector**: the laser projector that stands right in front of the wall, under Media. Switched on, its three
+  lasers light up, the red, green and blue picture come together while it opens up the wall, and a film plays in the shimmering
+  light; on pause it freezes, switched off it folds back into the lens. Choose the size of the picture (80, 100 or 120 inches);
+  where the wall ends it gets smaller by itself. Your family sits down to watch, and your device is recognized by its name.
+
 ## 0.8.1
 
 - **Install it from the Marketplace**: Moj dom 3D now installs on every Home Assistant, also on one that runs in a container or on
