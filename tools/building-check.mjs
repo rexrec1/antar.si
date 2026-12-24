@@ -447,9 +447,18 @@ const flat = await p.evaluate(async () => {
   const ys = new Set()
   const pos = g.top.getAttribute('position').array
   for (let k = 1; k < pos.length; k += 3) ys.add(pos[k].toFixed(3))
-  return { tops: [...ys], maxY: g.box.maxY, parapet: g.trim.getAttribute('position')?.count ?? 0, stored: s.layout.look?.roof }
+  // Area of the faces that look up and of those that look down: the shadow of the roof comes from its underside
+  const area = [0, 0]
+  const index = g.top.index.array
+  for (let k = 0; k < index.length; k += 3) {
+    const [a, b, c] = [0, 1, 2].map((j) => ({ x: pos[index[k + j] * 3], z: pos[index[k + j] * 3 + 2] }))
+    const up = ((b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z)) / 2
+    area[up > 0 ? 0 : 1] += Math.abs(up)
+  }
+  return { ys: [...ys].map(Number).sort((u, v) => v - u), area, maxY: g.box.maxY, parapet: g.trim.getAttribute('position')?.count ?? 0, stored: s.layout.look?.roof }
 })
-ok(flat.tops.length === 1 && Math.abs(flat.maxY - 3.3) < 0.01 && flat.parapet > 0 && /concrete/.test(flat.stored ?? ''), `The concrete roof is a flat slab with a parapet (slab ${flat.tops.join(',')} m, top of the parapet ${flat.maxY.toFixed(2)} m), saved with the plan (${flat.stored})`)
+ok(flat.ys.length === 2 && Math.abs(flat.ys[0] - 2.8) < 0.001 && Math.abs(flat.maxY - 3.3) < 0.01 && flat.parapet > 0 && /concrete/.test(flat.stored ?? ''), `The concrete roof is a flat slab with a parapet (slab from ${flat.ys[1]} to ${flat.ys[0]} m, top of the parapet ${flat.maxY.toFixed(2)} m), saved with the plan (${flat.stored})`)
+ok(flat.area[0] > 10 && Math.abs(flat.area[0] - flat.area[1]) < 0.01, `Its underside is closed everywhere, so the sun does not shine through the house (${flat.area.map((a) => a.toFixed(1)).join(' and ')} m²)`)
 ok((await roofOf(plan.l1)) > 0.99, 'The concrete roof comes down from afar too')
 {
   const t = await wallTops('concrete', 0.3)
