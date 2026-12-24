@@ -46,14 +46,17 @@ const logo = svg(
   `<rect width="1250" height="500" rx="110" fill="url(#sky)"/>${house(212, 258, 172)}` +
     '<text x="436" y="296" font-family="Plus Jakarta Sans Variable, sans-serif" font-size="126" font-weight="750" letter-spacing="-3" fill="#fff" xml:space="preserve">Moj dom <tspan fill="#ffd97a">3D</tspan></text>',
 )
-/** A button of the README. GitHub shows it as an image: only fonts every device has. */
-const button = (title, hint) => `<svg xmlns="http://www.w3.org/2000/svg" width="460" height="88" viewBox="0 0 460 88" role="img" aria-label="${title}">
+/**
+ * A button of the README. GitHub shows it as an image: only fonts every device has. They are not equally wide, so the title
+ * always gets the same room (px): in a wide one it would run into the arrow.
+ */
+const button = (title, room, hint) => `<svg xmlns="http://www.w3.org/2000/svg" width="460" height="88" viewBox="0 0 460 88" role="img" aria-label="${title}">
   <title>${title}</title>
   ${defs}
   <rect x="2" y="2" width="456" height="84" rx="42" fill="url(#sky)"/>
   ${house(54, 45, 35)}
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" fill="#ffffff">
-    <text x="104" y="42" font-size="25" font-weight="700" letter-spacing="-0.3">${title}</text>
+    <text x="104" y="41" font-size="23" font-weight="700" textLength="${room}" lengthAdjust="spacingAndGlyphs">${title}</text>
     <text x="104" y="64" font-size="14.5" fill-opacity="0.88">${hint}</text>
   </g>
   <!-- Lucide "arrow-right" -->
@@ -65,8 +68,8 @@ const button = (title, hint) => `<svg xmlns="http://www.w3.org/2000/svg" width="
 `
 
 writeFileSync('public/favicon.svg', icon(116))
-writeFileSync('docs/media/button-marketplace.svg', button('Install from the Marketplace', 'Every Home Assistant, also without apps'))
-writeFileSync('docs/media/button-install.svg', button('Install as an app', 'Home Assistant OS'))
+writeFileSync('docs/media/button-marketplace.svg', button('Install from the Marketplace', 297, 'Every Home Assistant, also without apps'))
+writeFileSync('docs/media/button-install.svg', button('Install as an app', 175, 'Home Assistant OS'))
 
 const font = readFileSync('node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2').toString('base64')
 const browser = await chromium.launch({ channel: process.env.SHOT_CHANNEL ?? 'chrome' })
