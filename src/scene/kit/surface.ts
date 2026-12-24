@@ -82,10 +82,12 @@ export const facadeUniforms = facade
 
 /**
  * Vertex function for the pieces of outer walls (seed in aSurf.w, outerSeed). bFace: 1 on a top face, 2 on the face that
- * looks outwards. bEnd: 1 on the two ends. bCut: how far this corner of the box moves, so that two walls meet at a corner of
- * the house like the sides of a picture frame: none of their faces lies in the other's plane or runs into it. bGone: 1 on
- * those slanted ends while no wall is cut (sfWhole): nobody sees them then, except for single pixels along the corner. A
- * sleeve never has a top and a bottom.
+ * looks outwards, 1000 and where the middle of the wall lies on a straight end (its outer half belongs to the facade, the other
+ * to the room: at a joint, single pixels of it can show between the faces). bEnd: 1 where a face counts as lying deeper
+ * (END_GLSL): on the two ends, and on the top and the underside while nobody can see them. bCut: how far this corner of the box
+ * moves, so that two walls meet at a corner of the house like the sides of a picture frame: none of their faces lies in the
+ * other's plane or runs into it. bGone: 1 on those slanted ends while no wall is cut (sfWhole): nobody sees them then, except
+ * for single pixels along the corner. A sleeve never has a top and a bottom.
  */
 export const WALL_GLSL = /* glsl */ `
 uniform float sfWhole;
@@ -96,6 +98,8 @@ vec3 bCut = vec3( 0.0 );
 void wallPart( inout vec3 n ) {
   bFace = step( 0.5, normal.y );
   if ( aSurf.w < 1.5 ) return;
+  // While no wall is cut, the top is under the roof or the next floor, and the underside on the floor below
+  bEnd = step( 0.5, abs( normal.y ) ) * sfWhole;
   float k = aSurf.w - 2.0;
   if ( k > 71.5 ) {
     k -= 72.0;
@@ -117,6 +121,8 @@ void wallPart( inout vec3 n ) {
       bGone = sfWhole;
       vec2 m = vec2( s, turn > 1.5 ? 1.0 : - 1.0 ) * 0.7071;
       n = alongX ? vec3( m.x, 0.0, m.y * outer ) : vec3( m.y * outer, 0.0, m.x );
+    } else {
+      bFace = 1000.0 + ( alongX ? instanceMatrix[ 3 ].z : instanceMatrix[ 3 ].x );
     }
   }
   if ( turn > 1.5 ? p.y > 0.0 : turn > 0.5 && p.y < 0.0 ) {
@@ -132,7 +138,8 @@ void wallPart( inout vec3 n ) {
 /**
  * Vertex code after three's project_vertex: the ends of an outer wall count as lying a few centimeters deeper than they
  * are. Where the wall goes on, the next piece's faces run right over them, and a graphics chip that places the corners of a
- * triangle on a coarse grid let them through: a dotted line at every joint of the facade.
+ * triangle on a coarse grid let them through: a dotted line at every joint of the facade. The same goes for the dark top of a
+ * wall below the next floor.
  */
 export const END_GLSL = /* glsl */ `
   if ( bEnd > 0.5 ) {
@@ -211,13 +218,18 @@ if ( vFinish.x > 0.5 ) {
   } else if ( vFinish.x < 3.5 ) {
     // Painted wall: darker where it meets the floor, the cut top in its own color; outside the facade
     float y = mod( vHsWorld.y + 0.02, 2.8 );
-    if ( vFinish.z > 1.5 ) {
-      float k = vFinish.y - 2.0;
+    float k = vFinish.y - 2.0;
+    float face = vFinish.z;
+    if ( face > 500.0 ) {
+      float across = ( mod( k, 4.0 ) < 1.5 ? vHsWorld.z : vHsWorld.x ) - ( face - 1000.0 );
+      face = across * ( mod( k, 2.0 ) < 0.5 ? - 1.0 : 1.0 ) > 0.0 ? 2.0 : 0.0;
+    }
+    if ( face > 1.5 ) {
       vec2 q = vec2( mod( k, 4.0 ) < 1.5 ? vHsWorld.x : vHsWorld.z, vHsWorld.y - sfGround );
       diffuseColor.rgb = sfOutside( q, k > 3.5 ? sfAccent : 0.0, px, sfRough );
       diffuseColor.rgb *= ( 1.0 - 0.25 * exp( - max( q.y, 0.0 ) * 8.0 ) ) * ( 1.0 - 0.3 * sfEave * step( sfEaveFrom, vHsWorld.y ) * smoothstep( 2.0, 2.6, y ) );
     } else {
-      float up = vFinish.z;
+      float up = face;
       diffuseColor.rgb *= 1.0 - 0.3 * exp( - y * 7.0 ) * ( 1.0 - up );
       diffuseColor.rgb = mix( diffuseColor.rgb, sfCap, up );
     }

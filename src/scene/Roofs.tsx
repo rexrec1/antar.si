@@ -156,6 +156,8 @@ export function Roofs() {
         const dark = shade(roofColor, 0.62)
         const top = roofMaterial(style, base, snowOn)
         const trim = plain(flat ? facade : SOFFIT, 0.88)
+        // Never from above: on a slope seen at a flat angle its light underside came through the tiles in single pixels
+        trim.side = THREE.FrontSide
         const caps = plain(flat ? dark : shade(roofColor, 0.86), style === 'tile' ? 0.62 : 0.45, style === 'tile' ? 0 : 0.4)
         const gutter = plain(dark, 0.45, 0.4)
         const stack = plain(facade, 0.9)
