@@ -357,15 +357,21 @@ async function clickPet(id, room, spots, y) {
 {
   await p.evaluate(() => window.__homescape.pets().then((d) => d.setHour(2)))
   let d = null
-  // The cat zooms around now and then at night (zoomies), and the way to bed is long where frames are slow (a frame counts for 0.1 s at most)
-  for (const end = Date.now() + 200_000; Date.now() < end; ) {
+  const inBed = (q) => q.action === 'sleep' && (q.pose === 'curl' || q.pose === 'lie')
+  /**
+   * When each of them first lay asleep (seconds). Not both at the same moment: each gets up now and then (another bed, a sip
+   * of water, the cat's zoomies), and the way back is long where frames are slow (a frame counts for 0.1 s at most)
+   */
+  const slept = new Map()
+  const t0 = Date.now()
+  while (Date.now() - t0 < 200_000 && !(d && d.pets.every((q) => slept.has(q.id)))) {
     await p.waitForTimeout(500)
     d = await pets()
-    if (d.pets.every((q) => q.action === 'sleep' && (q.pose === 'curl' || q.pose === 'lie'))) break
+    for (const q of d.pets) if (inBed(q) && !slept.has(q.id)) slept.set(q.id, Math.round((Date.now() - t0) / 1000))
   }
   await focus(living.id)
   await shot('night-sleep')
-  ok(d.mode === 'night' && d.pets.every((q) => q.action === 'sleep' && (q.pose === 'curl' || q.pose === 'lie')), `At night (02:00) the pets sleep: ${d.pets.map((q) => `${q.species} ${q.label} (${q.pose})`).join(', ')}`)
+  ok(d.mode === 'night' && d.pets.length === 2 && slept.size === 2, `At night (02:00) the pets go to sleep: ${d.pets.map((q) => `${q.species} ${slept.has(q.id) ? `after ${slept.get(q.id)} s` : 'not'} (now ${q.label}, ${q.pose})`).join(', ')}`)
   await p.evaluate(() => window.__homescape.pets().then((d) => d.setHour(null)))
 }
 

@@ -117,6 +117,8 @@ const r = await p.evaluate(() => {
 // Short sounds do not play beyond 45 m: point the camera at the test rooms
 await p.evaluate((id) => window.__homescape.focusRoom(id), r.a)
 await until(() => p.evaluate(() => Math.hypot(window.__homescape.camera().target[0] - 302, window.__homescape.camera().target[2] - 2) < 2))
+// The ear follows the camera with the next frame, on a busy computer that takes a second
+await until(async () => Math.hypot((await snd()).listener.x - 302, (await snd()).listener.z - 2) < 30)
 await p.waitForTimeout(500)
 t0 = await now()
 await p.evaluate(() => window.__homescape.setEntity({ entity_id: 'binary_sensor.t_snd_door', state: 'on', attributes: { device_class: 'door' } }))
