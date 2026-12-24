@@ -1768,6 +1768,13 @@ await p.evaluate(() => window.__homescape.select(null))
     s.deleteRoom(room)
   }, lr)
   // When a computer is on (Ping) someone sits at it; a second computer on the same desk is not a second person; they get up when it turns off
+  // The demo pulses any motion sensor at random, also the three this test put into the rooms above, and motion counts for three
+  // minutes after it stops: two of them are a third person for the whole check. All of them are unavailable in this block
+  const quietSensors = await p.evaluate(() => {
+    const out = window.__homescape.entityIds().map((id) => window.__homescape.entity(id)).filter((e) => e.entity_id.startsWith('binary_sensor.') && ['motion', 'occupancy', 'presence', 'vibration'].includes(e.attributes.device_class))
+    for (const e of out) window.__homescape.setEntity({ ...e, state: 'unavailable' })
+    return out
+  })
   const pc = await p.evaluate(() => {
     const s = window.__homescape.getState().layout
     const ping = (id, name) => window.__homescape.setEntity({ entity_id: id, state: 'on', attributes: { friendly_name: name, device_class: 'connectivity' } })
@@ -1780,7 +1787,6 @@ await p.evaluate(() => window.__homescape.select(null))
       chair: { id: s.addItem('chair', 81.5, 1.25, Math.PI), x: 81.5, z: 1.25 },
     }
   })
-  // The demo pulses a sensor every 14 s, which can count one more person for a while: wait for the plan to settle
   const pcStart = Date.now()
   let atPc, seated, pcCount
   do {
@@ -1802,6 +1808,7 @@ await p.evaluate(() => window.__homescape.select(null))
     for (const id of [...ids, chair.id]) s.deleteItem(id)
     s.deleteRoom(room)
   }, pc)
+  await p.evaluate((list) => list.forEach((e) => window.__homescape.setEntity(e)), quietSensors)
   // Motion or a light in the room with a toilet: someone sits on the toilet (not standing in front of the washbasin)
   const wc = await p.evaluate(() => {
     const s = window.__homescape.getState().layout
