@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Moj dom 3D",
+        "description": "Je huis als een levend 3D-huis in de zijbalk. De bestanden van de app (ongeveer 20 MB) worden van GitHub gedownload; al het andere blijft bij jou thuis.",
+        "submit": "Toevoegen"
+      },
+      "again": {
+        "title": "Het downloaden is niet gelukt",
+        "description": "{error}\n\nControleer of Home Assistant internet heeft en probeer het opnieuw.",
+        "submit": "Opnieuw proberen"
+      }
+    },
+    "progress": {
+      "download": "De bestanden van de app worden gedownload"
+    }
+  },
+  "exceptions": {
+    "download_failed": {
+      "message": "De bestanden van de app konden niet worden gedownload: {error}"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Moj dom 3D",
+        "description": "Twój dom jako żywy dom 3D na pasku bocznym. Pliki aplikacji (około 20 MB) są pobierane z GitHuba; wszystko inne zostaje w twoim domu.",
+        "submit": "Dodaj"
+      },
+      "again": {
+        "title": "Pobieranie się nie powiodło",
+        "description": "{error}\n\nSprawdź, czy Home Assistant ma dostęp do internetu, i spróbuj ponownie.",
+        "submit": "Spróbuj ponownie"
+      }
+    },
+    "progress": {
+      "download": "Pobieranie plików aplikacji"
+    }
+  },
+  "exceptions": {
+    "download_failed": {
+      "message": "Nie udało się pobrać plików aplikacji: {error}"
+    }
+  }
+}

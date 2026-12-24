@@ -17,10 +17,20 @@ export const ORIGIN = { name: 'Homescape', author: 'Murat Öztürk' }
  */
 export const HA_APP = '4a200cee_homescape'
 
-/**
- * One press to install it: My Home Assistant opens the visitor's own Home Assistant on the page of the app with its Install
+/*
+ * One press to install it, in two ways: My Home Assistant opens the visitor's own Home Assistant on the page with the install
  * button, and offers to add this repository first when it is not there yet.
  */
+
+const [owner, repository] = REPO_URL.split('/').slice(-2)
+
+/**
+ * The way that works everywhere, also on a tablet that runs Home Assistant itself: the integration in custom_components/homescape,
+ * from the Marketplace of Home Assistant (since 2026.11, before that HACS; both answer to this link)
+ */
+export const MARKETPLACE_URL = `https://my.home-assistant.io/redirect/hacs_repository/?owner=${owner}&repository=${repository}&category=integration`
+
+/** As an app (homescape/), which only Home Assistant OS has */
 export const INSTALL_URL = `https://my.home-assistant.io/redirect/supervisor_addon/?addon=${HA_APP}&repository_url=${encodeURIComponent(REPO_URL)}`
 
 /** The promo video that lies beside the demo page (vite.config.ts > siteMeta): with Slovenian captions, else with English ones */

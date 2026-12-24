@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { servedByHomeAssistant } from '@/ha/embed'
 import { PROXY_TARGET, useHa } from '@/ha/store'
 import { t } from '@/i18n'
-import { INSTALL_URL } from '@/site'
+import { INSTALL_URL, MARKETPLACE_URL } from '@/site'
 
 /*
  * Connection dialog. The password is never typed into this app:
@@ -109,9 +109,12 @@ export default function ConnectDialog({ onClose, welcome = false }: { onClose: (
           {source?.kind !== 'live' && !servedByHomeAssistant() && (
             <div className="grid gap-3 border-t border-line pt-4">
               <p className="leading-relaxed text-ink-2">{t('Easier: install the app in Home Assistant. There it opens from the sidebar and is signed in already.')}</p>
-              <a id="connect-install" href={INSTALL_URL} target="_blank" rel="noopener" className="flex h-12 touch-manipulation items-center justify-center gap-2.5 rounded-full bg-surface-2 px-4 text-[14px] font-semibold text-ink">
+              <a id="connect-install" href={MARKETPLACE_URL} target="_blank" rel="noopener" className="flex h-12 touch-manipulation items-center justify-center gap-2.5 rounded-full bg-surface-2 px-4 text-[14px] font-semibold text-ink">
                 <Download size={17} />
                 {t('Install in Home Assistant')}
+              </a>
+              <a id="connect-install-app" href={INSTALL_URL} target="_blank" rel="noopener" className="-mt-1 flex h-11 touch-manipulation items-center justify-center rounded-full px-4 text-[12.5px] font-semibold text-ink-2 hover:text-ink">
+                {t('Install as an app (Home Assistant OS)')}
               </a>
             </div>
           )}

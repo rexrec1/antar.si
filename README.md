@@ -3,7 +3,8 @@
 <p align="center">Your Home Assistant home as a live, interactive 3D dollhouse, made for the tablet on your wall.</p>
 
 <p align="center">
-  <a href="https://my.home-assistant.io/redirect/supervisor_addon/?addon=4a200cee_homescape&amp;repository_url=https%3A%2F%2Fgithub.com%2Frexrec1%2Fantar.si"><img src="docs/media/button-install.svg" alt="Install Moj dom 3D in Home Assistant" height="80"></a>
+  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=rexrec1&amp;repository=antar.si&amp;category=integration"><img src="docs/media/button-marketplace.svg" alt="Install Moj dom 3D from the Marketplace of Home Assistant" height="72"></a>
+  <a href="https://my.home-assistant.io/redirect/supervisor_addon/?addon=4a200cee_homescape&amp;repository_url=https%3A%2F%2Fgithub.com%2Frexrec1%2Fantar.si"><img src="docs/media/button-install.svg" alt="Install Moj dom 3D as an app of Home Assistant OS" height="72"></a>
 </p>
 
 <p align="center">
@@ -87,20 +88,21 @@ automatically from your Home Assistant areas and devices; you shape it further d
 
 ### In Home Assistant (recommended)
 
-<a href="https://my.home-assistant.io/redirect/supervisor_addon/?addon=4a200cee_homescape&amp;repository_url=https%3A%2F%2Fgithub.com%2Frexrec1%2Fantar.si"><img src="docs/media/button-install.svg" alt="Install Moj dom 3D in Home Assistant" height="64"></a>
+<a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=rexrec1&amp;repository=antar.si&amp;category=integration"><img src="docs/media/button-marketplace.svg" alt="Install Moj dom 3D from the Marketplace of Home Assistant" height="64"></a>
 
-1. Press the button: your own Home Assistant opens and, the first time, asks to add the repository of the app. Add it.
-2. On the page of **Moj dom 3D** press **Install**, then **Start**, and turn on **Show in sidebar**.
+1. Press the button: your own Home Assistant opens and asks to add this repository to its Marketplace. Add it.
+2. On the page of **Moj dom 3D** press **Install**, then **Add** in the window that opens. The app is downloaded (about 20 MB).
 3. Open **Moj dom 3D** from the sidebar. It uses your login and builds the first plan from your areas and devices.
 
-By hand: **Settings > Apps > Install app**, the top-right menu, **Repositories**, and add this address:
+By hand: **Marketplace > Installed > Add from link**, and paste this address:
 
 ```
 https://github.com/rexrec1/antar.si
 ```
 
-On installations without apps (Container, Core), put the [ready-made files](https://rexrec1.github.io/antar.si/app/homescape.tar.gz)
-into `/config/www/homescape` and add a Webpage dashboard. Both ways are described in [docs/home-assistant.md](docs/home-assistant.md).
+This works on every kind of installation, also when Home Assistant runs on the tablet itself. On **Home Assistant OS** you can
+install it as an app instead, with the second button at the top. All ways, also for older versions of Home Assistant, are
+described in [docs/home-assistant.md](docs/home-assistant.md).
 
 ### Standalone or for development
 

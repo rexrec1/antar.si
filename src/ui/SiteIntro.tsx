@@ -1,9 +1,9 @@
-import { Code, Download, House, Play, Shapes, ShieldCheck, Sparkles, Tablet, X } from 'lucide-react'
+import { Code, Download, House, Package, Play, Shapes, ShieldCheck, Sparkles, Tablet, X } from 'lucide-react'
 import { currentLang, t } from '@/i18n'
-import { INSTALL_URL, promoVideo, REPO_URL } from '@/site'
+import { INSTALL_URL, MARKETPLACE_URL, promoVideo, REPO_URL } from '@/site'
 import { closeSiteIntro as close, useSiteIntro } from './siteIntroState'
 
-/* Intro card of the public demo site (src/site.ts): what Moj dom 3D is, that it runs fully local, the button that installs it and the video. */
+/* Intro card of the public demo site (src/site.ts): what Moj dom 3D is, that it runs fully local, the buttons that install it and the video. */
 const point = 'flex items-start gap-3 rounded-xl bg-surface-2 px-3 py-2.5 leading-relaxed text-ink-2'
 const button = 'flex h-11 touch-manipulation items-center justify-center gap-2 rounded-full px-4 text-[13px] font-semibold'
 
@@ -51,11 +51,15 @@ export default function SiteIntro() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2 px-5 pb-5 pt-1">
-          <a id="site-intro-install" href={INSTALL_URL} target="_blank" rel="noopener" className={`${button} h-13 w-full bg-brand text-[15px] text-on-brand hover:bg-brand-600`}>
+          <a id="site-intro-install" href={MARKETPLACE_URL} target="_blank" rel="noopener" className={`${button} h-13 w-full bg-brand text-[15px] text-on-brand hover:bg-brand-600`}>
             <Download size={18} />
             {t('Install in Home Assistant')}
           </a>
-          <p className="-mt-0.5 w-full pb-1 text-center text-[11.5px] leading-relaxed text-ink-3">{t('Opens the app in your own Home Assistant, with its install button.')}</p>
+          <p className="-mt-0.5 w-full pb-1 text-center text-[11.5px] leading-relaxed text-ink-3">{t('Opens your own Home Assistant, right at the install button. Works on every installation.')}</p>
+          <a id="site-intro-app" href={INSTALL_URL} target="_blank" rel="noopener" className={`${button} w-full bg-surface-2 text-center leading-tight text-ink-2 hover:text-ink`}>
+            <Package size={15} className="hidden sm:block" />
+            {t('Install as an app (Home Assistant OS)')}
+          </a>
           <button type="button" id="site-intro-explore" onClick={close} className={`${button} grow bg-surface-2 text-ink-2 hover:text-ink`}>
             {t('Explore the demo')}
           </button>

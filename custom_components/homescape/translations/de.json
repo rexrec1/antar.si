@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Moj dom 3D",
+        "description": "Dein Zuhause als lebendiges 3D-Haus in der Seitenleiste. Die Dateien der App (etwa 20 MB) werden von GitHub geladen; alles andere bleibt bei dir zu Hause.",
+        "submit": "Hinzufügen"
+      },
+      "again": {
+        "title": "Der Download hat nicht geklappt",
+        "description": "{error}\n\nPrüfe, ob Home Assistant das Internet erreicht, und versuche es noch einmal.",
+        "submit": "Noch einmal versuchen"
+      }
+    },
+    "progress": {
+      "download": "Die Dateien der App werden geladen"
+    }
+  },
+  "exceptions": {
+    "download_failed": {
+      "message": "Die Dateien der App konnten nicht geladen werden: {error}"
+    }
+  }
+}

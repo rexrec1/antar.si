@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Moj dom 3D",
+        "description": "Vaš dom kot živa 3D hiša v stranski vrstici. Datoteke aplikacije (približno 20 MB) se prenesejo z GitHuba, vse drugo ostane v vašem domu.",
+        "submit": "Dodaj"
+      },
+      "again": {
+        "title": "Prenos ni uspel",
+        "description": "{error}\n\nPreverite, ali ima Home Assistant dostop do interneta, in poskusite znova.",
+        "submit": "Poskusi znova"
+      }
+    },
+    "progress": {
+      "download": "Prenašanje datotek aplikacije"
+    }
+  },
+  "exceptions": {
+    "download_failed": {
+      "message": "Datotek aplikacije ni bilo mogoče prenesti: {error}"
+    }
+  }
+}

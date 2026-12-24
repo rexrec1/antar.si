@@ -32,12 +32,19 @@ an empty plan. To give the tablet its own user, use **Plan history > Download al
 
 Address for Fully Kiosk and Chrome:
 
-- with the files in `/config/www` ([option 2](home-assistant.md#option-2-files-in-configwww-and-a-webpage-dashboard)):
-  `http://homeassistant.local:8123/local/homescape/index.html`. Only Moj dom 3D shows, without Home Assistant around it.
-- with the Moj dom 3D app ([option 1](home-assistant.md#option-1-app)): open Moj dom 3D from Home Assistant's sidebar once and
-  use the address you see then.
+- installed from the Marketplace ([option 1](home-assistant.md#option-1-marketplace)):
+  `http://homeassistant.local:8123/homescape_files/`. Only Moj dom 3D shows, without Home Assistant around it.
+- as an app ([option 2](home-assistant.md#option-2-app-home-assistant-os)): open Moj dom 3D from Home Assistant's sidebar once
+  and use the address you see then.
+- with the files in `/config/www` ([option 3](home-assistant.md#option-3-files-in-configwww-and-a-webpage-dashboard)):
+  `http://homeassistant.local:8123/local/homescape/index.html`.
 
 The first time, Home Assistant's own login page asks for the user and password; Moj dom 3D never sees them.
+
+**Home Assistant runs on the tablet itself?** Then its address in the tablet's browser is `http://127.0.0.1:8123`. Install
+Moj dom 3D from the Marketplace, open it from the sidebar, or use `http://127.0.0.1:8123/homescape_files/` for the app alone.
+For a browser this address is as good as https: it keeps the screen on reliably and lets you speak to Assist. Home Assistant
+and the 3D home share one processor then: if it gets slow, see [below](#if-the-tablet-is-slow).
 
 ## Turning the wall tablet on
 
@@ -61,7 +68,7 @@ camera, the clock and the way back wait at least 15 minutes.
 
 How it works depends on where Moj dom 3D runs; the setting says which of these it is:
 
-- **https address:** the browser is asked to keep the screen on. This is the reliable way.
+- **https address, or `127.0.0.1`:** the browser is asked to keep the screen on. This is the reliable way.
 - **http address** (usual at home): browsers do not offer that call there, so a tiny silent video plays instead. This works
   in most browsers, but not in all: if the tablet still goes dark, set the screen timeout in Android's display settings to
   the longest value, or use one of the next two.
@@ -178,7 +185,8 @@ and the tablet shows the dark clock.
   assistants**, or an integration such as **Google Translate text-to-speech** or **Piper**. The button is there as soon as
   something at home can speak.
 - **Lists and calendars:** the shopping list and the family calendar of Home Assistant have a chip and a card on the Dashboard.
-- **Assist:** write to it in the search (the magnifier). The microphone shows only in Chrome on an https address.
+- **Assist:** write to it in the search (the magnifier). The microphone shows only in Chrome on an https address or on
+  `127.0.0.1`.
 - **Messages:** persistent notifications of your automations ("Water the garden") appear on the screen and on the
   clock until someone dismisses them.
 - **Updates:** a wall tablet loads a new version by itself while nobody uses it.

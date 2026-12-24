@@ -1,0 +1,14 @@
+{
+  "domain": "homescape",
+  "name": "Moj dom 3D",
+  "codeowners": ["@rexrec1"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "panel_custom"],
+  "documentation": "https://github.com/rexrec1/antar.si/blob/HEAD/docs/home-assistant.md",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/rexrec1/antar.si/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.8.1"
+}

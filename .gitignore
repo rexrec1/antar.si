@@ -40,3 +40,7 @@ shots/
 
 # Local tool settings
 .claude/
+
+# The integration: a build of one's own beside it (custom_components/homescape/files.py), and what Python makes of its files
+custom_components/homescape/www/
+__pycache__/
