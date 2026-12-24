@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Moj dom 3D",
+        "description": "Your home as a live 3D house in the sidebar. The files of the app (about 20 MB) are downloaded from GitHub; everything else stays in your home.",
+        "submit": "Add"
+      },
+      "again": {
+        "title": "The download did not work",
+        "description": "{error}\n\nCheck whether Home Assistant can reach the internet, then try it again.",
+        "submit": "Try again"
+      }
+    },
+    "progress": {
+      "download": "Downloading the files of the app"
+    }
+  },
+  "exceptions": {
+    "download_failed": {
+      "message": "The files of the app could not be downloaded: {error}"
+    }
+  }
+}

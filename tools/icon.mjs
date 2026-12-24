@@ -1,6 +1,7 @@
 // The app's icon, a small house in isometric view with its lights on, drawn from its measurements like everything else here.
-// Writes public/favicon.svg, the PNG icons in public/ (home screen, browser) and homescape/ (the app's page in Home Assistant:
-// icon.png and logo.png), and the install button of the README. Run with: npm run icon
+// Writes public/favicon.svg, the PNG icons in public/ (home screen, browser), homescape/ (the app's page in Home Assistant:
+// icon.png and logo.png) and custom_components/homescape/brand/ (the same for the integration), and the install buttons of the
+// README. Run with: npm run icon
 import { chromium } from 'playwright'
 import { readFileSync, writeFileSync } from 'node:fs'
 
@@ -45,15 +46,18 @@ const logo = svg(
   `<rect width="1250" height="500" rx="110" fill="url(#sky)"/>${house(212, 258, 172)}` +
     '<text x="436" y="296" font-family="Plus Jakarta Sans Variable, sans-serif" font-size="126" font-weight="750" letter-spacing="-3" fill="#fff" xml:space="preserve">Moj dom <tspan fill="#ffd97a">3D</tspan></text>',
 )
-// GitHub shows it as an image: only fonts every device has
-const button = `<svg xmlns="http://www.w3.org/2000/svg" width="460" height="88" viewBox="0 0 460 88" role="img" aria-label="Install in Home Assistant">
-  <title>Install in Home Assistant</title>
+/**
+ * A button of the README. GitHub shows it as an image: only fonts every device has. They are not equally wide, so the title
+ * always gets the same room (px): in a wide one it would run into the arrow.
+ */
+const button = (title, room, hint) => `<svg xmlns="http://www.w3.org/2000/svg" width="460" height="88" viewBox="0 0 460 88" role="img" aria-label="${title}">
+  <title>${title}</title>
   ${defs}
   <rect x="2" y="2" width="456" height="84" rx="42" fill="url(#sky)"/>
   ${house(54, 45, 35)}
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" fill="#ffffff">
-    <text x="104" y="42" font-size="25" font-weight="700" letter-spacing="-0.3">Install in Home Assistant</text>
-    <text x="104" y="64" font-size="14.5" fill-opacity="0.88">Opens your own Home Assistant</text>
+    <text x="104" y="41" font-size="23" font-weight="700" textLength="${room}" lengthAdjust="spacingAndGlyphs">${title}</text>
+    <text x="104" y="64" font-size="14.5" fill-opacity="0.88">${hint}</text>
   </g>
   <!-- Lucide "arrow-right" -->
   <g transform="translate(413 32)" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
@@ -64,7 +68,8 @@ const button = `<svg xmlns="http://www.w3.org/2000/svg" width="460" height="88" 
 `
 
 writeFileSync('public/favicon.svg', icon(116))
-writeFileSync('docs/media/button-install.svg', button)
+writeFileSync('docs/media/button-marketplace.svg', button('Install from the Marketplace', 297, 'Every Home Assistant, also without apps'))
+writeFileSync('docs/media/button-install.svg', button('Install as an app', 175, 'Home Assistant OS'))
 
 const font = readFileSync('node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2').toString('base64')
 const browser = await chromium.launch({ channel: process.env.SHOT_CHANNEL ?? 'chrome' })
@@ -81,5 +86,10 @@ const png = async (source, width, height, file) => {
 for (const [size, file] of [[512, 'icon-512'], [192, 'icon-192'], [180, 'apple-touch-icon']]) await png(icon(0), size, size, `public/${file}.png`)
 await png(icon(116), 128, 128, 'homescape/icon.png')
 await png(logo, 500, 200, 'homescape/logo.png')
+const brand = 'custom_components/homescape/brand'
+for (const [times, name] of [[1, ''], [2, '@2x']]) {
+  await png(icon(116), 256 * times, 256 * times, `${brand}/icon${name}.png`)
+  await png(logo, 500 * times, 200 * times, `${brand}/logo${name}.png`)
+}
 await browser.close()
-console.log('Icons written to public/ and homescape/, the install button to docs/media/')
+console.log('Icons written to public/, homescape/ and custom_components/homescape/brand/, the install buttons to docs/media/')

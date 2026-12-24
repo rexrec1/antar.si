@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Moj dom 3D",
+        "description": "在侧边栏中把你的家显示为实时的 3D 房屋。应用文件（约 20 MB）从 GitHub 下载，其他一切都留在你的家中。",
+        "submit": "添加"
+      },
+      "again": {
+        "title": "下载失败",
+        "description": "{error}\n\n请检查 Home Assistant 是否能访问互联网，然后重试。",
+        "submit": "重试"
+      }
+    },
+    "progress": {
+      "download": "正在下载应用文件"
+    }
+  },
+  "exceptions": {
+    "download_failed": {
+      "message": "无法下载应用文件：{error}"
+    }
+  }
+}

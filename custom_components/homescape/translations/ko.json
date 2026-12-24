@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Moj dom 3D",
+        "description": "사이드바에서 살아 움직이는 3D 집으로 우리 집을 보여 줍니다. 앱 파일(약 20 MB)은 GitHub에서 다운로드되며, 나머지는 모두 집 안에 남습니다.",
+        "submit": "추가"
+      },
+      "again": {
+        "title": "다운로드하지 못했습니다",
+        "description": "{error}\n\nHome Assistant가 인터넷에 연결되는지 확인한 후 다시 시도하세요.",
+        "submit": "다시 시도"
+      }
+    },
+    "progress": {
+      "download": "앱 파일을 다운로드하는 중"
+    }
+  },
+  "exceptions": {
+    "download_failed": {
+      "message": "앱 파일을 다운로드하지 못했습니다: {error}"
+    }
+  }
+}

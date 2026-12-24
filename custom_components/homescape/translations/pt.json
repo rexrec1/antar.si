@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Moj dom 3D",
+        "description": "A sua casa como uma casa 3D viva na barra lateral. Os ficheiros da aplicação (cerca de 20 MB) são transferidos do GitHub; tudo o resto fica em sua casa.",
+        "submit": "Adicionar"
+      },
+      "again": {
+        "title": "A transferência não funcionou",
+        "description": "{error}\n\nVerifique se o Home Assistant tem acesso à internet e tente novamente.",
+        "submit": "Tentar novamente"
+      }
+    },
+    "progress": {
+      "download": "A transferir os ficheiros da aplicação"
+    }
+  },
+  "exceptions": {
+    "download_failed": {
+      "message": "Não foi possível transferir os ficheiros da aplicação: {error}"
+    }
+  }
+}

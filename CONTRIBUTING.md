@@ -6,9 +6,9 @@ later ([LICENSE](LICENSE)).
 
 ## Ways to help
 
-- **Bug reports:** open an issue with your Home Assistant version, how you run Moj dom 3D (app, files in `/config/www` or
-  standalone), the browser and device, the steps that show the problem, and a screenshot or console errors if you have
-  them.
+- **Bug reports:** open an issue with your Home Assistant version, how you run Moj dom 3D (from the Marketplace, as an app,
+  with files in `/config/www` or standalone), the browser and device, the steps that show the problem, and a screenshot or
+  console errors if you have them.
 - **Fixes, new device models and item kinds, translations and docs:** open a pull request.
 - **Larger ideas:** open an issue first, so we can agree on the direction before you spend time on it.
 
@@ -42,7 +42,7 @@ The regression suites drive the system Chrome through Playwright. Without Chrome
 | `src/audio/`, `src/i18n/` | Sound engine; translations and the `t()` helpers |
 | `src/demo/`, `src/dev/` | Sample data and homes; developer labs and test helpers |
 | `tools/` | Regression suites (`*-check.mjs`), screenshots, performance and media scripts |
-| `homescape/`, `docs/` | The Home Assistant app package; user guides |
+| `custom_components/homescape/`, `homescape/`, `docs/` | The integration (Marketplace, HACS) and the app package of Home Assistant OS; user guides |
 
 The full architecture, the rules of the 3D scene and the test hook are described in [CLAUDE.md](CLAUDE.md), the visual
 language in [DESIGN.md](DESIGN.md). Read the part you are about to change first.
@@ -105,8 +105,8 @@ pull request). Then run the browser suites for what you changed, with the dev se
 - A new check should fail without your change and pass with it.
 - A visual change is done when a screenshot confirms it (`npm run shot`): the day and night overview, a room in Edit
   mode and a phone. Add before and after images to the pull request.
-- Say what you actually verified: browser, device, Home Assistant version and how Moj dom 3D ran (app, `/config/www` or
-  standalone), and what you could not test.
+- Say what you actually verified: browser, device, Home Assistant version and how Moj dom 3D ran (Marketplace, app,
+  `/config/www` or standalone), and what you could not test.
 
 ## Pull requests
 

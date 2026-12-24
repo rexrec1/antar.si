@@ -1,4 +1,4 @@
-import { AppWindow, Bell, BellRing, Check, ChevronDown, Clock, Code, Download, Eye, House, Images, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Palette, Radar, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Users, Vibrate, WashingMachine, Wifi, X, type LucideIcon } from 'lucide-react'
+import { AppWindow, Bell, BellRing, Check, ChevronDown, Clock, Code, Download, Eye, House, Images, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Package, Palette, Radar, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Users, Vibrate, WashingMachine, Wifi, X, type LucideIcon } from 'lucide-react'
 import { createElement, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { version } from '../../package.json'
@@ -11,7 +11,7 @@ import { levelName, type Theme, useLayout } from '@/model/layoutStore'
 import { BEDTIME } from '@/model/people'
 import { useView } from '@/scene/camera'
 import type { Quality } from '@/scene/quality'
-import { INSTALL_URL, ORIGIN, REPO_URL } from '@/site'
+import { INSTALL_URL, MARKETPLACE_URL, ORIGIN, REPO_URL } from '@/site'
 import { useAwake } from './awake'
 import { useDoorbellSetting } from './doorbell'
 import { tick } from './haptics'
@@ -376,11 +376,18 @@ function HomePage({ onConnect }: { onConnect: () => void }) {
         </button>
       </Row>
       {!live && !inside && (
-        <Row Icon={Download} title={t('Install in Home Assistant')} hint={t('Opens the app in your own Home Assistant, with its install button.')}>
-          <a id="settings-install" href={INSTALL_URL} target="_blank" rel="noopener" className={`${button} bg-surface-2 text-ink-2 hover:text-ink`}>
-            {t('Install')}
-          </a>
-        </Row>
+        <>
+          <Row Icon={Download} title={t('Install in Home Assistant')} hint={t('Opens your own Home Assistant, right at the install button. Works on every installation.')}>
+            <a id="settings-install" href={MARKETPLACE_URL} target="_blank" rel="noopener" className={`${button} bg-surface-2 text-ink-2 hover:text-ink`}>
+              {t('Install')}
+            </a>
+          </Row>
+          <Row Icon={Package} title={t('Install as an app (Home Assistant OS)')} hint={t('Another way, only for Home Assistant OS.')}>
+            <a id="settings-install-app" href={INSTALL_URL} target="_blank" rel="noopener" className={`${button} bg-surface-2 text-ink-2 hover:text-ink`}>
+              {t('Install')}
+            </a>
+          </Row>
+        </>
       )}
       <Row Icon={RotateCcw} title={t('Load the app again')} hint={t('After an update of Moj dom 3D, or when something looks wrong. The plan stays.')}>
         <button type="button" onClick={() => location.reload()} className={`${button} bg-surface-2 text-ink-2 hover:text-ink`}>

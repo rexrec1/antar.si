@@ -1,32 +1,65 @@
 # Running Moj dom 3D inside Home Assistant
 
-Moj dom 3D can open from Home Assistant's sidebar. Inside Home Assistant it reuses the frontend's own login: there is no
-second sign-in and Moj dom 3D never stores a token. Pick one of the two ways below.
+Moj dom 3D opens from Home Assistant's sidebar. Inside Home Assistant it reuses the frontend's own login: there is no
+second sign-in and Moj dom 3D never stores a token. There are three ways to install it. If you are not sure which one is
+yours, take the first: it works everywhere.
 
-| | App (ingress) | Files in `/config/www` + Webpage dashboard |
-| --- | --- | --- |
-| Works on | Home Assistant OS, Supervised | Every installation (also Container and Core) |
-| Updates | From the Apps page | Copy the new build over the old one |
-| Sidebar entry | Automatic ("Moj dom 3D"), for every user | You add a Webpage dashboard |
+| | Marketplace | App | Files in `/config/www` |
+| --- | --- | --- | --- |
+| Works on | Every Home Assistant: OS, Container, Core, one that runs on the tablet itself | Home Assistant OS only | Every Home Assistant |
+| Updates | From Home Assistant's updates, then restart it | From Home Assistant's updates | Copy the new files over the old ones |
+| Sidebar entry | Automatic, for every user | Automatic, for every user | You add a Webpage dashboard |
 
-Apps were called add-ons before Home Assistant 2026.2.
+How to tell whether you have Home Assistant OS: **Settings** has an entry **Apps** (called add-ons before version 2026.2). On a
+Home Assistant without it, the app cannot be installed, and the Marketplace is the way.
 
-## Option 1: app
+## Option 1: Marketplace
+
+<a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=rexrec1&amp;repository=antar.si&amp;category=integration"><img src="media/button-marketplace.svg" alt="Install Moj dom 3D from the Marketplace of Home Assistant" height="72"></a>
+
+1. Press the button. Your own Home Assistant opens and asks whether to **add the custom repository** rexrec1/antar.si: add it.
+   (The page in between, My Home Assistant, wants to know the address of your Home Assistant once. Type it as your browser shows
+   it, for example `http://homeassistant.local:8123`, or `http://127.0.0.1:8123` when Home Assistant runs on this very tablet.)
+2. The page of **Moj dom 3D** opens: press **Install**, and once more to confirm.
+3. A window named **Moj dom 3D** opens: press **Add**. Home Assistant downloads the files of the app (about 20 MB).
+4. Open **Moj dom 3D** from the sidebar.
+
+The same by hand: open the **Marketplace** in Home Assistant, choose **Installed > Add from link**, paste
+`https://github.com/rexrec1/antar.si`, open **Moj dom 3D** in the list and go on with step 2.
+
+The Marketplace is part of Home Assistant since version 2026.11. It asks you once to connect a GitHub account, before the first
+repository is added. Home Assistant 2026.2 to 2026.10 can do the same with [HACS](https://hacs.xyz): the button opens it there.
+After the download restart Home Assistant, then add **Moj dom 3D** under **Settings > Devices & services > Add integration**.
+
+### What the integration does
+
+It has nothing to set and no entities. It downloads the ready-made files of the app, which this repository publishes with every
+release, into `/config/.cache/homescape` (they are not part of your backups), hands them to your browser and puts the page into
+the sidebar. After an update it fetches the new files by itself, a few minutes after the restart at the latest; until then the
+version you had stays in use. Without internet everything goes on working.
+
+If the download does not work, the window says why and lets you try again. To remove Moj dom 3D, delete it under **Settings >
+Devices & services**, then uninstall it in the Marketplace. Your plan stays.
+
+### Only the app, on the whole screen
+
+The address of your Home Assistant followed by `/homescape_files/` shows Moj dom 3D without Home Assistant around it, for example
+`http://homeassistant.local:8123/homescape_files/`, or `http://127.0.0.1:8123/homescape_files/` on a tablet that runs Home
+Assistant itself. The first time Home Assistant's own login page asks who you are. More about this in
+[Moj dom 3D on a wall tablet](wall-tablet.md).
+
+## Option 2: app (Home Assistant OS)
 
 <a href="https://my.home-assistant.io/redirect/supervisor_addon/?addon=4a200cee_homescape&amp;repository_url=https%3A%2F%2Fgithub.com%2Frexrec1%2Fantar.si"><img src="media/button-install.svg" alt="Install Moj dom 3D in Home Assistant" height="72"></a>
 
 1. Press the button. Your own Home Assistant opens and asks, the first time, whether to **add the repository** of the app: add it.
-   (The page in between, My Home Assistant, wants to know the address of your Home Assistant once. It stays in your browser.)
 2. The page of **Moj dom 3D** opens in Home Assistant: press **Install**, then **Start**, and turn on **Show in sidebar**.
 3. Open **Moj dom 3D** from the sidebar.
 
 The same by hand: go to **Settings > Apps**, select **Install app**, choose **Repositories** in the top-right menu, add
 `https://github.com/rexrec1/antar.si`, close the dialog, find **Moj dom 3D** in the list and go on with step 2.
 
-If the original [Homescape](https://github.com/muratozturkdev/homescape), on which this app is based, is installed already, use
-only one of the two: both keep your plan in the same place, under your Home Assistant user. This version takes the plan over as
-it is and keeps a copy of it (home menu > **Plan history**). Once you have edited the plan here, the original says that it comes
-from a newer version and leaves it alone.
+One way is enough: with the app installed you do not need the Marketplace, and the other way around. Both show the same plan.
 
 ### What the installation does
 
@@ -46,7 +79,7 @@ Copy the `homescape/` folder to `/addons/homescape/` on the Home Assistant machi
 on the Install app page; the app appears under **Local apps**. With `homescape/www/` present the app uses those files and
 downloads nothing.
 
-## Option 2: files in /config/www and a Webpage dashboard
+## Option 3: files in /config/www and a Webpage dashboard
 
 1. Download the ready-made files, [homescape.tar.gz](https://rexrec1.github.io/antar.si/app/homescape.tar.gz) (about 20 MB), and
    unpack them. Or build them yourself on a computer with Node.js 22.13 or newer: download this repository, then
@@ -59,13 +92,21 @@ downloads nothing.
 Files under `/config/www` are served without authentication: anyone who can reach your Home Assistant can download the
 app's code, but not your data. Your entities, areas and plan are only loaded over the authenticated connection.
 
+## If you have the original Homescape
+
+If the original [Homescape](https://github.com/muratozturkdev/homescape), on which this app is based, is installed already, use
+only one of the two: both keep your plan in the same place, under your Home Assistant user. This version takes the plan over as
+it is and keeps a copy of it (home menu > **Plan history**). Once you have edited the plan here, the original says that it comes
+from a newer version and leaves it alone.
+
 ## How the connection works
 
-- **Inside the Home Assistant frontend** (app panel or Webpage dashboard), Moj dom 3D runs in a same-origin iframe and uses
-  the frontend's connection (`window.parent.hassConnection`). The language follows your Home Assistant profile unless you
-  pick another one in Moj dom 3D's settings.
-- **Opened directly from Home Assistant's address** (for example `http://homeassistant.local:8123/local/homescape/index.html`
-  in a new tab), Moj dom 3D signs in through Home Assistant's own login page at that address.
+- **Inside the Home Assistant frontend** (its sidebar, whichever way you installed it), Moj dom 3D runs in a same-origin
+  iframe and uses the frontend's connection (`window.parent.hassConnection`). The language follows your Home Assistant
+  profile unless you pick another one in Moj dom 3D's settings.
+- **Opened directly from Home Assistant's address** (`http://homeassistant.local:8123/homescape_files/` from the Marketplace,
+  `http://homeassistant.local:8123/local/homescape/index.html` with your own copy), Moj dom 3D signs in through Home
+  Assistant's own login page at that address.
 - **Anywhere else** (the development server, your own web server), use the connection button in the top right: sign in with
   Home Assistant (OAuth, recommended) or paste a long-lived access token. When the app is served from another origin
   (for example `https://homescape.example.com`), allow it in Home Assistant: **Settings > System > Network > HTTP server >
@@ -126,8 +167,7 @@ Moj dom 3D has no server and no account, and your home stays in your network. To
   downloads it from GitHub, so that step needs a connection.) One thing is up to Home Assistant: for live video over WebRTC
   the browser uses the STUN server Home Assistant names for it, to find the way between the camera and the tablet, just like
   Home Assistant's own dashboards. The video itself goes straight from Home Assistant to the browser.
-- **The app stores nothing.** Updating, stopping or uninstalling the Moj dom 3D app, or deleting the files in `/config/www`,
-  does not touch your plan.
+- **The app stores nothing.** Updating, stopping or uninstalling Moj dom 3D, or deleting its files, does not touch your plan.
 - **Backups:** Home Assistant backups include your plan, because they include `/config/.storage`. They do not include floor
   plan drafts: [save a project file](floor-plan-import.md#saving-your-work) to keep one.
 - **Each Home Assistant user has their own plan.** Someone signing in with another user starts with their own. To share a

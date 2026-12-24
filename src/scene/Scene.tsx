@@ -478,6 +478,23 @@ function FogRange() {
 }
 
 /**
+ * The near plane follows the camera's distance to its target. Depth is finest close to the near plane: with one at 30 cm, faces
+ * 1 mm apart were at the same depth from 60 m, and what lies closely behind a facade (the dark top of the wall below the next
+ * floor) came through it as a dotted line. Walk mode has its own (FpsControls.tsx).
+ */
+const NEAR = 0.3
+function NearPlane() {
+  useFrame(({ camera, controls }) => {
+    if (!(camera instanceof THREE.PerspectiveCamera) || useView.getState().fps) return
+    const near = Math.max(NEAR, ((controls as unknown as CameraControlsImpl | null)?.distance ?? 0) * 0.03)
+    if (Math.abs(camera.near - near) < near * 0.02) return
+    camera.near = near
+    camera.updateProjectionMatrix()
+  })
+  return null
+}
+
+/**
  * Sky dome in walk mode: blue at the zenith, light at the horizon (warm when the sun is low), a glow around the sun;
  * below the horizon it fades to the ground color. Not in the bird's eye view (the flat background color stays). No fog or
  * tone mapping, writes no depth, drawn first.
@@ -759,6 +776,7 @@ function Contents() {
     <>
       <Lights night={night} shadows={!lite} real={real} />
       <FogRange />
+      <NearPlane />
       <Weather ground={groundY} />
       <RoomLightSync night={night} real={real} />
       <ContactSync />
@@ -902,7 +920,7 @@ export default function Scene() {
       shadows={lite ? false : 'percentage'}
       dpr={dpr}
       performance={{ min: 0.6, debounce: 250 }}
-      camera={{ position: [12, 16, 15], fov: FOV, near: 0.3, far: 400 }}
+      camera={{ position: [12, 16, 15], fov: FOV, near: NEAR, far: 400 }}
       onCreated={({ gl, setEvents }) => {
         gl.toneMapping = THREE.NeutralToneMapping
         gl.toneMappingExposure = 1

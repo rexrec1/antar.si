@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Moj dom 3D",
+        "description": "あなたの家を、サイドバーで動く3Dの家として表示します。アプリのファイル（約20 MB）はGitHubからダウンロードされ、それ以外はすべて家の中にとどまります。",
+        "submit": "追加"
+      },
+      "again": {
+        "title": "ダウンロードできませんでした",
+        "description": "{error}\n\nHome Assistantがインターネットに接続できるか確認して、もう一度お試しください。",
+        "submit": "もう一度試す"
+      }
+    },
+    "progress": {
+      "download": "アプリのファイルをダウンロードしています"
+    }
+  },
+  "exceptions": {
+    "download_failed": {
+      "message": "アプリのファイルをダウンロードできませんでした: {error}"
+    }
+  }
+}

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
   pull_request:
 
 jobs:
@@ -43,3 +43,29 @@ jobs:
           test "$(get 172.30.32.2 manifest.webmanifest)" = 200
           test "$(get 172.30.32.9 '')" = 403
           docker logs app
+
+  # What Home Assistant does when someone installs the integration from the Marketplace: its own check of the files, then a
+  # brand-new Home Assistant with the integration, which downloads the app, puts it into the sidebar and removes it again
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Start a brand-new Home Assistant, with a package of this version beside it
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          echo "$version" > dist/version.txt
+          mkdir packages
+          tar -czf "packages/homescape-$version.tar.gz" -C dist .
+          nohup python3 -m http.server 8199 --bind 127.0.0.1 --directory packages > packages.log 2>&1 &
+          docker run -d --name hass --network host -e HOMESCAPE_PACKAGES=http://127.0.0.1:8199 \
+            -v "$PWD/custom_components:/config/custom_components" ghcr.io/home-assistant/home-assistant:stable
+      - run: npm run check:integration
+      - if: failure()
+        run: docker logs hass

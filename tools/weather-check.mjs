@@ -147,21 +147,13 @@ await p.waitForTimeout(400)
 {
   await setWeather('weather.home', 'lightning-rainy', { temperature: 16, wind_speed: 20 })
   const t0 = await p.evaluate(() => Math.round(performance.now()))
-  let w = await weather()
-  const f0 = w.flashes
-  let peak = 0
-  for (let i = 0; i < 200 && w.flashes === f0; i++) {
-    await p.waitForTimeout(80)
-    w = await weather()
-    peak = Math.max(peak, w.light.flash)
-  }
+  const f0 = (await weather()).flashes
+  for (let i = 0; i < 300 && (await weather()).flashes === f0; i++) await p.waitForTimeout(100)
+  await p.waitForTimeout(1200)
+  const w = await weather()
   ok(w.sky === 'storm' && w.rain > 1000 && w.wind >= 0.6, `HA "lightning-rainy": storm, heavy rain, wind (${w.rain} drops, wind ${w.wind})`)
   ok(w.flashes > f0, `Lightning strikes (${w.flashes - f0} times, within ${((await p.evaluate(() => performance.now())) - t0) / 1000 | 0} s)`)
-  for (let i = 0; i < 8; i++) {
-    peak = Math.max(peak, (await weather()).light.flash)
-    await p.waitForTimeout(40)
-  }
-  ok(peak > 0.3, `The scene flashes bright for a moment at the lightning (peak ${peak.toFixed(2)})`)
+  ok(w.brightest > 0.3 && w.light.flash === 0, `The scene flashes bright for a moment at the lightning (peak ${w.brightest.toFixed(2)}, then ${w.light.flash})`)
   await p.waitForTimeout(2600)
   const thunder = (await snd()).log.filter((e) => e.name === 'thunder' && e.at >= t0)
   ok(thunder.length >= 1, `Thunder plays after the lightning (${thunder.length})`)

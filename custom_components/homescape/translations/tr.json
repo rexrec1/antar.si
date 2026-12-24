@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Moj dom 3D",
+        "description": "Evin, kenar çubuğunda canlı bir 3D ev olarak. Uygulamanın dosyaları (yaklaşık 20 MB) GitHub'dan indirilir; geri kalan her şey evinde kalır.",
+        "submit": "Ekle"
+      },
+      "again": {
+        "title": "İndirme başarısız oldu",
+        "description": "{error}\n\nHome Assistant'ın internete erişip erişemediğini kontrol et ve yeniden dene.",
+        "submit": "Yeniden dene"
+      }
+    },
+    "progress": {
+      "download": "Uygulamanın dosyaları indiriliyor"
+    }
+  },
+  "exceptions": {
+    "download_failed": {
+      "message": "Uygulamanın dosyaları indirilemedi: {error}"
+    }
+  }
+}

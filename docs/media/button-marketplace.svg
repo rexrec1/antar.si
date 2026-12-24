@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="88" viewBox="0 0 460 88" role="img" aria-label="Install from the Marketplace">
+  <title>Install from the Marketplace</title>
+  <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6f8bff"/><stop offset="1" stop-color="#3548d6"/></linearGradient><linearGradient id="lamp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe29a"/><stop offset="1" stop-color="#ffc247"/></linearGradient></defs>
+  <rect x="2" y="2" width="456" height="84" rx="42" fill="url(#sky)"/>
+  <path d="M17.6 59.7L58.2 83.1L94.6 62.1L87.3 58.0z" fill="#1b2673" opacity=".28"/><path d="M23.7 59.7L54.0 77.2L54.0 55.5L38.8 32.8L23.7 38.0z" fill="#f7f8ff"/><path d="M54.0 77.2L84.3 59.7L84.3 38.0L54.0 55.5z" fill="#cdd6ff"/><path d="M33.7 65.5L44.0 71.4L44.0 53.9L33.7 48.0z" fill="url(#lamp)"/><path d="M58.2 67.8L66.7 62.9L66.7 53.0L58.2 57.9z" fill="url(#lamp)"/><path d="M71.6 60.0L80.1 55.2L80.1 45.4L71.6 50.3z" fill="url(#lamp)"/><path d="M17.6 38.3L35.8 31.2L72.2 10.2L54.0 17.3z" fill="#3a49b8"/><path d="M54.0 59.3L35.8 31.2L72.2 10.2L90.4 38.3z" fill="#232e86"/><path d="M17.6 40.9L35.8 33.8L54.0 61.9L54.0 59.3L35.8 31.2L17.6 38.3z" fill="#5a6cf0"/><path d="M54.0 61.9L90.4 40.9L90.4 38.3L54.0 59.3z" fill="#18205f"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" fill="#ffffff">
+    <text x="104" y="41" font-size="23" font-weight="700" textLength="297" lengthAdjust="spacingAndGlyphs">Install from the Marketplace</text>
+    <text x="104" y="64" font-size="14.5" fill-opacity="0.88">Every Home Assistant, also without apps</text>
+  </g>
+  <!-- Lucide "arrow-right" -->
+  <g transform="translate(413 32)" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5 12h14"/>
+    <path d="m12 5 7 7-7 7"/>
+  </g>
+</svg>

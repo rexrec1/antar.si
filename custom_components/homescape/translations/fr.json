@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Moj dom 3D",
+        "description": "Votre logement sous forme de maison 3D vivante dans la barre latérale. Les fichiers de l'application (environ 20 Mo) sont téléchargés depuis GitHub ; tout le reste demeure chez vous.",
+        "submit": "Ajouter"
+      },
+      "again": {
+        "title": "Le téléchargement n'a pas fonctionné",
+        "description": "{error}\n\nVérifiez que Home Assistant a accès à internet, puis réessayez.",
+        "submit": "Réessayer"
+      }
+    },
+    "progress": {
+      "download": "Téléchargement des fichiers de l'application"
+    }
+  },
+  "exceptions": {
+    "download_failed": {
+      "message": "Les fichiers de l'application n'ont pas pu être téléchargés : {error}"
+    }
+  }
+}

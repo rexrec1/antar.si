@@ -504,6 +504,10 @@ function flatRoof(level: Level, own: Rect[], cover: Rect[]): RoofGeo | null {
       pos.push(x0, top, z0, x1, top, z0, x0, top, z1, x1, top, z1)
       // two upward facing triangles (a, c, b) and (b, c, d)
       idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3)
+      // and the underside: the shadow comes from the faces turned away from the sun, without it the sun shone through the roof
+      const under = WALL_H + 0.01
+      pos.push(x0, under, z0, x1, under, z0, x0, under, z1, x1, under, z1)
+      idx.push(b + 4, b + 5, b + 6, b + 5, b + 7, b + 6)
     }
   const slab = new THREE.BufferGeometry()
   slab.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
