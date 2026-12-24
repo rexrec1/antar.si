@@ -29,6 +29,8 @@ export const weatherDebug = {
   /** Wind drift of the precipitation (m/s; x, z) */
   windVec: [0, 0] as [number, number],
   flashes: 0,
+  /** The brightest moment of the last lightning (0-1): it lasts half a second, too short to be caught from outside where frames are slow */
+  brightest: 0,
   /** Precipitation is being drawn (not in lite mode) */
   drawn: false,
 }

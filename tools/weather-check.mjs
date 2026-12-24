@@ -147,24 +147,13 @@ await p.waitForTimeout(400)
 {
   await setWeather('weather.home', 'lightning-rainy', { temperature: 16, wind_speed: 20 })
   const t0 = await p.evaluate(() => Math.round(performance.now()))
-  // Looked at in every frame: the flashes last half a second, which is only a few frames where a computer draws slowly
-  const strike = await p.evaluate(async () => {
-    const before = (await window.__homescape.weather()).flashes
-    let peak = 0
-    let flashes = 0
-    for (let end = performance.now() + 60000; performance.now() < end; ) {
-      await new Promise(requestAnimationFrame)
-      const now = await window.__homescape.weather()
-      if (!flashes && now.flashes > before) end = performance.now() + 700
-      flashes = now.flashes - before
-      peak = Math.max(peak, now.light.flash)
-    }
-    return { peak, flashes, seconds: Math.round(performance.now() / 1000) }
-  })
+  const f0 = (await weather()).flashes
+  for (let i = 0; i < 300 && (await weather()).flashes === f0; i++) await p.waitForTimeout(100)
+  await p.waitForTimeout(1200)
   const w = await weather()
   ok(w.sky === 'storm' && w.rain > 1000 && w.wind >= 0.6, `HA "lightning-rainy": storm, heavy rain, wind (${w.rain} drops, wind ${w.wind})`)
-  ok(strike.flashes > 0, `Lightning strikes (${strike.flashes} times, within ${strike.seconds - Math.round(t0 / 1000)} s)`)
-  ok(strike.peak > 0.3, `The scene flashes bright for a moment at the lightning (peak ${strike.peak.toFixed(2)})`)
+  ok(w.flashes > f0, `Lightning strikes (${w.flashes - f0} times, within ${((await p.evaluate(() => performance.now())) - t0) / 1000 | 0} s)`)
+  ok(w.brightest > 0.3 && w.light.flash === 0, `The scene flashes bright for a moment at the lightning (peak ${w.brightest.toFixed(2)}, then ${w.light.flash})`)
   await p.waitForTimeout(2600)
   const thunder = (await snd()).log.filter((e) => e.name === 'thunder' && e.at >= t0)
   ok(thunder.length >= 1, `Thunder plays after the lightning (${thunder.length})`)

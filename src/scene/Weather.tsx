@@ -347,12 +347,14 @@ export function Weather({ ground: bottom }: { ground: number }) {
         fl.t0 = now
         fl.next = now + (weather.sky === 'storm' ? 6 + Math.random() * 14 : 10 + Math.random() * 18)
         weatherDebug.flashes += 1
+        weatherDebug.brightest = 0
         const b = region ? { x: region.minX - 25, z: region.minZ - 25 } : { x: -30, z: -30 }
         window.setTimeout(() => play('thunder', { x: b.x, y: 20, z: b.z }, { bus: 'nature', ref: 40 }), 700 + Math.random() * 1500)
       }
     } else fl.next = 0
     const a = fl.t0 < 0 ? 1 : now - fl.t0
     L.flash = a < 0.55 ? Math.max(0, 1 - Math.abs(a - 0.03) / 0.06, 0.7 - Math.abs(a - 0.18) / 0.07, 0.85 - Math.abs(a - 0.4) / 0.09) : 0
+    weatherDebug.brightest = Math.max(weatherDebug.brightest, L.flash)
     if (amb.current) amb.current.intensity = L.flash * (night ? 2.2 : 1.6)
     if (before !== seen()) state.invalidate()
   })
