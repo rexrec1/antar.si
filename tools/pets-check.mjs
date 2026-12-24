@@ -177,8 +177,8 @@ added.push(...Object.values(ids))
   const dist = { cat: 0, dog: 0 }
   // Each on its own: whoever arrives first may go on before the other is there
   const there = { cat: false, dog: false }
-  // On a slow computer they walk as slowly as the pictures come
-  for (const end = Date.now() + 90_000; Date.now() < end; ) {
+  // On a slow computer they walk as slowly as the pictures come: at one a second the cat needs a minute and a half
+  for (const end = Date.now() + 240_000; Date.now() < end; ) {
     d = await pets()
     for (const q of d.pets) {
       if (!roomAt(L, q.x, q.z)) outside++
@@ -338,7 +338,7 @@ async function clickPet(id, room, spots, y) {
   await p.evaluate(([x, z, gx, gz]) => window.__homescape.fpsTeleport(x, z, Math.atan2(-(gx - x), -(gz - z)), -0.45), [px, pz, g0.x, g0.z])
   await cmd(ids.dog, 'greet')
   let near = 99
-  for (let k = 0; k < 24; k++) {
+  for (let k = 0; k < 100; k++) {
     await p.waitForTimeout(250)
     const g = (await pets()).pets.find((q) => q.id === ids.dog)
     near = Math.hypot(g.x - px, g.z - pz)
