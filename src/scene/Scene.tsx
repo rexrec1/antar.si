@@ -450,8 +450,12 @@ function Lights({ night, shadows, real }: { night: boolean; shadows: boolean; re
  * house seen from far away stands in the same light haze as a small one seen from nearby.
  */
 const FOG = { near: 45, far: 130, ref: 32 }
-/** Foggy weather: where it begins and where nothing is left, by the camera's distance to its target; far: at least so many meters behind the target. walk: the range in walk mode (m) */
-const MIST = { near: 0.55, far: 2.4, behind: 45, walk: [6, 60] }
+/**
+ * Foggy weather: where it begins and where nothing is left, by the camera's distance to its target; behind: at least so many
+ * meters after the target. home: how far into the range the home stands at most (0.24: 15% of it is fog); on a lot so large
+ * that the far plane cuts the range short, the fog begins later instead. walk: the range in walk mode (m)
+ */
+const MIST = { near: 0.55, far: 2.4, behind: 45, home: 0.24, walk: [6, 60] }
 function FogRange() {
   useFrame(({ scene, camera, controls }) => {
     const fog = scene.fog
@@ -471,8 +475,8 @@ function FogRange() {
       const s = Math.max(1, d / FOG.ref)
       fog.far = Math.min(FOG.far * s, clip * 0.92)
       fog.near = Math.min(FOG.near * s, fog.far * 0.9)
-      near = d * MIST.near
       far = Math.min(Math.max(d * MIST.far, d + MIST.behind), clip * 0.92)
+      near = Math.max(d * MIST.near, (d - far * MIST.home) / (1 - MIST.home))
     }
     const wf = weatherLight.fog
     if (wf > 0 && !plan) {

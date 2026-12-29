@@ -266,7 +266,10 @@ await p.waitForTimeout(400)
     useView.getState().setPeople(true)
     window.__homescape.getState().layout.setLook({ solar: 'none' })
     useView.getState().request({ kind: 'house' })
+    window.__homescape.weatherPreview('clear', true)
   })
+  await p.waitForTimeout(600)
+  await p.evaluate(() => window.__homescape.weatherPreview(null))
   await quiet.evaluate((e) => e.remove())
 }
 
@@ -305,10 +308,10 @@ await p.waitForTimeout(400)
     return { d, fog: (await lighting()).fog }
   }
   const small = await look()
-  // A large house beside it: the camera looks at it from much farther away
+  // A large house beside it: the camera looks at them from much farther away
   const ids = await p.evaluate(() => {
     const s = window.__homescape.getState().layout
-    const ids = [0, 1].map((i) => s.addRoom({ name: `Fog hall ${i}`, floor: 'walnut', x: 60 + i * 22, z: 60, w: 22, d: 30 }))
+    const ids = [0, 1].map((i) => s.addRoom({ name: `Fog hall ${i}`, floor: 'walnut', x: 20 + i * 22, z: 16, w: 22, d: 30 }))
     window.__homescape.focusRoom(ids[0])
     return ids
   })
