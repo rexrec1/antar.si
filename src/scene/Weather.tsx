@@ -18,7 +18,8 @@ import { weatherDebug, weatherLight } from './weatherState'
 
 /*
  * Weather in the scene (ha/weather.ts):
- * - Precipitation: rain streaks (dense in a downpour), snowflakes (swaying down), hail (short, white, fast). Each kind is a
+ * - Precipitation: rain streaks (dense in a downpour), snowflakes (swaying down), sleet (wet flakes, smaller and faster:
+ *   streaks in front of all that white would only flicker), hail (short, white, fast). Each kind is a
  *   single draw call: drop positions come from a seed, the fall and the wind drift are computed on the GPU (the CPU moves
  *   nothing per frame). The area is the plot plus 8 m around it (in walk mode the same size around the camera), 14 m high.
  *   No rain indoors: a drop over the interior stops at the roof surface of the top floor there (on a hip roof the height
@@ -36,6 +37,13 @@ import { weatherDebug, weatherLight } from './weatherState'
 const TOP = 14
 const MARGIN = 8
 const CELL = 0.5
+/**
+ * A large lot is seen from farther away, and there a drop keeps its size on the screen: above this area (m²) fewer fall on each
+ * m², or thousands of moving dots would hide the home
+ */
+const LOT = 900
+/** In walk mode they fall around the camera, this far across (m) */
+const AROUND = 44
 /** Lift of the hip roof above the wall top (about roof.ts > LIFT) */
 const ROOF_LIFT = 0.16
 
@@ -88,7 +96,7 @@ void main() {
     float l = max( uLen, dist * 0.01 );
     mv.xyz += - dv * position.y * l + vec3( sv * position.x * w, 0.0 );
   } else {
-    mv.xy += position.xy * max( uWidth, dist * 0.0032 );
+    mv.xy += position.xy * max( uWidth, dist * 0.0026 );
   }
   vAlpha = smoothstep( 0.0, 0.3, y - floorY ) * smoothstep( 0.0, 1.5, uTop - y );
   // With the roof lifted the drops over the house fade (the interior stays visible, it does not look like rain indoors); so do the ones at the camera
@@ -120,11 +128,12 @@ function lcg(seed: number) {
   }
 }
 
-type Kind = 'rain' | 'snow' | 'hail'
+type Kind = 'rain' | 'snow' | 'sleet' | 'hail'
 /** Per kind: drops per m², maximum count, fall speed (m/s), length and width (m), flake or streak */
 const KIND: Record<Kind, { perM2: number; cap: number; speed: number; len: number; width: number; flake: boolean }> = {
   rain: { perM2: 4, cap: 16_000, speed: 9, len: 0.5, width: 0.012, flake: false },
   snow: { perM2: 2.2, cap: 10_000, speed: 1.1, len: 0, width: 0.05, flake: true },
+  sleet: { perM2: 2.2, cap: 10_000, speed: 1.8, len: 0, width: 0.035, flake: true },
   hail: { perM2: 0.8, cap: 4_000, speed: 13, len: 0.07, width: 0.022, flake: false },
 }
 
@@ -204,7 +213,8 @@ function floorTexture(region: Region, bottom: number) {
 function Precip({ kind, density, region, wind, night, bottom }: { kind: Kind; density: number; region: Region; wind: [number, number]; night: boolean; bottom: number }) {
   const k = KIND[kind]
   // Under a flat (and below an upper floor) the fall is longer: as many more drops, so the rain stays as dense (within the cap)
-  const n = Math.min(k.cap, Math.round(region.w * region.d * k.perM2 * ((region.top - bottom) / TOP)))
+  const area = region.w * region.d
+  const n = Math.min(k.cap, Math.round(Math.sqrt(area * Math.min(area, LOT)) * k.perM2 * ((region.top - bottom) / TOP)))
   const geo = useMemo(() => {
     const base = new THREE.PlaneGeometry(1, 1)
     if (!k.flake) base.translate(0, 0.5, 0)
@@ -252,33 +262,38 @@ function Precip({ kind, density, region, wind, night, bottom }: { kind: Kind; de
   useEffect(() => () => mat.dispose(), [mat])
   useFrame(({ clock, camera }) => {
     // In walk mode the area surrounds the camera (rain in every direction), from above it surrounds the house
-    const at = useView.getState().fps ? [camera.position.x - region.w / 2, camera.position.z - region.d / 2] : [region.minX, region.minZ]
-    drive(mat, { time: clock.elapsedTime, density, roof: roofView.lid, wind, region, at, kind, night, floor: floorTex, bottom })
+    const [w, d] = useView.getState().fps ? [Math.min(region.w, AROUND), Math.min(region.d, AROUND)] : [region.w, region.d]
+    const area = useView.getState().fps ? [camera.position.x - w / 2, camera.position.z - d / 2, w, d] : [region.minX, region.minZ, w, d]
+    drive(mat, { time: clock.elapsedTime, density, roof: roofView.lid, wind, region, area, kind, night, floor: floorTex, bottom })
   })
   useEffect(() => {
-    weatherDebug[kind] = Math.round(n * density)
+    const count = kind === 'sleet' ? 'snow' : kind
+    weatherDebug[count] = Math.round(n * density)
     return () => {
-      weatherDebug[kind] = 0
+      weatherDebug[count] = 0
     }
   }, [kind, n, density])
   return <mesh geometry={geo} material={mat} frustumCulled={false} renderOrder={12} raycast={() => {}} />
 }
 
 /** Uploads the frame's values to the GPU */
-function drive(mat: THREE.ShaderMaterial, o: { time: number; density: number; roof: number; wind: [number, number]; region: Region; at: number[]; kind: Kind; night: boolean; floor: THREE.DataTexture; bottom: number }) {
+function drive(mat: THREE.ShaderMaterial, o: { time: number; density: number; roof: number; wind: [number, number]; region: Region; area: number[]; kind: Kind; night: boolean; floor: THREE.DataTexture; bottom: number }) {
   const u = mat.uniforms
   u.uBottom.value = o.bottom
   u.uTop.value = o.region.top
   u.uFloor.value = o.floor
-  u.uTime.value = o.time
+  u.uTime.value = o.time % LOOP
   u.uDensity.value = o.density
   u.uRoof.value = o.roof
   u.uWind.value.set(o.wind[0], o.wind[1])
-  u.uRegion.value.set(o.at[0], o.at[1], o.region.w, o.region.d)
+  u.uRegion.value.fromArray(o.area)
   u.uFloorBox.value.set(o.region.minX, o.region.minZ, o.region.w, o.region.d)
-  u.uColor.value.set(o.kind === 'rain' ? (o.night ? '#8ea2c8' : '#c5d3e8') : o.kind === 'hail' ? '#eef3f8' : '#ffffff')
-  u.uOpacity.value = o.kind === 'rain' ? (o.night ? 0.45 : 0.6) : 0.95
+  u.uColor.value.set(o.kind === 'rain' ? (o.night ? '#8ea2c8' : '#c5d3e8') : o.kind === 'hail' || o.kind === 'sleet' ? '#eef3f8' : '#ffffff')
+  u.uOpacity.value = o.kind === 'rain' ? (o.night ? 0.45 : 0.6) : o.kind === 'sleet' ? 0.8 : 0.95
 }
+
+/** The clock of the drops starts over after an hour (s): on a wall tablet that runs for days its numbers get too large for the GPU, and the drops would jump */
+const LOOP = 3600
 
 const step = (cur: number, to: number, rate: number) => (Math.abs(to - cur) < 0.002 ? to : cur + (to - cur) * Math.min(1, rate))
 
@@ -304,6 +319,7 @@ export function Weather({ ground: bottom }: { ground: number }) {
   }, [roomsSig, level?.id, invalidate])
   const f = weather.fx
   const wet = f.rain > 0 || f.snow > 0 || f.hail > 0
+  const sleet = f.rain > 0 && f.snow > 0
   useAmbient(wet || f.lightning)
   // Wind speed from the weather (rain drifts 0-5 m/s); direction from Home Assistant's wind_bearing relative to the plan's north (else from the north-west)
   const up = useLayout((s) => s.layout?.up ?? 0)
@@ -362,8 +378,8 @@ export function Weather({ ground: bottom }: { ground: number }) {
   return (
     <>
       <ambientLight ref={amb} color="#e3e9ff" intensity={0} />
-      {region && level && !lite && f.rain > 0 && <Precip kind="rain" density={f.rain} region={region} wind={wind} night={night} bottom={bottom} />}
-      {region && level && !lite && f.snow > 0 && <Precip kind="snow" density={f.snow} region={region} wind={[wind[0] * 0.35, wind[1] * 0.35]} night={night} bottom={bottom} />}
+      {region && level && !lite && f.rain > 0 && !sleet && <Precip kind="rain" density={f.rain} region={region} wind={wind} night={night} bottom={bottom} />}
+      {region && level && !lite && f.snow > 0 && <Precip key={sleet ? 'sleet' : 'snow'} kind={sleet ? 'sleet' : 'snow'} density={Math.min(1, f.snow + f.rain)} region={region} wind={[wind[0] * 0.35, wind[1] * 0.35]} night={night} bottom={bottom} />}
       {region && level && !lite && f.hail > 0 && <Precip kind="hail" density={f.hail} region={region} wind={wind} night={night} bottom={bottom} />}
     </>
   )

@@ -445,14 +445,20 @@ function Lights({ night, shadows, real }: { night: boolean; shadows: boolean; re
  * limit ends before the camera's far plane: the ground edge and the clipping line disappear in the fog. No fog in the
  * plan view (top down): the ground has the same depth everywhere and fog would only wash it out. Walk mode keeps the
  * fixed range (horizon).
+ *
+ * Foggy weather: the surroundings sink into it, the home does not. Its range follows the camera's distance as well, so a large
+ * house seen from far away stands in the same light haze as a small one seen from nearby.
  */
 const FOG = { near: 45, far: 130, ref: 32 }
+/** Foggy weather: where it begins and where nothing is left, by the camera's distance to its target; far: at least so many meters behind the target. walk: the range in walk mode (m) */
+const MIST = { near: 0.55, far: 2.4, behind: 45, walk: [6, 60] }
 function FogRange() {
   useFrame(({ scene, camera, controls }) => {
     const fog = scene.fog
     if (!(fog instanceof THREE.Fog)) return
     const { plan, fps } = useView.getState()
     const clip = (camera as THREE.PerspectiveCamera).far
+    let [near, far] = MIST.walk
     if (fps) {
       fog.near = FOG.near
       fog.far = FOG.far
@@ -465,12 +471,13 @@ function FogRange() {
       const s = Math.max(1, d / FOG.ref)
       fog.far = Math.min(FOG.far * s, clip * 0.92)
       fog.near = Math.min(FOG.near * s, fog.far * 0.9)
+      near = d * MIST.near
+      far = Math.min(Math.max(d * MIST.far, d + MIST.behind), clip * 0.92)
     }
-    // In foggy weather the fog comes closer (not in the plan view)
     const wf = weatherLight.fog
     if (wf > 0 && !plan) {
-      fog.far *= 1 - 0.7 * wf
-      fog.near *= 1 - 0.9 * wf
+      fog.near += (near - fog.near) * wf
+      fog.far += (far - fog.far) * wf
     }
     lightDebug.fog = [fog.near, fog.far]
   })

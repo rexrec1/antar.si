@@ -86,6 +86,15 @@ await p.waitForTimeout(400)
   await shot('snow')
 }
 
+// --- Rain and snow together: wet flakes; streaks of rain in front of all that white would only flicker ---
+{
+  await setWeather('weather.home', 'snowy-rainy', { temperature: 1 })
+  await p.waitForTimeout(2500)
+  const w = await weather()
+  ok(w.sky === 'sleet' && w.snow > 500 && w.rain === 0, `HA "snowy-rainy": sleet falls as flakes, without streaks (${w.snow} flakes, ${w.rain} streaks)`)
+  await shot('sleet')
+}
+
 // --- Snow lies on everything under the open sky and not indoors; in edit mode the garden keeps its colors ---
 {
   // Beside the names of the rooms
@@ -125,6 +134,36 @@ await p.waitForTimeout(400)
   ok(spread(bare.lawn) > 40 && spread(white.lawn) < 25 && light(white.lawn) > light(bare.lawn) + 40, `The lawn turns white under the snow (${bare.lawn} -> ${white.lawn})`)
   ok(light(wet.lawn) < light(bare.lawn) - 6, `Rain makes it darker (${wet.lawn})`)
   ok(spread(white.room) > 25 && Math.abs(light(white.room) - light(bare.room)) < 30, `No snow on the floor of a room (${bare.room} -> ${white.room})`)
+
+  // White next to something dark that is thinner than a pixel breaks up into dots and dashes, which flicker while the camera turns
+  const quiet = await p.addStyleTag({ content: 'body *:not(canvas):not(:has(canvas)) { visibility: hidden !important }' })
+  /** Brightness along the front edge of the lawn: the darkest point against the usual one */
+  const rim = async () => {
+    const [a, b] = await p.evaluate(() => [window.__homescape.project(-3.6, 0, 68), window.__homescape.project(3.6, 0, 68)])
+    const box = { x: Math.floor(Math.min(a.x, b.x)) - 8, y: Math.floor(Math.min(a.y, b.y)) - 8, width: Math.ceil(Math.abs(a.x - b.x)) + 16, height: Math.ceil(Math.abs(a.y - b.y)) + 24 }
+    const png = await p.screenshot({ clip: box })
+    return p.evaluate(
+      async ([b64, a, b]) => {
+        const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob())
+        const g = Object.assign(document.createElement('canvas'), { width: bmp.width, height: bmp.height }).getContext('2d')
+        g.drawImage(bmp, 0, 0)
+        const d = g.getImageData(0, 0, bmp.width, bmp.height).data
+        const all = []
+        for (let t = 0; t <= 1; t += 1 / 300)
+          for (let k = -4; k <= 12; k++) {
+            const [x, y] = [Math.round(a.x + (b.x - a.x) * t), Math.round(a.y + (b.y - a.y) * t) + k]
+            const i = (y * bmp.width + x) * 4
+            all.push((d[i] + d[i + 1] + d[i + 2]) / 3)
+          }
+        all.sort((p, q) => p - q)
+        return [all[0], all[all.length >> 1]].map(Math.round)
+      },
+      [png.toString('base64'), { x: a.x - box.x, y: a.y - box.y }, { x: b.x - box.x, y: b.y - box.y }],
+    )
+  }
+  const [dark, usual] = await rim()
+  ok(dark > usual - 22, `The edge of the lawn sinks into the snow, no dark line shows its side (darkest ${dark}, usual ${usual})`)
+  await quiet.evaluate((e) => e.remove())
   await p.evaluate(() => window.__homescape.setMode('edit'))
   await p.waitForTimeout(1500)
   await p.evaluate(() => window.__homescape.focusRoom(window.__homescape.getState().layout.layout.levels.flatMap((l) => l.rooms).find((r) => r.name === 'Snow lawn').id))
@@ -141,6 +180,74 @@ await p.waitForTimeout(400)
   await p.evaluate(() => window.__homescape.weatherPreview(null))
   await p.evaluate(() => window.__homescape.focusRoom(null))
   await p.waitForTimeout(1500)
+}
+
+// --- The closed house in the snow: no dots and dashes between the solar panels and along the edges of the roof ---
+{
+  /** Pixels that go dark and bright again while the camera turns by a hair's breadth */
+  const flicker = async () => {
+    const pics = []
+    for (let i = 0; i < 5; i++) {
+      await p.evaluate(async (i) => {
+        const { cameraApi } = await import('/src/scene/camera.ts')
+        const c = window.__homescape.camera()
+        const w = (window.__turn ??= { a: c.azimuth, p: c.polar, d: c.distance, t: c.target })
+        const [x, y, z] = w.t
+        const a = w.a + i * 0.0012
+        cameraApi.look(x + w.d * Math.sin(w.p) * Math.sin(a), y + w.d * Math.cos(w.p), z + w.d * Math.sin(w.p) * Math.cos(a), x, y, z)
+      }, i)
+      // The resolution drops while the camera moves: wait until it is back and drawn
+      await p.waitForTimeout(500)
+      await p.waitForFunction(() => [...document.querySelectorAll('canvas')].some((c) => c.width >= innerWidth))
+      await p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 150)))))
+      pics.push((await p.screenshot({ clip: { x: 0, y: 0, width: 1100, height: 900 } })).toString('base64'))
+    }
+    return p.evaluate(async (pics) => {
+      const g = Object.assign(document.createElement('canvas'), { width: 1100, height: 900 }).getContext('2d', { willReadFrequently: true })
+      const gray = []
+      for (const b64 of pics) {
+        g.drawImage(await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob()), 0, 0, 1100, 900)
+        const d = g.getImageData(0, 0, 1100, 900).data
+        gray.push(Float32Array.from({ length: d.length / 4 }, (_, i) => (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3))
+      }
+      let n = 0
+      for (let i = 0; i < gray[0].length; i++) {
+        let s = 0
+        for (let k = 1; k < 4; k++) s += Math.abs(gray[k - 1][i] - 2 * gray[k][i] + gray[k + 1][i])
+        if (s / 3 > 25) n += 1
+      }
+      return n
+    }, pics)
+  }
+  const quiet = await p.addStyleTag({ content: 'body *:not(canvas):not(:has(canvas)) { visibility: hidden !important }' })
+  await p.evaluate(async () => {
+    const { useView } = await import('/src/scene/camera.ts')
+    useView.getState().setPeople(false)
+    window.__homescape.getState().layout.setLook({ solar: 'all' })
+    useView.getState().request({ kind: 'house' })
+  })
+  await p.keyboard.press('t')
+  await p.evaluate(() => window.__homescape.weatherPreview('cloudy', true))
+  await p.waitForTimeout(3500)
+  const covered = (await p.evaluate(() => window.__homescape.roof())).covered
+  const plain = await flicker()
+  // It has snowed and stopped: the snow lies, no flakes in front of it
+  await p.evaluate(() => window.__homescape.weatherPreview('snow', true))
+  await p.waitForTimeout(500)
+  await p.evaluate(() => window.__homescape.weatherPreview('cloudy'))
+  await p.waitForTimeout(1500)
+  const snowy = await flicker()
+  const lies = (await weather()).light.snow
+  await shot('snow-roof')
+  ok(covered && lies > 0.6 && snowy < plain * 1.35 + 60, `A roof with solar panels under snow flickers no more than without it while the camera turns (${plain} pixels, with snow ${snowy}; snow cover ${lies.toFixed(2)})`)
+  await p.keyboard.press('t')
+  await p.evaluate(async () => {
+    const { useView } = await import('/src/scene/camera.ts')
+    useView.getState().setPeople(true)
+    window.__homescape.getState().layout.setLook({ solar: 'none' })
+    useView.getState().request({ kind: 'house' })
+  })
+  await quiet.evaluate((e) => e.remove())
 }
 
 // --- Storm: heavy rain, wind, lightning and a little later thunder ---
@@ -160,14 +267,44 @@ await p.waitForTimeout(400)
   await shot('storm')
 }
 
-// --- Fog: the fog closes in; wind: HA's wind speed tilts the precipitation ---
+// --- Fog: the surroundings sink into it, the home stays visible however large it is; wind: HA's wind speed tilts the precipitation ---
 {
   await setWeather('weather.home', 'fog', { temperature: 9 })
-  await p.waitForTimeout(5000)
+  await p.waitForTimeout(7000)
   const l = await lighting()
   const w = await weather()
-  ok(w.sky === 'fog' && !w.drawn && l.fog[1] < clear.fog[1] * 0.6, `HA "fog": the fog closes in (far limit ${clear.fog[1] | 0} -> ${l.fog[1] | 0} m), no precipitation`)
+  ok(w.sky === 'fog' && !w.drawn && l.fog[1] < clear.fog[1] * 0.75, `HA "fog": the fog closes in (far limit ${clear.fog[1] | 0} -> ${l.fog[1] | 0} m), no precipitation`)
   await shot('fog')
+  /** How much of the picture is fog at a distance (three.js: smoothstep from near to far) */
+  const veil = ([near, far], d) => {
+    const x = Math.min(1, Math.max(0, (d - near) / (far - near)))
+    return x * x * (3 - 2 * x)
+  }
+  const look = async () => {
+    const d = (await p.evaluate(() => window.__homescape.camera())).distance
+    return { d, fog: (await lighting()).fog }
+  }
+  const small = await look()
+  // A large house beside it: the camera looks at it from much farther away
+  const ids = await p.evaluate(() => {
+    const s = window.__homescape.getState().layout
+    const ids = [0, 1].map((i) => s.addRoom({ name: `Fog hall ${i}`, floor: 'walnut', x: 60 + i * 22, z: 60, w: 22, d: 30 }))
+    window.__homescape.focusRoom(ids[0])
+    return ids
+  })
+  await p.waitForTimeout(2500)
+  await p.evaluate(() => window.__homescape.focusRoom(null))
+  await p.waitForTimeout(3500)
+  const large = await look()
+  await shot('fog-large')
+  ok(large.d > small.d * 1.8, `A large home is seen from farther away (${small.d.toFixed(0)} m, ${large.d.toFixed(0)} m)`)
+  for (const [name, v] of Object.entries({ small, large }))
+    ok(veil(v.fog, v.d) < 0.25 && veil(v.fog, v.d * 1.2) < 0.4 && veil(v.fog, v.d * 2.2) > 0.8, `The ${name} home stands in a light haze, what lies behind it is gone (${[1, 1.2, 2.2].map((k) => Math.round(veil(v.fog, v.d * k) * 100)).join(', ')} % at 1, 1.2 and 2.2 times ${v.d.toFixed(0)} m)`)
+  await p.evaluate((ids) => {
+    for (const id of ids) window.__homescape.getState().layout.deleteRoom(id)
+    window.__homescape.focusRoom(null)
+  }, ids)
+  await p.waitForTimeout(1500)
   await setWeather('weather.home', 'rainy', { temperature: 10, wind_speed: 60 })
   await p.waitForTimeout(800)
   ok((await weather()).wind === 1, 'HA wind speed 60 km/h: the rain tilts fully')

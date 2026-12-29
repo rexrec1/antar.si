@@ -326,11 +326,15 @@ export function Carport({ v }: P) {
         <Box key={z} size={[3.05, 0.07, 0.05]} position={[0, 2.34, z]} material={frame} />
       ))}
       {solar ? (
-        [-0.77, 0.77].flatMap((x) =>
-          [-1.83, 0, 1.83].map((z) => (
-            <mesh key={`${x},${z}`} geometry={panelGeometry(1.48, 1.76)} material={solarMaterial(producing)} position={[x, 2.43, z]} castShadow receiveShadow />
-          )),
-        )
+        <>
+          {[-0.77, 0.77].flatMap((x) =>
+            [-1.83, 0, 1.83].map((z) => (
+              <mesh key={`${x},${z}`} geometry={panelGeometry(1.48, 1.76)} material={solarMaterial(producing)} position={[x, 2.43, z]} castShadow receiveShadow />
+            )),
+          )}
+          {/* Closes the gaps between them */}
+          <Box size={[3.02, 0.012, 5.42]} position={[0, 2.405, 0]} color={IRON} shadow={false} />
+        </>
       ) : (
         <Box size={[3.06, 0.02, 5.46]} position={[0, 2.41, 0]} material={pane('#dcecf2', 0.42, 0.2)} shadow={false} />
       )}

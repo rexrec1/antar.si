@@ -50,7 +50,7 @@ function closedRay(this: THREE.Mesh, raycaster: THREE.Raycaster, hits: THREE.Int
 }
 const stop = (e: ThreeEvent<PointerEvent>) => e.stopPropagation()
 const SNOW = new THREE.Color('#e9eef4')
-/** Snow cover (scene/Weather.tsx > weatherLight.snow): the roof turns white, its edges a little (kit/surface.ts > roofMaterial) */
+/** Snow cover (scene/Weather.tsx > weatherLight.snow): the roof turns white (kit/surface.ts > roofMaterial), and its edges with it: a dark line beside it would be thinner than a pixel from afar and flicker */
 const snowOn = { value: 0 }
 const tint = new THREE.Color()
 
@@ -79,7 +79,7 @@ interface Entry {
   caps: THREE.MeshStandardMaterial
   gutter: THREE.MeshStandardMaterial
   stack: THREE.MeshStandardMaterial
-  /** All of them with their colors without snow; edges turn only a little white */
+  /** All of them with their colors without snow, and how white they turn */
   all: { m: THREE.MeshStandardMaterial; color: string; snow: number }[]
 }
 
@@ -160,6 +160,8 @@ export function Roofs() {
         trim.side = THREE.FrontSide
         const caps = plain(flat ? dark : shade(roofColor, 0.86), style === 'tile' ? 0.62 : 0.45, style === 'tile' ? 0 : 0.4)
         const gutter = plain(dark, 0.45, 0.4)
+        // Their far side is in shade: it came through along the far edges of the roof and lined them with dark dots
+        for (const m of [caps, gutter]) Object.assign(m, { side: THREE.FrontSide, shadowSide: THREE.DoubleSide })
         const stack = plain(facade, 0.9)
         const cells = newSolarMaterial(sunny)
         cells.transparent = true
@@ -167,8 +169,8 @@ export function Roofs() {
           { m: cells, color: '#ffffff', snow: 0 },
           { m: top, color: base, snow: 0 },
           { m: trim, color: flat ? facade : SOFFIT, snow: 0 },
-          { m: caps, color: `#${caps.color.getHexString()}`, snow: 0.85 },
-          { m: gutter, color: dark, snow: 0.3 },
+          { m: caps, color: `#${caps.color.getHexString()}`, snow: 0.95 },
+          { m: gutter, color: dark, snow: 0.85 },
           { m: stack, color: facade, snow: 0.15 },
         ]
         return { ...g, cells, top, trim, caps, gutter, stack, all }

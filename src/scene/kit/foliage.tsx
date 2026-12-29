@@ -12,6 +12,7 @@ import { FINISH, LEAF_GLSL, surfaceTime } from './surface'
 
 export const leafMaterial = (() => {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, side: THREE.DoubleSide })
+  m.defines = { ...m.defines, HS_LEAF: '' }
   m.onBeforeCompile = (shader, renderer) => {
     THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(m, shader, renderer)
     shader.uniforms.sfTime = surfaceTime
@@ -73,13 +74,15 @@ export class Pen {
   private pos: number[] = []
   private nor: number[] = []
   private col: number[] = []
+  /** How far each point of the crown (not of its leaf) faces up: snow lies on it by that, and neighboring leaves turn white together */
+  private up: number[] = []
 
   constructor(seed = 9) {
     this.r = rng(seed)
   }
 
-  /** Triangle whose front is the side the normals point to */
-  tri(p: V3[], n: THREE.Vector3[], c: THREE.Color[]) {
+  /** Triangle whose front is the side the normals point to; up: of the crown it belongs to (default: its own) */
+  tri(p: V3[], n: THREE.Vector3[], c: THREE.Color[], up?: number) {
     _u.set(p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2])
     _v.set(p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2])
     _n.crossVectors(_u, _v)
@@ -88,6 +91,7 @@ export class Pen {
       this.pos.push(...p[k])
       this.nor.push(n[k].x, n[k].y, n[k].z)
       this.col.push(c[k].r, c[k].g, c[k].b)
+      this.up.push(up ?? n[k].y)
     }
   }
 
@@ -101,6 +105,7 @@ export class Pen {
       this.pos.push(x + a.getX(i), y + a.getY(i) * squash, z + a.getZ(i))
       this.nor.push(_n.x, _n.y, _n.z)
       this.col.push(c.r, c.g, c.b)
+      this.up.push(_n.y)
     }
     g.dispose()
     return this
@@ -122,18 +127,19 @@ export class Pen {
       this.pos.push(x + px * k, y + py * k * squash, z + pz * k)
       this.nor.push(_n.x, _n.y, _n.z)
       this.col.push(c.r, c.g, c.b)
+      this.up.push(_n.y)
     }
     g.dispose()
   }
 
-  /** One leaf (a folded diamond) at p, its base there and its tip towards `up`, facing `nrm`, shaded along n */
-  private leaf(p: V3, up: THREE.Vector3, side: THREE.Vector3, nrm: THREE.Vector3, l: number, w: number, n: THREE.Vector3, c: THREE.Color) {
+  /** One leaf (a folded diamond) at p, its base there and its tip towards `up`, facing `nrm`, shaded along n, on a crown that looks to `out` there */
+  private leaf(p: V3, up: THREE.Vector3, side: THREE.Vector3, nrm: THREE.Vector3, l: number, w: number, n: THREE.Vector3, c: THREE.Color, out: THREE.Vector3) {
     const f = w * 0.35
     const pt = (sx: number, sy: number, sz: number): V3 => [p[0] + side.x * sx + up.x * sy + nrm.x * sz, p[1] + side.y * sx + up.y * sy + nrm.y * sz, p[2] + side.z * sx + up.z * sy + nrm.z * sz]
     const a0 = pt(0, 0, 0)
     const a2 = pt(0, l, 0)
-    this.tri([a0, pt(w, l * 0.5, f), a2], [n, n, n], [c, c, c])
-    this.tri([a0, a2, pt(-w, l * 0.5, f)], [n, n, n], [c, c, c])
+    this.tri([a0, pt(w, l * 0.5, f), a2], [n, n, n], [c, c, c], out.y)
+    this.tri([a0, a2, pt(-w, l * 0.5, f)], [n, n, n], [c, c, c], out.y)
   }
 
   /** Leaves on a flat patch (a clipped hedge): center, its two half extents, `per` leaves per square meter */
@@ -167,6 +173,7 @@ export class Pen {
         l * (o.slim ?? 0.4),
         nrm.clone().multiplyScalar(0.4).addScaledVector(out, 0.85).normalize(),
         c,
+        out,
       )
     }
     return this
@@ -212,7 +219,7 @@ export class Pen {
         const n = nrm.clone().multiplyScalar(0.35).addScaledVector(out, 0.9).normalize()
         const t = (py - low) / (top - low || 1)
         c.copy(cols[Math.floor(r() * cols.length)]).multiplyScalar((0.55 + 0.5 * t) * (0.82 + 0.3 * (d / rad - 0.78) * 1.2 + 0.12 * r()))
-        this.leaf([px, py, pz], up, side, nrm, l, w, n, c)
+        this.leaf([px, py, pz], up, side, nrm, l, w, n, c, out)
       }
     })
     return this
@@ -373,6 +380,7 @@ export class Pen {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3))
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3))
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3))
+    g.setAttribute('aUp', new THREE.Float32BufferAttribute(this.up, 1))
     return g
   }
 }

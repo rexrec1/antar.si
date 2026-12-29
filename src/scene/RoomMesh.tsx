@@ -501,6 +501,8 @@ function liftsOf(rects: Rect[]) {
 
 /** The sides of a slab: seen edge on they count as lying deeper, or single pixels of them come through the floor next to them */
 const slabSide = new THREE.MeshStandardMaterial({ color: C.concrete, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 })
+// Under snow the edge of a lawn goes over into the ground: from afar its gray side was a line of flickering dashes
+slabSide.defines = { ...slabSide.defines, HS_BLANKET: '' }
 /** Floor slab of a part. lift: how many parts lie under it; full: the whole part when split by a hole */
 function Floor({ rect, full, origin, floor, index, lift, handlers, still, flow, road }: { rect: Rect; full?: Rect; origin: Rect; floor: Room['floor']; index: number; lift: number; handlers: ThreeElements['mesh']; still: boolean; flow?: 'x' | 'z' | null; road?: RoadTexture | null }) {
   // Road, crosswalk and parking: a canvas texture with the markings; on a road it comes from the room's road network canvas

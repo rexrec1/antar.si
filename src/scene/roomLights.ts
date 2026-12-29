@@ -126,6 +126,9 @@ uniform sampler2D hsSky;
 uniform vec4 hsSkyBox;
 uniform float hsSkyRise;
 varying vec3 vHsWorld;
+#ifdef HS_LEAF
+  varying float vUp;
+#endif
 float hsHash( vec2 p ) {
   vec3 q = fract( vec3( p.xyx ) * 0.1031 );
   q += dot( q, q.yzx + 33.33 );
@@ -158,24 +161,60 @@ float hsOpen( vec3 n ) {
   return ( 1.0 - 0.32 * corner ) * ( 1.0 - 0.5 * behind ) * ( 1.0 - 0.24 * exp( - max( y, 0.0 ) * 10.0 ) );
 }`
 
-/** Snow lies on what faces up, first in patches; rain darkens it, makes it shine and stands in puddles on flat ground. HS_DRY: a material the weather leaves alone. HS_PATH: a road or a path. */
+/**
+ * Snow lies on what faces up, first in patches; rain darkens it, makes it shine and stands in puddles on flat ground.
+ * HS_DRY: a material the weather leaves alone. HS_PATH: a road or a path. HS_LEAF: leaves. HS_BLANKET: the sides turn white too
+ * (solar panels, the edge of a lawn). HS_THIN: the size of the part (m, kit/batch.ts).
+ * White next to dark is the strongest contrast in the picture, so nothing narrower than a pixel may have it: it would break up
+ * into dots and dashes that flicker as soon as the camera moves. A narrow top (a board on edge, a rail) therefore keeps the
+ * color of its sides from afar, and the thin side of a flat part (a slat, a curb) turns white with its top.
+ */
 const FRAG_WEATHER = /* glsl */ `
 #ifndef HS_DRY
 if ( hsSnow + hsWet > 0.004 ) {
   float px = max( length( dFdx( vHsWorld ) ), length( dFdy( vHsWorld ) ) );
-  float up = inverseTransformDirection( nonPerturbedNormal, viewMatrix ).y;
-  float snow = hsSnow;
+  vec3 facing = nonPerturbedNormal;
+  #ifdef HS_LEAF
+    // By the shape of the crown (kit/foliage.tsx > Pen), not leaf by leaf. Leaves of its far side that stick out over the
+    // top have caught it as well, or they would line the white with green dots
+    float up = max( vUp, 0.9 * smoothstep( 0.0, 0.4, - dot( facing * faceDirection, normalize( vViewPosition ) ) ) * smoothstep( - 0.7, - 0.35, vUp ) );
+  #else
+    float up = inverseTransformDirection( facing, viewMatrix ).y;
+  #endif
+  float whole = 0.0;
+  #ifdef HS_BLANKET
+    whole = 1.0;
+  #endif
+  #ifdef HS_THIN
+    if ( HS_THIN < 0.0 ) whole = 1.0 - smoothstep( 0.8, 2.4, - HS_THIN / px );
+  #endif
+  if ( up > - 0.5 ) up = max( up, 0.95 * whole );
+  #ifdef HS_LEAF
+    // The light falls on a cap of snow, not on each leaf in it
+    whole = 0.8;
+  #endif
+  if ( up > - 0.5 ) facing = normalize( mix( facing, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz, whole ) );
   float rain = hsWet;
   #ifdef HS_PATH
-    // Somebody has cleared it: a little snow stays, below it is wet
-    snow = min( hsSnow, 0.22 );
+    // Somebody has cleared it: below the snow that stayed it is wet
     rain = max( hsWet, 0.7 * smoothstep( 0.1, 0.5, hsSnow ) );
   #endif
   if ( up > 0.2 && vHsWorld.y > textureLod( hsSky, ( vHsWorld.xz - hsSkyBox.xy ) * hsSkyBox.zw, 0.0 ).r + hsSkyRise ) {
+    // Each layer of the noise lies at its own angle, or its squares would show in the patches
     float a = hsNoise( vHsWorld.xz, 0.6, px );
-    float b = hsNoise( vHsWorld.xz + 7.0, 2.7, px );
-    float c = hsNoise( vHsWorld.xz + 3.0, 15.0, px );
-    float lay = smoothstep( 0.0, 0.3, snow * 1.7 * smoothstep( 0.3, 0.8, up ) - 0.7 * ( 1.0 - 0.35 * a - 0.35 * b - 0.3 * c ) );
+    float b = hsNoise( mat2( 0.8, 0.6, -0.6, 0.8 ) * vHsWorld.xz + 7.0, 2.7, px );
+    float c = hsNoise( mat2( 0.5, -0.866, 0.866, 0.5 ) * vHsWorld.xz + 3.0, 15.0, px );
+    #ifdef HS_LEAF
+      // Softly down the crown: with a sharp edge neighboring leaves would be white and green. Seen from below it has none
+      float lay = smoothstep( 0.0, 0.8, hsSnow * 1.7 - 0.7 * ( 1.0 - 0.5 * a - 0.5 * b ) ) * smoothstep( 0.1, 0.9, up ) * smoothstep( - 0.25, 0.05, inverseTransformDirection( normalize( vViewPosition ), viewMatrix ).y );
+    #elif defined( HS_PATH )
+      float lay = 0.8 * min( hsSnow * 3.0, 1.0 ) * smoothstep( 0.4, 0.95, 0.65 * a + 0.22 * b + 0.13 * c ) * smoothstep( 0.3, 0.8, up );
+    #else
+      float lay = smoothstep( 0.0, 0.3, hsSnow * 1.7 * smoothstep( 0.3, 0.8, up ) - 0.7 * ( 1.0 - 0.35 * a - 0.35 * b - 0.3 * c ) );
+    #endif
+    #ifdef HS_THIN
+      if ( HS_THIN > 0.0 ) lay *= smoothstep( 0.8, 2.4, HS_THIN / px );
+    #endif
     float damp = rain * smoothstep( 0.55, 0.95, up ) * ( 1.0 - lay );
     float pool = damp * smoothstep( 0.55, 0.62, 0.65 * a + 0.35 * b ) * step( 0.99, up ) * step( roughnessFactor, 0.97 );
     diffuseColor.rgb *= 1.0 - 0.3 * damp - 0.2 * pool;
@@ -183,7 +222,7 @@ if ( hsSnow + hsWet > 0.004 ) {
     diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.87, 0.905, 0.955 ) * ( 0.95 + 0.1 * a ), lay );
     roughnessFactor = mix( roughnessFactor, 0.92, lay );
     metalnessFactor *= 1.0 - lay;
-    normal = normalize( mix( normal, nonPerturbedNormal, max( lay * 0.8, pool ) ) + lay * 0.12 * ( viewMatrix * vec4( b - 0.5, 0.0, c - 0.5, 0.0 ) ).xyz );
+    normal = normalize( mix( normal, facing, max( lay * 0.8, pool ) ) + lay * 0.12 * ( viewMatrix * vec4( b - 0.5, 0.0, c - 0.5, 0.0 ) ).xyz );
   }
 }
 #endif

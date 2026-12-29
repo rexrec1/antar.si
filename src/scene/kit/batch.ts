@@ -147,6 +147,7 @@ attribute vec4 aSurf;
   flat varying vec2 vSurf;
   flat varying vec3 vFinish;
   varying vec3 vGrain;
+  flat varying float vThin;
 #endif
 #ifdef BATCH_CYL
   attribute vec2 aIn;
@@ -178,10 +179,17 @@ const VERT_POSITION = /* glsl */ `
 #ifndef BATCH_DEPTH
   vSurf = aSurf.xy;
   vFinish = vec3( aSurf.z, aSurf.w > 1.5 ? 2.0 + mod( aSurf.w - 2.0, 8.0 ) : aSurf.w, bFace );
+  // For the snow on it (roomLights.ts > FRAG_WEATHER): how wide the top of this part is (m), or, less than 0, how high a flat
+  // one is, one that is wider than high
   #ifdef BATCH_CYL
+    vThin = 2.0 * max( aDim.x, aDim.y );
+    if ( abs( instanceMatrix[ 1 ].y ) > 0.7 && 2.0 * aDim.z < vThin ) vThin = - 2.0 * aDim.z;
     vGrain = transformed.yxz;
   #else
     vec3 bS = aDim.xyz + aDim.w;
+    vec3 bY = abs( vec3( instanceMatrix[ 0 ].y, instanceMatrix[ 1 ].y, instanceMatrix[ 2 ].y ) );
+    vec2 bT = bY.y >= max( bY.x, bY.z ) ? vec2( bS.y, min( bS.x, bS.z ) ) : bY.x > bY.z ? vec2( bS.x, min( bS.y, bS.z ) ) : vec2( bS.z, min( bS.x, bS.y ) );
+    vThin = bT.x < bT.y ? - 2.0 * bT.x : 2.0 * bT.y;
     vGrain = bS.x >= bS.y && bS.x >= bS.z ? transformed : bS.y >= bS.z ? transformed.yxz : transformed.zyx;
   #endif
 #endif
@@ -200,6 +208,8 @@ const FRAG_PARS = /* glsl */ `
 flat varying vec2 vSurf;
 flat varying vec3 vFinish;
 varying vec3 vGrain;
+flat varying float vThin;
+#define HS_THIN vThin
 uniform vec3 sfCap;
 float sfRough = 0.0;
 float sfSheen = 0.0;${SURFACE_GLSL}${FACADE_PARS}`
@@ -219,7 +229,7 @@ const lookKey = (l: Look) => `${l.flat ? 1 : 0}${l.side}${l.shadowSide ?? '-'}${
 function batchMaterial(cyl: boolean, look: Look) {
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: look.flat, shadowSide: look.shadowSide, side: look.side, vertexColors: look.vertexColors })
   if (cyl) m.defines = { ...m.defines, BATCH_CYL: '' }
-  if (look.leaf) m.defines = { ...m.defines, BATCH_LEAF: '' }
+  if (look.leaf) m.defines = { ...m.defines, BATCH_LEAF: '', HS_LEAF: '' }
   m.onBeforeCompile = (shader, renderer) => {
     THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(m, shader, renderer)
     shader.uniforms.sfCap = wallCap

@@ -59,6 +59,7 @@ export function panelGeometry(w = PANEL_W, l = PANEL_L) {
 export function newSolarMaterial(producing: boolean) {
   const map = cellTexture()
   const m = new THREE.MeshStandardMaterial({ map, roughness: 0.3, metalness: 0.15, envMapIntensity: 0.8 })
+  m.defines = { ...m.defines, HS_BLANKET: '' }
   if (producing) {
     m.emissive.set('#5b8cff')
     m.emissiveMap = map

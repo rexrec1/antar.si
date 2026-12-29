@@ -244,7 +244,11 @@ if ( vFinish.x > 0.5 ) {
 
 /** Leaves stir a little, more the higher they are; w: the vertex in the world (moves transformed) */
 export const LEAF_GLSL = /* glsl */ `
-#define LEAF_SWAY( w ) { vec3 lw = w; float amp = 0.012 * smoothstep( 0.3, 2.6, position.y ); transformed.x += amp * sin( sfTime * 1.7 + lw.x * 2.1 + lw.y * 1.3 ); transformed.z += amp * sin( sfTime * 1.3 + lw.z * 2.3 + lw.y ); }`
+#ifdef HS_LEAF
+  attribute float aUp;
+  varying float vUp;
+#endif
+#define LEAF_SWAY( w ) { vUp = aUp; vec3 lw = w; float amp = 0.012 * smoothstep( 0.3, 2.6, position.y ); transformed.x += amp * sin( sfTime * 1.7 + lw.x * 2.1 + lw.y * 1.3 ); transformed.z += amp * sin( sfTime * 1.3 + lw.z * 2.3 + lw.y ); }`
 
 /** The soft rim of fabric seen at a flat angle; before three's opaque_fragment */
 export const SHEEN_GLSL = /* glsl */ `
@@ -432,7 +436,7 @@ export function roofMaterial(style: 'tile' | 'metal' | 'concrete', color: string
     float lay = rfSnow * ( 0.86 + 0.14 * sfNoise( p * 3.0 ) );
     diffuseColor.rgb = mix( c, vec3( 0.9, 0.93, 0.97 ), lay );
     roughnessFactor = mix( clamp( r, 0.05, 1.0 ), 0.95, lay );
-    normal = normalize( normal + ( viewMatrix * vec4( n.x, 0.0, n.y, 0.0 ) ).xyz * ( 1.0 - 0.7 * lay ) );
+    normal = normalize( normal + ( viewMatrix * vec4( n.x, 0.0, n.y, 0.0 ) ).xyz * ( 1.0 - 0.92 * lay ) );
   }`,
     )
   }
