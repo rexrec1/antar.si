@@ -1,12 +1,13 @@
-import { AppWindow, Bell, BellRing, Check, ChevronDown, Clock, Code, Download, Eye, House, Images, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Package, Palette, Radar, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Users, Vibrate, WashingMachine, Wifi, X, type LucideIcon } from 'lucide-react'
+import { AppWindow, Bell, BellRing, Check, ChevronDown, CircleArrowUp, Clock, Code, Download, Eye, House, Images, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Package, Palette, Radar, RefreshCw, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Users, Vibrate, WashingMachine, Wifi, X, type LucideIcon } from 'lucide-react'
 import { createElement, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { version } from '../../package.json'
+import { isNewer } from '@/ha/appUpdate'
 import { deviceClass, friendlyName } from '@/ha/derive'
 import { servedByHomeAssistant } from '@/ha/embed'
 import { countOf } from '@/ha/states'
 import { useHa } from '@/ha/store'
-import { currentLang, LANGUAGES, type Lang, msg, savedLang, setLang, t, tn } from '@/i18n'
+import { currentLang, LANGUAGES, type Lang, msg, savedLang, setLang, t, tc, tn } from '@/i18n'
 import { levelName, type Theme, useLayout } from '@/model/layoutStore'
 import { BEDTIME } from '@/model/people'
 import { useView } from '@/scene/camera'
@@ -27,6 +28,8 @@ import { SoundPanel } from './SoundMenu'
 import { Switch } from './Switch'
 import { HOME_MIN, isWall, SAVER_MIN, type SaverLook, useTablet, WALL } from './tablet'
 import { clockText } from './useClock'
+import { UpdateProgress } from './UpdateNotice'
+import { updateBlocked, useUpdate } from './updateState'
 import { useWheelScrollX } from './useWheelScrollX'
 
 /*
@@ -356,6 +359,45 @@ function SoundPage() {
   )
 }
 
+/** Whether there is a newer version of the app, and the way to it (ui/updateState.ts) */
+function UpdateRow() {
+  const { way, now, choice, busy, failed, check, install } = useUpdate()
+  if (!way) return null
+  const waits = Boolean(now?.latest && isNewer(now.latest, now.version))
+  const when = now?.checked ? new Date(now.checked).toLocaleString(currentLang(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : null
+  const hint = failed
+    ? waits && !now?.error
+      ? t('The update did not work: {reason}', { reason: failed })
+      : t('The newest version could not be looked up: {reason}', { reason: failed })
+    : waits
+      ? [now?.latest === choice.skip && t('You skipped this version.'), updateBlocked(now?.blocked) ?? t('You have version {version}. Home Assistant keeps running, and your plan and settings stay.', { version: now?.version ?? '' })].filter(Boolean).join(' ')
+      : now?.latest && when
+        ? way === 'integration'
+          ? t('You have the newest version. Checked {time}, by itself a few times a day.', { time: when })
+          : t('You have the newest version. Checked {time}.', { time: when })
+        : t('Asks the page of the project on GitHub for the newest version.')
+  const button = 'flex h-11 touch-manipulation items-center justify-center gap-2 rounded-xl px-4 text-[13px] font-semibold disabled:opacity-60'
+  return (
+    <Row Icon={CircleArrowUp} title={waits ? t('Version {version} is available', { version: now?.latest ?? '' }) : t('Updates')} hint={hint} wide>
+      {busy === 'install' ? (
+        <UpdateProgress />
+      ) : (
+        <div id="settings-update" className="flex flex-wrap gap-2">
+          {waits && !now?.blocked && (
+            <button type="button" id="settings-update-install" onClick={() => void install()} className={`${button} bg-brand text-on-brand hover:bg-brand-600`}>
+              {tc('button', 'Update')}
+            </button>
+          )}
+          <button type="button" id="settings-update-check" disabled={busy !== null} onClick={() => void check()} className={`${button} bg-surface-2 text-ink-2 hover:text-ink`}>
+            <RefreshCw size={15} className={busy === 'check' ? 'animate-spin motion-reduce:animate-none' : ''} />
+            {t('Check for updates')}
+          </button>
+        </div>
+      )}
+    </Row>
+  )
+}
+
 function HomePage({ onConnect }: { onConnect: () => void }) {
   const status = useHa((s) => s.status)
   const source = useHa((s) => s.source)
@@ -389,6 +431,7 @@ function HomePage({ onConnect }: { onConnect: () => void }) {
           </Row>
         </>
       )}
+      <UpdateRow />
       <Row Icon={RotateCcw} title={t('Load the app again')} hint={t('After an update of Moj dom 3D, or when something looks wrong. The plan stays.')}>
         <button type="button" onClick={() => location.reload()} className={`${button} bg-surface-2 text-ink-2 hover:text-ink`}>
           {t('Reload')}

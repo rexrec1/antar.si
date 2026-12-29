@@ -33,6 +33,7 @@ const [owner, name] = repo.split('/').slice(-2)
 const packages = `https://${owner}.github.io/${name}/app`
 const python = read('custom_components/homescape/const.py')
 same('custom_components/homescape/const.py > PACKAGES_URL', python.match(/"HOMESCAPE_PACKAGES", "([^"]+)"/)?.[1], packages)
+same('src/site.ts > PACKAGES_URL', site.match(/PACKAGES_URL = '([^']+)'/)?.[1], packages)
 same('homescape/Dockerfile > HOMESCAPE_PACKAGES', read('homescape/Dockerfile').match(/HOMESCAPE_PACKAGES="?([^"\s]+)/)?.[1], packages)
 const files = python.match(/FILES_URL = "\/([^"]+)"/)?.[1]
 if (!files || !read('src/ha/embed.ts').includes(`|${files})`)) problems.push(`src/ha/embed.ts > servedByHomeAssistant does not know /${files}`)

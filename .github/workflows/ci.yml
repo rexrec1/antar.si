@@ -63,9 +63,12 @@ jobs:
           echo "$version" > dist/version.txt
           mkdir packages
           tar -czf "packages/homescape-$version.tar.gz" -C dist .
+          echo "{\"version\": \"$version\", \"integration\": \"$version\"}" > packages/version.json
           nohup python3 -m http.server 8199 --bind 127.0.0.1 --directory packages > packages.log 2>&1 &
           docker run -d --name hass --network host -e HOMESCAPE_PACKAGES=http://127.0.0.1:8199 \
             -v "$PWD/custom_components:/config/custom_components" ghcr.io/home-assistant/home-assistant:stable
       - run: npm run check:integration
+        env:
+          PACKAGES: packages
       - if: failure()
         run: docker logs hass

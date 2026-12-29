@@ -2,8 +2,8 @@
 
 For every installation without apps (Container, Core, a tablet that runs Home Assistant itself), and for whoever installs it
 from the Marketplace or HACS. The integration has no entities: it keeps the built files of the app (files.py), hands them out
-(view.py) and puts a page with them into the sidebar (panel.js). The app itself runs in the browser, with the login of the
-person who looks at it.
+(view.py), puts a page with them into the sidebar (panel.js) and brings in a newer app when the page asks for it (updates.py).
+The app itself runs in the browser, with the login of the person who looks at it.
 """
 
 import shutil
@@ -15,6 +15,7 @@ from homeassistant.exceptions import ConfigEntryNotReady
 
 from .const import DOMAIN, FILES_URL, ICON, NAME, PANEL_ELEMENT, PANEL_PATH
 from .files import AppFiles, DownloadError, async_get_files
+from .updates import async_start_updates
 
 type HomescapeConfigEntry = ConfigEntry[AppFiles]
 
@@ -44,6 +45,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HomescapeConfigEntry) ->
         require_admin=False,
     )
 
+    async_start_updates(hass, entry, files)
     if files.outdated:
         entry.async_create_background_task(hass, files.async_keep_up(), "homescape_update")
     return True

@@ -51,6 +51,13 @@ def newest(cache: Path) -> Path | None:
     return best
 
 
+def tidy(cache: Path, keep: set[str | None]) -> None:
+    """Delete the versions nobody needs any more. The one before the newest stays: open pages still load parts of it."""
+    for folder in cache.iterdir():
+        if folder.is_dir() and folder.name not in keep:
+            shutil.rmtree(folder, ignore_errors=True)
+
+
 def unpack(data: bytes, cache: Path) -> Path:
     """Unpack a package into the cache and return its folder, which is named after its version.
 

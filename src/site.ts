@@ -8,6 +8,9 @@ export const SITE = import.meta.env.MODE === 'site'
 
 export const REPO_URL = 'https://github.com/rexrec1/antar.si'
 
+/** Where GitHub Pages publishes the ready-made files of every release, and version.json with the number of the newest one */
+export const PACKAGES_URL = 'https://rexrec1.github.io/antar.si/app'
+
 /** The project this one is based on, named in the settings next to the source code */
 export const ORIGIN = { name: 'Homescape', author: 'Murat Öztürk' }
 

@@ -48,7 +48,7 @@ interface Window {
     /** Home plan sync (ha/planSync.ts): status, this device's record, last seen Home Assistant version */
     sync: () => Promise<{ status: string; at: string | null; conflict: unknown; meta: { device: string; base: string | null; sig: string | null; editedAt: string | null }; remote: { updatedAt: string; device: string; homes: number } | null }>
     /** The plan in the fake live source's Home Assistant storage (a given value is stored as if another device wrote it) */
-    fakeRemote: (value?: unknown) => Promise<unknown>
+    fakeRemote: (value?: unknown, key?: string) => Promise<unknown>
     /** Settings of the fake live source: failing (reads and writes fail), user (Home Assistant user) */
     fakeUser: (patch: { failing?: boolean; user?: string }) => Promise<void>
     /** Plan backups in the fake live source */
@@ -62,6 +62,7 @@ interface Window {
     fakeEvent: (type: string, ev: unknown) => Promise<void>
     /** The connection of the fake live home drops or is back */
     fakeStatus: (status: 'lost' | 'ready' | 'denied') => Promise<void>
+    updates: (way?: 'integration' | 'other' | null) => Promise<void> | void
     demo: () => Promise<void>
     /** As if nobody had touched the screen for so many minutes (ui/idle.ts) */
     idle: (minutes: number) => void
