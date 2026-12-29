@@ -20,6 +20,7 @@ from .package import (
     files_in,
     is_older,
     newest,
+    tidy,
     unpack,
     version_of,
 )
@@ -49,7 +50,10 @@ class AppFiles:
         # The version of the integration: the app must not be older
         self.wanted = version
         self.version: str | None = None
+        # A build of one's own lies beside this file: it is never replaced
+        self.own = False
         self.served: dict[str, Path] = {}
+        self._current: dict[str, Path] = {}
         self._lock = asyncio.Lock()
         # ETags of packages that turned out to be older than what is wanted
         self._older: set[str] = set()
@@ -73,7 +77,8 @@ class AppFiles:
     def _find(self) -> tuple[str, dict[str, Path]] | None:
         """Return the version and the files that are on the disk."""
         own = HERE / "www"
-        if (own / "index.html").is_file():
+        self.own = (own / "index.html").is_file()
+        if self.own:
             return version_of(own) or self.wanted, files_in(own)
         if (folder := newest(self.cache)) is None:
             return None
@@ -86,8 +91,9 @@ class AppFiles:
         The names in assets/ carry a hash of their content. Those of the version before stay available: a page that is
         open still loads parts of itself.
         """
-        before = {name: file for name, file in self.served.items() if name.startswith("assets/")}
+        before = {name: file for name, file in self._current.items() if name.startswith("assets/")}
         self.served = before | files | {"panel.js": HERE / "panel.js"}
+        self._current = files
         self.version = version
 
     async def async_download(self, progress: Callable[[float], None] | None = None) -> None:
@@ -96,22 +102,37 @@ class AppFiles:
             if not self.outdated:
                 return
             for name in (f"homescape-{self.wanted}", "homescape"):
-                if (package := await self._async_fetch(name, progress)) is None:
-                    continue
-                data, etag = package
-                try:
-                    folder, files = await self._hass.async_add_executor_job(self._unpack, data)
-                except (PackageError, OSError) as error:
-                    raise DownloadError(str(error)) from error
-                if self.version is None or is_older(self.version, folder.name):
-                    self._serve(folder.name, files)
-                    _LOGGER.info("%s %s is ready", NAME, folder.name)
+                found, etag = await self._async_take(name, progress)
                 if not self.outdated:
                     return
-                if etag:
+                if found and etag:
                     self._older.add(etag)
             if not self.ready:
                 raise DownloadError(f"{PACKAGES_URL} has no package")
+
+    async def async_update(self, version: str, progress: Callable[[float], None] | None = None) -> None:
+        """Download a newer app than the one in use, for an integration that stays as it is (updates.py). Raises DownloadError."""
+        async with self._lock:
+            if not is_older(self.version or "", version):
+                return
+            await self._async_take(f"homescape-{version}", progress)
+            if is_older(self.version or "", version):
+                raise DownloadError(f"{PACKAGES_URL} has no package of version {version}")
+
+    async def _async_take(self, name: str, progress: Callable[[float], None] | None) -> tuple[bool, str | None]:
+        """Download a package and use the app in it when it is newer. Returns if there is one, and its ETag."""
+        if (package := await self._async_fetch(name, progress)) is None:
+            return False, None
+        data, etag = package
+        try:
+            folder, files = await self._hass.async_add_executor_job(self._unpack, data)
+        except (PackageError, OSError) as error:
+            raise DownloadError(str(error)) from error
+        if (before := self.version) is None or is_older(before, folder.name):
+            self._serve(folder.name, files)
+            _LOGGER.info("%s %s is ready", NAME, folder.name)
+            await self._hass.async_add_executor_job(tidy, self.cache, {folder.name, before})
+        return True, etag
 
     def _unpack(self, data: bytes) -> tuple[Path, dict[str, Path]]:
         """Unpack a download and return its folder and its files."""

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0
+
+- **Updates in the app**: when a new version is published, Moj dom 3D says so on the screen. **Update** brings it in with one press,
+  without a restart of Home Assistant; **Remind me tomorrow** puts it off for a day; **Skip this version** keeps it quiet until the
+  next one. Your choice counts on all your devices, and only administrators are asked.
+- **Check for updates**: the settings (page Home Assistant) look for a newer version whenever you want, and install one you skipped
+  or put off.
+- This version still comes through the Marketplace, with a restart of Home Assistant. From the next one on, the app updates itself.
+
 ## 0.8.2
 
 - **Hisense PX3-PRO projector**: the laser projector that stands right in front of the wall, under Media. Switched on, its three

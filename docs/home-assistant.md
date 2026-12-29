@@ -7,7 +7,7 @@ yours, take the first: it works everywhere.
 | | Marketplace | App | Files in `/config/www` |
 | --- | --- | --- | --- |
 | Works on | Every Home Assistant: OS, Container, Core, one that runs on the tablet itself | Home Assistant OS only | Every Home Assistant |
-| Updates | From Home Assistant's updates, then restart it | From Home Assistant's updates | Copy the new files over the old ones |
+| Updates | One press in the app itself | From Home Assistant's updates | Copy the new files over the old ones |
 | Sidebar entry | Automatic, for every user | Automatic, for every user | You add a Webpage dashboard |
 
 How to tell whether you have Home Assistant OS: **Settings** has an entry **Apps** (called add-ons before version 2026.2). On a
@@ -35,11 +35,27 @@ After the download restart Home Assistant, then add **Moj dom 3D** under **Setti
 
 It has nothing to set and no entities. It downloads the ready-made files of the app, which this repository publishes with every
 release, into `/config/.cache/homescape` (they are not part of your backups), hands them to your browser and puts the page into
-the sidebar. After an update it fetches the new files by itself, a few minutes after the restart at the latest; until then the
-version you had stays in use. Without internet everything goes on working.
+the sidebar. Without internet everything goes on working.
 
 If the download does not work, the window says why and lets you try again. To remove Moj dom 3D, delete it under **Settings >
 Devices & services**, then uninstall it in the Marketplace. Your plan stays.
+
+### Updates
+
+When a new version is published, Moj dom 3D says so on the screen (to administrators of Home Assistant, on every device):
+
+- **Update** downloads it, about 20 MB, and loads the app again. Home Assistant is not restarted, and your plan and settings stay.
+  Other open devices follow: a wall tablet by itself while nobody uses it, the others say that there is a new version.
+- **Remind me tomorrow** puts it off for a day.
+- **Skip this version** keeps it quiet until the next version is published.
+
+Your choice counts on all devices you use with the same Home Assistant user. In the settings of Moj dom 3D, on the page
+**Home Assistant**, you can look for a new version yourself at any time (**Check for updates**), and install one you skipped or put
+off. With a PIN set, updating and skipping ask for it.
+
+The Marketplace offers updates too. They bring the integration itself up to date, and only that needs a restart of Home Assistant;
+afterwards it fetches its version of the app by itself, within a few minutes. You need this only when Moj dom 3D says that a version
+needs the newer integration; otherwise do it when it suits you.
 
 ### Only the app, on the whole screen
 
@@ -162,9 +178,11 @@ Moj dom 3D has no server and no account, and your home stays in your network. To
 | Floor plan pictures and their drafts | This browser's database (IndexedDB `homescape-floor-plans`) | Everyone who uses Moj dom 3D in this browser |
 | Settings of this device (wall tablet, PIN, picture quality, sound, language, connection) | This browser's local storage | This browser |
 
-- **No internet needed.** Moj dom 3D makes no requests outside your Home Assistant: no cloud, no account, no tracking.
-  Once installed it keeps working on your home network when the internet is down. (Installing or updating the app
-  downloads it from GitHub, so that step needs a connection.) One thing is up to Home Assistant: for live video over WebRTC
+- **No internet needed.** Moj dom 3D has no cloud, no account and no tracking, and once installed it keeps working on your home
+  network when the internet is down. Installing and updating download the app from GitHub. To know about new versions, the
+  integration reads a small file with the newest version number from the project's page on GitHub, a few times a day while
+  somebody uses the app; it sends nothing about you or your home. Installed in another way, that file is read only when you press
+  **Check for updates**. One thing is up to Home Assistant: for live video over WebRTC
   the browser uses the STUN server Home Assistant names for it, to find the way between the camera and the tablet, just like
   Home Assistant's own dashboards. The video itself goes straight from Home Assistant to the browser.
 - **The app stores nothing.** Updating, stopping or uninstalling Moj dom 3D, or deleting its files, does not touch your plan.

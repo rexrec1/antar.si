@@ -48,6 +48,8 @@ import { useCameras } from '@/ui/cameraState'
 import { useDoorbell } from '@/ui/doorbell'
 import PlanHistory from '@/ui/PlanHistory'
 import SyncPrompt from '@/ui/SyncPrompt'
+import UpdateNotice from '@/ui/UpdateNotice'
+import { lookForUpdate, startUpdates, useUpdate } from '@/ui/updateState'
 import SearchPalette from '@/ui/SearchPalette'
 import EditToolbar from '@/ui/EditToolbar'
 import Inspector from '@/ui/Inspector'
@@ -510,6 +512,7 @@ export default function App() {
   useEffect(() => startAwake(), [])
   useEffect(() => startIdle(), [])
   useEffect(() => startFresh(), [])
+  useEffect(() => startUpdates(), [])
   useEffect(() => startMachines(), [])
 
   // The frosted glass costs a small graphics chip more than the scene saves: only the best picture has it, lite mode none (index.css)
@@ -613,11 +616,13 @@ export default function App() {
       fakeHome: (patch) => import('@/dev/fakeLive').then((m) => (Object.assign(m.fakeHome, patch ?? {}), [...m.fakeHome.messages])),
       fakeEntity: (e) => import('@/dev/fakeLive').then((m) => m.fakeEntity(e)),
       fakeEvent: (type, ev) => import('@/dev/fakeLive').then((m) => m.fakeEvent(type, ev)),
+      // Test: updates of the app (ui/updateState.ts) as if this page came from the integration ('integration') or another way; without a value it asks again
+      updates: (way) => (way === undefined ? lookForUpdate() : useUpdate.setState({ way })),
       fakeStatus: (status) => import('@/dev/fakeLive').then((m) => m.fakeStatus(status)),
       sync: () => import('@/ha/planSync').then((m) => JSON.parse(JSON.stringify(m.syncDebug()))),
       fakeUser: (patch) => import('@/dev/fakeLive').then((m) => void Object.assign(m.fakeUserData, patch)),
       fakeBackups: () => import('@/dev/fakeLive').then((m) => m.fakeUserData.get('homescape-plan-backups')),
-      fakeRemote: (value) => import('@/dev/fakeLive').then((m) => (value === undefined ? m.fakeUserData.get('homescape-plan') : (m.fakeUserData.put('homescape-plan', value), m.fakeUserData.get('homescape-plan')))),
+      fakeRemote: (value, key = 'homescape-plan') => import('@/dev/fakeLive').then((m) => (value === undefined ? m.fakeUserData.get(key) : (m.fakeUserData.put(key, value), m.fakeUserData.get(key)))),
       demo: () => useHa.getState().connectDemo(),
       // As if nobody had touched the screen for so many minutes (ui/idle.ts)
       idle: (minutes) => idleFor(minutes),
@@ -706,6 +711,7 @@ export default function App() {
         </Suspense>
       )}
       <SearchPalette />
+      <UpdateNotice />
       <SyncPrompt />
       <PlanHistory />
       <HomeScreenGuide />
