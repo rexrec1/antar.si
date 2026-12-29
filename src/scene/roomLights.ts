@@ -188,12 +188,14 @@ if ( hsSnow + hsWet > 0.004 ) {
   #ifdef HS_THIN
     if ( HS_THIN < 0.0 ) whole = 1.0 - smoothstep( 0.8, 2.4, - HS_THIN / px );
   #endif
-  if ( up > - 0.5 ) up = max( up, 0.95 * whole );
+  // Not its underside; the lower edge of a panel on a steep roof leans over too
+  bool shows = up > - 0.75;
+  if ( shows ) up = max( up, 0.95 * whole );
   #ifdef HS_LEAF
     // The light falls on a cap of snow, not on each leaf in it
     whole = 0.8;
   #endif
-  if ( up > - 0.5 ) facing = normalize( mix( facing, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz, whole ) );
+  if ( shows ) facing = normalize( mix( facing, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz, whole ) );
   float rain = hsWet;
   #ifdef HS_PATH
     // Somebody has cleared it: below the snow that stayed it is wet

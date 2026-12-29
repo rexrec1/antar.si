@@ -345,11 +345,16 @@ await settle(1500)
 // (a car may already be driving: then the forced one waits)
 await H(() => window.__homescape.street().then((s) => s.force('car')))
 await settle(900)
-const car = await H(async () => {
-  const s = await window.__homescape.street()
-  const c = s.cars[0]
-  return c ? { x: c.x, z: c.z, hit: (await window.__homescape.pick(c.x, 5, c.z, 0, -1, 0))?.y ?? null } : null
-})
+// Where frames are slow it has driven on between the two questions: a few tries
+let car = null
+for (let i = 0; i < 10 && !(car?.hit > -D + 0.4); i++) {
+  if (i) await settle(200)
+  car = await H(async () => {
+    const s = await window.__homescape.street()
+    const c = s.cars[0]
+    return c ? { x: c.x, z: c.z, hit: (await window.__homescape.pick(c.x, 5, c.z, 0, -1, 0))?.y ?? null } : null
+  })
+}
 ok(car && car.hit > -D + 0.4 && car.hit < -D + 2.2, `A passing car drives on the road down on the street (its roof at ${car?.hit?.toFixed(2) ?? '-'} m)`)
 await H(() => window.__homescape.focusRoom('s-garden'))
 await settle(1800)

@@ -184,6 +184,8 @@ await p.waitForTimeout(400)
 
 // --- The closed house in the snow: no dots and dashes between the solar panels and along the edges of the roof ---
 {
+  const width = () => p.evaluate(() => Math.max(...[...document.querySelectorAll('canvas')].map((c) => c.width)))
+  let full = 0
   /** Pixels that go dark and bright again while the camera turns by a hair's breadth */
   const flicker = async () => {
     const pics = []
@@ -198,11 +200,11 @@ await p.waitForTimeout(400)
       }, i)
       // The resolution drops while the camera moves: wait until it is back and drawn
       await p.waitForTimeout(500)
-      await p.waitForFunction(() => [...document.querySelectorAll('canvas')].some((c) => c.width >= innerWidth))
+      for (let k = 0; k < 120 && (await width()) < full; k++) await p.waitForTimeout(250)
       await p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 150)))))
       pics.push((await p.screenshot({ clip: { x: 0, y: 0, width: 1100, height: 900 } })).toString('base64'))
     }
-    return p.evaluate(async (pics) => {
+    return p.evaluate(async ([pics, roof]) => {
       const g = Object.assign(document.createElement('canvas'), { width: 1100, height: 900 }).getContext('2d', { willReadFrequently: true })
       const gray = []
       for (const b64 of pics) {
@@ -210,15 +212,29 @@ await p.waitForTimeout(400)
         const d = g.getImageData(0, 0, 1100, 900).data
         gray.push(Float32Array.from({ length: d.length / 4 }, (_, i) => (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3))
       }
+      // Only the roof: a door opens in the sample home, and a cat may walk by
+      const inside = (x, y) => roof.every((a, i) => {
+        const b = roof[(i + 1) % roof.length]
+        return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) > 0
+      })
       let n = 0
       for (let i = 0; i < gray[0].length; i++) {
+        if (!inside(i % 1100, Math.floor(i / 1100))) continue
         let s = 0
         for (let k = 1; k < 4; k++) s += Math.abs(gray[k - 1][i] - 2 * gray[k][i] + gray[k + 1][i])
         if (s / 3 > 25) n += 1
       }
       return n
-    }, pics)
+    }, [pics, await roofAt()])
   }
+  /** The corners of the roof on the screen, along the inside of its eaves, clockwise */
+  const roofAt = () =>
+    p.evaluate(() => {
+      const rooms = window.__homescape.getState().layout.layout.levels[0].rooms
+      const [x0, z0] = [Math.min(...rooms.map((r) => r.x)), Math.min(...rooms.map((r) => r.z))]
+      const [x1, z1] = [Math.max(...rooms.map((r) => r.x + r.w)), Math.max(...rooms.map((r) => r.z + r.d))]
+      return [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => window.__homescape.project(x, 2.8, z))
+    })
   const quiet = await p.addStyleTag({ content: 'body *:not(canvas):not(:has(canvas)) { visibility: hidden !important }' })
   await p.evaluate(async () => {
     const { useView } = await import('/src/scene/camera.ts')
@@ -230,6 +246,10 @@ await p.waitForTimeout(400)
   await p.evaluate(() => window.__homescape.weatherPreview('cloudy', true))
   await p.waitForTimeout(3500)
   const covered = (await p.evaluate(() => window.__homescape.roof())).covered
+  for (let i = 0; i < 8; i++) {
+    full = Math.max(full, await width())
+    await p.waitForTimeout(250)
+  }
   const plain = await flicker()
   // It has snowed and stopped: the snow lies, no flakes in front of it
   await p.evaluate(() => window.__homescape.weatherPreview('snow', true))
