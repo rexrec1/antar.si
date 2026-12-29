@@ -61,7 +61,7 @@ class Updates:
             "checked": self._checked.isoformat() if self._checked else None,
             "error": self._error,
             "progress": self._progress,
-            "blocked": self._blocked() or (None if admin else "user"),
+            "blocked": self._blocked() if admin else "user",
         }
 
     def _blocked(self) -> str | None:

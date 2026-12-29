@@ -1,4 +1,5 @@
 import { CircleArrowUp, RotateCw } from 'lucide-react'
+import { useHa } from '@/ha/store'
 import { formatNumber, t, tc } from '@/i18n'
 import { useLayout } from '@/model/layoutStore'
 import { useView } from '@/scene/camera'
@@ -7,7 +8,7 @@ import { updateBlocked, useUpdate } from './updateState'
 
 /*
  * A newer version of the app is published (ui/updateState.ts): install it, hear about it again tomorrow, or skip it. It stays
- * until somebody decides, but keeps out of the way while the home is edited and during the walk.
+ * until somebody decides, but keeps out of the way while the home is edited, during the walk and while the connection is lost.
  */
 
 const button = 'flex min-h-11 flex-1 touch-manipulation items-center justify-center gap-2 rounded-xl px-3 text-[13px] font-semibold'
@@ -34,7 +35,8 @@ export default function UpdateNotice() {
   const { offer, busy, failed, now, install, later, skip } = useUpdate()
   const editing = useLayout((s) => s.mode !== 'view')
   const walking = useView((s) => s.fps)
-  if (editing || walking || !now || (!offer && busy !== 'install')) return null
+  const offline = useHa((s) => Boolean(s.offline))
+  if (!now || (busy !== 'install' && (!offer || editing || walking || offline))) return null
   const installing = busy === 'install'
   const size = now.size ? formatNumber(now.size / 1e6, 0) : null
   return (

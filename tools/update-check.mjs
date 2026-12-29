@@ -91,6 +91,10 @@ await A.evaluate(() => window.__homescape.setMode('edit'))
 const editing = await shown(A)
 await A.evaluate(() => window.__homescape.setMode('view'))
 ok(!editing && (await shown(A)), 'It keeps out of the way while the home is edited, and is there again afterwards')
+await A.evaluate(() => window.__homescape.fakeStatus('lost'))
+const lost = await until(A, async () => !(await shown(A)))
+await A.evaluate(() => window.__homescape.fakeStatus('ready'))
+ok(lost && (await until(A, () => shown(A))), 'And while the connection to Home Assistant is lost')
 
 // --- Put off for a day ---
 await A.click('#update-later')

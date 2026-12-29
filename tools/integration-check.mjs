@@ -153,7 +153,7 @@ if (PACKAGES) {
   check('A number that is none is not taken', odd.latest === later && odd.error, odd)
   publish({ version: '999.0.0', integration: '998.0.0' })
   const needs = await command('homescape/update/check')
-  check('An app that needs a newer integration is not brought in', needs.blocked === 'integration' && (await command('homescape/update/install')).error === 'not_supported', needs)
+  check('An app that needs a newer integration is not brought in', needs.blocked === 'integration' && (await command('homescape/update', guest)).blocked === 'user' && (await command('homescape/update/install')).error === 'not_supported', needs)
   const cache = process.env.CONFIG && join(process.env.CONFIG, '.cache/homescape')
   if (cache) check('Only this version and the one before are kept', existsSync(join(cache, next)) && !existsSync(join(cache, later)), cache)
 }
