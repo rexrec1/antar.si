@@ -182,7 +182,7 @@ const found = await row(C)
 ok(alone === 0 && /Asks the page of the project/.test(said) && asked.length === 1 && asked[0].endsWith('/app/version.json') && /99\.1\.0 is available/.test(found) && /the way you installed it/.test(found) && !(await C.isVisible('#settings-update-install')), 'Installed in another way the page asks only by hand, and says how to update')
 await C.context().close()
 
-// --- A PIN, a phone, other languages ---
+// --- A phone, another language ---
 const D = await device({ width: 390, height: 844, lang: 'sl', quality: 'standard', server: { latest: '99.1.0' } })
 said = await text(D)
 const box = await D.locator('#update-notice').boundingBox()
@@ -196,22 +196,26 @@ await openSettings(D, 'home')
 await D.locator('#settings-update').scrollIntoViewIfNeeded()
 await D.waitForTimeout(300)
 await D.screenshot({ path: 'shots/update-settings.png' })
-const type = async (pin) => {
-  for (const d of pin) await D.click(`[data-pin-keys] button[aria-label="${d}"]`)
-}
-await openSettings(D, 'tablet')
-await D.click('#pin-set')
-await type('1234')
-await type('1234')
-await until(D, () => D.evaluate(() => localStorage.getItem('homescape-pin')))
-await D.reload()
-await begin(D, { server: { latest: '99.1.0' } })
-await until(D, () => shown(D))
-await D.click('#update-install')
-const locked = (await until(D, () => D.isVisible('#pin-pad'))) && !(await sent(D)).includes('homescape/update/install')
-await type('1234')
-ok(locked && (await until(D, async () => (await sent(D)).includes('homescape/update/install'))), 'With a PIN on the tablet, installing asks for it first')
 await D.context().close()
+
+// --- A PIN ---
+const E = await device()
+const type = async (pin) => {
+  for (const d of pin) await E.click(`[data-pin-keys] button[aria-label="${d}"]`)
+}
+await openSettings(E, 'tablet')
+await E.click('#pin-set')
+await type('1234')
+await type('1234')
+await until(E, () => E.evaluate(() => localStorage.getItem('homescape-pin')))
+await E.reload()
+await begin(E, { server: { latest: '99.1.0' } })
+await until(E, () => shown(E))
+await E.click('#update-install')
+const locked = (await until(E, () => E.isVisible('#pin-pad'))) && !(await sent(E)).includes('homescape/update/install')
+await type('1234')
+ok(locked && (await until(E, async () => (await sent(E)).includes('homescape/update/install'))), 'With a PIN on the tablet, installing asks for it first')
+await E.context().close()
 
 ok(errors.length === 0, `No page errors (${errors.slice(0, 3).join(' | ') || 'clean'})`)
 await b.close()

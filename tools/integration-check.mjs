@@ -98,12 +98,11 @@ const others = await Promise.all(['..%2fconfiguration.yaml', 'manifest.json', 'a
 check('Nothing else is handed out', others.every((answer) => answer.status === 404 || answer.status === 400), others.map((answer) => answer.status))
 
 token = session
+// The app asks for a newer version of itself (src/ha/appUpdate.ts, custom_components/homescape/updates.py)
+const now = await command('homescape/update')
+check('It knows the newest version, and that this is it', now?.version === version && now.latest === version && now.checked && !now.error && !now.blocked, now)
 const PACKAGES = process.env.PACKAGES
 if (PACKAGES) {
-  // The app asks for a newer version of itself (src/ha/appUpdate.ts, custom_components/homescape/updates.py)
-  const now = await command('homescape/update')
-  check('It knows the newest version, and that this is it', now?.version === version && now.latest === version && now.checked && !now.error && !now.blocked, now)
-
   const publish = (file) => writeFileSync(join(PACKAGES, 'version.json'), JSON.stringify(file))
   const pack = (name, inside) => {
     const files = mkdtempSync(join(tmpdir(), 'homescape-newer-'))
