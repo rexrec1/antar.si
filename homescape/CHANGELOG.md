@@ -6,7 +6,7 @@
   flickered on some Android devices while the view turned. Their graphics chips measure depth coarsely; the app now needs far less
   of that, and flat things lie calmly on the ground from any distance.
 - **The picture stays sharp while you move it**: on devices that are fast enough it no longer gets coarser with every touch and sharp
-  again afterwards.
+  again afterwards. On slower ones, where it still does, the home no longer disappears for an instant.
 - **Enter the waste collection in the app**: no calendar needed. Press **Enter the waste collection** in the card of your home, pick a
   day in the month, the bins and how often they are emptied: every week, every two, three or four weeks, every month or once. Leave
   out single days for a holiday. The evening before, the app reminds you, on all your devices. Later you find the days under the chip
