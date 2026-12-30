@@ -556,7 +556,9 @@ await p.waitForTimeout(800)
   await p.waitForTimeout(1500)
   const over = await until(async () => {
     const n = await p.locator('[data-room-tag]').evaluateAll((l) => {
-      const boxes = l.filter((x) => getComputedStyle(x).visibility !== 'hidden' && Number(getComputedStyle(x).opacity) > 0.5).map((x) => x.getBoundingClientRect()).filter((r) => r.width)
+      // A name that makes room is faded out by the layer that carries it, not by itself
+      const seen = (x) => getComputedStyle(x).visibility !== 'hidden' && Number(getComputedStyle(x).opacity) * Number(getComputedStyle(x.parentElement).opacity) > 0.5
+      const boxes = l.filter(seen).map((x) => x.getBoundingClientRect()).filter((r) => r.width)
       let hits = 0
       boxes.forEach((a, i) => boxes.slice(i + 1).forEach((c) => (hits += a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1 ? 1 : 0)))
       return { shown: boxes.length, hits }

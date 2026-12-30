@@ -24,6 +24,7 @@ import {
   Star,
   Thermometer,
   Timer,
+  Trash2,
   Users,
   Workflow,
   X,
@@ -69,6 +70,8 @@ import { Switch } from './Switch'
 import { TimerList } from './Timers'
 import { tintOf } from './tints'
 import { clockText, dayText, useClock } from './useClock'
+import { WasteList } from './WasteChip'
+import { useWaste } from './waste'
 import { useCameraList } from './useCameraList'
 import { useHelpers, useScenes } from './useHelpers'
 import { flowsOf, fmt, itemsOf, useEnergyNow, useHomeAlarm, useHomeLists, useItemOf } from './useHome'
@@ -721,6 +724,7 @@ function Side() {
   const cameras = useCameraList()
   const helpers = useHelpers()
   const metered = useHa((s) => wattsOf(flowsOf(s)) != null)
+  const waste = useWaste((s) => s.days.length > 0)
   const side: { key: string; node: ReactNode }[] = []
   if (alarm)
     side.push({
@@ -751,6 +755,15 @@ function Side() {
       node: (
         <SideCard title={t('Calendar')} Icon={CalendarDays}>
           <Agenda max={8} />
+        </SideCard>
+      ),
+    })
+  if (waste)
+    side.push({
+      key: 'side:waste',
+      node: (
+        <SideCard title={t('Waste collection')} Icon={Trash2}>
+          <WasteList id="dash-waste-out" max={4} />
         </SideCard>
       ),
     })

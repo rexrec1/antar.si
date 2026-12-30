@@ -127,7 +127,7 @@ export function shotBus(name: ShotName): Bus {
   if (['tvOn', 'tvOff'].includes(name)) return 'media'
   if (['step', 'flush', 'trampoline'].includes(name)) return 'people'
   if (['meow', 'bark', 'purr', 'hiss', 'squeak', 'land', 'kibble'].includes(name)) return 'pets'
-  if (['carPass', 'thunder', 'owl', 'barkFar'].includes(name)) return 'nature'
+  if (['carPass', 'thunder', 'owl', 'barkFar', 'rocket', 'boom', 'crackle', 'binRoll'].includes(name)) return 'nature'
   if (['place', 'placeRoom', 'remove', 'rotate', 'deny', 'chime'].includes(name)) return 'ui'
   return 'appliance'
 }

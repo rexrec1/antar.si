@@ -120,6 +120,8 @@ await until(() => p.evaluate(() => Math.hypot(window.__homescape.camera().target
 // The ear follows the camera with the next frame, on a busy computer that takes a second
 await until(async () => Math.hypot((await snd()).listener.x - 302, (await snd()).listener.z - 2) < 30)
 await p.waitForTimeout(500)
+// Every 14 s the demo home moves one of its door or motion sensors for 5 s, maybe one of these: they have to be at rest first
+await until(() => p.evaluate(() => ['binary_sensor.t_snd_door', 'binary_sensor.t_snd_bell'].every((id) => window.__homescape.entity(id)?.state === 'off')))
 t0 = await now()
 await p.evaluate(() => window.__homescape.setEntity({ entity_id: 'binary_sensor.t_snd_door', state: 'on', attributes: { device_class: 'door' } }))
 await p.waitForTimeout(150)

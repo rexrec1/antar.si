@@ -77,7 +77,7 @@ export function solarOf(layout: Layout | null | undefined): Solar {
 export const DEFAULT_LOOK = { roof: 'tile', roofColor: ROOF_COLORS[0][1], facade: FACADE_COLORS[0][1], accent: 'wood' } satisfies HouseLook
 
 /** The look with everything filled in; roof: the style this browser remembered before plans had a look (camera.ts > roofStyle) */
-export const lookOf = (look: HouseLook | undefined, roof?: RoofStyle): Required<Omit<HouseLook, 'solar'>> => ({ ...DEFAULT_LOOK, ...(roof ? { roof } : {}), ...look })
+export const lookOf = (look: HouseLook | undefined, roof?: RoofStyle): Required<Omit<HouseLook, 'solar' | 'festive' | 'festiveColor'>> => ({ ...DEFAULT_LOOK, ...(roof ? { roof } : {}), ...look })
 
 const accents = new WeakMap<Level, string[]>()
 /** Rooms whose outer walls get the cladding: the one behind the front door and garages (worked out once per plan change) */

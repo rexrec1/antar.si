@@ -1,4 +1,4 @@
-import { Cctv, DoorOpen, Lightbulb, type LucideIcon, Plug, ShieldHalf, Thermometer, Zap } from 'lucide-react'
+import { Cctv, DoorOpen, Lightbulb, type LucideIcon, PartyPopper, Plug, ShieldHalf, Thermometer, Zap } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { canToggle, switchLights, toggle } from '@/ha/actions'
@@ -17,6 +17,7 @@ import { itemName } from './Bindings'
 import { useCameras } from './cameraState'
 import { chipClass } from './chip'
 import { EnergyList, mainPower, powerText } from './Energy'
+import { FireworksButton } from './FestiveControls'
 import { tick } from './haptics'
 import { KIND_ICON } from './kindIcons'
 import { usePeoplePanel } from './peoplePanelState'
@@ -28,10 +29,13 @@ import { TimerChip } from './Timers'
 import { nameIn } from './shortName'
 import { tintIn } from './tints'
 import { useCameraList } from './useCameraList'
+import { toggleHeat, useHeatKind } from './useHeat'
 import { fmt, type HomeLists, type Place, useEnergyNow, useHomeAlarm, useHomeLists } from './useHome'
 import { useWhereabouts } from './useHousehold'
 import { useWheelScrollX } from './useWheelScrollX'
+import { WasteChip } from './WasteChip'
 import { WeatherTile } from './WeatherTile'
+import { useYearEnd } from './yearEndState'
 
 /*
  * Status chips of the whole home, one row over the scene: what needs a look (only when there is something), lights on, temperature, weather, open doors and windows, running
@@ -146,6 +150,7 @@ function Lights({ lists, close }: { lists: HomeLists; close: () => void }) {
 
 function Air({ lists, close }: { lists: HomeLists; close: () => void }) {
   const levels = useLayout((s) => s.layout?.levels.length ?? 1)
+  const heat = useHeatKind()
   return (
     <>
       <div className={head}>
@@ -174,6 +179,20 @@ function Air({ lists, close }: { lists: HomeLists; close: () => void }) {
           <span className="w-14 text-right text-[16px] font-semibold tabular-nums">{temp != null ? `${fmt(temp)}°` : '-'}</span>
         </button>
       ))}
+      {lists.air.length > 0 && !heat && (
+        <button
+          type="button"
+          id="air-heat"
+          onClick={() => {
+            close()
+            toggleHeat()
+          }}
+          className="mt-1 flex h-11 w-full touch-manipulation items-center justify-center gap-2 rounded-xl bg-surface-2 text-[13.5px] font-semibold hover:bg-brand-50"
+        >
+          <Thermometer size={17} />
+          {t('Show as a heat map')}
+        </button>
+      )}
     </>
   )
 }
@@ -277,6 +296,26 @@ function PeopleChip() {
   )
 }
 
+/** New Year's Eve: how long until midnight, and fireworks to try out */
+function YearChip() {
+  const { eve, year, now } = useYearEnd()
+  if (!eve) return null
+  const min = Math.max(1, Math.ceil((new Date(year, 0, 1).getTime() - now) / 60_000))
+  const time = min < 60 ? tn(min, '{count} min', '{count} min') : t('{hours} h {minutes} min', { hours: Math.floor(min / 60), minutes: min % 60 })
+  return (
+    <Chip id="kpi-newyear" icon={PartyPopper} label={t('New Year')} value={t('{year} in {time}', { year: String(year), time })} tint="var(--brand)">
+      {(close) => (
+        <div className="grid gap-3 p-1">
+          <p className="text-[13.5px] leading-snug text-ink-2">{t('At midnight fireworks go up over your home, right here on the screen.')}</p>
+          <div className="grid" onClick={close}>
+            <FireworksButton id="newyear-fireworks" />
+          </div>
+        </div>
+      )}
+    </Chip>
+  )
+}
+
 export default function KpiTiles() {
   const lists = useHomeLists()
   const alarm = useHomeAlarm()
@@ -292,6 +331,8 @@ export default function KpiTiles() {
     >
       <AttentionChip />
       <TimerChip />
+      <WasteChip />
+      <YearChip />
       <Chip id="kpi-lights" icon={Lightbulb} label={t('Lights on')} value={String(lists.lit.length)} tint={lists.lit.length ? 'var(--sun)' : null}>
         {(close) => <Lights lists={lists} close={close} />}
       </Chip>

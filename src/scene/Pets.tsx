@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { play } from '@/audio/engine'
 import { passDoors } from './doorTraffic'
+import { useShownNow, useShownTime } from '@/ha/shownTime'
 import { useHa } from '@/ha/store'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { homePart, isApartment } from '@/model/apartment'
@@ -325,17 +326,11 @@ export function Pets() {
   const level = useMemo(() => (active && flat ? homePart(active) : active), [active, flat])
   const lite = useView((s) => s.lite)
   const dashboard = useView((s) => s.dashboard)
+  const past = useShownTime((s) => s.at !== null)
   // clock (for night mode and the feeder; every 15 s)
-  const [now, setNow] = useState(() => Date.now())
+  const now = useShownNow(15_000)
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 15_000)
-    return () => window.clearInterval(id)
-  }, [])
-  useEffect(() => {
-    petsDebug.setHour = (h) => {
-      setHour(h)
-      setNow(Date.now())
-    }
+    petsDebug.setHour = setHour
   }, [])
   const levels = useLayout((s) => s.layout?.levels)
   const alarm = useHa((s) => homeAlarm(s.entities, levels)?.state)
@@ -360,7 +355,7 @@ export function Pets() {
   return (
     <>
       {live && level && <PetsLive level={level} pets={pets} mode={petMd} day={day} feeding={feeding} />}
-      {mode === 'view' && level && !lite && !dashboard && !flat && (level.elevation ?? 0) === 0 && <Visitors level={level} night={petMd === 'night' || !day} />}
+      {mode === 'view' && level && !lite && !dashboard && !past && !flat && (level.elevation ?? 0) === 0 && <Visitors level={level} night={petMd === 'night' || !day} />}
     </>
   )
 }

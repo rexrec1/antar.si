@@ -1,4 +1,4 @@
-import { AlarmSmoke, BatteryLow, BellRing, Check, CircleHelp, Clock, CloudOff, DoorOpen, Download, Droplet, Flame, Lock, type LucideIcon, ShieldAlert, Snowflake, Sprout, TriangleAlert, WashingMachine, X } from 'lucide-react'
+import { AlarmSmoke, BatteryLow, BellRing, Check, CircleHelp, Clock, CloudOff, DoorOpen, Download, Droplet, Flame, Lock, type LucideIcon, ShieldAlert, Snowflake, Sprout, Trash2, TriangleAlert, WashingMachine, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { friendlyName, relativeTime } from '@/ha/derive'
 import { dismissNotice, type Notice, useNotices } from '@/ha/notices'
@@ -13,6 +13,8 @@ import { tick } from './haptics'
 import { emptied, machineName } from './machines'
 import { Popover } from './Popover'
 import { useAttention, useLater } from './useAttention'
+import { binNames, binsOut, useWaste, wasteClock } from './waste'
+import { dayName } from './whenText'
 
 /*
  * What needs a look (model/attention.ts) and the messages of Home Assistant (ha/notices.ts): a chip before all others that
@@ -38,6 +40,7 @@ const ICON: Record<AlertKind, LucideIcon> = {
   update: Download,
   offline: CloudOff,
   done: WashingMachine,
+  waste: Trash2,
 }
 
 const minutes = (a: HomeAlert) => Math.max(1, Math.round((Date.now() - sinceOf(a.entity)) / 60_000))
@@ -88,12 +91,17 @@ export function alertText(a: HomeAlert): string {
       return t('Does not answer')
     case 'done':
       return finishedText(a.at)
+    case 'waste': {
+      const { next } = useWaste.getState()
+      return next ? t('{day}: {bins}', { day: dayName(next.day, wasteClock()), bins: binNames(next) }) : ''
+    }
   }
 }
 
 /** What it is about: the thing in the plan, else the name Home Assistant gives it */
 export function alertName(a: HomeAlert): string {
   if (a.kind === 'done' && a.item) return machineName(a.item, useHa.getState().entities)
+  if (a.kind === 'waste') return t('Put the bins out')
   // A battery, a leak or a problem is the sensor's own; a door, a plant or a robot is the thing itself
   const own = a.item && !['battery', 'update', 'problem', 'offline'].includes(a.kind) && !['leak', 'smoke', 'gas', 'co'].includes(a.kind)
   return own && a.item ? itemName(a.item, a.entity) : friendlyName(a.entity)
@@ -146,7 +154,19 @@ export function AlertRow({ a, onShow, filled }: { a: HomeAlert; onShow?: () => v
           <Check size={20} strokeWidth={2.4} />
         </button>
       )}
-      {a.level !== 'danger' && a.kind !== 'done' && (
+      {a.kind === 'waste' && (
+        <button
+          type="button"
+          data-bins-out
+          onClick={() => (tick(), binsOut(true))}
+          className="grid size-11 shrink-0 touch-manipulation place-items-center rounded-full text-ok"
+          title={t('Bins are out')}
+          aria-label={t('Bins are out')}
+        >
+          <Check size={20} strokeWidth={2.4} />
+        </button>
+      )}
+      {a.level !== 'danger' && a.kind !== 'done' && a.kind !== 'waste' && (
         <button
           type="button"
           onClick={() => (tick(), later(a.id))}
@@ -184,8 +204,11 @@ export function NoticeRow({ n }: { n: Notice }) {
 
 const head = 'px-2 pb-1 pt-2 text-[12px] font-semibold text-ink-3'
 
+/** The bins have a chip of their own (ui/WasteChip.tsx) */
+const beside = (a: HomeAlert) => a.kind !== 'waste'
+
 export function AttentionList({ close }: { close: () => void }) {
-  const alerts = useAttention()
+  const alerts = useAttention().filter(beside)
   const notices = useNotices((s) => s.list)
   const main = alerts.filter((a) => a.level !== 'info')
   const updates = alerts.filter((a) => a.kind === 'update')
@@ -214,7 +237,7 @@ export function AttentionList({ close }: { close: () => void }) {
 
 /** The first chip of the row; not there when the home is fine and Home Assistant has nothing to say */
 export function AttentionChip() {
-  const alerts = useAttention()
+  const alerts = useAttention().filter(beside)
   const notices = useNotices((s) => s.list)
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLButtonElement>(null)

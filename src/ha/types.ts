@@ -48,6 +48,8 @@ export interface HaRegistry {
   playerPlatform?: Record<string, string>
   /** Areas a robot vacuum can clean on their own: matched with the rooms of its map in Home Assistant (ha/cleaning.ts) */
   cleanAreas?: Record<string, string[]>
+  /** Entities of an integration that knows when waste is collected and nothing else (model/waste.ts) */
+  waste?: string[]
 }
 
 /** A Home Assistant WebSocket command */

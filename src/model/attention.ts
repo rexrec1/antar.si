@@ -13,7 +13,7 @@ import type { Item, ItemKind, Level, Room } from './types'
  * that wants water, a robot that is stuck, devices that do not answer. Shown by ui/Attention.tsx and on the clock.
  */
 
-export type AlertKind = 'leak' | 'smoke' | 'gas' | 'co' | 'safety' | 'tamper' | 'jammed' | 'stuck' | 'problem' | 'battery' | 'heating' | 'cooling' | 'open' | 'thirsty' | 'update' | 'offline' | 'done'
+export type AlertKind = 'leak' | 'smoke' | 'gas' | 'co' | 'safety' | 'tamper' | 'jammed' | 'stuck' | 'problem' | 'battery' | 'heating' | 'cooling' | 'open' | 'thirsty' | 'update' | 'offline' | 'done' | 'waste'
 /** danger: act now; warn: soon; note: nothing is wrong, but something waits for you; info: good to know (not counted on the chip) */
 export type AlertLevel = 'danger' | 'warn' | 'note' | 'info'
 

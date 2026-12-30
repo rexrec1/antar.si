@@ -81,7 +81,7 @@ full ages quickly.
 ## The clock
 
 It shows the time, the weather with the coming days, and up to six lines that are worth knowing right now: what needs a look,
-running timers, the newest message of Home Assistant, the next event, music, open doors and windows, lights, the alarm, who
+running timers, the bins to put out, the newest message of Home Assistant, the next event, music, open doors and windows, lights, the alarm, who
 is home. The text moves a little every minute, so nothing burns into the screen, and the 3D home rests to save power.
 
 It goes away
@@ -164,6 +164,15 @@ and the tablet shows the dark clock.
 - **Search** (the magnifier): a few letters find a device, a room, a scene, an automation or a helper, with its button in the
   list; also devices that have no place in the plan yet.
 - **Cameras:** a press on a camera shows its live picture; it can be made small and stay beside the home.
+- **Heat map:** the thermometer in the column of buttons (on a phone in the menu with three dots) colors every room by its temperature:
+  blue is cold, orange warm, white comfortable, gray has no sensor. Below it stand the coldest and the warmest room, and the
+  buttons for humidity and, where something measures it, CO₂.
+- **House log:** the clock with the arrow in the column of buttons (on a phone in the menu with three dots) lists what happened at
+  home: who came and who left, doors and windows, who rang, locks and the alarm; lights, devices and motion have buttons of their
+  own. The arrows beside the day go back up to nine days. Drag the slider at the bottom, and the 3D home shows how it was at that
+  moment; the play button lets the whole day run by. Press a room or a device to see only what happened there. Meanwhile nothing
+  can be switched by accident, and **Now** brings the present back. It reads the history Home Assistant keeps anyway (ten days,
+  unless you changed that) and stores nothing itself.
 - **What needs a look:** a chip at the top left when a window is open while the heating runs, the garage has been open for a
   while, a battery is low, a plant wants water or water runs where it should not.
 - **Timers:** create them in Home Assistant under **Helpers** (type **Timer**), for instance one for the kitchen. A touch starts
@@ -174,6 +183,19 @@ and the tablet shows the dark clock.
   away when you press **Emptied**, when the machine starts again, or when its door is opened (if a door contact is connected to
   it). It works with a machine that reports its state, or with a plug that measures power: connect the power sensor to the machine
   in **Edit**. To switch it off: **Settings > Sounds and messages > Say when a machine has finished**.
+- **Waste collection:** from five in the afternoon on the day before, the tablet says which bins go out, on the screen, in its chips and
+  on the clock, and the bins stand in front of the 3D home in their colors. Press **Bins are out** and they roll to the street; the
+  other tablets and phones know it too. The days come from Home Assistant, in one of these ways:
+  - The integration **Waste Collection Schedule** from the Marketplace knows the collections of many towns, also from a calendar
+    file of yours. Its calendar and its sensors are found by themselves.
+  - Without it: add the integration **Local calendar**, call the calendar "Waste collection" and enter each kind once as an event
+    for the whole day that repeats (every week, every two weeks), with the kind as its title: Paper, Packaging, Organic waste,
+    Mixed waste, Glass.
+
+  If the app does not recognize your calendar, pick it under **Settings > Sounds and messages > Calendar of the waste collection**.
+  The reminder is switched off there too.
+- **Festive lights:** in December the house in the picture has lights on its roof, and on New Year's Eve the tablet counts down and
+  fireworks go up over it. **Settings > Appearance** has the switch, the color of the lights and a button to try the fireworks.
 - **Music and radio:** press a speaker or a TV, then **Choose what to play**: radio stations, playlists and whatever else
   Home Assistant lists for that player. What was chosen last stays on its card, one press away. The radio stations come from
   the integration **Radio Browser**, which Home Assistant sets up by itself. Speakers that Home Assistant can group (Sonos,

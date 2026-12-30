@@ -175,7 +175,7 @@ const LONGEST = 3 * MIN
 /** A timer that ran out: over everything, with the bell, until it is pressed */
 export function TimerDone() {
   const ids = useRinging((s) => s.ids)
-  const names = useHa(useShallow((s) => ids.map((id) => (s.entities[id] ? friendlyName(s.entities[id]) : t('Timers')))))
+  const names = useHa(useShallow((s) => ids.map((id) => (s.live[id] ? friendlyName(s.live[id]) : t('Timers')))))
   const rings = ids.length > 0
   useEffect(() => {
     if (!rings) return

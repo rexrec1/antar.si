@@ -1,5 +1,5 @@
 import { BellRing, CalendarDays, DoorOpen, Lightbulb, Music, Shield, ShieldCheck, Timer, Users } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { upcoming, useEvents } from '@/ha/agenda'
 import { friendlyName, stateLabel } from '@/ha/derive'
@@ -29,6 +29,7 @@ import { useAttention } from './useAttention'
 import { dayText, useClock } from './useClock'
 import { useHomeAlarm, useHomeLists } from './useHome'
 import { useWhereabouts } from './useHousehold'
+import { besideWaste, useWaste } from './waste'
 import { whenText } from './whenText'
 
 /*
@@ -62,10 +63,13 @@ function useLines(now: Date) {
   const notices = useNotices((s) => s.list)
   const events = useEvents(3)
   const alarm = useHomeAlarm()
-  const player = useHa((s) => ofDomain(s.entities, 'media_player').find((e) => e.state === 'playing' && (e.attributes.media_title || e.attributes.media_channel)))
+  const player = useHa((s) => ofDomain(s.live, 'media_player').find((e) => e.state === 'playing' && (e.attributes.media_title || e.attributes.media_channel)))
   const people = useWhereabouts()
   const timers = useTimers()
-  const next = upcoming(events, now.getTime())[0]
+  const waste = useWaste((s) => s.days)
+  // Collections show as a reminder, the evening before
+  const others = useMemo(() => (waste.length ? besideWaste(events) : events), [events, waste])
+  const next = upcoming(others, now.getTime())[0]
   const out: { key: string; Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>; tint?: string; text: string; sub?: string }[] = []
   const pick = (level: string[], n: number) => alerts.filter((x) => level.includes(x.level)).slice(0, n)
   for (const a of [...pick(['danger', 'warn'], 2), ...pick(['note'], 2)]) out.push({ key: a.id, Icon: alertIcon(a), tint: a.level === 'danger' ? 'var(--miss)' : a.level === 'warn' ? 'var(--warn)' : 'var(--ok)', text: alertName(a), sub: [alertText(a), a.room?.name].filter(Boolean).join(' · ') })
@@ -223,7 +227,7 @@ function PhotoFace({ onEmpty }: { onEmpty: (later: boolean) => void }) {
 /** Bedtime (people in the 3D home go to bed then too), an alarm that is set to night, or "Good night" was pressed here */
 function useAsleep() {
   const now = useClock()
-  const armed = useHa((s) => ofDomain(s.entities, 'alarm_control_panel').some((e) => e.state === 'armed_night'))
+  const armed = useHa((s) => ofDomain(s.live, 'alarm_control_panel').some((e) => e.state === 'armed_night'))
   const slept = useRoutine((s) => s.slept)
   return armed || lateNight(now.getTime()) || saidGoodNight(slept, now.getTime())
 }

@@ -86,9 +86,16 @@ export const hsOutside = {
   hsSkyBox: { value: new THREE.Vector4() },
   hsSkyRise: { value: 0 },
 }
+/** The heat map (scene/HeatLayer.tsx): how far it has come on (0-1), the open floor from above with every room in its color (scene/heatPicture.ts), where that picture lies */
+export const hsHeat = {
+  hsHeatOn: { value: 0 },
+  hsHeatMap: { value: null as THREE.Texture | null },
+  hsHeatBox: { value: new THREE.Vector4() },
+}
 const hsUniforms = {
   ...hsContact,
   ...hsOutside,
+  ...hsHeat,
   hsCount: { value: 0 },
   hsTex: { value: hsTex },
   /** Highlights of the lamps on glossy surfaces (floors, metal, glass): 0 off (lite mode), 1 full */
@@ -131,6 +138,9 @@ uniform float hsWet;
 uniform sampler2D hsSky;
 uniform vec4 hsSkyBox;
 uniform float hsSkyRise;
+uniform float hsHeatOn;
+uniform sampler2D hsHeatMap;
+uniform vec4 hsHeatBox;
 varying vec3 vHsWorld;
 #ifdef HS_LEAF
   varying float vUp;
@@ -154,6 +164,7 @@ float hsNoise( vec2 p, float freq, float px ) {
   return mix( n, 0.5, smoothstep( 0.35, 0.95, freq * px ) );
 }
 #define hsAt( c, i ) texelFetch( hsTex, ivec2( c, i ), 0 )
+#define HS_LUMA vec3( 0.2126, 0.7152, 0.0722 )
 // How much light still arrives here: 1 open, less where furniture and walls close it in (scene/contact.ts)
 float hsOpen( vec3 n ) {
   float y = vHsWorld.y;
@@ -238,7 +249,39 @@ if ( hsSnow + hsWet > 0.004 ) {
   }
 }
 #endif
+`
+
+/**
+ * The heat map: a room with all that stands in it looks as if it were made of clay in the color of its value, a little lighter
+ * or darker as each thing is. Everything else loses its colors (FRAG_GRAY), so only the map has any; people and pets stay as
+ * they are (HS_ALIVE).
+ */
+const FRAG_HEAT = /* glsl */ `
+float hsTint = 0.0;
+#ifndef HS_ALIVE
+if ( hsHeatOn > 0.0 && vHsWorld.y > - 0.3 && vHsWorld.y < 2.75 ) {
+  // A wall belongs to the room it faces
+  vec2 at = vHsWorld.xz + 0.04 * inverseTransformDirection( normal, viewMatrix ).xz;
+  vec4 room = texture2D( hsHeatMap, ( at - hsHeatBox.xy ) * hsHeatBox.zw );
+  hsTint = hsHeatOn * step( 0.5, room.a );
+  diffuseColor.rgb = mix( diffuseColor.rgb, room.rgb * ( 0.74 + 0.36 * smoothstep( 0.0, 0.7, dot( diffuseColor.rgb, HS_LUMA ) ) ), hsTint * 0.92 );
+  metalnessFactor *= 1.0 - hsTint;
+  roughnessFactor = mix( roughnessFactor, 0.9, hsTint );
+}
+#endif
 #include <lights_physical_fragment>`
+const FRAG_GRAY = /* glsl */ `
+#ifndef HS_ALIVE
+if ( hsHeatOn > 0.0 ) {
+  float drain = 0.9 * ( hsHeatOn - hsTint );
+  #define HS_DRAIN( c, k ) c = mix( c, vec3( dot( c, HS_LUMA ) ), k )
+  HS_DRAIN( reflectedLight.directDiffuse, drain );
+  HS_DRAIN( reflectedLight.indirectDiffuse, drain );
+  HS_DRAIN( reflectedLight.directSpecular, drain );
+  HS_DRAIN( reflectedLight.indirectSpecular, drain );
+  HS_DRAIN( totalEmissiveRadiance, 0.9 * hsHeatOn );
+}
+#endif`
 
 const FRAG_MAIN = /* glsl */ `
 vec3 hsN = inverseTransformDirection( normal, viewMatrix );
@@ -377,6 +420,14 @@ if ( hsCount > 0 ) {
   // Metal mirrors the lit room around it: half of the light stays as a diffuse share, or steel would be black at night
   reflectedLight.directDiffuse += hsIrr * BRDF_Lambert( material.diffuseColor ) * ( 1.0 - 0.5 * material.metalness );
   reflectedLight.directSpecular += hsSpec * material.specularColorBlended * hsGloss * RECIPROCAL_PI;
+}
+if ( hsTint > 0.0 ) {
+  // A color of the map means the same by day, at night and under a warm lamp: light and shade only model the shapes
+  float lit = dot( reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, HS_LUMA ) / max( dot( material.diffuseColor, HS_LUMA ), 0.004 );
+  reflectedLight.directDiffuse = mix( reflectedLight.directDiffuse, material.diffuseColor * ( 0.62 + 0.55 * lit / ( lit + 0.7 ) ), hsTint );
+  reflectedLight.indirectDiffuse *= 1.0 - hsTint;
+  reflectedLight.directSpecular *= 1.0 - 0.9 * hsTint;
+  reflectedLight.indirectSpecular *= 1.0 - 0.9 * hsTint;
 }`
 
 /**
@@ -386,12 +437,12 @@ if ( hsCount > 0 ) {
 THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (shader) {
   Object.assign(shader.uniforms, hsUniforms)
   shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${VERT_DECL}`).replace('#include <worldpos_vertex>', `#include <worldpos_vertex>${VERT_MAIN}`)
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>${FRAG_DECL}`).replace('#include <lights_physical_fragment>', FRAG_WEATHER).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${FRAG_MAIN}`)
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>${FRAG_DECL}`).replace('#include <lights_physical_fragment>', FRAG_WEATHER + FRAG_HEAT).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${FRAG_MAIN}${FRAG_GRAY}`)
 }
 
-/** Room lights, contact shadows and the weather are turned off while drawing thumbnails (objects at the origin could fall inside a room). */
+/** Room lights, contact shadows, the weather and the heat map are turned off while drawing thumbnails (objects at the origin could fall inside a room). */
 export function withoutRoomLights(fn: () => void) {
-  const off = [hsUniforms.hsCount, hsContact.hsAoOn, hsOutside.hsSnow, hsOutside.hsWet]
+  const off = [hsUniforms.hsCount, hsContact.hsAoOn, hsOutside.hsSnow, hsOutside.hsWet, hsHeat.hsHeatOn]
   const were = off.map((u) => u.value)
   for (const u of off) u.value = 0
   try {

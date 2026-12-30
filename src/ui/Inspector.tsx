@@ -21,6 +21,7 @@ import type { FloorMaterial, HouseLook, Item, ItemKind, Room, RoomType } from '@
 import { currentLang, floorNumber, lower, msg, t, tc, tn } from '@/i18n'
 import { clampFloor, DEFAULT_BUILDING_FLOOR, isApartment, MAX_BUILDING_FLOOR } from '@/model/apartment'
 import { ACCENTS, FACADE_COLORS, ROOF_COLORS, ROOF_STYLES, SOLAR, solarOf, WALL_COLORS } from '@/model/houseLook'
+import { FestiveControls } from './FestiveControls'
 import { useHouseLook } from './useHouseLook'
 import { useView } from '@/scene/camera'
 import { BindingEditor, itemName } from './Bindings'
@@ -36,6 +37,8 @@ import { useGroupSize, useHeatingSummary } from './useGroups'
 import { ItemView, Overview, RoomView } from './ViewCards'
 import { CAMERA_BASE_HEIGHT, CAMERA_SUPPORTS, defaultCameraHeight, type CameraMountSurface } from '@/model/cameraMount'
 import { LengthField } from './LengthField'
+import LogPanel from './LogPanel'
+import { useLog } from './logState'
 import { useFloorPlanActive } from '@/model/floorPlanActive'
 import { currentUnits, formatArea, formatLength, formatThickness, useUnits } from '@/model/units'
 
@@ -1786,6 +1789,10 @@ function HouseExterior() {
         <span className={label}>{t('Facade color')}</span>
         <Swatches list={names(FACADE_COLORS)} value={look.facade} onPick={(facade) => setLook({ facade })} />
       </div>
+      <div className="grid gap-1.5">
+        <span className={label}>{t('Festive lights')}</span>
+        <FestiveControls id="exterior-festive" />
+      </div>
       {!flat && (
         <div className="grid gap-1.5">
           <span className={label}>{t('Cladding at the entrance and garage')}</span>
@@ -1904,9 +1911,11 @@ export default function Inspector() {
   const level = useLayout((s) => activeLevel(s))
   const selection = useLayout((s) => s.selection)
   const mode = useLayout((s) => s.mode)
+  const log = useLog((s) => s.open)
 
   let content: React.ReactNode
-  if (selection?.type === 'item') {
+  if (log && mode === 'view') content = <LogPanel />
+  else if (selection?.type === 'item') {
     const item = level?.items.find((i) => i.id === selection.id)
     const room = item && level ? roomAt(level.rooms, item.x, item.z) : undefined
     content = item ? mode === 'edit' ? <ItemEdit item={item} room={room} /> : <ItemView item={item} room={room} /> : null
@@ -1931,7 +1940,7 @@ export default function Inspector() {
         data-open={open ? '1' : '0'}
         aria-hidden={open ? undefined : true}
         className={`pointer-events-none absolute inset-x-3 z-30 flex max-h-(--sheet) flex-col justify-end transition-[translate,opacity,visibility] duration-200 ease-out wide:inset-x-auto wide:right-4 wide:top-4 wide:max-h-none wide:w-(--panel-w) wide:justify-start ${
-          guide ? 'bottom-3 wide:bottom-4' : mode === 'edit' ? 'bottom-[calc(var(--build,196px)+20px)] wide:bottom-[calc(var(--build,176px)+28px)] wide:low:bottom-4' : 'bottom-[76px] sm:bottom-[84px]'
+          guide ? 'bottom-3 wide:bottom-4' : mode === 'edit' ? 'bottom-[calc(var(--build,196px)+20px)] wide:bottom-[calc(var(--build,176px)+28px)] wide:low:bottom-4' : 'bottom-(--bar)'
         } ${helpOnly ? 'hidden wide:flex' : ''} ${open ? '' : 'invisible translate-y-[calc(100%+80px)] opacity-0 wide:translate-x-[calc(100%+24px)] wide:translate-y-0'}`}
       >
         <SheetGrip />
@@ -1946,7 +1955,7 @@ export default function Inspector() {
           type="button"
           id="panel-open-sheet"
           onClick={() => usePanel.getState().setOpen(true)}
-          className={`glass pointer-events-auto absolute right-3 z-30 flex h-10 touch-manipulation items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold text-ink-2 shadow-lg wide:hidden ${mode === 'edit' ? 'bottom-[calc(var(--build,196px)+20px)]' : 'bottom-[84px]'}`}
+          className={`glass pointer-events-auto absolute right-3 z-30 flex h-10 touch-manipulation items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold text-ink-2 shadow-lg wide:hidden ${mode === 'edit' ? 'bottom-[calc(var(--build,196px)+20px)]' : 'bottom-(--bar)'}`}
           title={t('Open panel')}
         >
           <PanelBottomOpen size={16} className="text-brand" />

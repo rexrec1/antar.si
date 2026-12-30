@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { useShownNow, useShownTime } from '@/ha/shownTime'
 import { ofDomain } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import { isApartment } from '@/model/apartment'
@@ -30,12 +31,15 @@ export function usePeoplePlan() {
     [people, layout, level?.id],
   )
   const registry = useHa((s) => s.registry)
-  // Clock for the wait after motion ends and for bedtime (every 15 s)
-  const [now, setNow] = useState(() => Date.now())
+  // Clock for the wait after motion ends and for bedtime (every 15 s). In the house log it is the moment that is looked at
+  const now = useShownNow(15_000)
+  const past = useShownTime((s) => s.at !== null)
+  const [pace, setPace] = useState(() => Date.now())
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 15_000)
+    if (!past) return
+    const id = window.setInterval(() => setPace(Date.now()), 15_000)
     return () => window.clearInterval(id)
-  }, [])
+  }, [past])
   const alarm = useHa((s) => homeAlarm(s.entities, layout?.levels)?.state)
   const apartment = useLayout((s) => isApartment(s.layout))
   // Home or away, and the room a presence sensor sees them in (model/persons.ts)
@@ -51,8 +55,8 @@ export function usePeoplePlan() {
   const lights = useHa((s) => ofDomain(s.entities, 'light'))
   const plan = useMemo(() => {
     void [things, contacts, lights]
-    return level ? planPeople({ level, entities: useHa.getState().entities, registry, alarm, now, residents, beds, places, apartment }) : null
-  }, [level, things, contacts, lights, registry, alarm, now, residents, beds, places, apartment])
+    return level ? planPeople({ level, entities: useHa.getState().entities, registry, alarm, now, pace: past ? pace : undefined, residents, beds, places, apartment }) : null
+  }, [level, things, contacts, lights, registry, alarm, now, past, pace, residents, beds, places, apartment])
   const stairs = useMemo(() => (layout && level ? stairsPoint(layout.levels, level) : null), [layout, level])
   // Names above the heads: of a household the user set up and of Home Assistant's people (not "Person 1")
   const nameKey = people.map((p) => (household || p.entity ? p.name.trim() : '')).join('\u0001')

@@ -14,9 +14,11 @@ import { accentRooms } from '@/model/houseLook'
 import { cameraApi, cameraKey, DRAG_PX, roofView, useView } from './camera'
 import { closedHouse, enterRoom, houseClosed, pointAtHouse } from './enterRoom'
 import { addWhole } from './cameraFeed'
+import type { Strand } from './festiveLights'
 import { markShadows } from './frame'
 import { useAmbient, WholeCtx } from './kit/effects'
 import { asUnit, BatchCtx, type Unit } from './kit/batch'
+import { RailLights } from './kit/festive'
 import { C } from './kit/palette'
 import { mat, rng } from './kit/primitives'
 import { floorMaterial, floorSlab, outerSeed, PATH, setWhole, type WallEnd } from './kit/surface'
@@ -312,6 +314,12 @@ function wallMat(paint: string = C.wall, walk = false) {
 }
 const noRaycast = () => null
 const railGlass = new THREE.MeshStandardMaterial({ color: '#cfe6ff', transparent: true, opacity: 0.28, roughness: 0.1, depthWrite: false })
+/** Where a garland hangs on a railing: along the outer side of its handrail */
+const railStrand = ({ horizontal, line, a0, a1, side }: RunData): Strand => {
+  const at = line + OUT[side] * 0.045
+  const p = (a: number): Strand['a'] => (horizontal ? [a, RAIL_H, at] : [at, RAIL_H, a])
+  return { a: p(a0), b: p(a1) }
+}
 export function Railing({ run, pick, picked }: { run: RunData; pick?: (e: ThreeEvent<MouseEvent>) => void; picked?: boolean }) {
   const steel = picked ? pickedWallMat : mat(C.inkSoft)
   const { horizontal, line, a0, a1 } = run
@@ -781,12 +789,10 @@ export const RoomMesh = memo(function RoomMesh({ room, level: fixed, still: stil
           })}
       {(kind === 'balcony' || kind === 'terrace') &&
         runs.map((r) => (
-          <Railing
-            key={`${r.side}${r.line.toFixed(3)}${r.a0.toFixed(3)}`}
-            run={r}
-            pick={editing ? (e) => pickWall(e, room.id, wallKey(r)) : undefined}
-            picked={Boolean(picked) && wallKey(r) === picked}
-          />
+          <group key={`${r.side}${r.line.toFixed(3)}${r.a0.toFixed(3)}`}>
+            <Railing run={r} pick={editing ? (e) => pickWall(e, room.id, wallKey(r)) : undefined} picked={Boolean(picked) && wallKey(r) === picked} />
+            <RailLights {...railStrand(r)} />
+          </group>
         ))}
       {selected && <Outline runs={edges ?? runs} />}
       {fps &&

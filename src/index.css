@@ -4,6 +4,8 @@
 @custom-variant wide (&:where([data-wide] *));
 /* A low screen: 7 and 8 inch tablets on their side */
 @custom-variant low (@media (max-height: 719px));
+/* A phone on its side: too low for the panel as a column (ui/panelState.ts > isWide) */
+@custom-variant flat (@media (max-height: 459px));
 
 /*
  * Moj dom 3D UI tokens. The single source of truth is DESIGN.md.
@@ -15,6 +17,8 @@
   --panel: 408px;
   --panel-w: 380px;
   --sheet: 50%;
+  /* Height of the bar at the bottom in view mode, with its margins: the rooms, or the slider of the house log (html[data-log]) */
+  --bar: 76px;
   --ground: #e6e8ea;
   --surface: rgb(255 255 255 / 0.76);
   --surface-solid: #ffffff;
@@ -54,10 +58,33 @@
   --from-wind: #0a93b8;
   --from-battery: #5a9216;
   --from-grid: #5b62e8;
+  /* The bins of a waste collection, as they stand in the street (ui/WasteChip.tsx) */
+  --bin-mixed: #565c6a;
+  --bin-packaging: #c98a00;
+  --bin-paper: #2f6fe0;
+  --bin-bio: #8a5a34;
+  --bin-glass: #1f8f5f;
+  --bin-other: #7a56c8;
+  /* The hours without the sun on the slider of the house log (ui/LogBar.tsx) */
+  --after-dark: rgb(17 20 28 / 0.13);
   --glass-border: rgb(255 255 255 / 0.7);
   --glass-blur: 22px;
   --shadow: 0 1px 1px rgb(17 20 28 / 0.05), 0 10px 34px rgb(17 20 28 / 0.12);
   --knob: #ffffff;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --bar: 84px;
+  }
+}
+:root[data-log] {
+  --bar: 134px;
+}
+@media (min-width: 640px) {
+  :root[data-log] {
+    --bar: 142px;
+  }
 }
 
 [data-night='true'],
@@ -97,6 +124,13 @@ body[data-night='1'] {
   --from-wind: #1597b5;
   --from-battery: #5f9a1f;
   --from-grid: #6f74ef;
+  --bin-mixed: #aab0bd;
+  --bin-packaging: #ffc93d;
+  --bin-paper: #6fa2ff;
+  --bin-bio: #c89366;
+  --bin-glass: #4fcf98;
+  --bin-other: #b79bf5;
+  --after-dark: rgb(0 0 0 / 0.45);
   --glass-border: rgb(255 255 255 / 0.09);
   --shadow: 0 1px 1px rgb(0 0 0 / 0.35), 0 12px 36px rgb(0 0 0 / 0.42);
   --knob: #f4f5f7;
@@ -480,6 +514,51 @@ body[data-glass='0'] .pop-in {
 .ring-shake {
   animation: ring-shake 1.2s ease-in-out infinite;
   transform-origin: 50% 10%;
+}
+
+/* While fireworks go up over the home the interface fades out (ui/yearEnd.ts); a touch brings it back */
+main > :not([data-scene]):not(#year-end) {
+  transition: opacity 500ms;
+}
+main[data-cinema] > :not([data-scene]):not(#year-end) {
+  opacity: 0;
+  pointer-events: none;
+}
+main[data-cinema] > :not([data-scene]):not(#year-end) * {
+  pointer-events: none !important;
+}
+
+/* The turn of the year (ui/NewYear.tsx): every second a number that comes closer and fades, then the greeting */
+@keyframes year-count {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  72% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+}
+.year-count {
+  animation: year-count 1s ease-out both;
+  text-shadow: 0 6px 40px rgb(0 0 0 / 0.55);
+}
+@keyframes year-greeting {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+}
+.year-greeting {
+  animation: year-greeting 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  text-shadow: 0 4px 34px rgb(0 0 0 / 0.6);
 }
 
 /*

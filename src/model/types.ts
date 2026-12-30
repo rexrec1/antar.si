@@ -532,6 +532,9 @@ export interface HouseLook {
   accent?: 'none' | 'wood' | 'stone' | 'panel'
   /** Solar panels on the roof: on the side that looks at the sun or on every side; missing: model/houseLook.ts > solarOf */
   solar?: 'none' | 'sun' | 'all'
+  /** Strings of lights: missing or 'auto' in the festive season (model/festive.ts), always, never; and the color of their bulbs (missing: warm) */
+  festive?: 'auto' | 'on' | 'off'
+  festiveColor?: 'warm' | 'cold' | 'color'
 }
 
 /** Gender of a household member: picks their look (hair, clothes) in scene/humanLook.ts > residentLooks, together with their age */

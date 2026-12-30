@@ -1,4 +1,4 @@
-import { CloudSun, Code, Download, EllipsisVertical, Eye, House, LayoutDashboard, Maximize, Minimize, Moon, Pencil, PersonStanding, Search, Settings, Sun, SunMoon, Tag, Users, Wifi } from 'lucide-react'
+import { CloudSun, Code, Download, EllipsisVertical, Eye, History, House, LayoutDashboard, Maximize, Minimize, Moon, Pencil, PersonStanding, Search, Settings, Sun, SunMoon, Tag, Thermometer, Users, Wifi } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useHa } from '@/ha/store'
 import { useLayout, type Theme } from '@/model/layoutStore'
@@ -12,11 +12,13 @@ import { WeatherPicker } from './WeatherTile'
 import { skyLabel, useWeather } from '@/ha/weather'
 import { t } from '@/i18n'
 import { LanguageButton } from './LanguageMenu'
+import { toggleLog, useLog } from './logState'
 import { REPO_URL, SITE } from '@/site'
 import { openSiteIntro } from './siteIntroState'
 import { enterEdit } from './editMode'
 import { usePeoplePanel } from './peoplePanelState'
 import { useSettings } from './settingsState'
+import { toggleHeat, useHeatKind } from './useHeat'
 import { useFloorPlanActive } from '@/model/floorPlanActive'
 
 const THEMES: { id: Theme; label: string; Icon: typeof Sun }[] = [
@@ -123,6 +125,9 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
   const row = 'flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-[13px] text-ink hover:bg-surface-2'
   const fullscreen = useFullscreen()
   const labels = useView((s) => s.labels)
+  const heat = useHeatKind()
+  const log = useLog((s) => s.open)
+  const view = useLayout((s) => s.mode === 'view')
   // The People panel and the room names live in the tool column, which narrow screens do not have: here the panel opens as a sheet (ui/MapControls.tsx)
   const floorPlan = useFloorPlanActive((s) => s.workspace !== null)
   return (
@@ -194,6 +199,38 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
             >
               <Users size={16} className="text-brand" />
               {t('People and pets')}
+            </button>
+          )}
+          {view && (
+            <button
+              type="button"
+              id="heat-toggle-mobile"
+              className={`${row} wide:hidden`}
+              aria-pressed={heat !== null}
+              onClick={() => {
+                setOpen(false)
+                // The walk has no map: back to the home first
+                if (useView.getState().fps) useView.getState().setFps(false)
+                toggleHeat()
+              }}
+            >
+              <Thermometer size={16} className={heat ? 'text-brand' : 'text-ink-3'} />
+              {heat ? t('Hide the heat map') : t('Heat map')}
+            </button>
+          )}
+          {view && (
+            <button
+              type="button"
+              id="log-toggle-mobile"
+              className={`${row} wide:hidden`}
+              aria-pressed={log}
+              onClick={() => {
+                setOpen(false)
+                toggleLog()
+              }}
+            >
+              <History size={16} className={log ? 'text-brand' : 'text-ink-3'} />
+              {log ? t('Close the house log') : t('House log')}
             </button>
           )}
           <button type="button" id="labels-toggle-mobile" className={`${row} wide:hidden`} aria-pressed={labels} onClick={() => useView.getState().setLabels(!labels)}>

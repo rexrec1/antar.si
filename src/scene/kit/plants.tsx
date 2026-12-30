@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { regularTreeScale, treeScale } from '@/model/catalog'
 import { WALL_H } from '@/model/geometry'
 import { Glow, useAmbient } from './effects'
+import { TreeLights } from './festive'
 import { Leaves, limbs, plant, type Pen, type Puff } from './foliage'
 import { C } from './palette'
 import { Ball, Box, Cyl, lathe, mat, rng, Shape, shape, tube } from './primitives'
@@ -171,13 +172,20 @@ export const TREE_KINDS = Object.keys(TREES)
  */
 export function Tree({ v }: P) {
   const t = TREES[v.opts.variant ?? ''] ?? TREES.oak
+  const k = regularTreeScale(v.opts.len)
+  // Festive lights: on the conifers of the garden (not on their pictures in the build bar)
+  const lights = v.at && LIT_TREES[v.opts.variant ?? '']
   return (
-    <group scale={regularTreeScale(v.opts.len)}>
-      <Shape g={t.trunk()} material={bark(t.color)} />
-      <Leaves g={t.leaves()} />
+    <group>
+      <group scale={k}>
+        <Shape g={t.trunk()} material={bark(t.color)} />
+        <Leaves g={t.leaves()} />
+      </group>
+      {lights && <TreeLights g={t.leaves()} k={k} {...lights} />}
     </group>
   )
 }
+const LIT_TREES: Record<string, { rows: number; around: number }> = { pine: { rows: 14, around: 16 }, cypress: { rows: 15, around: 9 } }
 
 /** Cast iron grate around a street tree: a frame, bars that leave the trunk free, soil under it */
 function TreeGrate() {

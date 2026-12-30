@@ -158,7 +158,7 @@ function planOf(id: RoutineId, levels: Level[], entities: Entities, registry: Ha
 const NO_LEVELS: Level[] = []
 export function useRoutinePlan(id: RoutineId): Plan {
   const levels = useLayout((s) => s.layout?.levels) ?? NO_LEVELS
-  const entities = useHa((s) => s.entities)
+  const entities = useHa((s) => s.live)
   const registry = useHa((s) => s.registry)
   const choice = useRoutine((s) => s.choice[id])
   return useMemo(() => planOf(id, levels, entities, registry, choice), [id, levels, entities, registry, choice])
@@ -186,7 +186,7 @@ const MOVES: TaskId[] = ['windows', 'garage', 'blinds']
 const SHUT: TaskId[] = ['windows', 'garage', 'locks']
 
 function send(due: Step[], run: Run) {
-  const { entities } = useHa.getState()
+  const { live: entities } = useHa.getState()
   const ids = (...tasks: TaskId[]) => due.filter((s) => tasks.includes(s.task)).map((s) => s.id)
   const each = (task: TaskId, fn: (e: HassEntity) => unknown) => ids(task).forEach((id) => entities[id] && void fn(entities[id]))
   const lamps = ids('lights', 'apart')
@@ -228,7 +228,7 @@ let timer: ReturnType<typeof setInterval> | undefined
 function look() {
   const { run, open } = useRoutine.getState()
   if (!run || run.over) return clearInterval(timer)
-  const { entities } = useHa.getState()
+  const { live: entities } = useHa.getState()
   const now = Date.now()
   let exit = run.exit
   // A contact that does not answer for a moment says nothing: the door may stand open
@@ -258,7 +258,7 @@ export const namesOf = (ids: string[], entities: Entities) => ids.map((id) => (e
 /** Starts the routine with the tasks that are on */
 export function startRoutine(id: RoutineId, code?: string) {
   const { layout } = useLayout.getState()
-  const { entities, registry } = useHa.getState()
+  const { live: entities, registry } = useHa.getState()
   if (!layout) return
   const levels = layout.levels
   const plan = planOf(id, levels, entities, registry, useRoutine.getState().choice[id])
@@ -284,7 +284,7 @@ export function goOn() {
 /** Closes the window. What still waits for a door does not happen then: whoever stays at home must not be locked in with the alarm set. */
 export function closeRoutine() {
   const { run } = useRoutine.getState()
-  const { entities } = useHa.getState()
+  const { live: entities } = useHa.getState()
   if (run && !run.over && (run.exit || waitsForDoor(run, entities))) {
     clearInterval(timer)
     useRoutine.setState({ run: null, slept: 0 })

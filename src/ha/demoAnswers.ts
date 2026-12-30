@@ -1,5 +1,6 @@
-import { t } from '@/i18n'
+import { t, tc } from '@/i18n'
 import { deviceClass, domainOf, friendlyName, num } from './derive'
+import { demoStates, demoWatts } from './demoDay'
 import { demoFolder, demoLibrary, demoPhoto } from './demoMedia'
 import type { Entities, HaMessage, HassEntity } from './types'
 
@@ -61,6 +62,8 @@ function valueAt(e: HassEntity, now: number, time: number, end: number): number 
   if (dc === 'battery') return Math.min(100, now + back * 1.4)
   if (/^total/.test(String(e.attributes.state_class ?? '')) || dc === 'energy') return now - back * (3 + (seed % 90) / 10)
   if (dc === 'power') {
+    const work = demoWatts(e.entity_id, time)
+    if (work != null) return end - time < 25 * 60_000 ? now : work
     const name = `${friendlyName(e)} ${e.entity_id}`.toLowerCase()
     if (/solar|pv/.test(name)) return Math.max(0, Math.sin(((hourOf(time) - 6.5) / 11) * Math.PI)) * 3400 * (0.75 + 0.25 * drift(seed, time, 0.7))
     const busy = drift(seed, time, 1.6)
@@ -72,27 +75,9 @@ function valueAt(e: HassEntity, now: number, time: number, end: number): number 
   return Math.min(c.max ?? Infinity, Math.max(c.min ?? -Infinity, v))
 }
 
-/** The other state of a device, and how long (minutes) each lasts */
-function otherState(e: HassEntity): { off: string; on: string; offFor: number; onFor: number } {
-  const d = domainOf(e.entity_id)
-  const dc = deviceClass(e)
-  if (d === 'lock') return { off: 'locked', on: 'unlocked', offFor: 300, onFor: 12 }
-  if (d === 'cover' || d === 'valve') return { off: 'closed', on: 'open', offFor: 500, onFor: 420 }
-  if (d === 'media_player') return { off: e.state === 'playing' ? 'off' : e.state, on: 'playing', offFor: 360, onFor: 110 }
-  if (d === 'climate') return { off: 'off', on: e.state === 'off' ? 'heat' : e.state, offFor: 260, onFor: 380 }
-  if (d === 'vacuum') return { off: 'docked', on: 'cleaning', offFor: 1300, onFor: 55 }
-  if (d === 'person' || d === 'device_tracker') return { off: 'home', on: 'not_home', offFor: 800, onFor: 420 }
-  if (d === 'alarm_control_panel') return { off: 'disarmed', on: 'armed_night', offFor: 960, onFor: 460 }
-  if (['motion', 'occupancy', 'presence'].includes(dc)) return { off: 'off', on: 'on', offFor: 70, onFor: 6 }
-  if (['door', 'garage_door', 'opening'].includes(dc)) return { off: 'off', on: 'on', offFor: 190, onFor: 5 }
-  if (dc === 'window') return { off: 'off', on: 'on', offFor: 560, onFor: 45 }
-  if (['smoke', 'gas', 'carbon_monoxide', 'moisture', 'problem', 'tamper', 'safety'].includes(dc)) return { off: 'off', on: 'on', offFor: 1e7, onFor: 1 }
-  return { off: 'off', on: 'on', offFor: 420, onFor: 130 }
-}
+type Row = { s: string; lu: number; a?: Record<string, unknown> }
 
-type Row = { s: string; lu: number }
-
-function historyOf(e: HassEntity, start: number, end: number): Row[] {
+function historyOf(e: HassEntity, entities: Entities, start: number, end: number): Row[] {
   const now = domainOf(e.entity_id) === 'sensor' || domainOf(e.entity_id) === 'number' || domainOf(e.entity_id) === 'input_number' ? num(e.state) : null
   if (now != null) {
     const digits = Math.abs(now) < 10 ? 100 : 10
@@ -102,19 +87,8 @@ function historyOf(e: HassEntity, start: number, end: number): Row[] {
       return { s: String(Math.round(valueAt(e, now, time, end) * digits) / digits), lu: time / 1000 }
     })
   }
-  // States: the present one since it changed, before that the two take turns
-  const { off, on, offFor, onFor } = otherState(e)
-  const random = randomOf(seedOf(e.entity_id))
-  const rows: Row[] = []
-  let time = Math.min(end - 60_000, e.last_changed ? Date.parse(e.last_changed) : end - 40 * 60_000)
-  let s = e.state
-  while (time > start && rows.length < 400) {
-    rows.push({ s, lu: time / 1000 })
-    s = s === on ? off : on
-    time -= (s === on ? onFor : offFor) * (0.4 + 1.2 * random()) * 60_000
-  }
-  rows.push({ s, lu: start / 1000 })
-  return rows.reverse()
+  // States: what the family of the sample home did
+  return demoStates(e, entities, start, end).map(({ t: time, s, a }) => ({ s, lu: time / 1000, ...(a ? { a } : {}) }))
 }
 
 /** Meters of the sample home's energy dashboard: kWh in a day, and how they spread over its hours */
@@ -204,17 +178,31 @@ const CALL = Math.min(23, Math.max(18, new Date().getHours() + 2))
 /** Events of the next days */
 function eventsOf(start: number) {
   const at = (day: number, hour: number, minute = 0) => new Date(new Date(start).setHours(hour, minute, 0, 0) + day * DAY).toISOString()
-  const date = (day: number) => {
-    const d = new Date(start + day * DAY)
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  }
   return [
     { start: at(0, CALL), end: at(0, CALL, 30), summary: t('Call with grandma') },
     { start: at(1, 9, 30), end: at(1, 10, 15), summary: t('Dentist') },
     { start: at(1, 17, 0), end: at(1, 18, 30), summary: t('Football practice') },
-    { start: date(2), end: date(3), summary: t('Paper collection') },
     { start: at(3, 19, 0), end: at(3, 22, 0), summary: t('Dinner with friends') },
   ]
+}
+
+/** Days of the two weeks the bins of the sample home are emptied on, always the same ones */
+const DEMO_WASTE: [number, string][] = [
+  [2, tc('waste', 'Packaging')],
+  [2, tc('waste', 'Paper')],
+  [5, tc('waste', 'Organic waste')],
+  [9, tc('waste', 'Mixed waste')],
+  [12, tc('waste', 'Organic waste')],
+  [12, tc('waste', 'Glass')],
+]
+function collectionsOf(start: number) {
+  const d0 = new Date(start)
+  const day = (k: number) => new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + k)
+  const text = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return Array.from({ length: 45 }, (_, k) => k).flatMap((k) => {
+    const at = Math.round(Date.UTC(day(k).getFullYear(), day(k).getMonth(), day(k).getDate()) / DAY) % 14
+    return DEMO_WASTE.filter(([n]) => n === at).map(([, summary]) => ({ start: text(day(k)), end: text(day(k + 1)), summary }))
+  })
 }
 
 /** The energy dashboard of the sample home */
@@ -230,13 +218,13 @@ export function demoAnswer(msg: HaMessage, entities: Entities, todos: (id: strin
   const start = Date.parse(String(msg.start_time ?? ''))
   const end = msg.end_time ? Date.parse(String(msg.end_time)) : Date.now()
   const known = ids.filter((id) => entities[id])
-  if (msg.type === 'history/history_during_period') return Object.fromEntries(known.map((id) => [id, historyOf(entities[id], start, end)]))
+  if (msg.type === 'history/history_during_period') return Object.fromEntries(known.map((id) => [id, historyOf(entities[id], entities, start, end)]))
   if (msg.type === 'recorder/statistics_during_period') return Object.fromEntries(known.map((id) => [id, statisticsOf(entities[id], start, end, String(msg.period))]))
   if (msg.type === 'energy/get_prefs') return { energy_sources: entities['sensor.us_solar_energy'] ? DEMO_METERS : [] }
   if (msg.type === 'todo/item/list') return { items: todos(String(msg.entity_id)) }
   if (msg.type === 'call_service' && msg.domain === 'calendar') {
     const id = (msg.target as { entity_id?: string } | undefined)?.entity_id
-    return { response: id ? { [id]: { events: eventsOf(Date.now()) } } : {} }
+    return { response: id ? { [id]: { events: id.endsWith('_waste') ? collectionsOf(Date.now()) : eventsOf(Date.now()) } } : {} }
   }
   if (msg.type === 'media_player/browse_media') return demoLibrary(msg.media_content_id as string | undefined)
   if (msg.type === 'media_source/browse_media') return demoFolder(String(msg.media_content_id ?? ''))

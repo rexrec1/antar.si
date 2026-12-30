@@ -121,7 +121,7 @@ export const bodyMaterial = patched(new THREE.MeshStandardMaterial({ vertexColor
     ),
 )
 // Snow stays on what stands still (roomLights.ts > FRAG_WEATHER)
-bodyMaterial.defines = { ...bodyMaterial.defines, HS_DRY: '' }
+bodyMaterial.defines = { ...bodyMaterial.defines, HS_DRY: '', HS_ALIVE: '' }
 const withRest = bodyMaterial.onBeforeCompile
 bodyMaterial.onBeforeCompile = (shader, renderer) => {
   withRest.call(bodyMaterial, shader, renderer)
@@ -133,7 +133,7 @@ bodyMaterial.onBeforeCompile = (shader, renderer) => {
 
 /** Things in the hands: plain vertex colors */
 export const propMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0 })
-propMaterial.defines = { ...propMaterial.defines, HS_DRY: '' }
+propMaterial.defines = { ...propMaterial.defines, HS_DRY: '', HS_ALIVE: '' }
 
 /* ---------- bones ---------- */
 

@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { createElement, memo, useEffect } from 'react'
 import { formatArea, formatSize, useUnits } from '@/model/units'
 import { isActive } from '@/ha/derive'
 import { useHa } from '@/ha/store'
@@ -10,10 +10,15 @@ import { itemName, itemStateLabel, quickReadings } from './Bindings'
 import { hasQuick } from './quickState'
 import type { Item, Room } from '@/model/types'
 import { isStreetSurface, roomArea } from '@/model/geometry'
+import { kick } from '@/scene/frame'
 import { registerLabel } from '@/scene/labels'
 import { useView } from '@/scene/camera'
 import { t, tn } from '@/i18n'
+import { LOG_TINT, logFact, logIcon, logTitle } from './logText'
+import { onTint } from './tints'
+import { heatText, useHeatKind, useHeatRooms } from './useHeat'
 import { fmt, useRoomStats } from './useHome'
+import { logTag, useHappening } from './useLogView'
 
 /**
  * Cycles the opening direction: left-in -> right-in -> right-out -> left-out -> back to the start. A sliding glass door
@@ -29,10 +34,11 @@ function nextOpening(item: Item): Pick<Item, 'hinge' | 'swing'> {
   return hinge === 'right' ? { hinge: 'left', swing: 'out' } : { hinge: 'left', swing: 'in' }
 }
 
-/** Container whose position LabelProjector writes every frame */
-function Anchor({ id, children }: { id: string; children: React.ReactNode }) {
+/** Container whose position LabelProjector writes every frame; first: where two tags touch the others make way for it */
+function Anchor({ id, first, children }: { id: string; first?: boolean; children: React.ReactNode }) {
   return (
     <div
+      data-first={first || undefined}
       ref={(el) => {
         registerLabel(id, el)
         return () => registerLabel(id, null)
@@ -44,6 +50,19 @@ function Anchor({ id, children }: { id: string; children: React.ReactNode }) {
     </div>
   )
 }
+
+/** On the heat map: the color and the value of a room, to be read from across the room. On a phone only the values have room */
+const HeatTag = memo(function HeatTag({ room, value, color }: { room: Room; value: string | null; color: string }) {
+  return (
+    <Anchor id={`room-${room.id}`} first={value !== null}>
+      <div data-room-tag={room.id} data-heat-tag className={`${value ? 'flex' : 'hidden sm:flex'} items-center gap-2 whitespace-nowrap rounded-full border border-[var(--glass-border)] bg-[var(--surface)] py-1.5 pl-2 pr-3.5 shadow-sm backdrop-blur`}>
+        <span className="size-4 rounded-full border border-ink/20" style={{ background: color }} />
+        <span className="hidden text-[12px] font-semibold text-ink-2 sm:inline">{room.name}</span>
+        {value && <span className="text-[17px] font-semibold leading-5 tabular-nums text-ink">{value}</span>}
+      </div>
+    </Anchor>
+  )
+})
 
 const RoomTag = memo(function RoomTag({ room, temp, humidity, lightsOn, edit }: { room: Room; temp?: number | null; humidity?: number | null; lightsOn?: number; edit: boolean }) {
   const units = useUnits()
@@ -154,6 +173,29 @@ function GhostTag() {
   )
 }
 
+/** The house log at a moment of the past: what is just happening, at the place where it happens */
+function LogTag() {
+  const x = useHappening()
+  const here = useLayout((s) => !x?.level || x.level.id === s.levelId)
+  useEffect(() => {
+    logTag.entry = x
+    kick()
+  }, [x])
+  if (!x || !here) return null
+  const tint = x.danger ? 'var(--miss)' : LOG_TINT[x.kind]
+  return (
+    <Anchor id="log-event">
+      <div key={x.key} data-log-tag={x.what} className="flex max-w-[min(300px,80vw)] items-center gap-2 whitespace-nowrap rounded-full bg-ink py-1.5 pl-1.5 pr-3.5 text-surface shadow-lg [animation:pop-in_220ms_cubic-bezier(0.2,0.8,0.2,1)_both]">
+        <span className="grid size-7 shrink-0 place-items-center rounded-full" style={{ background: tint, color: onTint(tint) }}>
+          {createElement(logIcon(x), { size: 15 })}
+        </span>
+        <span className="truncate text-[13px] font-semibold">{logTitle(x)}</span>
+        <span className="shrink-0 text-[13px] opacity-75">{logFact(x)}</span>
+      </div>
+    </Anchor>
+  )
+}
+
 /** Label layer above the 3D scene and below the UI */
 export default function PinLayer() {
   const stats = useRoomStats()
@@ -163,17 +205,22 @@ export default function PinLayer() {
   const placing = usePlacement((s) => Boolean(s.target))
   // Room names can be turned off for view mode (MapControls > #labels-toggle): from afar they crowd the home
   const labels = useView((s) => s.labels)
+  const heat = useHeatKind()
+  const { rooms, fahrenheit } = useHeatRooms(heat)
   return (
     <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
       <div className={`transition-opacity duration-200 ${placing ? 'opacity-25' : ''}`}>
         {/* Street surfaces (road, sidewalk, crosswalk, parking) show no name in view mode; in edit mode they show with their size */}
-        {(level?.rooms ?? [])
-          .filter((r) => edit || (labels && !isStreetSurface(r)))
-          .map((r) => (
-            <RoomTag key={r.id} room={r} temp={stats[r.id]?.temp} humidity={stats[r.id]?.humidity} lightsOn={stats[r.id]?.lightsOn} edit={edit} />
-          ))}
+        {heat
+          ? rooms.map(({ room, value, color }) => <HeatTag key={room.id} room={room} value={value == null ? null : heatText(heat, value, fahrenheit)} color={color} />)
+          : (level?.rooms ?? [])
+              .filter((r) => edit || (labels && !isStreetSurface(r)))
+              .map((r) => (
+                <RoomTag key={r.id} room={r} temp={stats[r.id]?.temp} humidity={stats[r.id]?.humidity} lightsOn={stats[r.id]?.lightsOn} edit={edit} />
+              ))}
       </div>
       {!placing && <SelectedTag />}
+      <LogTag />
       <GhostTag />
     </div>
   )

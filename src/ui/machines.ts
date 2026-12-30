@@ -63,7 +63,7 @@ const entitiesOf = (item: Item, entities: Entities) => bindingsOf(item).flatMap(
 
 /** A look at every machine. tell: what has just finished is said out loud */
 function look(tell: boolean) {
-  const { entities } = useHa.getState()
+  const { live: entities } = useHa.getState()
   const now = clock()
   const watched = now - lookedAt < BREAK
   let news = false
@@ -134,7 +134,7 @@ async function lookBack(item: Item, power: HassEntity) {
 export function startMachines() {
   let seen: unknown = null
   const check = () => {
-    const { source, entities } = useHa.getState()
+    const { source, live: entities } = useHa.getState()
     if (!source || !Object.keys(entities).length || !useLayout.getState().layout) return
     // The first look at a connection says nothing out loud: it finds what was there before
     const first = seen !== source
@@ -151,8 +151,8 @@ export function startMachines() {
     }
   }
   const offHa = useHa.subscribe((s, p) => {
-    if (s.entities === p.entities) return
-    if (seen !== s.source || machines().some((it) => bindingsOf(it).some((id) => s.entities[id] !== p.entities[id]))) check()
+    if (s.live === p.live) return
+    if (seen !== s.source || machines().some((it) => bindingsOf(it).some((id) => s.live[id] !== p.live[id]))) check()
   })
   const offPlan = useLayout.subscribe((s, p) => {
     if (s.layout?.levels !== p.layout?.levels) check()

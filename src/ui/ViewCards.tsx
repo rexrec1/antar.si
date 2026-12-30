@@ -1,4 +1,4 @@
-import { Bot, ChartSpline, Check, ChevronDown, ChevronUp, Droplets, Fish, Group, Link, Pencil, PersonStanding, SlidersHorizontal, Sparkles, Star, Thermometer, TriangleAlert, Wind, type LucideIcon } from 'lucide-react'
+import { Bot, ChartSpline, Check, ChevronDown, ChevronUp, Droplets, Fish, Group, History, Link, Pencil, PersonStanding, SlidersHorizontal, Sparkles, Star, Thermometer, TriangleAlert, Wind, type LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { switchLights, toggle, vacuumCommand } from '@/ha/actions'
@@ -39,6 +39,7 @@ import { AnnounceButton } from './AnnounceDialog'
 import { useSpeakers } from './announceState'
 import { RoutineButtons } from './RoutineDialog'
 import { rich } from './rich'
+import { openLog } from './logState'
 import { nameIn } from './shortName'
 import { tintIn } from './tints'
 import { dayText, useClock } from './useClock'
@@ -475,6 +476,18 @@ export function Overview() {
           </p>
           <p className="mt-1.5 truncate text-[13px] text-ink-2 first-letter:uppercase">{dayText(now)}</p>
         </div>
+        {ids.length > 0 && (
+          <button
+            type="button"
+            id="overview-log"
+            onClick={openLog}
+            className="grid size-11 shrink-0 touch-manipulation place-items-center self-start rounded-full bg-surface-2 text-ink-2 hover:text-ink"
+            title={t('House log')}
+            aria-label={t('House log')}
+          >
+            <History size={18} />
+          </button>
+        )}
         <button
           type="button"
           id="overview-toggle"

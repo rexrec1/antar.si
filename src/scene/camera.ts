@@ -2,7 +2,8 @@ import type CameraControlsImpl from 'camera-controls'
 import type { Camera } from 'three'
 import { create } from 'zustand'
 import { isApartment } from '@/model/apartment'
-import { bounds, homeBounds } from '@/model/geometry'
+import { bounds, homeBounds, isOutdoor, WALL_H } from '@/model/geometry'
+import type { HeatKind } from '@/model/heat'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import type { Layout, RoofStyle, Room } from '@/model/types'
 import { isWide, panelSpace, sheetSpace } from '@/ui/panelState'
@@ -25,13 +26,25 @@ const TOOLS_PX = 66
 const EDIT_TOOLS_PX = 114
 /** Vertical shift between the chips at the top and the room bar at the bottom (px): the drawn home rises above its floor's center */
 const BIAS_PX = 22
+/** The whole home keeps this far from the edges of the screen, the bar at the top and the room bar at the bottom (px) */
+const EDGE_PX = 12
+/** How far the roof reaches over the walls (m, scene/roof.ts) */
+const EAVE = 0.5
+const TOP_BAR_PX = 70
+const ROOM_BAR_PX = 80
 /** In edit mode the bottom build bar is this much taller than the room bar (px) */
 const BUILD_BAR_EXTRA_PX = 120
+/** The key of the heat map (ui/HeatMap.tsx): above the room bar, on narrow screens below the chips */
+const HEAT_PX = 138
+/** The slider of the house log (ui/LogBar.tsx) is this much taller than the room bar */
+const LOG_PX = 58
+const logOpen = () => document.documentElement.hasAttribute('data-log')
 /** Editing on a phone: shift to the middle of the gap between the top bar (~64) and the build bar (~190), and the total vertical margin */
 const NARROW_EDIT_UP_PX = 64
 const NARROW_EDIT_USED_PX = 260
 
-export type FocusTarget = { kind: 'house' } | { kind: 'room'; id: string }
+/** house with sky: from low in front of it, with the sky above (fireworks, ui/yearEnd.ts) */
+export type FocusTarget = { kind: 'house'; sky?: true } | { kind: 'room'; id: string }
 /** What a left drag does: rotates (default) or pans (hand button, remembered). */
 export type LeftDrag = 'pan' | 'rotate'
 
@@ -149,6 +162,8 @@ interface ViewState {
   roofStyle: Record<string, RoofStyle>
   /** Whether first person (FPS) walk mode is on (scene/FpsControls.tsx) */
   fps: boolean
+  /** The heat map: every room in the color of what is measured in it (model/heat.ts, scene/HeatLayer.tsx, ui/HeatMap.tsx); null: off */
+  heat: HeatKind | null
   /** Whether the dashboard (control panel) is open (ui/Dashboard.tsx) */
   dashboard: boolean
   /** Latest framing request for CameraRig to carry out; nonce increases with every request */
@@ -172,6 +187,7 @@ interface ViewState {
   setRoof: (mode: RoofMode) => void
   setExterior: (on: boolean) => void
   setFps: (on: boolean) => void
+  setHeat: (kind: HeatKind | null) => void
   setDashboard: (on: boolean) => void
   request: (focus: FocusTarget) => void
 }
@@ -197,6 +213,7 @@ export const useView = create<ViewState>()((set, get) => ({
   lidGone: true,
   exterior: false,
   fps: false,
+  heat: null,
   dashboard: false,
   focus: { kind: 'house' },
   nonce: 0,
@@ -253,7 +270,8 @@ export const useView = create<ViewState>()((set, get) => ({
     if (exterior === get().exterior) return
     set({ exterior, ...(exterior ? { plan: false, focus: { kind: 'house' }, nonce: get().nonce + 1 } : {}) })
   },
-  setFps: (fps) => set({ fps, ...(fps ? { plan: false, dashboard: false } : { nonce: get().nonce + 1 }) }),
+  setFps: (fps) => set({ fps, ...(fps ? { plan: false, dashboard: false, heat: null } : { nonce: get().nonce + 1 }) }),
+  setHeat: (heat) => set({ heat }),
   setDashboard: (dashboard) => set({ dashboard }),
   request: (focus) => set({ focus, nonce: get().nonce + 1 }),
 }))
@@ -301,26 +319,35 @@ function viewport() {
   // On a narrow screen the card of what is selected stands above the build bar, over the scene (px)
   const card = edit && !wide && useLayout.getState().selection ? sheetSpace() * h : 0
   // Extra vertical space taken by the UI (px): the framing fits into an area that much shorter.
-  const used = !edit ? 0 : wide ? BUILD_BAR_EXTRA_PX : Math.min(NARROW_EDIT_USED_PX + card, 0.72 * h)
-  return { w, h, wide, edit, used, card }
+  const heat = (useView.getState().heat ? HEAT_PX : 0) + (!edit && logOpen() ? LOG_PX : 0)
+  const used = !edit ? heat : wide ? BUILD_BAR_EXTRA_PX : Math.min(NARROW_EDIT_USED_PX + card, 0.72 * h)
+  return { w, h, wide, edit, used, card, heat }
 }
 
 /** The interface is off the screen (the clock over the living home, ui/Saver.tsx): the home has all of it */
 let bare = false
 
 const tanHalf = Math.tan((FOV * Math.PI) / 360)
+/** Angle of the view with the sky over the ground (rad) */
+const SKY = 0.17
 const worldPerPx = (d: number, h: number) => (2 * d * tanHalf) / h
 
-function panelOffset(d: number): [number, number, number] {
-  if (bare) return [0, 0, 0]
-  const { h, wide, edit, used, card } = viewport()
-  const wpp = worldPerPx(d, h)
-  // +y moves the scene up. On a wide screen by half the build bar's extra height;
-  // on a phone above the bottom card in view mode, between the top bar and the build bar (or the card over it) in edit mode.
+/** How far the point the camera looks at stands left of and above the middle of the screen (px) */
+function shift(): [number, number] {
+  if (bare) return [0, 0]
+  const { h, wide, edit, used, card, heat } = viewport()
+  // On a wide screen up by half the build bar's extra height; on a phone above the bottom card in view mode, between the top
+  // bar and the build bar (or the card over it) in edit mode.
   // It is centered between what stands on the left (the edit toolbar) and on the right (the tool column and the panel, ui/panelState.ts)
-  if (wide) return [((panelSpace() + TOOLS_PX - (edit ? EDIT_TOOLS_PX : 0)) / 2) * wpp, (-BIAS_PX + used / 2) * wpp, 0]
+  if (wide) return [(panelSpace() + TOOLS_PX - (edit ? EDIT_TOOLS_PX : 0)) / 2, -BIAS_PX + used / 2]
   // On a narrow screen the scene moves up while the bottom card is open (proportional to the card height), centered when closed
-  return [0, (edit ? NARROW_EDIT_UP_PX + card / 2 : Math.min(0.5, sheetSpace()) * 0.4 * h) * wpp, 0]
+  return [0, edit ? NARROW_EDIT_UP_PX + card / 2 : Math.min(0.5, sheetSpace()) * 0.4 * h - heat / 2]
+}
+
+function panelOffset(d: number): [number, number, number] {
+  const [left, up] = shift()
+  const wpp = worldPerPx(d, window.innerHeight)
+  return [left * wpp, up * wpp, 0]
 }
 
 /** Whether the whole home is looked at from above, room by room: in edit mode (unless its exterior is being chosen) and in the plan view */
@@ -328,12 +355,12 @@ const drawing = () => useView.getState().plan || (useLayout.getState().mode === 
 
 /**
  * The closed house (scene/Roofs.tsx) shows all its floors: how much taller than one floor it is, and how far its middle is
- * above the open floor (m). Nothing while the roof is hidden and while drawing: there only open floors show.
+ * above the open floor (m). Nothing while the roof is hidden, while drawing, on the heat map and in the house log: there only open floors show.
  */
 function tallness(rooms: Room[], layout: Layout | null) {
   const v = useView.getState()
   const open = (layout?.levels.find((l) => l.rooms === rooms) ?? activeLevel(useLayout.getState()))?.elevation ?? 0
-  if (!layout || (v.roof === 'off' && !v.exterior) || drawing() || open < 0 || isApartment(layout)) return { more: 0, mid: 0 }
+  if (!layout || (v.roof === 'off' && !v.exterior) || drawing() || v.heat || logOpen() || open < 0 || isApartment(layout)) return { more: 0, mid: 0 }
   const top = Math.max(0, ...layout.levels.filter((l) => l.rooms.length).map((l) => l.elevation ?? 0))
   // With the lower floors switched off the open one stands on the ground
   const base = v.lowerFloors ? 0 : open
@@ -355,6 +382,39 @@ function fit(b: ReturnType<typeof bounds>, plan: boolean, more = 0) {
   const span = (bw * 0.78 + bd * 0.63) * 1.08
   const vspan = (bw * 0.45 + bd * 0.62) * 0.75 + 2.4 + more * 0.75
   return Math.max(span / (2 * tanHalf * (free / h)), (vspan / (2 * tanHalf * vfree)) * 1.25, 7)
+}
+
+/**
+ * How far away the camera has to be for a house (its floor plan and heights, m, from the point looked at) to stand in the
+ * free part of the screen with all its corners. `fit` goes by the size alone: a narrow, deep house comes so close to the
+ * camera with its front corner that the corner was cut off.
+ */
+function clear(b: ReturnType<typeof bounds>, low: number, high: number) {
+  const { w, h, wide, edit, used } = viewport()
+  const [left, up] = shift()
+  const len = Math.hypot(...DIR)
+  const [nx, ny, nz] = DIR.map((v) => v / len)
+  const flat = Math.hypot(nx, nz)
+  const q = h / (2 * tanHalf)
+  const right = wide && !bare ? panelSpace(w) + TOOLS_PX : 0
+  // From the middle of the screen to the edges of its free part (px)
+  const L = w / 2 - EDGE_PX - (wide && edit ? EDIT_TOOLS_PX : 0)
+  const R = w / 2 - EDGE_PX - right
+  const T = h / 2 - (bare ? EDGE_PX : TOP_BAR_PX)
+  const B = h / 2 - (bare ? EDGE_PX : ROOM_BAR_PX + used)
+  let d = 0
+  for (const x of [b.minX, b.maxX])
+    for (const z of [b.minZ, b.maxZ])
+      for (const y of [low, high]) {
+        // The corner as the camera sees it: to the right, up, and how much nearer than the point looked at (m)
+        const toRight = (x * nz - z * nx) / flat
+        const toTop = y * flat - ((x * nx + z * nz) * ny) / flat
+        const near = x * nx + y * ny + z * nz
+        d = Math.max(d, (L * near - q * toRight) / Math.max(40, L - left), (R * near + q * toRight) / Math.max(40, R + left))
+        // On a narrow screen the card at the bottom covers a part of the scene whatever the distance
+        if (wide) d = Math.max(d, (T * near + q * toTop) / Math.max(40, T - up), (B * near - q * toTop) / Math.max(40, B + up))
+      }
+  return d
 }
 
 export const cameraApi = {
@@ -477,9 +537,15 @@ export const cameraApi = {
     const plan = useView.getState().plan
     const { more, mid } = home ? tallness(rooms, layout) : { more: 0, mid: 0 }
     y += mid
-    const d = fit(bb, plan, more)
     const cx = (bb.minX + bb.maxX) / 2
     const cz = (bb.minZ + bb.maxZ) / 2
+    let d = fit(bb, plan, more)
+    const house = home && !plan ? rooms.filter((r) => !isOutdoor(r) || r.type === 'balcony' || r.type === 'terrace') : []
+    if (house.length) {
+      // With its eaves, from the ground to the top of the walls of the highest floor in the picture
+      const e = bounds(house)
+      d = Math.max(d, clear({ minX: e.minX - EAVE - cx, maxX: e.maxX + EAVE - cx, minZ: e.minZ - EAVE - cz, maxZ: e.maxZ + EAVE - cz }, -more / 2, more / 2 + WALL_H))
+    }
     const len = Math.hypot(...DIR)
     const position: [number, number, number] = plan ? [cx, y + d, cz + 0.001] : [cx + (DIR[0] / len) * d, y + (DIR[1] / len) * d, cz + (DIR[2] / len) * d]
     return { target: [cx, y, cz] as [number, number, number], position, focal: panelOffset(d) }
@@ -490,6 +556,31 @@ export const cameraApi = {
     const f = cameraApi.framePose(rooms, pad, y, home)
     controls.setLookAt(...f.position, ...f.target, true)
     controls.setFocalOffset(...f.focal, true)
+  },
+
+  /** The closed house from low in front of it: it stands at the bottom of the picture, the sky above it is free (fireworks) */
+  sky: (rooms: Room[]) => {
+    const layout = useLayout.getState().layout
+    const house = rooms.filter((r) => !isOutdoor(r))
+    if (!controls || !house.length || isApartment(layout) || (activeLevel(useLayout.getState())?.elevation ?? 0) < 0) return cameraApi.frame(rooms, 0.4, 0, true)
+    const b = bounds(house)
+    const { more, mid } = tallness(rooms, layout)
+    const flat = Math.hypot(DIR[0], DIR[2])
+    const [nx, nz] = [DIR[0] / flat, DIR[2] / flat]
+    const [w, d] = [b.maxX - b.minX + 2 * EAVE, b.maxZ - b.minZ + 2 * EAVE]
+    // Half its width and half its depth as the camera sees them
+    const across = (w * Math.abs(nz) + d * Math.abs(nx)) / 2
+    const deep = (w * Math.abs(nx) + d * Math.abs(nz)) / 2
+    const { w: vw, h: vh } = viewport()
+    const aspect = vw / vh
+    const D = Math.max((across / (tanHalf * aspect * (aspect < 1 ? 0.9 : 0.64))) * 1.05 + deep * 0.6, (more + WALL_H + 3) / (2 * tanHalf * 0.34), 16)
+    // Its front corner stands a little above the lower edge
+    const low = 0.76 * tanHalf
+    const H = (low * (D - deep * Math.cos(SKY)) - deep * Math.sin(SKY)) / (Math.cos(SKY) - low * Math.sin(SKY))
+    const [cx, cy, cz] = [(b.minX + b.maxX) / 2, mid - more / 2 + Math.max(1, H), (b.minZ + b.maxZ) / 2]
+    const out = D * Math.cos(SKY)
+    void controls.setLookAt(cx + nx * out, cy + D * Math.sin(SKY), cz + nz * out, cx, cy, cz, true)
+    void controls.setFocalOffset(0, 0, 0, true)
   },
 
   /**

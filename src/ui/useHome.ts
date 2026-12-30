@@ -20,6 +20,8 @@ import type { Item, ItemKind, Level, Room } from '@/model/types'
 export interface RoomStats {
   temp: number | null
   humidity: number | null
+  /** Carbon dioxide (ppm) */
+  co2: number | null
   lightsOn: number
   lights: number
   lightEntities: HassEntity[]
@@ -45,13 +47,19 @@ export function useItemOf(): Map<string, { item: Item; level: Level }> {
   return useMemo(() => new Map((levels ?? []).flatMap((level) => level.items.flatMap((item) => bindingsOf(item).map((id) => [id, { item, level }] as const)))), [levels])
 }
 
+/** Everything that may tell the air of a room */
+const airLists = (entities: Entities) => [
+  ...['temperature', 'humidity', 'carbon_dioxide'].map((what) => ofClass(entities, 'sensor', what)),
+  ofDomain(entities, 'climate'),
+  ofDomain(entities, 'humidifier'),
+]
 /** The entities of each Home Assistant area that may tell the air of a room (model/air.ts > airOf), without what a device says about its own electronics */
 const airByArea = keep(
-  (registry: HaRegistry | null, entities: Entities) => [registry, rolesOf(registry, entities), ofClass(entities, 'sensor', 'temperature'), ofClass(entities, 'sensor', 'humidity'), ofDomain(entities, 'climate'), ofDomain(entities, 'humidifier')],
+  (registry: HaRegistry | null, entities: Entities) => [registry, rolesOf(registry, entities), ...airLists(entities)],
   (registry, entities) => {
     const byArea = new Map<string, HassEntity[]>()
     const roles = rolesOf(registry, entities)
-    for (const list of [ofClass(entities, 'sensor', 'temperature'), ofClass(entities, 'sensor', 'humidity'), ofDomain(entities, 'climate'), ofDomain(entities, 'humidifier')])
+    for (const list of airLists(entities))
       for (const e of list) {
         const area = registry?.entityArea[e.entity_id]
         if (!area || roles.get(e.entity_id)?.as === 'setting') continue
@@ -63,15 +71,16 @@ const airByArea = keep(
   },
 )
 
-/** Temperature and humidity of a room: from the sensors bound to its items (main and extras) and those in its HA area (model/air.ts says which ones tell the room's air) */
+/** Temperature, humidity and carbon dioxide of a room: from the sensors bound to its items (main and extras) and those in its HA area (model/air.ts says which ones tell the room's air) */
 export function roomAir(room: Room, level: Level, entities: Record<string, HassEntity>, areaEnts: HassEntity[]) {
   const bound = itemsOf(level, room.id).flatMap(bindingsOf).map((id) => entities[id]).filter((e): e is HassEntity => Boolean(e))
   const pool = [...new Set([...areaEnts, ...bound])]
   const owners = ownersOf(level.items)
-  return { temp: airOf(pool, 'temperature', owners, isOutdoor(room)), humidity: airOf(pool, 'humidity', owners, isOutdoor(room)) }
+  const air = (what: Parameters<typeof airOf>[1]) => airOf(pool, what, owners, isOutdoor(room))
+  return { temp: air('temperature'), humidity: air('humidity'), co2: air('carbon_dioxide') }
 }
 
-const sameStats = (a: RoomStats, b: RoomStats) => a.temp === b.temp && a.humidity === b.humidity && sameList(a.lightEntities, b.lightEntities)
+const sameStats = (a: RoomStats, b: RoomStats) => a.temp === b.temp && a.humidity === b.humidity && a.co2 === b.co2 && sameList(a.lightEntities, b.lightEntities)
 
 const statsOf = keep(
   (level: Level | null, registry: HaRegistry | null, entities: Entities) => [level, airByArea(registry, entities), boundStates(entities, level)],

@@ -214,7 +214,18 @@ export function peopleMode(alarm: string | undefined, now: number, anyActive: bo
 /* ---------- spots ---------- */
 
 const local = (it: Item, lx: number, lz: number) => ({ x: it.x + lx * Math.cos(it.rot) + lz * Math.sin(it.rot), z: it.z - lx * Math.sin(it.rot) + lz * Math.cos(it.rot) })
-const itemsIn = (level: Level, room: Room) => level.items.filter((i) => roomAt(level.rooms, i.x, i.z)?.id === room.id)
+
+/** The items of each room, sorted once per floor: the plan is made anew whenever a lamp or a motion sensor changes. */
+const sorted = new WeakMap<Level, Map<string, Item[]>>()
+function itemsIn(level: Level, room: Room): Item[] {
+  let rooms = sorted.get(level)
+  if (!rooms) {
+    rooms = new Map(level.rooms.map((r) => [r.id, []]))
+    for (const i of level.items) rooms.get(roomAt(level.rooms, i.x, i.z)?.id ?? '')?.push(i)
+    sorted.set(level, rooms)
+  }
+  return rooms.get(room.id) ?? []
+}
 
 /**
  * Seat sizes (kit/furniture.tsx): local z, top of the seat and backward lean of the back. The hips are 6 cm behind the
@@ -674,6 +685,8 @@ export interface PeopleInput {
   /** State of the alarm (alarm_control_panel) */
   alarm?: string
   now: number
+  /** The clock by which people change places without a reason. While a past day runs by like a film it goes on as always (now is hours ahead in seconds) */
+  pace?: number
   /** Household size (Layout.household, else the setting; default 2) */
   residents: number
   /**
@@ -694,7 +707,7 @@ export interface PeopleInput {
 }
 
 /** Plan of the people: mode, how many, who is where. */
-export function planPeople({ level, entities, registry, alarm, now, residents, beds, places, apartment = false }: PeopleInput): PeoplePlan {
+export function planPeople({ level, entities, registry, alarm, now, pace, residents, beds, places, apartment = false }: PeopleInput): PeoplePlan {
   const roomOf = (id: string | undefined) => level.rooms.find((r) => r.id === id)
   // Someone sits at a computer that is on: strong activity; that room's motion and light are the same person
   const desks = desksInUse(level, entities, registry)
@@ -748,7 +761,7 @@ export function planPeople({ level, entities, registry, alarm, now, residents, b
     // The next spot by the time since the room's activity started (wandering); without activity (a presence sensor alone)
     // they change it as slowly as idle people do
     const since = sinceOf.get(id)
-    const turn = since == null && i != null ? Math.floor((now + i * 73_000) / ROAM_MS) : Math.max(0, Math.floor((now - (since ?? now)) / WANDER_MS))
+    const turn = since == null && i != null ? Math.floor(((pace ?? now) + i * 73_000) / ROAM_MS) : pace != null ? Math.floor(pace / WANDER_MS) : Math.max(0, Math.floor((now - (since ?? now)) / WANDER_MS))
     take(activeSpot(level, room, used, anchorOf.get(id), turn, entities), i)
   }
   // Order: people whose room is known (at its computer when that is on; at night those in a bedroom sleep), computers in
@@ -790,7 +803,7 @@ export function planPeople({ level, entities, registry, alarm, now, residents, b
   if (mode !== 'sleep') {
     const cands = roamSpots(level, entities, now, lit)
     for (let k = 0; open() && k < 8; k++) {
-      const s = roamSpot(cands, used, k, now)
+      const s = roamSpot(cands, used, k, pace ?? now)
       if (!s) break
       take(s)
     }
@@ -801,7 +814,7 @@ export function planPeople({ level, entities, registry, alarm, now, residents, b
       if (!open()) break
       if (!used.has(key(s))) take(s)
     }
-  return { mode, count, active, lit, desk, asleep, ...who, spots: spots.map((s, k) => ({ ...s, activity: s.activity ?? activityFor(s, k, level, entities, now) })) }
+  return { mode, count, active, lit, desk, asleep, ...who, spots: spots.map((s, k) => ({ ...s, activity: s.activity ?? activityFor(s, k, level, entities, pace ?? now) })) }
 }
 
 /**

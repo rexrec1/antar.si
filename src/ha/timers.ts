@@ -31,7 +31,7 @@ export const isAwaited = (e: HassEntity) => (e.state === 'active' || e.state ===
 
 /** Every timer, the one that rings first in front, those of automations behind, idle ones last; counts down every second while one runs */
 export function useTimers(): TimerNow[] {
-  const list = useHa((s) => timersOf(s.entities, s.registry))
+  const list = useHa((s) => timersOf(s.live, s.registry))
   const [beat, next] = useReducer((n: number) => n + 1, 0)
   const running = list.some((e) => e.state === 'active')
   useEffect(() => {
@@ -61,10 +61,10 @@ export function useTimerBell() {
   useEffect(
     () =>
       useHa.subscribe((s, p) => {
-        if (s.entities === p.entities) return
-        for (const is of timersOf(s.entities, s.registry)) {
+        if (s.live === p.live) return
+        for (const is of timersOf(s.live, s.registry)) {
           const id = is.entity_id
-          const was = p.entities[id]
+          const was = p.live[id]
           if (!was || was === is) continue
           if (is.state === 'active') useRinging.getState().stop(id)
           else if (was.state === 'active' && is.state === 'idle' && isAwaited(was) && Date.parse(String(was.attributes.finishes_at ?? '')) <= Date.now() + 1500) useRinging.getState().add(id)

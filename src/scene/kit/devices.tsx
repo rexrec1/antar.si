@@ -15,6 +15,7 @@ import { doorKey, useDoorTraffic } from '../doorTraffic'
 import { markShadows } from '../frame'
 import { entitiesOf, useRecent } from './common'
 import { Airflow, Glow, LightBeam, Mist, MusicNotes, Spin, StripGlow, useAmbient, useEased, useLitMaterial, Wash } from './effects'
+import { useWreath, Wreath } from './festive'
 import { C } from './palette'
 import { bandGlowTexture, glowTexture, siriTexture, softRectTexture, woodGrainTexture } from './textures'
 import { Sconce } from './lamps'
@@ -1386,10 +1387,17 @@ function HingedDoor({ v }: P) {
   const passing = useDoorTraffic((s) => (v.at ? Boolean(s.open[doorKey(v.at.x, v.at.z)]) : false))
   const leaf = useEased(open || passing ? -Math.PI / 2 + 0.08 : 0)
   const lockLight = useLitMaterial('#8d8f93', Boolean(lock), lock === 'locked' ? C.alarm : lock === 'jammed' ? C.warn : C.ok, 1, 2)
+  // A wreath hangs only on the whole door, not on the stub of a cut one
+  const hung = useRef<THREE.Group | null>(null)
+  const hang = () => {
+    if (hung.current) hung.current.visible = (tall.current?.scale.y ?? 1) > 0.9
+  }
   useWallHeight(root, v.interior, FULL_H, (h) => {
     if (tall.current) tall.current.scale.y = Math.max(0.02, h / FULL_H)
+    hang()
   })
   const front = !v.interior
+  const wreath = useWreath(v.at)
   const color = v.opts.body ?? (front ? ALU : '#dcb98c')
   const frame = front ? color : C.white
   // Outside in the leaf's own frame (Mirror turns it around when the door opens outward)
@@ -1417,6 +1425,18 @@ function HingedDoor({ v }: P) {
                   <Cyl key={y} r={0.008} h={0.05} position={[hx - 0.035, y, out * 0.05]} rotation={[Math.PI / 2, 0, 0]} color={C.steel} segments={12} shadow={false} />
                 ))}
                 <Lever x={hx} side={-out} />
+                {wreath && (
+                  <group
+                    ref={(g) => {
+                      hung.current = g
+                      hang()
+                    }}
+                    position={[(leafWidth - 0.33) / 2, 1.5, out * 0.03]}
+                    rotation-y={out < 0 ? Math.PI : 0}
+                  >
+                    <Wreath color={wreath} />
+                  </group>
+                )}
               </>
             ) : (
               <>

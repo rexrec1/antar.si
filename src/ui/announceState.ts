@@ -63,7 +63,7 @@ const foundOf = keep((entities: Entities, registry: HaRegistry | null) => [regis
 
 /** Everything that can speak at home, and what of it does */
 export function useSpeakers(): { all: Speaker[]; on: string[] } {
-  const found = useHa((s) => foundOf(s.entities, s.registry))
+  const found = useHa((s) => foundOf(s.live, s.registry))
   const picked = useAnnounce((s) => s.picked)
   const places = useItemOf()
   return useMemo(() => {

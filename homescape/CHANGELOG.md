@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.10.0
+
+- **House log**: the button with the clock and the arrow lists who came and who left, which doors and windows were opened and for how
+  long, who rang and what happened to the locks and the alarm. Drag the slider below it, and the 3D home shows how it was at that
+  moment, up to nine days back; the play button lets the day run by like a film. It reads the history of Home Assistant.
+- **Festive lights**: in December your home has strings of lights along its roof, in the garden and on the railings, and a wreath on
+  the front door. Warm, cold or colored, by themselves until January 6, always or never: **Settings > Appearance**.
+- **Fireworks for the new year**: on December 31 the screen counts down, and at midnight fireworks go up over your home and write the
+  new year into the sky. A tablet on the wall wakes up for it; a touch brings the buttons back. Try them at any time in the settings.
+- **Waste collection**: the evening before, the app says which bins to put out, and they stand in front of the 3D home in their
+  colors. Press **Bins are out** and they roll to the street; your other devices know it too. The days come from a calendar or a sensor
+  in Home Assistant ([how to set it up](https://github.com/rexrec1/antar.si/blob/HEAD/docs/wall-tablet.md#what-helps-in-daily-use)).
+- **Heat map**: one press on the thermometer beside the 3D home colors its rooms by their temperature: blue is cold, orange warm, white
+  comfortable, gray has no sensor. The coldest and the warmest room stand below it. Humidity too, and the air (CO₂) where it is measured.
+- **The whole home in the picture**: the corners of narrow, deep houses are no longer cut off.
+
 ## 0.9.1
 
 - **Fog leaves your home in sight**: in foggy weather a large house disappeared completely. The fog now goes by the size of the

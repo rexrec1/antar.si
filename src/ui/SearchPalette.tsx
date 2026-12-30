@@ -22,6 +22,7 @@ import { fold } from './fold'
 import { tick } from './haptics'
 import { KIND_ICON } from './kindIcons'
 import { RoomIcon } from './RoomIcon'
+import { closeLog } from './logState'
 import { tintIn } from './tints'
 import { useItemOf, useRoles } from './useHome'
 
@@ -82,7 +83,10 @@ export default function SearchPalette() {
     }
   }, [])
   useEffect(() => {
-    if (open) setTimeout(() => input.current?.focus(), 0)
+    if (!open) return
+    // What is switched here is the home as it is now
+    closeLog()
+    setTimeout(() => input.current?.focus(), 0)
   }, [open])
 
   const hits = useMemo<Hit[]>(() => {

@@ -107,7 +107,7 @@ Scripts outside the bundled subsets (for example Cyrillic in the UI font, Devana
 ### Top bar, chips and tools
 
 - **Top bar:** three pills. Left: a black house badge, the home switcher, the floor switcher with the number of floors. Middle: View · Dashboard · Edit. Right: search, fullscreen, walk, sound, theme, settings and the connection (a filled brand blue circle while connected, with a label when it is not).
-- **Chips** (View): one row of round pills under the bar, each an icon disc and a value: what needs a look (amber or red, only when there is something), timers, lights on, temperature, weather, open doors, running devices, power, security, people, cameras, to-do lists, calendar. A press opens the list behind the chip with the switches in it. No captions: the icon and the value have to be enough, the full name is in the tooltip.
+- **Chips** (View): one row of round pills under the bar, each an icon disc and a value: what needs a look (amber or red, only when there is something), timers, the next waste collection with a dot in the color of each bin, lights on, temperature, weather, open doors, running devices, power, security, people, cameras, to-do lists, calendar. A press opens the list behind the chip with the switches in it. No captions: the icon and the value have to be enough, the full name is in the tooltip.
 - **Tool column:** a vertical pill beside the card: card open / closed, whole home, plan view, roof, people, then rotate or pan, zoom, turn, room names, inner walls, help. The tool in use has a brand blue tint.
 - **Room bar:** a black "Whole home" pill, then a round icon, name and temperature for every room.
 - **Search (⌘K):** a glass card in the upper third with a large field; results with their disc, name, place and state and a round power button; scenes, automations, helpers and devices without a place in the plan as rows with their own control, which open below when pressed; a sentence nobody in the list answers to can be sent to Home Assistant's Assist, the answer stands above the list.
@@ -174,6 +174,16 @@ A graphite gradient with a cool light in one corner, nearly black at night. The 
 - **Roof:** tiled, metal or flat; gutters, ridge caps, a chimney for a fireplace, solar panels that shimmer while they produce.
 - **People:** friendly figures between a game character and a real person: women (1.66 m), men (1.77 m), teenage girls (1.54 m) and boys (1.59 m), each with a slightly larger head and eyes than in life, a small nose and a calm smile. Bodies and clothes are soft, continuous shapes, never assembled boxes: knits with stitches, hoodies, open shirts and blazers over a tee, denim, wide trousers, sneakers; hair in locks that catch the light. Clothes are in warm, unsaturated colors, teenagers may wear one brighter piece. They walk, sit, type, cook, read, watch TV, sleep; they never stand in the way of a press. Home Assistant's people have their names (and photos in the lists).
 - **Pets, passing cars, pedestrians and birds** make the house live, quietly: nothing outside is louder or brighter than what happens in the house.
+- **Festive lights:** strings of small warm bulbs that follow the edges of the roof, hang in the conifers and on the railings, with a wreath on the front door; cold or colored ones as a choice. They glow, they do not blink. **Fireworks** at midnight on New Year's Eve are the one moment the interface steps aside: large digits, one greeting, a dark sky with the year written in it.
+- **Waste bins:** the only bright colors in front of the house (gray, yellow, blue, brown, green), because the color is the message. They wait by the wall with a small tag, and roll off leaned back on their wheels.
+- **Heat map:** the only time the home gives its colors away. Each room with all that stands in it looks like clay in one color: blue
+  for cold (and damp), a light neutral for comfortable, orange for warm (dry, stale); mid gray where nothing measures. Everything
+  outside is gray. Light and shade only model the shapes, so a color means the same at noon and at night. The value stands large in
+  the room's tag: color never says it alone. Two hues and a neutral middle, checked for color blindness; never a rainbow.
+- **House log:** the home goes back in time without a filter or a frame around it: the same picture in the light of that moment, a dark
+  tag where something is just happening. The list is a calm column of times, each with a small disc in the color of its kind (people
+  blue, doors teal, visits purple, security red); what is still ahead of the shown moment is faint. The slider is one bar across the
+  screen: the night shaded, a thin tick in the same colors for every event, a thumb a finger can hold.
 - **An alarm** turns every room red and pulses, with a red edge around the screen and a band to disarm it.
 
 ### Sound

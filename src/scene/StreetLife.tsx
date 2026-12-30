@@ -6,6 +6,7 @@ import type { Line2 } from 'three-stdlib'
 import { play } from '@/audio/engine'
 import { stepAt } from '@/audio/floor'
 import { ofDomain } from '@/ha/states'
+import { useShownTime } from '@/ha/shownTime'
 import { useHa } from '@/ha/store'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { streetFloors, streetPart } from '@/model/apartment'
@@ -236,7 +237,9 @@ export function StreetLife() {
   const rain = Boolean(weather && /rain|pouring|lightning|hail|snow/.test(weather))
   const net = useMemo(() => (level ? streetNet(level) : null), [level])
   const has = Boolean(net && (net.roads.length || net.walks.length || net.play.length))
-  const visible = show && !lite && mode === 'view' && Boolean(level) && has
+  // Who passes by is made up: the past of the home does without
+  const past = useShownTime((s) => s.at !== null)
+  const visible = show && !lite && !past && mode === 'view' && Boolean(level) && has
   useEffect(() => {
     if (visible) return
     streetDebug.active = false

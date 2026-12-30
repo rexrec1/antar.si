@@ -60,6 +60,10 @@ automatically from your Home Assistant areas and devices; you shape it further d
 - **What the home wants to tell you**: a window open while heating, water where it should not be, empty batteries, a stuck
   robot; Home Assistant's messages; timers with a bell; calendars and to-do lists; the forecast; the history of every
   sensor; where power comes from and goes; Assist in the search.
+- **House log**: who came and who left, which doors opened, who rang. A slider takes the 3D home back to any moment of the last ten
+  days, or lets the whole day run by like a film.
+- **More to see at a glance**: a heat map of temperature, humidity and CO₂; the bins of tomorrow's waste collection in front of the
+  house; lights on the roof in December, and fireworks at midnight on New Year's Eve.
 - **Dashboard**: every room and device as cards you can arrange, hide and pin. Your helpers (guest mode, wake-up time, a
   counter) and automations are there too, ready to be set, switched and run.
 - **Search for everything**: devices, rooms, scenes, automations and helpers, each with its button right in the list.
