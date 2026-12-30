@@ -177,10 +177,22 @@ await p.waitForTimeout(600)
 
 // --- Roof: comes down from afar, lifts when zooming in, when focusing on a room, in edit ---
 const roofOf = async (id) => (await H('roof')).alpha[id] ?? 0
+const gone = (a) => a < 0.01
+const shut = (a) => a > 0.99
+/** The roof of a floor once it is gone or closed: that takes half a second of drawn frames, on a slow computer much longer than a pause */
+const settled = async (test, id = plan.l1, ms = 30_000) => {
+  const end = Date.now() + ms
+  let a = await roofOf(id)
+  while (!test(a) && Date.now() < end) {
+    await p.waitForTimeout(150)
+    a = await roofOf(id)
+  }
+  return a
+}
 await setLevel(plan.l1)
 await p.click('button:has-text("Whole home")')
 await p.waitForTimeout(2500)
-ok((await roofOf(plan.l1)) > 0.99 && (await H('roof')).covered, `Looking at the whole home from afar the roof comes down, walls are full height (${(await roofOf(plan.l1)).toFixed(2)})`)
+ok(shut(await settled(shut)) && (await H('roof')).covered, `Looking at the whole home from afar the roof comes down, walls are full height (${(await roofOf(plan.l1)).toFixed(2)})`)
 await shot('roof')
 // With the roof down, the windows on the exterior walls are full height (user feedback, 9 Oct 2026: "there are no windows in the American home")
 const wins = await p.evaluate(() => {
@@ -292,18 +304,6 @@ const planes = await p.evaluate(async () => {
 })
 ok(planes.planes <= 12, `The roof surface is made of flat pieces, no sawtooth on the broken lines (${planes.planes} separate face directions, ${planes.tris} triangles)`)
 // The roof button in the right tool column and T: hides the roof if it is visible, brings it down if it is not
-// Lifting takes 0.4 s of drawn frames: on a slow computer longer than that
-const settled = async (test, ms = 8000) => {
-  const end = Date.now() + ms
-  let a = await roofOf(plan.l1)
-  while (!test(a) && Date.now() < end) {
-    await p.waitForTimeout(150)
-    a = await roofOf(plan.l1)
-  }
-  return a
-}
-const gone = (a) => a < 0.01
-const shut = (a) => a > 0.99
 await p.click('#roof-toggle')
 // The button (and T) toggles between Auto and Hidden (user request: "keep removing the roof when approaching the home, but when
 // I press the button it should be completely lifted")
@@ -369,8 +369,8 @@ const blocked = await p.evaluate(async () => {
 ok(blocked.worst < 0, `The roof of the lower floor does not come in front of the windows of the upper floor (there is roof in front of ${blocked.n} windows, the highest spot is ${(-blocked.worst).toFixed(2)} m below the sill)`)
 await p.evaluate((id) => window.__homescape.focusRoom(id), plan.hall)
 await p.waitForTimeout(2200)
-ok((await roofOf(plan.l1)) < 0.01 && !(await H('roof')).covered, `Focusing on a room lifts the roof (${(await roofOf(plan.l1)).toFixed(2)})`)
-ok((await roofOf(plan.l0)) < 0.01, `Focusing on a room also lifts the exposed roof of the lower floor (garage) (${(await roofOf(plan.l0)).toFixed(2)})`)
+ok(gone(await settled(gone)) && !(await H('roof')).covered, `Focusing on a room lifts the roof (${(await roofOf(plan.l1)).toFixed(2)})`)
+ok(gone(await settled(gone, plan.l0)), `Focusing on a room also lifts the exposed roof of the lower floor (garage) (${(await roofOf(plan.l0)).toFixed(2)})`)
 await shot('roof-lifted')
 await p.click('button:has-text("Whole home")')
 await p.waitForTimeout(2500)
@@ -381,29 +381,29 @@ for (let i = 0; i < 8; i++) {
 }
 await p.waitForTimeout(1500)
 const dist = (await H('camera'))?.distance
-ok((await roofOf(plan.l1)) < 0.01, `Zooming in lifts the roof (distance ${dist?.toFixed(1)} m)`)
+ok(gone(await settled(gone)), `Zooming in lifts the roof (distance ${dist?.toFixed(1)} m)`)
 await p.click('button:has-text("Whole home")')
 await p.waitForTimeout(2500)
 await p.evaluate(() => window.__homescape.setMode('edit'))
 await p.waitForTimeout(1500)
-ok((await roofOf(plan.l1)) < 0.01, 'There is no roof in edit mode')
+ok(gone(await settled(gone)), 'There is no roof in edit mode')
 await p.evaluate(() => window.__homescape.setMode('view'))
 await p.waitForTimeout(1500)
 // The exposed roof of the lower floor (garage) is always visible while on the upper floor
 await p.click('button:has-text("Whole home")')
 await p.waitForTimeout(2500)
-ok((await roofOf(plan.l0)) > 0.99, `Looking from afar while on the upper floor, the exposed roof of the lower floor (garage) is visible too (${(await roofOf(plan.l0)).toFixed(2)})`)
+ok(shut(await settled(shut, plan.l0)), `Looking from afar while on the upper floor, the exposed roof of the lower floor (garage) is visible too (${(await roofOf(plan.l0)).toFixed(2)})`)
 
 // --- Roof setting in the floor menu ---
 await p.click('button:has-text("Floor 1")')
 await p.waitForTimeout(300)
 await p.click('#roof-off')
 await p.waitForTimeout(1500)
-ok((await roofOf(plan.l1)) < 0.01 && (await roofOf(plan.l0)) < 0.01, 'Roof: with Hidden selected there is no roof at all')
+ok(gone(await settled(gone)) && gone(await settled(gone, plan.l0)), 'Roof: with Hidden selected there is no roof at all')
 await p.click('#roof-on')
 await p.evaluate((id) => window.__homescape.focusRoom(id), plan.hall)
 await p.waitForTimeout(2200)
-ok((await roofOf(plan.l1)) > 0.99, 'Roof: with Always selected the roof stays even when focusing on a room')
+ok(shut(await settled(shut)), 'Roof: with Always selected the roof stays even when focusing on a room')
 const kept = await p.evaluate(() => localStorage.getItem('homescape-roof-v2'))
 ok(kept === 'on', `The roof setting is remembered (${kept})`)
 await p.evaluate(() => document.querySelector('#roof-auto')?.click() ?? null)
@@ -459,7 +459,7 @@ const flat = await p.evaluate(async () => {
 })
 ok(flat.ys.length === 2 && Math.abs(flat.ys[0] - 2.8) < 0.001 && Math.abs(flat.maxY - 3.3) < 0.01 && flat.parapet > 0 && /concrete/.test(flat.stored ?? ''), `The concrete roof is a flat slab with a parapet (slab from ${flat.ys[1]} to ${flat.ys[0]} m, top of the parapet ${flat.maxY.toFixed(2)} m), saved with the plan (${flat.stored})`)
 ok(flat.area[0] > 10 && Math.abs(flat.area[0] - flat.area[1]) < 0.01, `Its underside is closed everywhere, so the sun does not shine through the house (${flat.area.map((a) => a.toFixed(1)).join(' and ')} m²)`)
-ok((await roofOf(plan.l1)) > 0.99, 'The concrete roof comes down from afar too')
+ok(shut(await settled(shut)), 'The concrete roof comes down from afar too')
 {
   const t = await wallTops('concrete', 0.3)
   ok(t.n > 6 && t.clear === t.n, `On the concrete roof the parapet covers the outer half of the exterior wall too (${t.clear}/${t.n} points below the parapet${t.low.length ? `; low: ${t.low.join(', ')}` : ''})`)
