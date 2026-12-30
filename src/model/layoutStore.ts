@@ -12,7 +12,7 @@ import { edgePatch, shiftItemsWithEdge, type Edge } from './resize'
 import { uid } from './ids'
 import { buildingBase, clampFloor } from './apartment'
 import { isSide, withWalls, type WallState } from './walls'
-import type { DashboardLayout, HouseLook, Item, ItemKind, Layout, Level, Rect, Resident, Room, Selection } from './types'
+import type { DashboardLayout, HouseLook, Item, ItemKind, Layout, Level, Rect, Resident, Room, Selection, WasteRound } from './types'
 
 /*
  * House plan state: plan, selection, mode, tool and undo / redo history.
@@ -210,6 +210,8 @@ interface LayoutState {
   setBearing: (deg: number) => void
   /** Makes the home a flat on this building floor, or a house again with null (Layout.apartment; one undo step). */
   setApartment: (apartment: { floor: number } | null) => void
+  /** The days of waste collection entered by hand (Layout.waste, model/wasteRounds.ts; one undo step) */
+  setWaste: (rounds: WasteRound[]) => void
   /** Changes how the house looks from outside (Layout.look: roof, facade; one undo step) */
   setLook: (patch: Partial<HouseLook>) => void
   /**
@@ -322,7 +324,8 @@ export const useLayout = create<LayoutState>()(
           const { layout } = get()
           const hasContent = layout?.levels.some((l) => l.rooms.length || l.items.length)
           if (layout && hasContent) set({ backup: { layout, at: new Date().toISOString() } })
-          get().setLayout(emptyLayout())
+          // (the days of waste collection have nothing to do with what is built)
+          get().setLayout({ ...emptyLayout(), ...(layout?.waste ? { waste: layout.waste } : {}) })
           set({ mode: 'edit', tool: 'select' })
         },
         restoreBackup: () => {
@@ -622,6 +625,12 @@ export const useLayout = create<LayoutState>()(
           const look = { ...layout.look, ...patch }
           if (JSON.stringify(look) === JSON.stringify(layout.look ?? {})) return
           set({ layout: { ...layout, look }, past: [...past, layout].slice(-HISTORY), future: [] })
+        },
+        setWaste: (rounds) => {
+          const { layout, past } = get()
+          if (!layout || JSON.stringify(rounds) === JSON.stringify(layout.waste ?? [])) return
+          const { waste: _, ...rest } = layout
+          set({ layout: rounds.length ? { ...rest, waste: rounds } : rest, past: [...past, layout].slice(-HISTORY), future: [] })
         },
         setHousehold: (people, ignored = get().layout?.household?.ignored) => {
           const { layout, past } = get()

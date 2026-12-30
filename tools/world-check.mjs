@@ -679,7 +679,8 @@ let L = await level()
         }
         const r = await w.evaluate((s) => document.querySelector(s)?.getBoundingClientRect().toJSON() ?? null, button)
         if (r?.width) await w.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2)
-        if (await until(done, 2500)) return true
+        // Long enough for a tap that is answered late: a second one would switch it back
+        if (await until(done, r?.width ? 8000 : 500)) return true
       }
       return false
     }
@@ -725,10 +726,12 @@ let L = await level()
   ok(Math.abs(b0.w - 380) < 2 && Math.abs(b1.w - 290) < 3 && Math.abs(b1.mapRight - b1.w - 28) < 3, `Dragging the panel edge narrows it (${Math.round(b0.w)} -> ${Math.round(b1.w)} px), the tool column moves with it`)
   const off0 = await t.evaluate(() => window.__homescape.camera())
   await t.click('#panel-toggle')
+  // (without a GPU the panel is still on its way after 0.7 s)
+  let b2 = await box()
+  await until(async () => (b2 = await box()).open === '0' && b2.left >= 1180 && Math.abs(b2.mapRight - 16) < 2)
   await t.waitForTimeout(700)
-  const b2 = await box()
   const off1 = await t.evaluate(() => window.__homescape.camera())
-  ok(b2.open === '0' && b2.left >= 1180 && Math.abs(b2.mapRight - 16) < 2 && Math.abs(off1.distance - off0.distance) < 0.5, `The panel closes (off screen), the tool column moves to the edge, the camera distance does not change`)
+  ok(b2.open === '0' && b2.left >= 1180 && Math.abs(b2.mapRight - 16) < 2 && Math.abs(off1.distance - off0.distance) < 0.5, `The panel closes (off screen: ${Math.round(b2.left)} px), the tool column moves to the edge (${Math.round(b2.mapRight)} px), the camera distance does not change (${off0.distance.toFixed(1)} -> ${off1.distance.toFixed(1)})`)
   await t.keyboard.press('p')
   await t.waitForTimeout(600)
   await t.reload()

@@ -6,14 +6,32 @@ import { create } from 'zustand'
  * manage and then watches how long frames take while the camera moves (scene/QualityWatch.tsx). A wall tablet draws the
  * same house as a computer, only with fewer pixels: resolution is what costs a small chip the most, so it gives way first,
  * in small steps; animations and shadows stay. Only when the smallest picture is still too slow does it switch to Lite.
+ *
+ * The picture stays as sharp while the camera moves as it is at rest wherever the device can do that: one that gets coarser
+ * with every touch and sharp again a moment later looks like flickering. Only a device that is too slow for it drops some
+ * pixels while something moves, no more than it has to. That is measured with every setting.
+ *
  * What it settled on is remembered per device. No three.js here: the interface uses it too.
  */
 
 export type Quality = 'high' | 'standard' | 'lite'
 
-/** Steps of the automatic resolution: device pixels per CSS pixel at most */
-export const STEPS = [2, 1.5, 1.25, 1, 0.85, 0.7]
-const AUTO_KEY = 'homescape-quality-auto'
+/** Steps of the resolution, from the finest: device pixels per CSS pixel at most, at rest and while the camera moves */
+export const STEPS: [number, number][] = [
+  [2, 2],
+  [2, 1.6],
+  [1.5, 1.5],
+  [1.5, 1.2],
+  [1.25, 1],
+  [1, 0.8],
+  [1, 0.65],
+  [0.85, 0.55],
+  [0.7, 0.45],
+]
+/** From this step on the device counts as weak */
+const WEAK = 5
+// (homescape-quality-auto, until 0.10.0, was measured while the steps had no effect before the page was loaded again)
+const AUTO_KEY = 'homescape-quality-step'
 const LITE = STEPS.length
 
 const read = () => {
@@ -48,25 +66,45 @@ export const isLite = (step: number | null) => step === LITE
  * Whether the device draws slowly at this setting: ambient animations then run at half the frame rate, shadows get a smaller
  * map and lamps no highlights on glossy surfaces.
  */
-export const isWeak = (quality: Quality | 'auto', step: number | null) => quality === 'lite' || (quality === 'auto' && (step ?? 1) >= 3)
+export const isWeak = (quality: Quality | 'auto', step: number | null) => quality === 'lite' || (quality === 'auto' && (step ?? 0) >= WEAK)
+
+/** Device pixels per CSS pixel at most, at rest and while the camera moves; before the device is known a guess for most of them */
+export function resolutionOf(quality: Quality | 'auto', step: number | null): [number, number] {
+  if (quality === 'lite' || (quality === 'auto' && isLite(step))) return [1, 0.7]
+  const [rest, moving] = step == null ? [1.5, 0.9] : STEPS[Math.min(step, LITE - 1)]
+  if (quality === 'auto') return [rest, moving]
+  const most = quality === 'high' ? 2 : 1.5
+  // (whoever asked for a fine picture keeps at least a quarter of its pixels)
+  return [most, step == null ? most * 0.6 : Math.min(most, Math.max(most / 2, moving))]
+}
+/** What that comes to on this screen: a computer with one device pixel per CSS pixel never draws more than one */
+export const pixels = (most: number) => Math.min(Math.max(Math.min(1, most), typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1), most)
 
 /** Where Auto starts on this device, from the name of its graphics chip */
 export function firstStep(renderer: string): number {
   const n = renderer.toLowerCase()
   if (/nvidia|geforce|radeon (rx|pro)|apple m\d|adreno \(tm\) (7[3-9]|8)|immortalis|xclipse/.test(n)) return 0
   // Entry level tablets: a full HD screen at 1.5x is too much from the start
-  if (/powervr|videocore|mali-(4|t|g3|g5[12])|adreno \(tm\) ([345]|60|61)/.test(n)) return 3
-  return 1
+  if (/powervr|videocore|mali-(4|t|g3|g5[12])|adreno \(tm\) ([345]|60|61)/.test(n)) return 6
+  // The finest one that stays the same while the camera moves
+  return 2
 }
 
-/** Frames per second below which the picture gets smaller, and above which it may grow again */
-const SLOW = 26
+/** Frames per second below which the picture gets smaller (a fine one has to move smoothly, a small one well enough), and above which it may grow again */
+const slow = (step: number) => (step < WEAK ? 36 : 26)
 const FAST = 52
 /** Frames in one measurement, after some that do not count (shaders compile, the camera starts) */
 const COUNT = 40
 const SKIP = 12
 
-/** Measures frames while the camera moves; push(ms) returns the new step when the picture should change */
+/** Whether two steps look the same with this setting on this screen */
+const same = (quality: Quality | 'auto', a: number, b: number) =>
+  Math.max(a, b) < LITE && resolutionOf(quality, a).every((most, i) => pixels(most) === pixels(resolutionOf(quality, b)[i]))
+
+/**
+ * Measures frames while the camera moves; push(ms) returns the new step when the picture should change. Steps that would
+ * change nothing here are left out: with High or Standard only what is drawn while the camera moves gives way, never Lite.
+ */
 export function frameWatch() {
   let seen = 0
   let times: number[] = []
@@ -79,7 +117,7 @@ export function frameWatch() {
   }
   return {
     reset,
-    push(ms: number, step: number): number | null {
+    push(ms: number, step: number, quality: Quality | 'auto'): number | null {
       // A pause (the tab was hidden, a home was built) says nothing about drawing
       if (ms > 400) {
         reset()
@@ -92,16 +130,22 @@ export function frameWatch() {
       // The median: a finger that stops for a moment leaves a gap between two frames
       const fps = 1000 / times.sort((a, b) => a - b)[COUNT >> 1]
       reset()
-      if (fps < SLOW && step < LITE) {
+      const last = quality === 'auto' ? LITE : LITE - 1
+      if (fps < slow(step) && step < last) {
         good = 0
         worst = Math.max(worst, step)
-        // Far too slow: two steps at once
-        return Math.min(LITE, step + (fps < SLOW / 2 ? 2 : 1))
+        // Every step has about two thirds of the pixels of the one before: several at once when it is far too slow
+        let next = Math.min(last, step + Math.max(1, Math.round(Math.log(slow(step) / fps) / Math.log(1.5))))
+        while (next < last && same(quality, step, next)) next++
+        return next
       }
       good = fps > FAST ? good + 1 : 0
-      if (good < 3 || step - 1 <= worst || step <= 0) return null
+      if (good < 3) return null
+      let next = step - 1
+      while (next > 0 && same(quality, step, next)) next--
+      if (next <= worst || next < 0) return null
       good = 0
-      return step - 1
+      return next
     },
   }
 }

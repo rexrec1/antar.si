@@ -239,7 +239,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
       open: open ? 1 : 0,
       openParts,
     }
-  }, [entity, lampId, item.entityId, item.kind, item.x, item.z, item.rot, item.y, levelId, night, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, done, intensity, open, openParts])
+  }, [entity, lampId, item.entityId, item.kind, item.x, item.z, item.rot, item.y, levelId, night, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, done, intensity, open, openParts, behind])
 
   const y = item.y ?? DEFAULT_Y[item.kind] ?? 0
   // The model is not re-rendered unless its look changes (selection, hover and floor change only update this node)

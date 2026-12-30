@@ -2,15 +2,18 @@ import type { AgendaEvent } from '@/ha/agenda'
 import { deviceClass, friendlyName, isUnavailable, num } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
 import { keywords, nameText } from './doors'
+import type { WasteKind, WasteRound } from './types'
+import { dayKey, daysOf } from './wasteRounds'
 
 /*
- * Waste collection: which bin is emptied on which day, read from what Home Assistant knows. That is a calendar (one of the
- * town or of an integration, or the family's own with "Paper" in it), or sensors of an integration (Waste Collection
- * Schedule, Twente Milieu, ROVA, ReCollect, Garbage Collection, Afvalwijzer...), each of which tells the day in its own way.
+ * Waste collection: which bin is emptied on which day. The days are entered in the app (model/wasteRounds.ts), or read from
+ * what Home Assistant knows: a calendar (one of the town or of an integration, or the family's own with "Paper" in it), or
+ * sensors of an integration (Waste Collection Schedule, Twente Milieu, ROVA, ReCollect, Garbage Collection, Afvalwijzer...),
+ * each of which tells the day in its own way.
  * Pure: read by ui/waste.ts, shown by ui/WasteChip.tsx and, as bins in front of the house, by scene/WasteBins.tsx.
  */
 
-export type WasteKind = 'mixed' | 'packaging' | 'paper' | 'bio' | 'glass' | 'other'
+export type { WasteKind }
 export const WASTE_KINDS: WasteKind[] = ['mixed', 'packaging', 'paper', 'bio', 'glass', 'other']
 
 export interface WasteBin {
@@ -25,9 +28,10 @@ export interface WasteDay {
   /** The day as text, the same on every device: "2026-12-31" */
   key: string
   bins: WasteBin[]
-  /** The calendar or sensor that says so */
+  /** The calendar or sensor that says so; OWN: entered in the app */
   entity: string
 }
+export const OWN = 'own'
 
 /** The bins are put out from this hour of the evening before */
 export const EVENING = 17
@@ -135,10 +139,6 @@ const inDays = (now: number, n: number) => {
   const d = new Date(now)
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime()
 }
-export const dayKey = (ms: number) => {
-  const d = new Date(ms)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
 
 const AFTER_TOMORROW = word(/ubermorgen|uebermorgen|overmorgen|day after tomorrow|pojutrisnjem|pasado manana|apres[- ]demain|dopodomani|pojutrze|послезавтра|あさって|明後日|모레|后天/)
 const TOMORROW = word(/\b(tomorrow|morgen|jutri|manana|demain|domani|jutro|amanha|yarin)\b|завтра|明日|내일|明天/)
@@ -216,7 +216,9 @@ export interface WasteSources {
   nameOf: (id: string) => string
   /** Entities whose integration collects waste and nothing else (HaRegistry.waste) */
   ofWaste: (id: string) => boolean
-  /** The calendar the user picked: everything in it is a collection, and nothing else counts */
+  /** Entered in the app */
+  rounds?: WasteRound[]
+  /** The calendar the user picked: everything in it is a collection, and nothing else of Home Assistant counts */
   only?: string | null
   now: number
 }
@@ -227,7 +229,7 @@ export const isPickup = (e: AgendaEvent, { nameOf, ofWaste, only }: Pick<WasteSo
 
 /** The coming days of collection, the soonest first */
 export function collectionDays(from: WasteSources): WasteDay[] {
-  const { events, sensors, only, now } = from
+  const { events, sensors, rounds = [], only, now } = from
   const found: { day: number; title: string; entity: string; sensor?: boolean }[] = []
   for (const e of events) {
     if (!isPickup(e, from)) continue
@@ -240,10 +242,20 @@ export function collectionDays(from: WasteSources): WasteDay[] {
   const today = midnight(now)
   const last = inDays(now, AHEAD)
   const days = new Map<number, WasteDay & { vague: WasteBin[] }>()
-  for (const { day, title, entity, sensor } of found) {
-    if (day < today || day > last) continue
+  const dayOf = (day: number, entity: string) => {
     const at = days.get(day) ?? { day, key: dayKey(day), bins: [], entity, vague: [] }
     days.set(day, at)
+    return at
+  }
+  for (const r of rounds)
+    for (const day of daysOf(r, today, last)) {
+      const { bins } = dayOf(day, OWN)
+      const label = r.kind === 'other' ? (r.name ?? null) : null
+      if (!bins.some((b) => b.kind === r.kind && b.label === label)) bins.push({ kind: r.kind, label })
+    }
+  for (const { day, title, entity, sensor } of found) {
+    if (day < today || day > last) continue
+    const at = dayOf(day, entity)
     for (const b of binsOf(title)) {
       // "Trash day" and "Next collection" add nothing where another source tells the bins of the day
       const list = b.kind === 'mixed' && b.label ? at.vague : b.kind === 'other' && sensor ? at.vague : at.bins

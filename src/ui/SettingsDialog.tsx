@@ -1,4 +1,4 @@
-import { AppWindow, Bell, BellRing, CalendarDays, Check, ChevronDown, CircleArrowUp, Clock, Code, Download, Eye, House, Images, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Package, Palette, PartyPopper, Radar, RefreshCw, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Trash2, Users, Vibrate, WashingMachine, Wifi, X, type LucideIcon } from 'lucide-react'
+import { AppWindow, Bell, BellRing, CalendarDays, CalendarPlus, Check, ChevronDown, CircleArrowUp, Clock, Code, Download, Eye, House, Images, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Package, Palette, PartyPopper, Radar, RefreshCw, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Trash2, Users, Vibrate, WashingMachine, Wifi, X, type LucideIcon } from 'lucide-react'
 import { createElement, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
@@ -33,7 +33,7 @@ import { clockText } from './useClock'
 import { UpdateProgress } from './UpdateNotice'
 import { updateBlocked, useUpdate } from './updateState'
 import { useWheelScrollX } from './useWheelScrollX'
-import { pickWasteCalendar, useWaste } from './waste'
+import { pickWasteCalendar, planWaste, useWaste } from './waste'
 
 /*
  * Settings of this device: what a tablet on the wall does by itself (ui/tablet.ts), its PIN, how the home looks, sounds and
@@ -344,10 +344,11 @@ function LookPage() {
   )
 }
 
-/** The evening before a waste collection (ui/waste.ts), and the calendar it is read from when the app did not find it */
+/** The evening before a waste collection (ui/waste.ts), its days, and the calendar they are read from when the app did not find it */
 function WasteRow() {
   const s = useTablet()
   const found = useWaste((w) => w.days.length > 0)
+  const entered = useLayout((l) => Boolean(l.layout?.waste?.length))
   const picked = useWaste((w) => w.calendar)
   const calendars = useHa(useShallow((h) => ofDomain(h.entities, 'calendar').filter((e) => !h.registry?.skip.includes(e.entity_id))))
   return (
@@ -355,10 +356,17 @@ function WasteRow() {
       <Row
         Icon={Trash2}
         title={t('Remind me to put the bins out')}
-        hint={found ? t('The evening before the waste collection, until you say that the bins are out.') : t('Home Assistant needs a calendar or a sensor with the days of waste collection.')}
+        hint={t('The evening before the waste collection, until you say that the bins are out.')}
       >
         <Switch id="settings-waste" on={s.waste} label={t('Remind me to put the bins out')} onChange={() => s.set({ waste: !s.waste })} />
       </Row>
+      {s.waste && (
+        <Row Icon={CalendarPlus} title={t('Days of the waste collection')} hint={found ? t('Which bins are emptied on which day.') : t('No days are known yet. Enter them here, or use a calendar or a sensor of Home Assistant.')}>
+          <button type="button" id="settings-waste-days" onClick={() => (tick(), planWaste())} className="h-11 touch-manipulation whitespace-nowrap rounded-xl bg-surface-2 px-4 text-[13px] font-semibold text-ink-2 hover:text-ink">
+            {entered || found ? t('Change') : t('Enter the days')}
+          </button>
+        </Row>
+      )}
       {s.waste && calendars.length > 0 && (
         <Row wide Icon={CalendarDays} title={t('Calendar of the waste collection')} hint={t('Pick it if the app does not find it by itself: everything in it counts as a collection.')}>
           <Select id="settings-waste-calendar" label={t('Calendar of the waste collection')} value={calendars.some((e) => e.entity_id === picked) ? picked! : ''} onPick={(v) => pickWasteCalendar(v || null)}>
@@ -495,7 +503,8 @@ export default function SettingsDialog({ onConnect }: { onConnect: () => void })
   useEffect(() => {
     if (!page) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      // The window with the collection days lies over this one
+      if (e.key !== 'Escape' || useWaste.getState().plan) return
       e.stopPropagation()
       useSettings.getState().close()
     }

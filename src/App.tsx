@@ -45,6 +45,7 @@ import Saver from '@/ui/Saver'
 import AnnounceDialog from '@/ui/AnnounceDialog'
 import RoutineDialog from '@/ui/RoutineDialog'
 import SettingsDialog from '@/ui/SettingsDialog'
+import WasteDialog from '@/ui/WasteDialog'
 import { useTablet } from '@/ui/tablet'
 import { useCameras } from '@/ui/cameraState'
 import { useDoorbell } from '@/ui/doorbell'
@@ -692,6 +693,11 @@ export default function App() {
       machines: (minutes = 0) => machinesLater(minutes),
       pick: (x, y, z, dx, dy, dz) => import('@/dev/sceneProbe').then((m) => m.pick(x, y, z, dx, dy, dz)),
       itemObject: (id) => import('@/dev/sceneProbe').then((m) => m.itemObject(id)),
+      three: () => import('@/dev/sceneProbe').then((m) => m.three()),
+      reach: async () => {
+        const [{ heightOf }, { reachOf }] = await Promise.all([import('@/dev/sceneProbe'), import('@/model/catalog')])
+        return (activeLevel(useLayout.getState())?.items ?? []).map((i) => ({ id: i.id, kind: i.kind, height: heightOf(i.id), reach: reachOf(i) + Math.max(0, i.y ?? 0) }))
+      },
       sound: () => import('@/audio/engine').then((m) => m.soundDebug()),
       soundUnlock: () => import('@/audio/engine').then((m) => m.unlock()),
       soundNight: () => import('@/audio/ambienceState').then((m) => m.ambienceDebug.callNow()),
@@ -782,6 +788,7 @@ export default function App() {
       <SettingsDialog onConnect={() => setConnectOpen(true)} />
       <RoutineDialog />
       <AnnounceDialog />
+      <WasteDialog />
       <PinPad />
       <Saver />
       <TimerDone />

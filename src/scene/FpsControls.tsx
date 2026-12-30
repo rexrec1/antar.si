@@ -86,8 +86,7 @@ function FpsRig() {
   useEffect(() => {
     // The camera is taken through the getter, not the hook (a value returned by a React hook must not be mutated)
     const camera = get().camera as THREE.PerspectiveCamera
-    const saved = { near: camera.near, fov: camera.fov }
-    camera.near = 0.05
+    const saved = camera.fov
     camera.fov = 70
     camera.updateProjectionMatrix()
     cameraApi.setFpsCamera(camera)
@@ -108,8 +107,7 @@ function FpsRig() {
     L.select(null)
     invalidate()
     return () => {
-      camera.near = saved.near
-      camera.fov = saved.fov
+      camera.fov = saved
       camera.updateProjectionMatrix()
       cameraApi.setFpsCamera(null)
       if (document.pointerLockElement) document.exitPointerLock()

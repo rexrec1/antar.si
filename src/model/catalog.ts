@@ -1564,6 +1564,13 @@ export const treeScale = (len?: number) => (len ?? TREE_DEF_H) / TREE_DEF_H
 /** Trees */
 export const REGULAR_TREE_DEF_H = 4
 export const regularTreeScale = (height?: number) => Math.max(0.8, Math.min(8, height ?? REGULAR_TREE_DEF_H)) / REGULAR_TREE_DEF_H
+/** No furniture, device or person reaches higher above the floor of its room (m); walls end at 2.6 */
+export const ROOM_REACH = 3
+/** The few that do (m), with a little to spare; measured by tools/flicker-check.mjs */
+const TALL: Partial<Record<ItemKind, number>> = { windTurbine: 6.4, utilityPole: 5.6, flagpole: 5.4, streetTree: 4.5, streetLamp: 4.3, basketballHoop: 4.1, stairs: 4, pergola: 3.1, caravan: 3.1 }
+/** How high an item reaches above the spot it stands on (m); at least ROOM_REACH */
+export const reachOf = ({ kind, len }: Pick<Item, 'kind' | 'len'>) =>
+  Math.max(ROOM_REACH, kind === 'tree' ? (len ?? REGULAR_TREE_DEF_H) * 1.15 + 0.1 : kind === 'christmasTree' ? (len ?? TREE_DEF_H) * 1.2 + 0.1 : (TALL[kind] ?? 0))
 /** Height of an item's DOM label: the catalog's labelY, scaled for kinds whose size changes their height (Christmas tree). */
 export const labelYOf = (kind: ItemKind, len?: number) => {
   if (kind === 'christmasTree') {

@@ -386,7 +386,8 @@ ok(!calm.outside, `From room to room people go through the house, not around it 
 ok(calm.moved.length === 1 && calm.free, `With a table in the middle of the room they stand beside it (${calm.spot.map((x) => x.toFixed(1)).join(', ')})`)
 ok(!calm.parked.length && !calm.named.length, `A car in its place is nobody at home (${calm.parked.length + calm.named.length} rooms with people because of it)`)
 
-// A pet does not stay in one room: the dog goes to at least two rooms in a minute
+// A pet does not stay in one room: the dog goes to at least two rooms. What it does next is up to chance, a nap alone can take
+// a minute, so it is watched for up to three; most of the time it is over after a few seconds
 const dogId = await p.evaluate(() => {
   const s = window.__homescape.getState().layout
   const lv = s.layout.levels.find((l) => l.id === s.levelId) ?? s.layout.levels[0]
@@ -397,7 +398,7 @@ const dogId = await p.evaluate(() => {
   return id
 })
 const seenRooms = new Set()
-for (let i = 0; i < 30; i++) {
+for (let i = 0; i < 90; i++) {
   await p.waitForTimeout(2000)
   const d = await p.evaluate(async (id) => (await window.__homescape.pets()).pets.find((x) => x.id === id), dogId)
   if (d?.roomId) seenRooms.add(d.roomId)

@@ -1,4 +1,4 @@
-import { AdaptiveDpr, CameraControls, CameraControlsImpl } from '@react-three/drei'
+import { CameraControls, CameraControlsImpl } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
@@ -31,7 +31,7 @@ import { C } from './kit/palette'
 import { advanceSurface, setFacade, wallCap } from './kit/surface'
 import { contactKey, drawContact } from './contact'
 import './tone'
-import { STEPS, useAuto } from './quality'
+import { pixels, resolutionOf, STEPS, useAuto } from './quality'
 import { QualityWatch } from './QualityWatch'
 import { LabelProjector } from './LabelProjector'
 import { Ghost } from './Ghost'
@@ -73,7 +73,7 @@ setGridHoles((level) => stairwellsOf(useLayout.getState().layout?.levels ?? [], 
  * Performance:
  * - frameloop="demand": the idle scene is never drawn; it is drawn on camera moves, changes or animations.
  * - The shadow map only when the scene changes (ShadowManager), not while the camera turns.
- * - Resolution at most 1.5x; it drops temporarily while the camera moves (AdaptiveDpr + regress).
+ * - Resolution by what the device manages, while the camera moves too (quality.ts, Resolution).
  * - Recordings (tools/promo-x.mjs) set `homescape-capture` in local storage: that many pixels per CSS pixel all the time, no drop while moving.
  * - Ambient animations at 24 fps (AmbientTicker).
  * - Lite mode: no shadows, no ambient animations, 1x resolution.
@@ -498,23 +498,6 @@ function FogRange() {
 }
 
 /**
- * The near plane follows the camera's distance to its target. Depth is finest close to the near plane: with one at 30 cm, faces
- * 1 mm apart were at the same depth from 60 m, and what lies closely behind a facade (the dark top of the wall below the next
- * floor) came through it as a dotted line. Walk mode has its own (FpsControls.tsx).
- */
-const NEAR = 0.3
-function NearPlane() {
-  useFrame(({ camera, controls }) => {
-    if (!(camera instanceof THREE.PerspectiveCamera) || useView.getState().fps) return
-    const near = Math.max(NEAR, ((controls as unknown as CameraControlsImpl | null)?.distance ?? 0) * 0.03)
-    if (Math.abs(camera.near - near) < near * 0.02) return
-    camera.near = near
-    camera.updateProjectionMatrix()
-  })
-  return null
-}
-
-/**
  * Sky dome in walk mode: blue at the zenith, light at the horizon (warm when the sun is low), a glow around the sun;
  * below the horizon it fades to the ground color. Not in the bird's eye view (the flat background color stays). No fog or
  * tone mapping, writes no depth, drawn first.
@@ -796,7 +779,6 @@ function Contents() {
     <>
       <Lights night={night} shadows={!lite} real={real} />
       <FogRange />
-      <NearPlane />
       <Weather ground={groundY} />
       <Fireworks ground={groundY} />
       <RoomLightSync night={night} real={real} />
@@ -901,6 +883,26 @@ function ClockKeeper() {
   return null
 }
 
+/** The resolution of the canvas as it is now; 0 before its first frame */
+const drawn = { dpr: 0 }
+
+/**
+ * How many device pixels are drawn per CSS pixel: while the camera moves (its controls then call regress()) as many as the
+ * device manages, which on most is the same as at rest (quality.ts). A canvas that gets another size is empty until something
+ * is drawn into it, so it changes in the frame that is drawn right after, never in between: the whole home would flash.
+ */
+function Resolution({ rest, moving }: { rest: number; moving: number }) {
+  const want = useThree((s) => s.performance.current) < 1 ? moving : rest
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => invalidate(), [want, invalidate])
+  useFrame(({ viewport, setDpr }) => {
+    if (viewport.dpr === want) return
+    drawn.dpr = want
+    setDpr(want)
+  })
+  return null
+}
+
 /** Graphics taken away twice within this time (ms), and so many times in all */
 const AGAIN = 3 * 60_000
 const MOST = 8
@@ -913,9 +915,7 @@ export default function Scene() {
   const fps = useView((s) => s.fps)
   const quality = useView((s) => s.quality)
   const step = useAuto((s) => s.step)
-  // Standard: at most 1.5x instead of 2x on Retina screens nearly halves the pixel count, the difference is hard to see
-  const most = quality === 'high' ? 2 : quality === 'auto' && step != null ? (STEPS[step] ?? 1) : 1.5
-  const dpr: [number, number] = CAPTURE ? [CAPTURE, CAPTURE] : lite ? [1, 1] : [Math.min(1, most), most]
+  const [rest, moving] = CAPTURE ? [CAPTURE, CAPTURE] : resolutionOf(lite ? 'lite' : quality, step).map(pixels)
   // The graphics memory was taken away and is back (scene/graphicsLoss.ts): the scene is built again
   const [round, setRound] = useState(0)
   const lost = useRef({ at: -AGAIN, times: 0 })
@@ -943,9 +943,11 @@ export default function Scene() {
       key={`${lite ? 'lite' : 'full'} ${round}`}
       frameloop={resting ? 'never' : 'demand'}
       shadows={lite ? false : 'percentage'}
-      dpr={dpr}
-      performance={{ min: 0.6, debounce: 250 }}
-      camera={{ position: [12, 16, 15], fov: FOV, near: NEAR, far: 400 }}
+      // What is drawn right now, or the canvas would change it at once when it renders again (Resolution)
+      dpr={drawn.dpr || rest}
+      // Below 1 as long as the camera moves (Resolution)
+      performance={{ min: 0.5, debounce: 250 }}
+      camera={{ position: [12, 16, 15], fov: FOV, near: 0.3, far: 400 }}
       onCreated={({ gl, setEvents }) => {
         gl.toneMapping = THREE.NeutralToneMapping
         gl.toneMappingExposure = 1
@@ -972,7 +974,7 @@ export default function Scene() {
         />
       )}
       <FpsControls />
-      {!CAPTURE && <AdaptiveDpr />}
+      <Resolution rest={rest} moving={moving} />
       <FrameRegistrar />
       {!lite && <ShadowManager />}
       <AmbientTicker />

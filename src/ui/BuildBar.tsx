@@ -11,7 +11,7 @@ import { formatCardSize, useUnits, type Units } from '@/model/units'
 import { fold } from './fold'
 import { KIND_ICON } from './kindIcons'
 import { useThumbs } from './thumbStore'
-import { beginCardDrag } from './usePlacementInput'
+import { beginCardDrag, holdRow } from './usePlacementInput'
 import { useWheelScrollX } from './useWheelScrollX'
 
 const ThumbnailFactory = lazy(() => import('@/scene/Thumbs'))
@@ -100,7 +100,8 @@ function Card({ active, img, Icon, label, sub, onPointerDown, onClick }: {
       type="button"
       onPointerDown={onPointerDown}
       onClick={onClick}
-      style={{ touchAction: 'none' }}
+      // Sideways a finger scrolls the row, upwards it takes the card (usePlacementInput)
+      style={{ touchAction: 'pan-x' }}
       className={`group flex w-[104px] shrink-0 cursor-grab [@media(max-height:820px)]:w-[92px] select-none flex-col items-center gap-0.5 rounded-xl border px-1.5 pb-2 pt-1 transition-transform active:cursor-grabbing ${
         active ? 'border-brand bg-brand-50' : 'border-line bg-surface hover:-translate-y-0.5 hover:border-brand'
       }`}
@@ -129,6 +130,11 @@ export default function BuildBar() {
   // Both rows are horizontal lists: a plain mouse wheel scrolls them sideways (ui/useWheelScrollX.ts)
   const tabsRow = useWheelScrollX<HTMLDivElement>()
   const cardsRow = useWheelScrollX<HTMLDivElement>()
+  useEffect(() => {
+    const el = cardsRow.current
+    el?.addEventListener('touchmove', holdRow, { passive: false })
+    return () => el?.removeEventListener('touchmove', holdRow)
+  }, [cardsRow])
   const target = usePlacement((s) => s.target)
   const setTool = useLayout((s) => s.setTool)
   const tool = useLayout((s) => s.tool)

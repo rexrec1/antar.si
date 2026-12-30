@@ -2,7 +2,12 @@
 
 /** Opens the settings on a page: 'tablet', 'look', 'sound' or 'home' */
 export async function openSettings(p, page) {
-  if (!(await p.locator('#settings').isVisible())) await p.click((await p.locator('#settings-open').isVisible()) ? '#settings-open' : '#settings-open-mobile')
+  if (!(await p.locator('#settings').isVisible())) {
+    const wide = await p.locator('#settings-open').isVisible()
+    // On a phone they stand in the three-dot menu
+    if (!wide && !(await p.locator('#settings-open-mobile').isVisible())) await p.click('header button[title="More"]')
+    await p.click(wide ? '#settings-open' : '#settings-open-mobile')
+  }
   await p.click(`[data-settings-page="${page}"]`)
 }
 
