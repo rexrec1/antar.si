@@ -81,7 +81,7 @@ full ages quickly.
 ## The clock
 
 It shows the time, the weather with the coming days, and up to six lines that are worth knowing right now: what needs a look,
-running timers, the newest message of Home Assistant, the next event, music, open doors and windows, lights, the alarm, who
+running timers, the bins to put out, the newest message of Home Assistant, the next event, music, open doors and windows, lights, the alarm, who
 is home. The text moves a little every minute, so nothing burns into the screen, and the 3D home rests to save power.
 
 It goes away
@@ -174,6 +174,19 @@ and the tablet shows the dark clock.
   away when you press **Emptied**, when the machine starts again, or when its door is opened (if a door contact is connected to
   it). It works with a machine that reports its state, or with a plug that measures power: connect the power sensor to the machine
   in **Edit**. To switch it off: **Settings > Sounds and messages > Say when a machine has finished**.
+- **Waste collection:** from five in the afternoon on the day before, the tablet says which bins go out, on the screen, in its chips and
+  on the clock, and the bins stand in front of the 3D home in their colors. Press **Bins are out** and they roll to the street; the
+  other tablets and phones know it too. The days come from Home Assistant, in one of these ways:
+  - The integration **Waste Collection Schedule** from the Marketplace knows the collections of many towns, also from a calendar
+    file of yours. Its calendar and its sensors are found by themselves.
+  - Without it: add the integration **Local calendar**, call the calendar "Waste collection" and enter each kind once as an event
+    for the whole day that repeats (every week, every two weeks), with the kind as its title: Paper, Packaging, Organic waste,
+    Mixed waste, Glass.
+
+  If the app does not recognize your calendar, pick it under **Settings > Sounds and messages > Calendar of the waste collection**.
+  The reminder is switched off there too.
+- **Festive lights:** in December the house in the picture has lights on its roof, and on New Year's Eve the tablet counts down and
+  fireworks go up over it. **Settings > Appearance** has the switch, the color of the lights and a button to try the fireworks.
 - **Music and radio:** press a speaker or a TV, then **Choose what to play**: radio stations, playlists and whatever else
   Home Assistant lists for that player. What was chosen last stays on its card, one press away. The radio stations come from
   the integration **Radio Browser**, which Home Assistant sets up by itself. Speakers that Home Assistant can group (Sonos,

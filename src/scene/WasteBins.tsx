@@ -1,6 +1,6 @@
 import { useCursor } from '@react-three/drei'
 import { type ThreeEvent, useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { play } from '@/audio/engine'
 import { t } from '@/i18n'
@@ -157,8 +157,7 @@ function Bins({ plan, y, stay, out, gone }: { plan: BinPlan[]; y: number; stay: 
   const tag = useRef<THREE.Sprite>(null)
   const [tagMat] = useState(nameTagMaterial)
   useEffect(() => () => tagMat.dispose(), [tagMat])
-  // Those of the plan stand there already, the others grow out of the ground
-  const [rolls] = useState(() => ({ of: plan, list: plan.map((b) => newRoll(b, out, b.item || out ? 1 : 0)) }))
+  const rolls = useRef<{ of: BinPlan[] | null; list: Roll[] }>({ of: null, list: [] })
   const clap = useRef({ i: 0, t: 1 })
   const [hover, setHover] = useState(false)
   useCursor(hover)
@@ -169,18 +168,17 @@ function Bins({ plan, y, stay, out, gone }: { plan: BinPlan[]; y: number; stay: 
     return () => setBinsLive([])
   }, [plan])
 
-  useEffect(() => {
-    // The plan was edited: they stand where they belong now
-    if (rolls.of !== plan) {
-      rolls.of = plan
-      rolls.list = plan.map((b) => newRoll(b, out, 1))
-    }
+  useLayoutEffect(() => {
+    // Those of the plan stand there already, the others grow out of the ground; after an edit they are where they belong now
+    const was = rolls.current.of
+    if (was !== plan) rolls.current = { of: plan, list: plan.map((b) => newRoll(b, out, was || b.item || out ? 1 : 0)) }
+    const { list } = rolls.current
     const to = out ? 'street' : 'home'
     const jump = still()
     const order = whoFirst(plan, out)
     let n = 0
     for (const i of order) {
-      const r = rolls.list[i]
+      const r = list[i]
       if (r.to === to) continue
       r.to = to
       if (jump) Object.assign(r, newRoll(plan[i], out, r.size))
@@ -189,7 +187,7 @@ function Bins({ plan, y, stay, out, gone }: { plan: BinPlan[]; y: number; stay: 
     if (n) play('binRoll', { x: plan[0].home.x, y: 0.2, z: plan[0].home.z })
     invalidate()
     markShadows()
-  }, [plan, out, rolls, invalidate])
+  }, [plan, out, invalidate])
 
   // A lid that claps now and then while they wait; nothing is drawn in between
   useEffect(() => {
@@ -207,7 +205,7 @@ function Bins({ plan, y, stay, out, gone }: { plan: BinPlan[]; y: number; stay: 
     let moving = false
     let shadows = false
     let left = 0
-    rolls.list.forEach((r, i) => {
+    rolls.current.list.forEach((r, i) => {
       const b = plan[i]
       const o = outer.current[i]
       const p = pivots.current[i]
