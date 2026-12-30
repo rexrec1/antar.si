@@ -1,5 +1,5 @@
 import { BellRing, CalendarDays, DoorOpen, Lightbulb, Music, Shield, ShieldCheck, Timer, Users } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { upcoming, useEvents } from '@/ha/agenda'
 import { friendlyName, stateLabel } from '@/ha/derive'
@@ -29,6 +29,7 @@ import { useAttention } from './useAttention'
 import { dayText, useClock } from './useClock'
 import { useHomeAlarm, useHomeLists } from './useHome'
 import { useWhereabouts } from './useHousehold'
+import { besideWaste, useWaste } from './waste'
 import { whenText } from './whenText'
 
 /*
@@ -65,7 +66,10 @@ function useLines(now: Date) {
   const player = useHa((s) => ofDomain(s.entities, 'media_player').find((e) => e.state === 'playing' && (e.attributes.media_title || e.attributes.media_channel)))
   const people = useWhereabouts()
   const timers = useTimers()
-  const next = upcoming(events, now.getTime())[0]
+  const waste = useWaste((s) => s.days)
+  // Collections show as a reminder, the evening before
+  const others = useMemo(() => (waste.length ? besideWaste(events) : events), [events, waste])
+  const next = upcoming(others, now.getTime())[0]
   const out: { key: string; Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>; tint?: string; text: string; sub?: string }[] = []
   const pick = (level: string[], n: number) => alerts.filter((x) => level.includes(x.level)).slice(0, n)
   for (const a of [...pick(['danger', 'warn'], 2), ...pick(['note'], 2)]) out.push({ key: a.id, Icon: alertIcon(a), tint: a.level === 'danger' ? 'var(--miss)' : a.level === 'warn' ? 'var(--warn)' : 'var(--ok)', text: alertName(a), sub: [alertText(a), a.room?.name].filter(Boolean).join(' · ') })

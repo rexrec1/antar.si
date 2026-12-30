@@ -65,6 +65,7 @@ import { multiCounts, removeMulti, removeRoom, removeWalls } from '@/ui/removal'
 import { usePlacementInput } from '@/ui/usePlacementInput'
 import { machinesLater, startMachines } from '@/ui/machines'
 import { NewYear } from '@/ui/NewYear'
+import { startWaste, useWaste, wasteAt } from '@/ui/waste'
 import { midnightIn, startShow, startYearEnd, stopShow, yearNow } from '@/ui/yearEnd'
 import { useYearEnd } from '@/ui/yearEndState'
 import { showYear } from '@/model/festive'
@@ -521,6 +522,7 @@ export default function App() {
   useEffect(() => startUpdates(), [])
   useEffect(() => startMachines(), [])
   useEffect(() => startYearEnd(), [])
+  useEffect(() => startWaste(), [])
 
   // The frosted glass costs a small graphics chip more than the scene saves: only the best picture has it, lite mode none (index.css)
   const lite = useView((s) => s.lite)
@@ -626,6 +628,11 @@ export default function App() {
         return JSON.parse(JSON.stringify(fireworksDebug))
       },
       midnightIn: (seconds) => midnightIn(seconds),
+      waste: async (at) => {
+        const { days, next, due, isOut, calendar } = at === undefined ? useWaste.getState() : wasteAt(at)
+        const { binsDebug } = await import('@/scene/WasteBins')
+        return { days, next, due, isOut, calendar, ...binsDebug }
+      },
       festive: async (season, look) => {
         if (season !== undefined) useSeason.setState({ season })
         if (look) useLayout.getState().setLook(look)

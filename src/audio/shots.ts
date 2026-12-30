@@ -415,6 +415,15 @@ export const SHOTS = {
     burst(ctx, n, out, t + rand(0.22, 0.34), { color: 'brown', type: 'lowpass', freq: 260, freqTo: 90, dur: 1.5, attack: 0.08, gain: 0.2 })
     return 1.9
   },
+  /** A wheelie bin on its way: hard wheels that drum over the pavement, then the lid */
+  binRoll: (ctx, n, out, t) => {
+    const d = rand(2.6, 3.2)
+    burst(ctx, n, out, t + 0.2, { color: 'brown', type: 'lowpass', freq: 420, dur: d, attack: 0.5, gain: 0.34 })
+    for (let k = 0.45; k < d - 0.3; k += rand(0.1, 0.17)) burst(ctx, n, out, t + k, { type: 'bandpass', freq: rand(170, 330), Q: 1.6, dur: 0.05, gain: rand(0.1, 0.22) })
+    burst(ctx, n, out, t + d + 0.1, { type: 'bandpass', freq: 300, Q: 1.2, dur: 0.09, gain: 0.34 })
+    burst(ctx, n, out, t + d + 0.24, { type: 'bandpass', freq: 520, Q: 1.6, dur: 0.06, gain: 0.2 })
+    return d + 0.4
+  },
   /** Stars that crackle at the end */
   crackle: (ctx, n, out, t) => {
     for (let i = 0; i < 34; i++) burst(ctx, n, out, t + rand(0, 1.1) ** 0.8, { type: 'bandpass', freq: rand(2600, 7000), Q: 1.4, dur: 0.014, gain: rand(0.05, 0.16) })

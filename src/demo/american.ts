@@ -364,14 +364,13 @@ function groundFloor(): Level {
   put('bush', 2.4, 12.85, 0, { variant: 'round', len: 0.9 })
   put('planter', 2.3, 16.3, 0, { variant: 'corten', len: 1.2 })
 
-  /* --- driveway: second car, bins out for trash day --- */
+  /* --- driveway: second car --- */
   put('car', 11.15, 13.1, PI, { ...bind('device_tracker.us_sedan'), variant: 'sedan', body: '#c8323c', name: t('Sedan') })
-  put('wheelieBin', 6.6, 16.35, 0, { body: '#5d6274' })
-  put('recycleBins', 7.95, 16.45, 0)
-  put('trafficCone', 9.2, 16.5, 0)
+  put('trafficCone', 6.4, 16.6, 0)
 
-  /* --- side yard: AC outdoor unit, drying rack, side gate --- */
+  /* --- side yard: AC outdoor unit, the bins beside the driveway (they roll to the street on the evening before a collection), drying rack, side gate --- */
   wall(side, 'left', 5, 'acOutdoor', bind('climate.us_thermostat'))
+  for (const [i, body] of ['#5d6274', '#e6b52e', '#3d6fd6', '#7a5236'].entries()) put('wheelieBin', 13, 10.85 + i * 0.76, -PI / 2, { body })
   put('clothesRack', 13.75, 1.75, PI / 2)
   put('gate', 13.75, 10.05, 0, { ...bind('lock.us_side_gate'), variant: 'metal' })
   put('fence', 12.85, 10.05, 0, { variant: 'metal', len: 0.6 })
@@ -459,6 +458,7 @@ function groundFloor(): Level {
   put('trafficCone', -12.8, 20.3, 0)
   put('car', 3.25, 31.75, PI, { variant: 'hatch', body: '#f2f2f2' })
   put('bench', 14, 30.2, PI, { variant: 'park', len: 1.8 })
+  put('recycleBins', 10.6, 31.4, PI / 2)
   put('bench', 16.6, 33.5, -PI / 2, { variant: 'flat', len: 1.6 })
   put('streetTree', 12, 33.2, 0, { variant: 'round' })
   put('tree', 17.4, 30.6, 0, { variant: 'oak' })
@@ -1093,6 +1093,7 @@ export function americanEntities(): HassEntity[] {
     ent('timer.us_kitchen', 'idle', t('Kitchen timer'), { duration: '0:10:00' }),
     ent('todo.us_shopping', '3', t('Shopping List'), {}),
     ent('calendar.us_family', 'off', t('Family Calendar'), {}),
+    ent('calendar.us_waste', 'off', t('Waste collection'), {}),
     light('us_christmas_tree', t('Christmas Tree'), true, rgb(200, [255, 214, 106])),
     light('us_ethan_wakeup', t('Ethan Wake-up Light'), false),
     sw('us_treadmill', t('Treadmill'), false),

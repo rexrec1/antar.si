@@ -42,7 +42,8 @@ export function eventsFrom(calendar: string, list: RawEvent[]): AgendaEvent[] {
   })
 }
 
-async function read(id: string, days: number): Promise<AgendaEvent[]> {
+/** Events of one calendar in the coming days; fails while Home Assistant does not answer */
+export async function readEvents(id: string, days: number): Promise<AgendaEvent[]> {
   const start = new Date()
   const end = new Date(start.getTime() + days * DAY)
   const answer = await sourceOf(id)?.message?.<{ response?: Record<string, { events?: RawEvent[] }> }>({
@@ -75,7 +76,7 @@ export function useEvents(days = 7): AgendaEvent[] {
     if (!ids || !connection) return
     let ended = false
     const load = () =>
-      void Promise.all(ids.split(',').map((id) => read(id, days).catch(() => null))).then((all) => {
+      void Promise.all(ids.split(',').map((id) => readEvents(id, days).catch(() => null))).then((all) => {
         // Home Assistant is starting: what was read before still holds
         if (all.every((list) => !list)) return
         // The same event on two calendars (shared ones) shows once

@@ -32,12 +32,14 @@ export interface TabletSettings {
   notices: boolean
   /** Says when the washing machine, the dryer or the dishwasher has finished (ui/machines.ts) */
   machines: boolean
+  /** Reminds the evening before a waste collection, and puts the bins in front of the house (ui/waste.ts) */
+  waste: boolean
   /** A short buzz under the finger, where the device has one */
   haptics: boolean
 }
 
 const KEY = 'homescape-tablet'
-const DEFAULTS: TabletSettings = { awake: false, saver: 0, look: 'clock', photos: null, dim: true, goHome: 0, start: 'home', level: null, wakeOn: null, notices: true, machines: true, haptics: true }
+const DEFAULTS: TabletSettings = { awake: false, saver: 0, look: 'clock', photos: null, dim: true, goHome: 0, start: 'home', level: null, wakeOn: null, notices: true, machines: true, waste: true, haptics: true }
 /** What a tablet on the wall needs: one button in the settings turns it on */
 export const WALL: Partial<TabletSettings> = { awake: true, saver: 5, goHome: 2, dim: true }
 /** Choices of minutes in the settings */
@@ -47,7 +49,7 @@ export const HOME_MIN = [0, 1, 2, 5, 10]
 function read(): TabletSettings {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<TabletSettings>
-    const bool = (k: 'awake' | 'dim' | 'notices' | 'machines' | 'haptics') => (typeof v[k] === 'boolean' ? v[k] : DEFAULTS[k])
+    const bool = (k: 'awake' | 'dim' | 'notices' | 'machines' | 'waste' | 'haptics') => (typeof v[k] === 'boolean' ? v[k] : DEFAULTS[k])
     const min = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 240 ? n : 0)
     return {
       awake: bool('awake'),
@@ -61,6 +63,7 @@ function read(): TabletSettings {
       wakeOn: typeof v.wakeOn === 'string' ? v.wakeOn : null,
       notices: bool('notices'),
       machines: bool('machines'),
+      waste: bool('waste'),
       haptics: bool('haptics'),
     }
   } catch {

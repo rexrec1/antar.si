@@ -56,6 +56,7 @@ import { Roofs } from './Roofs'
 import { daylight, lightDebug, sunDirection, sunOf, sunStrength, sunWarmth, type RealSun } from './sun'
 import { useNight } from './useNight'
 import { useWeak } from './useWeak'
+import { WasteBins } from './WasteBins'
 import { Weather } from './Weather'
 import { weatherLight } from './weatherState'
 
@@ -804,6 +805,7 @@ function Contents() {
       <People />
       <Pets />
       <StreetLife />
+      <WasteBins />
       <SoundScape />
       <Ground night={night} y={groundY} at={bounds} />
       <FacadeSync ground={groundY} />

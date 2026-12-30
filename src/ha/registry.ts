@@ -85,6 +85,9 @@ function sameDevices(devices: RegDevice[]) {
   return groups
 }
 
+/** Integrations that tell when waste is collected, by their names */
+const WASTE = /waste|garbage|trash|refuse|bin_collection|^afval|^rova$|twentemilieu|^recollect|ridwell|renovasjon|affald|avfall|abfall|muell|^cyclus|^hvcgroep/
+
 /** An area's name the way Home Assistant writes it into ids */
 const slug = (name: string) =>
   plainName(name)
@@ -155,5 +158,6 @@ export function toRegistry({ areas, entities, devices, floors }: RegLists): HaRe
     entityWords: of((e) => (e.platform && e.translation_key && !e.disabled_by ? `${e.platform}.${e.translation_key}` : '')),
     playerPlatform: of((e) => (e.entity_id.startsWith('media_player.') ? e.platform : '')),
     cleanAreas: of((e) => ((list) => (list.length ? list : null))(mappedAreas(e))),
+    waste: entities.filter((e) => WASTE.test(e.platform ?? '')).map((e) => e.entity_id),
   }
 }

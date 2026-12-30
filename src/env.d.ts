@@ -44,6 +44,8 @@ interface Window {
     /** Doors opened by walkers (scene/doorTraffic.ts): door position keys "x,z" */
     doorTraffic: () => Promise<string[]>
     /** Test: turns the festive season on or off (scene/useFestive.ts); look: changes to Layout.look */
+    /** The next waste collection and its bins; at: as if it were this moment (ms), null: the real time again */
+    waste: (at?: number | null) => Promise<Record<string, unknown>>
     festive: (season?: boolean, look?: Record<string, unknown>) => Promise<{ season: boolean; show: object | null; strings: number; bulbs: number }>
     /** Test: fireworks for so many seconds (0 stops them); clock: seconds per frame and when their clock stops; returns what has been launched (scene/Fireworks.tsx) */
     fireworks: (seconds?: number | null, clock?: { step?: number | null; until?: number }) => Promise<{ on: boolean; t: number; bursts: number; year: string; brightest: number; up: { x: number; y: number }[] }>

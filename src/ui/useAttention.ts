@@ -8,9 +8,11 @@ import { ownsItem } from '@/model/geometry'
 import { rolesOf } from '@/model/generate'
 import { useLayout } from '@/model/layoutStore'
 import type { Level } from '@/model/types'
+import type { WasteDay } from '@/model/waste'
 import { useMachines } from './machines'
 import { useTablet } from './tablet'
 import { useClock } from './useClock'
+import { useWaste } from './waste'
 
 /*
  * The alerts of the home for the interface (model/attention.ts), without the ones put off on this device: "Remind me
@@ -58,12 +60,14 @@ function finishedMachines(levels: Level[], entities: Entities, done: Record<stri
 }
 
 const alertsOf = keep(
-  (levels: Level[] | undefined, entities: Entities, registry: HaRegistry | null, now: number, until: Record<string, number>, done: Record<string, number> | null) => [levels, ...alertStates(entities), boundStates(entities, levels), rolesOf(registry, entities), now, until, done],
-  (levels, entities, registry, now, until, done) => {
+  (levels: Level[] | undefined, entities: Entities, registry: HaRegistry | null, now: number, until: Record<string, number>, done: Record<string, number> | null, waste: WasteDay | null) => [levels, ...alertStates(entities), boundStates(entities, levels), rolesOf(registry, entities), now, until, done, waste],
+  (levels, entities, registry, now, until, done, waste) => {
     if (!levels) return NONE
     const roles = rolesOf(registry, entities)
     const alerts = attentionOf(levels, entities, now, (id) => Boolean(roles.get(id)?.carried)).filter((a) => a.level === 'danger' || !((until[a.id] ?? 0) > now))
-    return done ? [...alerts, ...finishedMachines(levels, entities, done)].sort(byWeight) : alerts
+    const says = waste && entities[waste.entity]
+    if (says) alerts.push({ id: `waste:${waste.key}`, kind: 'waste', level: 'note', entity: says })
+    return done || says ? [...alerts, ...(done ? finishedMachines(levels, entities, done) : [])].sort(byWeight) : alerts
   },
   sameRecords,
 )
@@ -74,7 +78,10 @@ export function useAttention(): HomeAlert[] {
   const until = useLater((s) => s.until)
   const done = useMachines((s) => s.done)
   const tellMachines = useTablet((s) => s.machines)
+  // Bins to be put out this evening (ui/waste.ts)
+  const tellWaste = useTablet((s) => s.waste)
+  const waste = useWaste((s) => (s.due && !s.isOut ? s.next : null))
   // Something becomes "open for too long" without a state change: looked at every minute
   const now = Math.floor(useClock().getTime() / 60_000) * 60_000
-  return useHa((s) => alertsOf(levels, s.entities, s.registry, now, until, tellMachines ? done : null))
+  return useHa((s) => alertsOf(levels, s.entities, s.registry, now, until, tellMachines ? done : null, tellWaste ? waste : null))
 }

@@ -90,7 +90,7 @@ const start = () =>
                   'calendar.family': {
                     events: [
                       { start: new Date(Date.now() + 60_000).toISOString(), end: new Date(Date.now() + hour).toISOString(), summary: 'Football' },
-                      { start: date(day(1)), end: date(day(2)), summary: 'Paper collection' },
+                      { start: date(day(1)), end: date(day(2)), summary: 'School trip' },
                     ],
                   },
                 },
@@ -501,7 +501,7 @@ const stored = (key) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 
   await p.click('#kpi-agenda')
   await seen('[data-agenda]')
   const text = await p.locator('[data-agenda]').innerText()
-  ok(/Football/.test(chip) && /Football/.test(text) && /Tomorrow/i.test(text) && /Paper collection/.test(text) && /All day/i.test(text) && (await calls()).length === before, 'The calendar shows the coming events by day, and only reads')
+  ok(/Football/.test(chip) && /Football/.test(text) && /Tomorrow/i.test(text) && /School trip/.test(text) && /All day/i.test(text) && (await calls()).length === before, 'The calendar shows the coming events by day, and only reads')
   await p.click('#kpi-agenda')
 }
 

@@ -32,6 +32,7 @@ import { useCameraList } from './useCameraList'
 import { fmt, type HomeLists, type Place, useEnergyNow, useHomeAlarm, useHomeLists } from './useHome'
 import { useWhereabouts } from './useHousehold'
 import { useWheelScrollX } from './useWheelScrollX'
+import { WasteChip } from './WasteChip'
 import { WeatherTile } from './WeatherTile'
 import { useYearEnd } from './yearEndState'
 
@@ -314,6 +315,7 @@ export default function KpiTiles() {
     >
       <AttentionChip />
       <TimerChip />
+      <WasteChip />
       <YearChip />
       <Chip id="kpi-lights" icon={Lightbulb} label={t('Lights on')} value={String(lists.lit.length)} tint={lists.lit.length ? 'var(--sun)' : null}>
         {(close) => <Lights lists={lists} close={close} />}

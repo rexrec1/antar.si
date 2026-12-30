@@ -1,4 +1,4 @@
-import { t } from '@/i18n'
+import { t, tc } from '@/i18n'
 import { deviceClass, domainOf, friendlyName, num } from './derive'
 import { demoFolder, demoLibrary, demoPhoto } from './demoMedia'
 import type { Entities, HaMessage, HassEntity } from './types'
@@ -204,17 +204,31 @@ const CALL = Math.min(23, Math.max(18, new Date().getHours() + 2))
 /** Events of the next days */
 function eventsOf(start: number) {
   const at = (day: number, hour: number, minute = 0) => new Date(new Date(start).setHours(hour, minute, 0, 0) + day * DAY).toISOString()
-  const date = (day: number) => {
-    const d = new Date(start + day * DAY)
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  }
   return [
     { start: at(0, CALL), end: at(0, CALL, 30), summary: t('Call with grandma') },
     { start: at(1, 9, 30), end: at(1, 10, 15), summary: t('Dentist') },
     { start: at(1, 17, 0), end: at(1, 18, 30), summary: t('Football practice') },
-    { start: date(2), end: date(3), summary: t('Paper collection') },
     { start: at(3, 19, 0), end: at(3, 22, 0), summary: t('Dinner with friends') },
   ]
+}
+
+/** Days of the two weeks the bins of the sample home are emptied on, always the same ones */
+const DEMO_WASTE: [number, string][] = [
+  [2, tc('waste', 'Packaging')],
+  [2, tc('waste', 'Paper')],
+  [5, tc('waste', 'Organic waste')],
+  [9, tc('waste', 'Mixed waste')],
+  [12, tc('waste', 'Organic waste')],
+  [12, tc('waste', 'Glass')],
+]
+function collectionsOf(start: number) {
+  const d0 = new Date(start)
+  const day = (k: number) => new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + k)
+  const text = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return Array.from({ length: 45 }, (_, k) => k).flatMap((k) => {
+    const at = Math.round(Date.UTC(day(k).getFullYear(), day(k).getMonth(), day(k).getDate()) / DAY) % 14
+    return DEMO_WASTE.filter(([n]) => n === at).map(([, summary]) => ({ start: text(day(k)), end: text(day(k + 1)), summary }))
+  })
 }
 
 /** The energy dashboard of the sample home */
@@ -236,7 +250,7 @@ export function demoAnswer(msg: HaMessage, entities: Entities, todos: (id: strin
   if (msg.type === 'todo/item/list') return { items: todos(String(msg.entity_id)) }
   if (msg.type === 'call_service' && msg.domain === 'calendar') {
     const id = (msg.target as { entity_id?: string } | undefined)?.entity_id
-    return { response: id ? { [id]: { events: eventsOf(Date.now()) } } : {} }
+    return { response: id ? { [id]: { events: id.endsWith('_waste') ? collectionsOf(Date.now()) : eventsOf(Date.now()) } } : {} }
   }
   if (msg.type === 'media_player/browse_media') return demoLibrary(msg.media_content_id as string | undefined)
   if (msg.type === 'media_source/browse_media') return demoFolder(String(msg.media_content_id ?? ''))

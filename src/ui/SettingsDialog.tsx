@@ -1,11 +1,12 @@
-import { AppWindow, Bell, BellRing, Check, ChevronDown, CircleArrowUp, Clock, Code, Download, Eye, House, Images, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Package, Palette, PartyPopper, Radar, RefreshCw, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Users, Vibrate, WashingMachine, Wifi, X, type LucideIcon } from 'lucide-react'
+import { AppWindow, Bell, BellRing, CalendarDays, Check, ChevronDown, CircleArrowUp, Clock, Code, Download, Eye, House, Images, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Package, Palette, PartyPopper, Radar, RefreshCw, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Trash2, Users, Vibrate, WashingMachine, Wifi, X, type LucideIcon } from 'lucide-react'
 import { createElement, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useShallow } from 'zustand/react/shallow'
 import { version } from '../../package.json'
 import { isNewer } from '@/ha/appUpdate'
 import { deviceClass, friendlyName } from '@/ha/derive'
 import { servedByHomeAssistant } from '@/ha/embed'
-import { countOf } from '@/ha/states'
+import { countOf, ofDomain } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import { currentLang, LANGUAGES, type Lang, msg, savedLang, setLang, t, tc, tn } from '@/i18n'
 import { levelName, type Theme, useLayout } from '@/model/layoutStore'
@@ -32,6 +33,7 @@ import { clockText } from './useClock'
 import { UpdateProgress } from './UpdateNotice'
 import { updateBlocked, useUpdate } from './updateState'
 import { useWheelScrollX } from './useWheelScrollX'
+import { pickWasteCalendar, useWaste } from './waste'
 
 /*
  * Settings of this device: what a tablet on the wall does by itself (ui/tablet.ts), its PIN, how the home looks, sounds and
@@ -342,6 +344,37 @@ function LookPage() {
   )
 }
 
+/** The evening before a waste collection (ui/waste.ts), and the calendar it is read from when the app did not find it */
+function WasteRow() {
+  const s = useTablet()
+  const found = useWaste((w) => w.days.length > 0)
+  const picked = useWaste((w) => w.calendar)
+  const calendars = useHa(useShallow((h) => ofDomain(h.entities, 'calendar').filter((e) => !h.registry?.skip.includes(e.entity_id))))
+  return (
+    <>
+      <Row
+        Icon={Trash2}
+        title={t('Remind me to put the bins out')}
+        hint={found ? t('The evening before the waste collection, until you say that the bins are out.') : t('Home Assistant needs a calendar or a sensor with the days of waste collection.')}
+      >
+        <Switch id="settings-waste" on={s.waste} label={t('Remind me to put the bins out')} onChange={() => s.set({ waste: !s.waste })} />
+      </Row>
+      {s.waste && calendars.length > 0 && (
+        <Row wide Icon={CalendarDays} title={t('Calendar of the waste collection')} hint={t('Pick it if the app does not find it by itself: everything in it counts as a collection.')}>
+          <Select id="settings-waste-calendar" label={t('Calendar of the waste collection')} value={calendars.some((e) => e.entity_id === picked) ? picked! : ''} onPick={(v) => pickWasteCalendar(v || null)}>
+            <option value="">{t('Automatic')}</option>
+            {calendars.map((e) => (
+              <option key={e.entity_id} value={e.entity_id}>
+                {friendlyName(e)}
+              </option>
+            ))}
+          </Select>
+        </Row>
+      )}
+    </>
+  )
+}
+
 function SoundPage() {
   const ring = useDoorbellSetting()
   const s = useTablet()
@@ -356,6 +389,7 @@ function SoundPage() {
       <Row Icon={WashingMachine} title={t('Say when a machine has finished')} hint={t('Washing machine, dryer, dishwasher and 3D printer: by their state, or by a power sensor of their plug.')}>
         <Switch id="settings-machines" on={s.machines} label={t('Say when a machine has finished')} onChange={() => s.set({ machines: !s.machines })} />
       </Row>
+      <WasteRow />
       <Row Icon={Vibrate} title={t('Short buzz under the finger')} hint={t('On phones and tablets that can vibrate.')}>
         <Switch id="settings-haptics" on={s.haptics} label={t('Short buzz under the finger')} onChange={() => s.set({ haptics: !s.haptics })} />
       </Row>

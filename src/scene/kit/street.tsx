@@ -4,11 +4,13 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { t } from '@/i18n'
+import { useBinsLive } from '../binsLive'
 import { KEPT } from '../graphicsLoss'
+import { petKey } from '../petLive'
 import { Glow, LightBeam, useAmbient, useEased, useLitMaterial, useWaterClock } from './effects'
 import { C, shadeOf, STREET_LAMP_AUTO } from './palette'
 import { PergolaVine } from './plants'
-import { Ball, Box, Cyl, mat, rng, Shape, shape } from './primitives'
+import { Ball, Box, Cyl, lathe, mat, rng, Shape, shape } from './primitives'
 import { waterMaterial } from './surface'
 import { artTexture } from './textures'
 import { markSize } from './thin'
@@ -290,24 +292,116 @@ export function StreetBin() {
   )
 }
 
-/** Wheelie bin body: a box tapering towards the bottom (built once). */
-const wheelieBodyGeo = () => cached('wheelie-body', () => new THREE.CylinderGeometry(0.43, 0.37, 0.95, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 1.22))
+/** Rings of a rectangle with round corners, one above the other ([height, width, depth, middle in z]), closed at both ends */
+function loft(rings: [number, number, number, number][], corner: number) {
+  const STEPS = 7
+  const around = 4 * STEPS
+  const pos: number[] = []
+  const idx: number[] = []
+  for (const [y, w, d, z] of rings) {
+    const r = Math.min(corner, w / 2, d / 2)
+    for (let c = 0; c < 4; c++)
+      for (let k = 0; k < STEPS; k++) {
+        const a = (c + k / (STEPS - 1)) * (Math.PI / 2)
+        const [sx, sz] = [c === 0 || c === 3 ? 1 : -1, c < 2 ? 1 : -1]
+        pos.push(sx * (w / 2 - r) + Math.cos(a) * r, y, z + sz * (d / 2 - r) + Math.sin(a) * r)
+      }
+  }
+  for (let i = 0; i + 1 < rings.length; i++)
+    for (let k = 0; k < around; k++) {
+      const [p, q] = [i * around + k, i * around + ((k + 1) % around)]
+      idx.push(p, p + around, q, q, p + around, q + around)
+    }
+  // Ends of their own points, so their edges stay sharp
+  for (const [i, up] of [[0, false], [rings.length - 1, true]] as const) {
+    const from = pos.length / 3
+    for (let k = 0; k < around; k++) pos.push(...pos.slice((i * around + k) * 3, (i * around + k) * 3 + 3))
+    for (let k = 1; k + 1 < around; k++) idx.push(from, ...(up ? [from + k + 1, from + k] : [from + k, from + k + 1]))
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  return g
+}
+const binBody = () =>
+  shape('bin-body', () =>
+    loft(
+      [
+        [0.05, 0.42, 0.45, -0.02],
+        [0.09, 0.45, 0.49, -0.02],
+        [0.9, 0.53, 0.64, 0.01],
+        [0.915, 0.535, 0.645, 0.01],
+        [0.92, 0.585, 0.695, 0.01],
+        [0.985, 0.59, 0.7, 0.01],
+      ],
+      0.07,
+    ),
+  )
+/** The lid lies on the hinge at the back; its middle is a little higher, so rain runs off */
+const binLid = () =>
+  shape('bin-lid', () =>
+    loft(
+      [
+        [0, 0.6, 0.73, 0.365],
+        [0.035, 0.6, 0.73, 0.365],
+        [0.055, 0.56, 0.68, 0.36],
+        [0.075, 0.34, 0.42, 0.34],
+      ],
+      0.08,
+    ),
+  )
+const BIN_DARK = '#23262e'
 
 /**
- * Wheelie bin (240 L, ~1.05 m): body tapering towards the bottom, lid, two wheels and a handle at the back. Body color
- * Item.body (gray, green, blue paper, yellow packaging, brown organic).
+ * Wheelie bin (240 L, 1.05 m), front +z: a body that gets narrower toward the ground, a lid on a hinge at the back (lid:
+ * turned open by scene/WasteBins.tsx), a handle and two wheels.
  */
-export function WheelieBin({ v }: P) {
-  const color = v.opts.body ?? '#5d6274'
+export function Bin({ color, lid }: { color: string; lid?: React.Ref<THREE.Group> }) {
+  const sign = useMemo(() => new THREE.MeshBasicMaterial({ map: recycleTexture(), transparent: true, opacity: 0.8, depthWrite: false }), [])
+  useEffect(() => () => sign.dispose(), [sign])
+  const body = mat(color, { roughness: 0.55, finish: 'plain' })
   return (
     <group>
-      <mesh geometry={wheelieBodyGeo()} material={mat(color, { roughness: 0.6 })} position={[0, 0.5, 0]} castShadow receiveShadow />
-      <Box size={[0.64, 0.05, 0.78]} position={[0, 1.0, 0.01]} color={color} radius={0.02} />
-      <Box size={[0.5, 0.03, 0.05]} position={[0, 0.99, 0.41]} color={color} radius={0.01} />
-      <Cyl r={0.018} h={0.6} position={[0, 0.98, -0.42]} rotation={[0, 0, Math.PI / 2]} color="#2a2d36" segments={10} />
-      {[-0.25, 0.25].map((x) => (
-        <Cyl key={x} r={0.1} h={0.06} position={[x, 0.1, -0.3]} rotation={[0, 0, Math.PI / 2]} color="#2a2d36" segments={18} />
+      <Shape g={binBody()} material={body} />
+      <group ref={lid} position={[0, 0.985, -0.34]}>
+        <Shape g={binLid()} material={body} />
+        <Box size={[0.3, 0.02, 0.035]} position={[0, 0.018, 0.74]} material={body} radius={0.008} />
+      </group>
+      <Cyl r={0.016} h={0.5} position={[0, 0.985, -0.425]} rotation={[0, 0, Math.PI / 2]} color={BIN_DARK} segments={12} />
+      {[-0.22, 0.22].map((x) => (
+        <Box key={x} size={[0.035, 0.035, 0.11]} position={[x, 0.98, -0.375]} material={body} radius={0.008} />
       ))}
+      <Cyl r={0.014} h={0.5} position={[0, 0.1, -0.27]} rotation={[0, 0, Math.PI / 2]} color={BIN_DARK} segments={10} />
+      {[-0.25, 0.25].map((x) => (
+        <group key={x} position={[x, 0.1, -0.27]} rotation={[0, 0, Math.PI / 2]}>
+          <Cyl r={0.1} h={0.05} color={BIN_DARK} segments={24} />
+          <Cyl r={0.055} h={0.056} color="#8d929e" segments={18} />
+        </group>
+      ))}
+      <mesh position={[0, 0.6, 0.292]} rotation-x={-0.093} material={sign} {...AID}>
+        <planeGeometry args={[0.2, 0.2]} />
+      </mesh>
+    </group>
+  )
+}
+
+/** Wheelie bin of the plan, in the color of what goes into it. Around a collection scene/WasteBins.tsx draws it: it rolls to the street */
+export function WheelieBin({ v }: P) {
+  const key = v.at ? petKey(v.at) : ''
+  const away = useBinsLive((s) => s.keys.includes(key))
+  return away ? null : <Bin color={v.opts.body ?? '#5d6274'} />
+}
+
+/** What no bin is for: two sacks and a box */
+export function WasteBags() {
+  const sack = lathe('sack', [[0, 0], [0.17, 0.005], [0.225, 0.07], [0.235, 0.2], [0.2, 0.34], [0.11, 0.44], [0.035, 0.49], [0.03, 0.52], [0.06, 0.58], [0.045, 0.59], [0, 0.55]], 20)
+  return (
+    <group>
+      <Shape g={sack} position={[-0.17, 0, -0.08]} material={mat('#2f343f', { roughness: 0.42 })} />
+      <Shape g={sack} position={[0.19, 0, -0.14]} rotation={[0.06, 1.2, -0.05]} scale={0.88} material={mat('#3a404d', { roughness: 0.42 })} />
+      <Box size={[0.42, 0.26, 0.32]} position={[0.02, 0.13, 0.25]} rotation={[0, 0.22, 0]} color="#b98d5e" radius={0.008} />
+      <Box size={[0.43, 0.006, 0.05]} position={[0.02, 0.262, 0.25]} rotation={[0, 0.22, 0]} color="#d9c39a" />
     </group>
   )
 }

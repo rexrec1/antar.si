@@ -8,6 +8,7 @@ import { chipClass } from './chip'
 import { tick } from './haptics'
 import { Popover } from './Popover'
 import { useClock } from './useClock'
+import { besideWaste, useWaste } from './waste'
 import { dayName, hoursOf } from './whenText'
 
 /*
@@ -68,7 +69,10 @@ export function Agenda({ max, calendar }: { max?: number; calendar?: string }) {
 
 /** Chip: when the next event of today or tomorrow is; hidden without calendars or with nothing ahead */
 export function AgendaChip() {
-  const events = useEvents(7)
+  const all = useEvents(7)
+  // Collections have a chip of their own
+  const waste = useWaste((s) => s.days)
+  const events = useMemo(() => (waste.length ? besideWaste(all) : all), [all, waste])
   const now = useClock()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLButtonElement>(null)
