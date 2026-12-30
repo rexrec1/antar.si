@@ -57,7 +57,9 @@ import Inspector from '@/ui/Inspector'
 import KpiTiles from '@/ui/KpiTiles'
 import MapControls from '@/ui/MapControls'
 import PinLayer from '@/ui/PinLayer'
+import HeatMap from '@/ui/HeatMap'
 import RoomBar from '@/ui/RoomBar'
+import { toggleHeat } from '@/ui/useHeat'
 import { TimerDone } from '@/ui/Timers'
 import Toast from '@/ui/Toast'
 import TopBar from '@/ui/TopBar'
@@ -217,6 +219,11 @@ function useShortcuts() {
       // Hide / show the roof (scene/roof.ts); a flat has none (apartment mode)
       if (key === 't' && !mod) {
         if (!isApartment(useLayout.getState().layout)) toggleRoof()
+        return
+      }
+      // The heat map on and off (ui/useHeat.ts)
+      if (key === 'h' && !mod && s.mode === 'view') {
+        toggleHeat()
         return
       }
       // Close / open the right panel (ui/panelState.ts)
@@ -628,6 +635,12 @@ export default function App() {
         return JSON.parse(JSON.stringify(fireworksDebug))
       },
       midnightIn: (seconds) => midnightIn(seconds),
+      // The heat map as it is drawn; with a kind it is switched to it first (null: off)
+      heat: async (kind) => {
+        if (kind !== undefined) useView.getState().setHeat(kind)
+        const [{ heatDebug }, { hsHeat }] = await Promise.all([import('@/scene/HeatLayer'), import('@/scene/roomLights')])
+        return { ...heatDebug, on: hsHeat.hsHeatOn.value }
+      },
       waste: async (at) => {
         const { days, next, due, isOut, calendar } = at === undefined ? useWaste.getState() : wasteAt(at)
         const { binsDebug } = await import('@/scene/WasteBins')
@@ -721,6 +734,7 @@ export default function App() {
                   {!floorPlanWorkspace && (mode === 'view' ? <KpiTiles /> : <EditToolbar />)}
                   {!floorPlanWorkspace && <MapControls />}
                   <Inspector />
+                  {mode === 'view' && <HeatMap />}
                   {!floorPlanWorkspace && (mode === 'edit' ? <BuildBar /> : <RoomBar />)}
                 </>
               )}

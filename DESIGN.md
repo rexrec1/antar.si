@@ -176,6 +176,10 @@ A graphite gradient with a cool light in one corner, nearly black at night. The 
 - **Pets, passing cars, pedestrians and birds** make the house live, quietly: nothing outside is louder or brighter than what happens in the house.
 - **Festive lights:** strings of small warm bulbs that follow the edges of the roof, hang in the conifers and on the railings, with a wreath on the front door; cold or colored ones as a choice. They glow, they do not blink. **Fireworks** at midnight on New Year's Eve are the one moment the interface steps aside: large digits, one greeting, a dark sky with the year written in it.
 - **Waste bins:** the only bright colors in front of the house (gray, yellow, blue, brown, green), because the color is the message. They wait by the wall with a small tag, and roll off leaned back on their wheels.
+- **Heat map:** the only time the home gives its colors away. Each room with all that stands in it looks like clay in one color: blue
+  for cold (and damp), a light neutral for comfortable, orange for warm (dry, stale); mid gray where nothing measures. Everything
+  outside is gray. Light and shade only model the shapes, so a color means the same at noon and at night. The value stands large in
+  the room's tag: color never says it alone. Two hues and a neutral middle, checked for color blindness; never a rainbow.
 - **An alarm** turns every room red and pulses, with a red edge around the screen and a band to disarm it.
 
 ### Sound

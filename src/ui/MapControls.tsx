@@ -1,5 +1,5 @@
 import { formatThickness, useUnits, type Units } from '@/model/units'
-import { Box, BrickWall, Check, CircleHelp, Ellipsis, Hand, House, type LucideIcon, Map, Minus, PanelRightClose, PanelRightOpen, Plus, Rotate3d, RotateCcw, RotateCw, Tag, Users, Warehouse, X } from 'lucide-react'
+import { Box, BrickWall, Check, CircleHelp, Ellipsis, Hand, House, type LucideIcon, Map, Minus, PanelRightClose, PanelRightOpen, Plus, Rotate3d, RotateCcw, RotateCw, Tag, Thermometer, Users, Warehouse, X } from 'lucide-react'
 import { Fragment, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cameraApi, type StreetKinds, toggleRoof, useView } from '@/scene/camera'
@@ -11,6 +11,7 @@ import HouseholdEditor from './HouseholdEditor'
 import { usePanel } from './panelState'
 import { usePeoplePanel } from './peoplePanelState'
 import { Switch } from './Switch'
+import { toggleHeat, useHeatKind } from './useHeat'
 import { useShort, useWide } from './useWide'
 
 // Key names (Q, F, Esc, ...) stay untranslated
@@ -26,6 +27,7 @@ const KEYS: [string, string][] = [
   ['+ / -', t('Zoom in / out')],
   [t('Double click'), t('Focus on a room or item')],
   ['F', t('Focus on the selected room or the home')],
+  ['H', t('Heat map')],
   ['Esc', t('Leave placement, the tool or the selection')],
 ]
 
@@ -201,6 +203,8 @@ function useTools() {
   const labels = useView((s) => s.labels)
   // A flat (apartment mode) has no roof, so no roof button either
   const flat = useLayout((s) => isApartment(s.layout))
+  const edit = useLayout((s) => s.mode === 'edit')
+  const heat = useHeatKind()
   const V = useView.getState
   const home: Tool[] = [
     { key: 'house', Icon: House, label: t('Whole home'), title: t('Whole home (F)'), onClick: () => V().request({ kind: 'house' }) },
@@ -217,6 +221,7 @@ function useTools() {
       onClick: () => toggleRoof(),
       on: roof !== 'off',
     })
+  if (!edit) home.push({ key: 'heat', id: 'heat-toggle', Icon: Thermometer, label: t('Heat map'), title: t('Heat map: every room in the color of its temperature or humidity (H)'), onClick: toggleHeat, on: heat !== null })
   const camera: Tool[] = [
     { key: 'in', Icon: Plus, label: t('Zoom in'), title: t('Zoom in (+)'), onClick: cameraApi.zoomIn },
     { key: 'out', Icon: Minus, label: t('Zoom out'), title: t('Zoom out (-)'), onClick: cameraApi.zoomOut },

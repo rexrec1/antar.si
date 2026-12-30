@@ -52,6 +52,7 @@ function cinema() {
   panel = usePanel.getState().open
   if (panel) usePanel.setState({ open: false })
   useYearEnd.setState({ cinema: true })
+  useView.getState().setHeat(null)
   useView.getState().request({ kind: 'house', sky: true })
 }
 /** The interface and the usual view are back */

@@ -29,6 +29,7 @@ import { TimerChip } from './Timers'
 import { nameIn } from './shortName'
 import { tintIn } from './tints'
 import { useCameraList } from './useCameraList'
+import { toggleHeat, useHeatKind } from './useHeat'
 import { fmt, type HomeLists, type Place, useEnergyNow, useHomeAlarm, useHomeLists } from './useHome'
 import { useWhereabouts } from './useHousehold'
 import { useWheelScrollX } from './useWheelScrollX'
@@ -149,6 +150,7 @@ function Lights({ lists, close }: { lists: HomeLists; close: () => void }) {
 
 function Air({ lists, close }: { lists: HomeLists; close: () => void }) {
   const levels = useLayout((s) => s.layout?.levels.length ?? 1)
+  const heat = useHeatKind()
   return (
     <>
       <div className={head}>
@@ -177,6 +179,20 @@ function Air({ lists, close }: { lists: HomeLists; close: () => void }) {
           <span className="w-14 text-right text-[16px] font-semibold tabular-nums">{temp != null ? `${fmt(temp)}°` : '-'}</span>
         </button>
       ))}
+      {lists.air.length > 0 && !heat && (
+        <button
+          type="button"
+          id="air-heat"
+          onClick={() => {
+            close()
+            toggleHeat()
+          }}
+          className="mt-1 flex h-11 w-full touch-manipulation items-center justify-center gap-2 rounded-xl bg-surface-2 text-[13.5px] font-semibold hover:bg-brand-50"
+        >
+          <Thermometer size={17} />
+          {t('Show as a heat map')}
+        </button>
+      )}
     </>
   )
 }

@@ -63,12 +63,13 @@ const celsius = (e: HassEntity, n: number) => (String(e.attributes.unit_of_measu
 const livable = (c: number) => c > -5 && c < 45
 
 /**
- * Temperature or humidity of the air among a room's entities (bound to its items or in its Home Assistant area): the average
- * of its sensors; without any, what its thermostat, air conditioner or humidifier measures. null when nothing tells.
+ * Temperature, humidity or carbon dioxide of the air among a room's entities (bound to its items or in its Home Assistant
+ * area): the average of its sensors; without any, what its thermostat, air conditioner or humidifier measures. null when
+ * nothing tells.
  */
-export function airOf(pool: HassEntity[], what: 'temperature' | 'humidity', owners: Map<string, ItemKind>, outdoor = false): number | null {
+export function airOf(pool: HassEntity[], what: 'temperature' | 'humidity' | 'carbon_dioxide', owners: Map<string, ItemKind>, outdoor = false): number | null {
   const sensors = pool.filter((e) => domainOf(e.entity_id) === 'sensor' && deviceClass(e) === what && num(e.state) != null && tellsAir(e, owners.get(e.entity_id), outdoor))
-  let xs = sensors.map((e) => ({ n: num(e.state)!, ok: what === 'humidity' || livable(celsius(e, num(e.state)!)) }))
+  let xs = sensors.map((e) => ({ n: num(e.state)!, ok: what !== 'temperature' || livable(celsius(e, num(e.state)!)) }))
   if (xs.some((x) => x.ok)) xs = xs.filter((x) => x.ok)
   if (!xs.length)
     xs = pool

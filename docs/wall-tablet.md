@@ -164,6 +164,9 @@ and the tablet shows the dark clock.
 - **Search** (the magnifier): a few letters find a device, a room, a scene, an automation or a helper, with its button in the
   list; also devices that have no place in the plan yet.
 - **Cameras:** a press on a camera shows its live picture; it can be made small and stay beside the home.
+- **Heat map:** the thermometer in the column of buttons (on a phone in the menu with three dots) colors every room by its temperature:
+  blue is cold, orange warm, white comfortable, gray has no sensor. Below it stand the coldest and the warmest room, and the
+  buttons for humidity and, where something measures it, CO₂.
 - **What needs a look:** a chip at the top left when a window is open while the heating runs, the garage has been open for a
   while, a battery is low, a plant wants water or water runs where it should not.
 - **Timers:** create them in Home Assistant under **Helpers** (type **Timer**), for instance one for the kitchen. A touch starts

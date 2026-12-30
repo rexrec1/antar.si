@@ -34,10 +34,14 @@ const closer: THREE.Material['onBeforeCompile'] = (s) => {
   )
 }
 
+/** On the heat map only the rooms have a color (scene/HeatLayer.tsx): halos, bands and cones of light are left out */
+const useDrained = () => useView((s) => s.heat !== null)
+
 /** Soft light halo facing the camera. */
 export function Glow({ position, color, opacity, size = 1.4 }: { position: [number, number, number]; color: string; opacity: number; size?: number }) {
   const tex = useMemo(() => glowTexture(), [])
-  if (opacity <= 0.01) return null
+  const drained = useDrained()
+  if (drained || opacity <= 0.01) return null
   return (
     <sprite position={position} scale={[size, size, size]} renderOrder={10}>
       <spriteMaterial map={tex} color={color} transparent opacity={opacity} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} onBeforeCompile={closer} />
@@ -88,13 +92,16 @@ void main() {
     [color, strength],
   )
   useEffect(() => () => m.dispose(), [m])
+  const drained = useDrained()
+  if (drained) return null
   return <mesh position={position} rotation-x={up ? Math.PI : 0} scale={[r, h, r]} geometry={beamGeometry} material={m} renderOrder={9} raycast={noHit} userData={{ selectionAid: true }} />
 }
 
 /** Light on water: a halo that lies flat (width, depth), so the surface does not cut it. */
 export function Shine({ position, color, opacity, size }: { position: [number, number, number]; color: string; opacity: number; size: [number, number] }) {
   const tex = useMemo(() => glowTexture(), [])
-  if (opacity <= 0.01) return null
+  const drained = useDrained()
+  if (drained || opacity <= 0.01) return null
   return (
     <mesh position={position} rotation-x={-Math.PI / 2} scale={[size[0], size[1], 1]} renderOrder={10} raycast={noHit} userData={{ selectionAid: true }}>
       <planeGeometry />
@@ -111,7 +118,8 @@ type GroupProps = { position?: [number, number, number]; rotation?: [number, num
  */
 export function StripGlow({ length, width = 0.1, color, opacity, ...g }: GroupProps & { length: number; width?: number; color: string; opacity: number }) {
   const tex = useMemo(() => lineGlowTexture(), [])
-  if (opacity <= 0.01) return null
+  const drained = useDrained()
+  if (drained || opacity <= 0.01) return null
   return (
     <group {...g}>
       <mesh renderOrder={10}>
@@ -132,7 +140,8 @@ export function StripGlow({ length, width = 0.1, color, opacity, ...g }: GroupPr
  */
 export function Wash({ length, depth, color, opacity, ...g }: GroupProps & { length: number; depth: number; color: string; opacity: number }) {
   const tex = useMemo(() => washTexture(), [])
-  if (opacity <= 0.01) return null
+  const drained = useDrained()
+  if (drained || opacity <= 0.01) return null
   return (
     <group {...g}>
       <mesh renderOrder={9}>

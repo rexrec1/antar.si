@@ -18,7 +18,7 @@ import { enterRoom, houseClosed } from './enterRoom'
 import { BulbString } from './Festive'
 import { along, bulbs, icicles, noBulbs } from './festiveLights'
 import { moveLid } from './floors'
-import { markShadows } from './frame'
+import { lessMotion, markShadows } from './frame'
 import { Mist, useAmbient } from './kit/effects'
 import { newSolarMaterial } from './kit/solar'
 import { roofMaterial, setEaves, setFestive } from './kit/surface'
@@ -95,7 +95,6 @@ function whiten(entries: Entry[], snow: number) {
 const ease = (x: number) => x * x * (3 - 2 * x)
 /** How far the floors above the open one are lifted: they leave the picture, seen from a camera d meters away */
 const riseOf = (a: number, d: number) => (1 - a) ** 2 * (4 + 0.45 * d)
-const still = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
 const fade = (en: Entry, opacity: number) => {
   for (const { m } of en.all) m.opacity = opacity
 }
@@ -207,6 +206,8 @@ export function Roofs() {
   const fps = useView((s) => s.fps)
   const lower = useView((s) => s.lowerFloors)
   const exterior = useView((s) => s.exterior)
+  // The heat map is about the rooms under the roof
+  const heat = useView((s) => s.heat !== null)
   const focus = useView((s) => s.focus)
   // A flat (apartment mode) has no roof: the roofs stay lifted and hidden, the walls are never "covered"
   const flat = useLayout((s) => isApartment(s.layout))
@@ -259,14 +260,14 @@ export function Roofs() {
     // Closed: in the walk; in view mode when set so, else from afar (threshold: the home's diagonal; 15% hysteresis on the
     // way back, so it does not flicker); in edit mode while the exterior is being chosen. Not above an open basement: the
     // ground lies over it
-    const far = (focus.kind === 'house' && focus.sky) || pref === 'on' || (pref === 'auto' && !plan && focus.kind === 'house' && !selected && !near.current)
+    const far = (focus.kind === 'house' && focus.sky) || (!heat && (pref === 'on' || (pref === 'auto' && !plan && focus.kind === 'house' && !selected && !near.current)))
     const want = !flat && entries.length > 0 && (fps || (e0 >= 0 && (mode === 'view' ? far : exterior && !plan)))
     if (useView.getState().closed !== want) useView.setState({ closed: want })
     const tall = !fps && entries.some((en) => en.elevation > e0)
     const a0 = lid.current
     const goal = want ? 1 : 0
     // At once on the first frame and for people who asked for less motion
-    const a = a0 == null || (a0 !== goal && still()) ? goal : Math.max(0, Math.min(1, a0 + (want ? 1 : -1) * dt * (tall ? 1.8 : 2.5)))
+    const a = a0 == null || (a0 !== goal && lessMotion()) ? goal : Math.max(0, Math.min(1, a0 + (want ? 1 : -1) * dt * (tall ? 1.8 : 2.5)))
     if (a0 !== a) changing = true
     lid.current = a
     roofView.lid = a

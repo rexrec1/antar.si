@@ -44,6 +44,8 @@ interface Window {
     /** Doors opened by walkers (scene/doorTraffic.ts): door position keys "x,z" */
     doorTraffic: () => Promise<string[]>
     /** Test: turns the festive season on or off (scene/useFestive.ts); look: changes to Layout.look */
+    /** The heat map: what it shows, each room's value and color, how far it has come on (0-1); kind: switches to it first, null: off */
+    heat: (kind?: 'temperature' | 'humidity' | 'co2' | null) => Promise<{ kind: string | null; on: number; rooms: Record<string, { value: number | null; color: string }> }>
     /** The next waste collection and its bins; at: as if it were this moment (ms), null: the real time again */
     waste: (at?: number | null) => Promise<Record<string, unknown>>
     festive: (season?: boolean, look?: Record<string, unknown>) => Promise<{ season: boolean; show: object | null; strings: number; bulbs: number }>

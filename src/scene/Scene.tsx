@@ -52,6 +52,7 @@ import { BatchLayer, batchRef } from './BatchLayer'
 import { LitWindows, usePanes } from './LitWindows'
 import { addFloorLights, alarmTriggered, computeRoomLights, floorLights, litWindows, sameLight, setLampGloss, setRoomLights, stepRoomLights } from './roomLights'
 import { RoomMesh } from './RoomMesh'
+import { HeatLayer } from './HeatLayer'
 import { Roofs } from './Roofs'
 import { daylight, lightDebug, sunDirection, sunOf, sunStrength, sunWarmth, type RealSun } from './sun'
 import { useNight } from './useNight'
@@ -817,6 +818,7 @@ function Contents() {
         </Suspense>
       )}
       <Roofs />
+      <HeatLayer />
       <CameraFeeds />
       <RoomHandles />
       <Ghost />

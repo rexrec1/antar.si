@@ -51,6 +51,7 @@ export function goHome() {
   const view = useView.getState()
   if (view.fps) view.setFps(false)
   if (view.plan) view.setPlan(false)
+  if (view.heat) view.setHeat(null)
   view.setDashboard(start === 'dashboard')
   view.request({ kind: 'house' })
 }

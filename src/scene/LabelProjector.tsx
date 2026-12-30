@@ -116,7 +116,7 @@ export function LabelProjector() {
       }
       const vis = off ? 'hidden' : 'visible'
       if (el.style.visibility !== vis) el.style.visibility = vis
-      if (!off && id.startsWith('room-')) tags.push({ el, x, y, ...labelSize(el), rank: rankOf(id) })
+      if (!off && id.startsWith('room-')) tags.push({ el, x, y, ...labelSize(el), rank: rankOf(id) + (el.dataset.first ? 1e6 : 0) })
     }
     settle(tags)
   })

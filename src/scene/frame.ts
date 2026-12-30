@@ -21,6 +21,9 @@ export function registerInvalidate(fn: (() => void) | null) {
 /** Requests one frame. */
 export const kick = () => invalidate()
 
+/** Whether this person asked their device for less motion: what would glide or fade is there at once */
+export const lessMotion = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+
 /* ---------- shadows ---------- */
 
 let shadowFrames = 0

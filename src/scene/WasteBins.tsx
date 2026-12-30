@@ -13,7 +13,7 @@ import { useWaste } from '@/ui/waste'
 import { setBinsLive } from './binsLive'
 import { clickSlop, pointerKind, useView } from './camera'
 import { floorY } from './floors'
-import { markShadows } from './frame'
+import { lessMotion, markShadows } from './frame'
 import { Bin, WasteBags } from './kit/street'
 import { nameTagMaterial, placeNameTag } from './nameTag'
 import { petKey } from './petLive'
@@ -32,8 +32,6 @@ const GAP = 1.1
 /** Every so many seconds one of the waiting bins opens its lid for a moment */
 const CLAP_EVERY = 9
 const CLAP = 0.75
-
-const still = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
 
 interface Roll {
   /** Way from the house to the street with its corners rounded, and its length */
@@ -174,7 +172,7 @@ function Bins({ plan, y, stay, out, gone }: { plan: BinPlan[]; y: number; stay: 
     if (was !== plan) rolls.current = { of: plan, list: plan.map((b) => newRoll(b, out, was || b.item || out ? 1 : 0)) }
     const { list } = rolls.current
     const to = out ? 'street' : 'home'
-    const jump = still()
+    const jump = lessMotion()
     const order = whoFirst(plan, out)
     let n = 0
     for (const i of order) {
@@ -193,7 +191,7 @@ function Bins({ plan, y, stay, out, gone }: { plan: BinPlan[]; y: number; stay: 
   useEffect(() => {
     if (!waiting) return
     const id = setInterval(() => {
-      if (document.hidden || useView.getState().lite || still()) return
+      if (document.hidden || useView.getState().lite || lessMotion()) return
       clap.current = { i: (clap.current.i + 1) % plan.length, t: 0 }
       invalidate()
     }, CLAP_EVERY * 1000)

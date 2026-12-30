@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { play } from '@/audio/engine'
 import { panelSpace, isWide } from '@/ui/panelState'
 import { useView } from './camera'
+import { lessMotion } from './frame'
 import { rng } from './kit/primitives'
 import { useSeason } from './useFestive'
 import { useWeak } from './useWeak'
@@ -244,7 +245,6 @@ const _d = new THREE.Vector3()
 const _c = new THREE.Color()
 const _v4 = new THREE.Vector4()
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
-const still = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
 
 /**
  * Where a burst goes up: x and y on the screen from -1 to 1 and how far (parts of the way to the home). In the walk it is a
@@ -325,7 +325,7 @@ function makeShow(stars: number, year: string) {
     fireworksDebug.up = [...fireworksDebug.up.slice(-20), { x: Math.round(_p.x * 100) / 100, y: Math.round(_p.y * 100) / 100 }]
     _c.set(u.color)
     const k = 0.62 * Math.min(1.3, u.k)
-    if (!still()) [_c.r, _c.g, _c.b].forEach((v, i) => (F[i] = Math.min(1.1, F[i] + (0.25 + 0.75 * v) * k)))
+    if (!lessMotion()) [_c.r, _c.g, _c.b].forEach((v, i) => (F[i] = Math.min(1.1, F[i] + (0.25 + 0.75 * v) * k)))
     window.setTimeout(() => hear('boom', u.at, camera, u.kind === 'year' || u.kind === 'willow' ? 1 : 0.75), 140 + Math.random() * 120)
     if (u.kind === 'crackle') window.setTimeout(() => hear('crackle', u.at, camera, 0.7), 1250)
   }
