@@ -21,6 +21,7 @@ import type { FloorMaterial, HouseLook, Item, ItemKind, Room, RoomType } from '@
 import { currentLang, floorNumber, lower, msg, t, tc, tn } from '@/i18n'
 import { clampFloor, DEFAULT_BUILDING_FLOOR, isApartment, MAX_BUILDING_FLOOR } from '@/model/apartment'
 import { ACCENTS, FACADE_COLORS, ROOF_COLORS, ROOF_STYLES, SOLAR, solarOf, WALL_COLORS } from '@/model/houseLook'
+import { FestiveControls } from './FestiveControls'
 import { useHouseLook } from './useHouseLook'
 import { useView } from '@/scene/camera'
 import { BindingEditor, itemName } from './Bindings'
@@ -1785,6 +1786,10 @@ function HouseExterior() {
       <div className="grid gap-1.5">
         <span className={label}>{t('Facade color')}</span>
         <Swatches list={names(FACADE_COLORS)} value={look.facade} onPick={(facade) => setLook({ facade })} />
+      </div>
+      <div className="grid gap-1.5">
+        <span className={label}>{t('Festive lights')}</span>
+        <FestiveControls id="exterior-festive" />
       </div>
       {!flat && (
         <div className="grid gap-1.5">

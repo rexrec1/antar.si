@@ -37,7 +37,8 @@ const BUILD_BAR_EXTRA_PX = 120
 const NARROW_EDIT_UP_PX = 64
 const NARROW_EDIT_USED_PX = 260
 
-export type FocusTarget = { kind: 'house' } | { kind: 'room'; id: string }
+/** house with sky: from low in front of it, with the sky above (fireworks, ui/yearEnd.ts) */
+export type FocusTarget = { kind: 'house'; sky?: true } | { kind: 'room'; id: string }
 /** What a left drag does: rotates (default) or pans (hand button, remembered). */
 export type LeftDrag = 'pan' | 'rotate'
 
@@ -315,6 +316,8 @@ function viewport() {
 let bare = false
 
 const tanHalf = Math.tan((FOV * Math.PI) / 360)
+/** Angle of the view with the sky over the ground (rad) */
+const SKY = 0.17
 const worldPerPx = (d: number, h: number) => (2 * d * tanHalf) / h
 
 /** How far the point the camera looks at stands left of and above the middle of the screen (px) */
@@ -541,6 +544,31 @@ export const cameraApi = {
     const f = cameraApi.framePose(rooms, pad, y, home)
     controls.setLookAt(...f.position, ...f.target, true)
     controls.setFocalOffset(...f.focal, true)
+  },
+
+  /** The closed house from low in front of it: it stands at the bottom of the picture, the sky above it is free (fireworks) */
+  sky: (rooms: Room[]) => {
+    const layout = useLayout.getState().layout
+    const house = rooms.filter((r) => !isOutdoor(r))
+    if (!controls || !house.length || isApartment(layout) || (activeLevel(useLayout.getState())?.elevation ?? 0) < 0) return cameraApi.frame(rooms, 0.4, 0, true)
+    const b = bounds(house)
+    const { more, mid } = tallness(rooms, layout)
+    const flat = Math.hypot(DIR[0], DIR[2])
+    const [nx, nz] = [DIR[0] / flat, DIR[2] / flat]
+    const [w, d] = [b.maxX - b.minX + 2 * EAVE, b.maxZ - b.minZ + 2 * EAVE]
+    // Half its width and half its depth as the camera sees them
+    const across = (w * Math.abs(nz) + d * Math.abs(nx)) / 2
+    const deep = (w * Math.abs(nx) + d * Math.abs(nz)) / 2
+    const { w: vw, h: vh } = viewport()
+    const aspect = vw / vh
+    const D = Math.max((across / (tanHalf * aspect * (aspect < 1 ? 0.9 : 0.64))) * 1.05 + deep * 0.6, (more + WALL_H + 3) / (2 * tanHalf * 0.34), 16)
+    // Its front corner stands a little above the lower edge
+    const low = 0.76 * tanHalf
+    const H = (low * (D - deep * Math.cos(SKY)) - deep * Math.sin(SKY)) / (Math.cos(SKY) - low * Math.sin(SKY))
+    const [cx, cy, cz] = [(b.minX + b.maxX) / 2, mid - more / 2 + Math.max(1, H), (b.minZ + b.maxZ) / 2]
+    const out = D * Math.cos(SKY)
+    void controls.setLookAt(cx + nx * out, cy + D * Math.sin(SKY), cz + nz * out, cx, cy, cz, true)
+    void controls.setFocalOffset(0, 0, 0, true)
   },
 
   /**

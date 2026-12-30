@@ -400,6 +400,26 @@ export const SHOTS = {
     if (Math.random() < 0.5) burst(ctx, n, out, t, { freq: 1500, Q: 0.5, dur: 0.3, gain: 0.25 })
     return d
   },
+  /** A firework rocket climbing */
+  rocket: (ctx, n, out, t) => {
+    const d = rand(0.8, 1.1)
+    burst(ctx, n, out, t, { freq: 900, freqTo: 3400, Q: 2.5, dur: d, attack: 0.12, gain: 0.12 })
+    if (Math.random() < 0.4) tone(ctx, out, t + 0.1, { f0: rand(900, 1200), f1: rand(2200, 2900), dur: d - 0.1, gain: 0.02, hold: true })
+    return d
+  },
+  /** A firework bursting overhead: a crack, a deep thump and its echo between the houses */
+  boom: (ctx, n, out, t) => {
+    burst(ctx, n, out, t, { type: 'highpass', freq: 1400, dur: 0.03, gain: 0.22 })
+    tone(ctx, out, t, { f0: rand(80, 100), f1: 34, dur: 0.5, gain: 0.5 })
+    burst(ctx, n, out, t, { color: 'brown', type: 'lowpass', freq: 700, freqTo: 120, dur: 0.9, attack: 0.004, gain: 0.6 })
+    burst(ctx, n, out, t + rand(0.22, 0.34), { color: 'brown', type: 'lowpass', freq: 260, freqTo: 90, dur: 1.5, attack: 0.08, gain: 0.2 })
+    return 1.9
+  },
+  /** Stars that crackle at the end */
+  crackle: (ctx, n, out, t) => {
+    for (let i = 0; i < 34; i++) burst(ctx, n, out, t + rand(0, 1.1) ** 0.8, { type: 'bandpass', freq: rand(2600, 7000), Q: 1.4, dur: 0.014, gain: rand(0.05, 0.16) })
+    return 1.2
+  },
 
   /* ---------- interface ---------- */
   place: (ctx, n, out, t) => {

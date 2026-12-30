@@ -31,7 +31,7 @@ import { C } from './kit/palette'
 import { advanceSurface, setFacade, wallCap } from './kit/surface'
 import { contactKey, drawContact } from './contact'
 import './tone'
-import { isWeak, STEPS, useAuto } from './quality'
+import { STEPS, useAuto } from './quality'
 import { QualityWatch } from './QualityWatch'
 import { LabelProjector } from './LabelProjector'
 import { Ghost } from './Ghost'
@@ -40,6 +40,8 @@ import { AMBIENT_FPS, ambientActive, ambientCount, markShadows, slowAmbientActiv
 import { perf } from './perf'
 import { AlarmFlash } from './AlarmFlash'
 import { makeEnvironment } from './environment'
+import { FestiveClock } from './Festive'
+import { Fireworks } from './Fireworks'
 import { FpsControls } from './FpsControls'
 import { ACTIVE_LEVEL, useFps } from './fps'
 import { People } from './People'
@@ -53,6 +55,7 @@ import { RoomMesh } from './RoomMesh'
 import { Roofs } from './Roofs'
 import { daylight, lightDebug, sunDirection, sunOf, sunStrength, sunWarmth, type RealSun } from './sun'
 import { useNight } from './useNight'
+import { useWeak } from './useWeak'
 import { Weather } from './Weather'
 import { weatherLight } from './weatherState'
 
@@ -132,12 +135,6 @@ function ShadowManager() {
     perf.shadowUpdates += 1
   })
   return null
-}
-
-/** Whether this device draws slowly at the quality in use (scene/quality.ts) */
-function useWeak() {
-  const quality = useView((s) => s.quality)
-  return useAuto((s) => isWeak(quality, s.step))
 }
 
 /**
@@ -349,7 +346,8 @@ function Lights({ night, shadows, real }: { night: boolean; shadows: boolean; re
     // Weather (scene/Weather.tsx writes it smoothly): clouds dim the sun and gray the sky; lightning flashes the sky white for a moment
     const W = weatherLight
     const base = `${k.current},${f.current},${ind.current}`
-    const sig = `${base},${W.cloud.toFixed(3)},${W.fog.toFixed(3)},${W.flash.toFixed(2)}`
+    const flare = Math.max(...W.flare)
+    const sig = `${base},${W.cloud.toFixed(3)},${W.fog.toFixed(3)},${W.flash.toFixed(2)},${flare.toFixed(3)}`
     if (shown.current === sig) return
     shown.current = sig
     const t = k.current
@@ -365,6 +363,14 @@ function Lights({ night, shadows, real }: { night: boolean; shadows: boolean; re
       mixColor(hemi.current.color, D.hemiSky, REAL.hemiSky, g).lerp(_d.set(N.hemiSky), t)
       mixColor(hemi.current.groundColor, D.hemiGround, REAL.hemiGround, g).lerp(_d.set(N.hemiGround), t)
       hemi.current.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(D.hemi, realHemi, g), N.hemi, t) * (1 - 0.15 * W.cloud)
+      if (flare > 0) {
+        // A firework: its color comes from above on top of the light of the sky
+        const was = hemi.current.intensity
+        const all = was + flare
+        hemi.current.color.multiplyScalar(was / all).add(_a.setRGB(W.flare[0] / all, W.flare[1] / all, W.flare[2] / all))
+        hemi.current.groundColor.multiplyScalar(was / all)
+        hemi.current.intensity = all
+      }
     }
     // The light follows the home, so its shadows fall the same way wherever the plan was drawn
     const cx = bounds.x
@@ -413,6 +419,7 @@ function Lights({ night, shadows, real }: { night: boolean; shadows: boolean; re
     const bg = _d.set(D.bg).lerp(horizon, g).lerp(_a.set(N.bg), t)
     bg.lerp(mixColor(_r, OVERCAST.day, OVERCAST.night, t), Math.min(1, W.cloud * 0.6 + W.fog * 0.4))
     if (W.flash > 0) bg.lerp(_a.set(OVERCAST.flash), W.flash * 0.55)
+    if (flare > 0) bg.lerp(_a.setRGB(...W.flare), 0.022)
     if (scene.background instanceof THREE.Color) scene.background.copy(bg)
     if (scene.fog) scene.fog.color.copy(bg)
     if (shownBase.current !== base) {
@@ -789,8 +796,10 @@ function Contents() {
       <FogRange />
       <NearPlane />
       <Weather ground={groundY} />
+      <Fireworks ground={groundY} />
       <RoomLightSync night={night} real={real} />
       <ContactSync />
+      <FestiveClock />
       <AlarmFlash />
       <People />
       <Pets />
@@ -894,6 +903,7 @@ const MOST = 8
 
 export default function Scene() {
   const plan = useView((s) => s.plan)
+  const sky = useView((s) => s.focus.kind === 'house' && Boolean(s.focus.sky))
   const lite = useView((s) => s.lite)
   // In first person walk mode the orbit camera is removed and FpsControls drives the camera
   const fps = useView((s) => s.fps)
@@ -949,7 +959,7 @@ export default function Scene() {
           minDistance={3}
           maxDistance={90}
           minPolarAngle={plan ? 0 : 0.25}
-          maxPolarAngle={plan ? 0.02 : 1.25}
+          maxPolarAngle={plan ? 0.02 : sky ? 1.45 : 1.25}
           azimuthRotateSpeed={0.6}
           polarRotateSpeed={0.6}
           smoothTime={0.45}

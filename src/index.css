@@ -482,6 +482,51 @@ body[data-glass='0'] .pop-in {
   transform-origin: 50% 10%;
 }
 
+/* While fireworks go up over the home the interface fades out (ui/yearEnd.ts); a touch brings it back */
+main > :not([data-scene]):not(#year-end) {
+  transition: opacity 500ms;
+}
+main[data-cinema] > :not([data-scene]):not(#year-end) {
+  opacity: 0;
+  pointer-events: none;
+}
+main[data-cinema] > :not([data-scene]):not(#year-end) * {
+  pointer-events: none !important;
+}
+
+/* The turn of the year (ui/NewYear.tsx): every second a number that comes closer and fades, then the greeting */
+@keyframes year-count {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  72% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+}
+.year-count {
+  animation: year-count 1s ease-out both;
+  text-shadow: 0 6px 40px rgb(0 0 0 / 0.55);
+}
+@keyframes year-greeting {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+}
+.year-greeting {
+  animation: year-greeting 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  text-shadow: 0 4px 34px rgb(0 0 0 / 0.6);
+}
+
 /*
  * The clock of a wall tablet (ui/Saver.tsx): dark by day too, so the digits are bright and the screen glares at nobody;
  * nearly black at night. Over the living home there is no background: only the interface fades away.

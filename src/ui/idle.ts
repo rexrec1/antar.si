@@ -11,6 +11,7 @@ import { listenKiosk, MOTION, screenOn } from './kiosk'
 import { usePin } from './pin'
 import { useSaver } from './saverState'
 import { isWall, useTablet } from './tablet'
+import { useYearEnd } from './yearEndState'
 
 /*
  * What happens while nobody touches the screen (the times are in ui/tablet.ts): open cards close and the whole home comes
@@ -65,7 +66,7 @@ function look() {
     wentHome = true
     if (!watching()) goHome()
   }
-  if (after(s.saver) && !useSaver.getState().on && !document.hidden) {
+  if (after(s.saver) && !useSaver.getState().on && !document.hidden && !useYearEnd.getState().cinema) {
     if (watching()) useCameras.getState().close()
     useSaver.getState().start()
     usePin.getState().lock()
@@ -75,7 +76,7 @@ function look() {
 }
 
 /** Someone is there: the clock goes away */
-function wake() {
+export function wake() {
   last = Date.now()
   wentHome = false
   screenOn()

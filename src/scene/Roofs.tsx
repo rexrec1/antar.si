@@ -9,18 +9,22 @@ import { isOutdoor } from '@/model/geometry'
 import { producing } from '@/model/energy'
 import { solarOf } from '@/model/houseLook'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
+import type { FestiveColor } from '@/model/festive'
 import type { Level } from '@/model/types'
 import { useHouseLook } from '@/ui/useHouseLook'
 import { cameraApi, roofView, useView } from './camera'
 import { addWhole } from './cameraFeed'
 import { enterRoom, houseClosed } from './enterRoom'
+import { BulbString } from './Festive'
+import { along, bulbs, icicles, noBulbs } from './festiveLights'
 import { moveLid } from './floors'
 import { markShadows } from './frame'
 import { Mist, useAmbient } from './kit/effects'
 import { newSolarMaterial } from './kit/solar'
-import { roofMaterial, setEaves } from './kit/surface'
+import { roofMaterial, setEaves, setFestive } from './kit/surface'
 import { CHIMNEY_KINDS, roofGeometry, type RoofGeo } from './roof'
 import { solarGeometry } from './roofSolar'
+import { useFestive } from './useFestive'
 import { weatherLight } from './weatherState'
 
 /*
@@ -121,6 +125,17 @@ function Chimney({ c, en }: { c: RoofGeo['chimneys'][number]; en: Entry }) {
   )
 }
 
+/** Strings of lights on one roof: icicles under the eaves (or a row of colored bulbs), and a row along every ridge and hip */
+function RoofLights({ geo, color, fade }: { geo: RoofGeo; color: FestiveColor; fade: () => number }) {
+  const at = useMemo(() => {
+    const o = noBulbs()
+    if (color === 'color') along(o, geo.strings.eaves, 0.24, 0.34)
+    else icicles(o, geo.strings.eaves, 0.2)
+    return along(o, geo.strings.ridges, 0.3, color === 'color' ? 0.34 : 0.28)
+  }, [geo, color])
+  return <BulbString at={at} color={color} fade={fade} />
+}
+
 export function Roofs() {
   const sig = useLayout((s) => (s.layout ? sigOf(s.layout.levels) : ''))
   // Roof and facade of the home (House exterior in the edit card; the style is in the floor menu too)
@@ -195,6 +210,7 @@ export function Roofs() {
   const focus = useView((s) => s.focus)
   // A flat (apartment mode) has no roof: the roofs stay lifted and hidden, the walls are never "covered"
   const flat = useLayout((s) => isApartment(s.layout))
+  const festive = useFestive()
   const e0 = level?.elevation ?? 0
   useAmbient(sunny && !flat && pref !== 'off' && mode === 'view' && !plan && (fps || (focus.kind === 'house' && !selected)), true)
   const [over, setOver] = useState(false)
@@ -204,6 +220,7 @@ export function Roofs() {
   const lid = useRef<number | null>(null)
   const near = useRef(false)
   const snowShown = useRef<{ entries: Entry[]; snow: number } | null>(null)
+  const festiveShown = useRef('')
 
   // A camera in the home sees the house with its roof on, also while it is lifted here (scene/CameraFeeds.tsx)
   const hidden = flat || (pref === 'off' && !exterior)
@@ -242,7 +259,7 @@ export function Roofs() {
     // Closed: in the walk; in view mode when set so, else from afar (threshold: the home's diagonal; 15% hysteresis on the
     // way back, so it does not flicker); in edit mode while the exterior is being chosen. Not above an open basement: the
     // ground lies over it
-    const far = pref === 'on' || (pref === 'auto' && !plan && focus.kind === 'house' && !selected && !near.current)
+    const far = (focus.kind === 'house' && focus.sky) || pref === 'on' || (pref === 'auto' && !plan && focus.kind === 'house' && !selected && !near.current)
     const want = !flat && entries.length > 0 && (fps || (e0 >= 0 && (mode === 'view' ? far : exterior && !plan)))
     if (useView.getState().closed !== want) useView.setState({ closed: want })
     const tall = !fps && entries.some((en) => en.elevation > e0)
@@ -268,6 +285,15 @@ export function Roofs() {
       g.position.y = (en.elevation - e0) * FLOOR_H + (above && !fps ? rise : (1 - ease(k)) * 2.5)
       fade(en, above && !fps ? 1 : ease(k))
       if (k > 0.5) covered = true
+    }
+    // Festive lights shine on the wall below them and up at the soffit (or the parapet they hang on)
+    const lit = festive && !flat ? ease(a) * bulbs.power.value ** 2 : 0
+    if (festiveShown.current !== `${festive} ${lit.toFixed(3)}` || snowShown.current?.entries !== entries) {
+      festiveShown.current = `${festive} ${lit.toFixed(3)}`
+      tint.set(festive === 'cold' ? '#c9dcff' : festive === 'warm' ? '#ffb35c' : '#ffffff')
+      setFestive(tint, lit * 0.62, festive === 'color')
+      for (const en of entries) en.trim.emissive.copy(tint).multiplyScalar(lit * (festive === 'color' ? 0.12 : 0.2))
+      changing = true
     }
     // The eaves shade the top of the walls below them: those of the top floor
     setEaves(style === 'concrete' ? 0 : ease(a), (Math.max(e0, ...entries.map((en) => en.elevation)) - e0) * FLOOR_H + 1)
@@ -325,6 +351,7 @@ export function Roofs() {
           {en.geo.chimneys.map((c) => (
             <Chimney key={c.id} c={c} en={en} />
           ))}
+          {festive && <RoofLights geo={en.geo} color={festive} fade={() => en.top.opacity} />}
         </group>
       ))}
     </>

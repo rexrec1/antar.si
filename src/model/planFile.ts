@@ -125,8 +125,20 @@ function household(h: unknown) {
 const ROOFS: Record<RoofStyle, true> = { tile: true, metal: true, concrete: true }
 const SOLAR: Record<NonNullable<HouseLook['solar']>, true> = { none: true, sun: true, all: true }
 const ACCENTS: Record<NonNullable<HouseLook['accent']>, true> = { none: true, wood: true, stone: true, panel: true }
-/** Layout.look: known roof style and cladding, colors as #rrggbb */
-const look = (l: unknown) => l == null || (isObj(l) && (l.roof === undefined || has(ROOFS, l.roof)) && (l.accent === undefined || has(ACCENTS, l.accent)) && (l.solar === undefined || has(SOLAR, l.solar)) && optColor(l.roofColor) && optColor(l.facade))
+const FESTIVE: Record<NonNullable<HouseLook['festive']>, true> = { auto: true, on: true, off: true }
+const FESTIVE_COLOR: Record<NonNullable<HouseLook['festiveColor']>, true> = { warm: true, cold: true, color: true }
+const known = (list: object, v: unknown) => v === undefined || has(list, v)
+/** Layout.look: known roof style, cladding, solar panels and festive lights, colors as #rrggbb */
+const look = (l: unknown) =>
+  l == null ||
+  (isObj(l) &&
+    known(ROOFS, l.roof) &&
+    known(ACCENTS, l.accent) &&
+    known(SOLAR, l.solar) &&
+    known(FESTIVE, l.festive) &&
+    known(FESTIVE_COLOR, l.festiveColor) &&
+    optColor(l.roofColor) &&
+    optColor(l.facade))
 
 /** A plan the scene can draw (Layout version 1) */
 export function isPlan(v: unknown): v is Layout {

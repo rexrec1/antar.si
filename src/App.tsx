@@ -19,6 +19,7 @@ import { isApartment } from '@/model/apartment'
 import { usePlacement } from '@/model/placement'
 import { cameraApi, toggleRoof, useView } from '@/scene/camera'
 import { useAuto } from '@/scene/quality'
+import { useSeason } from '@/scene/useFestive'
 import { useNight } from '@/scene/useNight'
 import { kick } from '@/scene/frame'
 import { startAwake } from '@/ui/awake'
@@ -63,6 +64,10 @@ import TopBar from '@/ui/TopBar'
 import { multiCounts, removeMulti, removeRoom, removeWalls } from '@/ui/removal'
 import { usePlacementInput } from '@/ui/usePlacementInput'
 import { machinesLater, startMachines } from '@/ui/machines'
+import { NewYear } from '@/ui/NewYear'
+import { midnightIn, startShow, startYearEnd, stopShow, yearNow } from '@/ui/yearEnd'
+import { useYearEnd } from '@/ui/yearEndState'
+import { showYear } from '@/model/festive'
 import { mountY, nudgeAlongWall, setMountY } from '@/ui/mount'
 import { isWallMounted } from '@/model/rules'
 import { wallKey, wallRuns } from '@/model/geometry'
@@ -485,6 +490,7 @@ export default function App() {
   const dash = usePresence(dashboard, 200)
   const fps = useView((s) => s.fps)
   const night = useNight()
+  const cinema = useYearEnd((s) => s.cinema)
   // The status bar (home screen app) and the browser's bar take the color of the sky; dark at night (ui/fullscreen.ts)
   useEffect(() => {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#11141a' : '#eceef0')
@@ -514,6 +520,7 @@ export default function App() {
   useEffect(() => startFresh(), [])
   useEffect(() => startUpdates(), [])
   useEffect(() => startMachines(), [])
+  useEffect(() => startYearEnd(), [])
 
   // The frosted glass costs a small graphics chip more than the scene saves: only the best picture has it, lite mode none (index.css)
   const lite = useView((s) => s.lite)
@@ -610,6 +617,21 @@ export default function App() {
         const fx = FX[sky as keyof typeof FX]
         if (settled && fx) Object.assign((await import('@/scene/weatherState')).weatherLight, { cloud: fx.cloud, fog: fx.fog, snow: fx.snow > 0 ? 1 : 0, wet: fx.rain > 0 ? 1 : 0 })
       },
+      // Test: the festive season (automated browsers are always outside of it) and the look of the house from outside
+      fireworks: async (seconds, clock) => {
+        const { fireworksDebug } = await import('@/scene/Fireworks')
+        if (clock) Object.assign(fireworksDebug, clock)
+        if (seconds) startShow(showYear(yearNow()), seconds)
+        if (seconds === 0) stopShow()
+        return JSON.parse(JSON.stringify(fireworksDebug))
+      },
+      midnightIn: (seconds) => midnightIn(seconds),
+      festive: async (season, look) => {
+        if (season !== undefined) useSeason.setState({ season })
+        if (look) useLayout.getState().setLook(look)
+        const { festiveDebug } = await import('@/scene/Festive')
+        return { ...useSeason.getState(), ...festiveDebug }
+      },
       fakeLive: (areas) => import('@/dev/fakeLive').then((m) => m.fakeLive(areas)),
       doorTraffic: () => import('@/scene/doorTraffic').then((m) => Object.keys(m.useDoorTraffic.getState().open)),
       fakeLiveCalls: () => import('@/dev/fakeLive').then((m) => [...m.fakeCalls]),
@@ -666,7 +688,7 @@ export default function App() {
 
   const connect = () => guarded(() => setConnectOpen(true))
   return (
-    <main data-night={night} className="relative h-dvh w-full overflow-hidden bg-ground text-ink">
+    <main data-night={night} data-cinema={cinema || undefined} className="relative h-dvh w-full overflow-hidden bg-ground text-ink">
       <div className="absolute inset-0" data-scene>
         <Suspense fallback={<p className="grid h-full place-items-center text-[13px] font-medium text-ink-3">{t('Building the home')}</p>}>
           <Scene />
@@ -721,6 +743,7 @@ export default function App() {
       <PinPad />
       <Saver />
       <TimerDone />
+      <NewYear />
       <Toast />
       {SITE && <SiteIntro />}
       {connectOpen && (

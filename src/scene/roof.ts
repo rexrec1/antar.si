@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { isOutdoor, rectsOf, WALL_H, WALL_T } from '@/model/geometry'
 import type { Item, Level, Rect, RoofStyle } from '@/model/types'
+import type { Strand } from './festiveLights'
 
 /*
  * Roof. The roof of each floor covers the part of its indoor rooms (rooms, garage) that upper floors do not cover: in a two
@@ -39,6 +40,8 @@ export interface RoofGeo {
   gutter: THREE.BufferGeometry
   /** id: the fireplace or stove below */
   chimneys: { id: string; x: number; z: number; y0: number; y1: number }[]
+  /** Where strings of lights hang (Festive.tsx): under the gutters (or the parapet's coping), and along ridges and hips */
+  strings: { eaves: Strand[]; ridges: Strand[] }
   /**
    * The roof as a grid for what lies on it (roofSolar.ts): cells above the rooms, heights at the grid corners; flat: the
    * height of a flat roof (0: sloped), pitch of the slopes
@@ -268,6 +271,13 @@ function extrude(lines: Line[], profile: [number, number][], extend: number): TH
   g.computeVertexNormals()
   return g
 }
+/** A line moved to its side and up, and made longer at both ends */
+function shift(l: Line, side: number, up: number, extend: number): Strand {
+  const d = unit(sub(l.b, l.a))
+  const s = unit(cross(d, l.up))
+  const by = (c: V3, k: number) => along(along(along(c, d, k), s, side), cross(s, d), up)
+  return { a: by(l.a, -extend), b: by(l.b, extend) }
+}
 /** Half round ridge cap */
 const CAP: [number, number][] = [-1, -0.8, -0.35, 0.35, 0.8, 1].map((t) => [t * 0.1, Math.sqrt(1 - t * t) * 0.055 - 0.012])
 /** Square gutter: from under the last row of tiles out, down and back (across is outwards); the light fascia behind it does not show */
@@ -420,13 +430,15 @@ export function roofGeometry(level: Level, above: Level[], style: RoofStyle = 't
     tpos.push(...P(u, y), ...P(w, THICK), ...P(w, y), ...P(u, y), ...P(u, THICK), ...P(w, THICK))
     if (eaves) rim.push({ u, w, up: [0, 1, 0] })
   }
-  const caps = extrude(join(ridge, V), CAP, 0.03)
+  const tops = join(ridge, V)
+  const caps = extrude(tops, CAP, 0.03)
   // The run of an eave looks outwards to its right (u -> w)
-  const gutter = extrude(
-    join(rim, V).map((l) => ({ ...l, up: [0, 1, 0] as V3 })),
-    GUTTER_SHAPE,
-    GUTTER,
-  )
+  const runs = join(rim, V).map((l) => ({ ...l, up: [0, 1, 0] as V3 }))
+  const gutter = extrude(runs, GUTTER_SHAPE, GUTTER)
+  const strings = {
+    eaves: runs.map((l) => shift(l, GUTTER + 0.01, -0.13, GUTTER)),
+    ridges: tops.map((l) => shift(l, 0, 0.07, 0)),
+  }
   const trim = new THREE.BufferGeometry()
   trim.setAttribute('position', new THREE.Float32BufferAttribute(tpos, 3))
   trim.computeVertexNormals()
@@ -452,7 +464,7 @@ export function roofGeometry(level: Level, above: Level[], style: RoofStyle = 't
     return (y[j * vx + i] * (1 - fu) + y[j * vx + i + 1] * fu) * (1 - fv) + (y[(j + 1) * vx + i] * (1 - fu) + y[(j + 1) * vx + i + 1] * fu) * fv
   }
   const grid = { x0: minX, z0: minZ, cell: CELL, nx, nz, on: eave, y, flat: 0, pitch: ROOF_PITCH, at: heightAt }
-  return { top, trim, caps, gutter, chimneys, grid, box: { minX, maxX, minZ, maxZ, maxY } }
+  return { top, trim, caps, gutter, chimneys, strings, grid, box: { minX, maxX, minZ, maxZ, maxY } }
 }
 
 /**
@@ -530,6 +542,10 @@ function flatRoof(level: Level, own: Rect[], cover: Rect[]): RoofGeo | null {
     boxes.push(solid(x0, z0, x1, z1, y0, y1, 0))
     copings.push(solid(x0, z0, x1, z1, y1, y1 + COPING_H, COPING_OUT))
   }
+  // Strings of lights under the coping, on its outer side
+  const eaves: Strand[] = []
+  const hang = y1 - 0.09
+  const off = OUT + COPING_OUT + 0.01
   // Horizontal edges (constant z): top of row j (j-1 outside) and bottom (j+1 outside)
   for (const [dj, inward] of [
     [-1, 1],
@@ -543,6 +559,7 @@ function flatRoof(level: Level, own: Rect[], cover: Rect[]): RoofGeo | null {
         if (!edge && start >= 0) {
           const zEdge = minZ + (dj < 0 ? j : j + 1) * CELL
           box(minX + start * CELL - OUT, zEdge - inward * OUT, minX + i * CELL + OUT, zEdge + inward * PARAPET_T)
+          eaves.push({ a: [minX + start * CELL - off, hang, zEdge - inward * off], b: [minX + i * CELL + off, hang, zEdge - inward * off] })
           start = -1
         }
       }
@@ -560,6 +577,7 @@ function flatRoof(level: Level, own: Rect[], cover: Rect[]): RoofGeo | null {
         if (!edge && start >= 0) {
           const xEdge = minX + (di < 0 ? i : i + 1) * CELL
           box(xEdge - inward * OUT, minZ + start * CELL - OUT, xEdge + inward * PARAPET_T, minZ + j * CELL + OUT)
+          eaves.push({ a: [xEdge - inward * off, hang, minZ + start * CELL - off], b: [xEdge - inward * off, hang, minZ + j * CELL + off] })
           start = -1
         }
       }
@@ -574,5 +592,5 @@ function flatRoof(level: Level, own: Rect[], cover: Rect[]): RoofGeo | null {
     .map((it) => ({ id: it.id, x: it.x, z: it.z, y0: WALL_H - 0.1, y1: top + 1 }))
   const on = grid.map((v) => (v === 1 ? 1 : 0))
   const field = { x0: minX, z0: minZ, cell: CELL, nx, nz, on, y: new Float32Array(0), flat: top, pitch: 0, at: () => top }
-  return { top: slab, trim: merged(boxes), caps: merged(copings), gutter: new THREE.BufferGeometry(), chimneys, grid: field, box: { minX, maxX, minZ, maxZ, maxY: y1 } }
+  return { top: slab, trim: merged(boxes), caps: merged(copings), gutter: new THREE.BufferGeometry(), chimneys, strings: { eaves, ridges: [] }, grid: field, box: { minX, maxX, minZ, maxZ, maxY: y1 } }
 }

@@ -1,4 +1,4 @@
-import { AppWindow, Bell, BellRing, Check, ChevronDown, CircleArrowUp, Clock, Code, Download, Eye, House, Images, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Package, Palette, Radar, RefreshCw, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Users, Vibrate, WashingMachine, Wifi, X, type LucideIcon } from 'lucide-react'
+import { AppWindow, Bell, BellRing, Check, ChevronDown, CircleArrowUp, Clock, Code, Download, Eye, House, Images, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Package, Palette, PartyPopper, Radar, RefreshCw, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Users, Vibrate, WashingMachine, Wifi, X, type LucideIcon } from 'lucide-react'
 import { createElement, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { version } from '../../package.json'
@@ -17,6 +17,7 @@ import { useAwake } from './awake'
 import { useDoorbellSetting } from './doorbell'
 import { tick } from './haptics'
 import { hasKiosk } from './kiosk'
+import { FestiveControls, FireworksButton } from './FestiveControls'
 import { UnitPicker } from './LengthField'
 import { PhotoFolder } from './PhotoFolder'
 import { PinKeys } from './PinPad'
@@ -309,6 +310,12 @@ function LookPage() {
       </Row>
       <Row Icon={Users} title={t('Names above people and pets')}>
         <Switch id="settings-names" on={names} label={t('Names above people and pets')} onChange={() => setNames(!names)} />
+      </Row>
+      <Row wide Icon={PartyPopper} title={t('Festive lights')} hint={t('On the roof, the conifers and the front door from December 1 to January 6, with fireworks at midnight on New Year\'s Eve. The same on every device.')}>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+          <FestiveControls id="settings-festive" />
+          <FireworksButton id="settings-fireworks" />
+        </div>
       </Row>
       <Row wide Icon={Languages} title={t('Language')} hint={saved == null ? t('Automatic: {name}', { name: LANGUAGES.find((l) => l.code === currentLang())?.name ?? '' }) : undefined}>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(128px,1fr))] gap-1.5" data-language-list>

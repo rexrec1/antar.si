@@ -43,6 +43,12 @@ interface Window {
     weatherPreview: (sky: string | null, settled?: boolean) => Promise<void>
     /** Doors opened by walkers (scene/doorTraffic.ts): door position keys "x,z" */
     doorTraffic: () => Promise<string[]>
+    /** Test: turns the festive season on or off (scene/useFestive.ts); look: changes to Layout.look */
+    festive: (season?: boolean, look?: Record<string, unknown>) => Promise<{ season: boolean; show: object | null; strings: number; bulbs: number }>
+    /** Test: fireworks for so many seconds (0 stops them); clock: seconds per frame and when their clock stops; returns what has been launched (scene/Fireworks.tsx) */
+    fireworks: (seconds?: number | null, clock?: { step?: number | null; until?: number }) => Promise<{ on: boolean; t: number; bursts: number; year: string; brightest: number; up: { x: number; y: number }[] }>
+    /** Test: as if midnight of New Year's Eve were so many seconds away (ui/yearEnd.ts) */
+    midnightIn: (seconds: number) => void
     /** Source that imitates a live Home Assistant connection (dev/fakeLive.ts); received service calls in fakeLiveCalls(); demo() goes back */
     fakeLive: (areas?: { area_id: string; name: string; floor_id?: string }[]) => Promise<boolean>
     /** Home plan sync (ha/planSync.ts): status, this device's record, last seen Home Assistant version */

@@ -62,6 +62,8 @@ const facade = {
   sfEave: { value: 0 },
   /** Height above which there are eaves: below the top floor another floor stands on the wall */
   sfEaveFrom: { value: 0 },
+  /** Light of festive strings under the eaves on the wall below them (Roofs.tsx), in many colors along the wall when w is set */
+  sfFestive: { value: new THREE.Vector4() },
   /** 1 while no outer wall is cut */
   sfWhole: { value: 0 },
 }
@@ -73,6 +75,10 @@ export function setFacade(color: string, accent: keyof typeof ACCENT, ground: nu
 export const setEaves = (k: number, from = 0) => {
   facade.sfEave.value = k
   facade.sfEaveFrom.value = from
+}
+export const setFestive = (color: THREE.Color | null, k: number, mixed: boolean) => {
+  if (color) facade.sfFestive.value.set(color.r * k, color.g * k, color.b * k, mixed ? 1 : 0)
+  else facade.sfFestive.value.set(0, 0, 0, 0)
 }
 export const setWhole = (on: boolean) => {
   facade.sfWhole.value = on ? 1 : 0
@@ -156,6 +162,7 @@ uniform float sfAccent;
 uniform float sfGround;
 uniform float sfEave;
 uniform float sfEaveFrom;
+uniform vec4 sfFestive;
 vec3 sfOutside( vec2 q, float accent, float px, inout float rough ) {
   vec3 c = sfFacade * ( 1.0 + 0.035 * ( sfNoise( q * 1.1 ) - 0.5 ) + 0.09 * ( sfNoise( q * 95.0 ) - 0.5 ) * sfFade( 90.0, px ) );
   rough = 0.0;
@@ -228,6 +235,8 @@ if ( vFinish.x > 0.5 ) {
       vec2 q = vec2( mod( k, 4.0 ) < 1.5 ? vHsWorld.x : vHsWorld.z, vHsWorld.y - sfGround );
       diffuseColor.rgb = sfOutside( q, k > 3.5 ? sfAccent : 0.0, px, sfRough );
       diffuseColor.rgb *= ( 1.0 - 0.25 * exp( - max( q.y, 0.0 ) * 8.0 ) ) * ( 1.0 - 0.3 * sfEave * step( sfEaveFrom, vHsWorld.y ) * smoothstep( 2.0, 2.6, y ) );
+      vec3 fest = sfFestive.rgb * mix( vec3( 1.0 ), 0.55 + 0.75 * cos( 6.2832 * ( q.x * 0.19 + vec3( 0.0, 0.33, 0.67 ) ) ), sfFestive.w );
+      totalEmissiveRadiance += diffuseColor.rgb * max( fest, 0.0 ) * step( sfEaveFrom, vHsWorld.y ) * exp( - max( 2.6 - y, 0.0 ) * 1.35 ) * smoothstep( 1.0, 2.1, y );
     } else {
       float up = face;
       diffuseColor.rgb *= 1.0 - 0.3 * exp( - y * 7.0 ) * ( 1.0 - up );
