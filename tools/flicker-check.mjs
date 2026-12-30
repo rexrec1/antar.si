@@ -8,6 +8,9 @@ import { chromium } from 'playwright'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 
+/** One part alone: `npm run check:flicker -- depth` (or resolution) */
+const part = (name) => !process.argv[2] || process.argv[2] === name
+
 let failures = 0
 const ok = (c, m) => {
   if (!c) failures += 1
@@ -62,9 +65,46 @@ const buffers = () => {
 
 const b = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 const errors = []
+/**
+ * Counts how often the browser shows a canvas that was emptied (another size empties it) before anything was drawn into it:
+ * the whole home would flash. A message posted in a frame arrives after that frame is on the screen.
+ */
+const emptied = () => {
+  const width = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width')
+  const count = { shown: 0, changes: 0 }
+  let empty = false
+  Object.defineProperty(HTMLCanvasElement.prototype, 'width', {
+    ...width,
+    set(v) {
+      width.set.call(this, v)
+      if (!this.isConnected) return
+      empty = true
+      count.changes++
+    },
+  })
+  for (const f of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
+    const draw = WebGL2RenderingContext.prototype[f]
+    WebGL2RenderingContext.prototype[f] = function (...a) {
+      if (this.canvas.isConnected) empty = false
+      return draw.apply(this, a)
+    }
+  }
+  const look = () => {
+    const after = new MessageChannel()
+    after.port1.onmessage = () => {
+      if (empty) count.shown++
+      requestAnimationFrame(look)
+    }
+    after.port2.postMessage(0)
+  }
+  requestAnimationFrame(look)
+  window.__emptied = count
+}
+
 const device = async ({ width = 360, height = 640, scale = 1.5, store = {} } = {}) => {
   const ctx = await b.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: true, locale: 'en' })
   await ctx.addInitScript(buffers)
+  await ctx.addInitScript(emptied)
   await ctx.addInitScript((store) => {
     if (localStorage.getItem('homescape-lang')) return
     const street = JSON.stringify({ cars: false, walkers: false, kids: false })
@@ -146,7 +186,7 @@ const same = async (p, what, name, view, most) => {
 
 /* ---------- 1. coarse depth, and what the near plane may not cut off ---------- */
 
-{
+if (part('depth')) {
   const p = await device({ store: { 'homescape-roof-v2': 'off' } })
   const far = await same(p, 'depth', 'Whole lot from afar', null, 0.05)
   ok(far.near > far.d * 0.5, `Seen from afar the near plane lies more than half the way to the home (${far.near.toFixed(0)} of ${far.d.toFixed(0)} m)`)
@@ -177,7 +217,7 @@ const same = async (p, what, name, view, most) => {
 
 /* ---------- 2. the resolution while the camera moves ---------- */
 
-{
+if (part('resolution')) {
   /** Widths of the canvas while the camera is turned, and at rest afterwards */
   const turn = async (store) => {
     const p = await device({ width: 360, height: 400, scale: 2, store: { 'homescape-roof-v2': 'off', ...store } })
@@ -185,14 +225,25 @@ const same = async (p, what, name, view, most) => {
       const { controls: c } = await window.__homescape.three()
       const canvas = document.querySelector('canvas')
       const seen = new Set()
+      // The camera may still be on its way to the home it has just opened
+      for (let still = 0, last = canvas.width, i = 0; still < 15 && i < 120; i++) {
+        await new Promise((r) => setTimeout(r, 100))
+        still = canvas.width === last && !c.active ? still + 1 : 0
+        last = canvas.width
+      }
       const rest = canvas.width
+      Object.assign(window.__emptied, { shown: 0, changes: 0 })
       void c.rotate(0.6, 0, true)
       for (let i = 0; i < 12; i++) {
         await new Promise((r) => setTimeout(r, 60))
         if (i > 1) seen.add(canvas.width)
       }
       await new Promise((r) => setTimeout(r, 2500))
-      return { rest, moving: [...seen], after: canvas.width }
+      const after = canvas.width
+      // Once more, there and back
+      void c.rotate(-0.1, 0, true)
+      await new Promise((r) => setTimeout(r, 3500))
+      return { rest, moving: [...seen], after, ...window.__emptied }
     })
     await p.context().close()
     return widths
@@ -201,6 +252,7 @@ const same = async (p, what, name, view, most) => {
   ok(fast.rest === 720 && fast.moving.every((w) => w === fast.rest) && fast.after === fast.rest, `A fast device draws just as many pixels while the camera moves (${fast.rest}, moving ${fast.moving.join(' ')}, after ${fast.after})`)
   const slow = await turn({ 'homescape-quality-step': '5' })
   ok(slow.rest === 360 && slow.moving.includes(288) && slow.after === 360, `A slow one draws fewer while it moves, and all of them again at rest (${slow.rest}, moving ${slow.moving.join(' ')}, after ${slow.after})`)
+  ok(slow.changes > 0 && !slow.shown && !fast.changes, `When the resolution changes the canvas is never seen empty (${slow.changes} changes, seen empty ${slow.shown} times)`)
 }
 
 ok(!errors.length, `No errors in the console${errors.length ? `: ${[...new Set(errors)].slice(0, 3).join(' | ')}` : ''}`)

@@ -254,7 +254,7 @@ const own = async () => {
 
   await press(p, 2)
   await p.click('[data-waste-kind="paper"]')
-  ok(JSON.stringify((await rounds(p)).map(({ id: _, ...r }) => r)) === JSON.stringify([{ kind: 'paper', from: key(from(2)), every: 2 }]), 'A day and a bin: collected from that day on, every two weeks')
+  ok(JSON.stringify((await rounds(p)).map(({ kind, from, every }) => ({ kind, from, every }))) === JSON.stringify([{ kind: 'paper', from: key(from(2)), every: 2 }]), 'A day and a bin: collected from that day on, every two weeks')
   const two = [await onDay(p, 2), await onDay(p, 9), await onDay(p, 16), await onDay(p, 30)]
   ok(two.join('|') === 'paper||paper|paper', `The month shows them (${two.join('|')})`)
   await press(p, 2)

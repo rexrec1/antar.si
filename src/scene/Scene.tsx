@@ -885,15 +885,19 @@ function ClockKeeper() {
 
 /**
  * How many device pixels are drawn per CSS pixel: while the camera moves (its controls then call regress()) as many as the
- * device manages, which on most is the same as at rest (quality.ts).
+ * device manages, which on most is the same as at rest (quality.ts). A canvas that gets another size is empty until something
+ * is drawn into it, so it changes in the frame that is drawn right after, never in between: the whole home would flash.
  */
+const drawn = { dpr: 0 }
 function Resolution({ rest, moving }: { rest: number; moving: number }) {
   const want = useThree((s) => s.performance.current) < 1 ? moving : rest
-  const now = useThree((s) => s.viewport.dpr)
-  const setDpr = useThree((s) => s.setDpr)
-  useLayoutEffect(() => {
-    if (now !== want) setDpr(want)
-  }, [now, want, setDpr])
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => invalidate(), [want, invalidate])
+  useFrame(({ viewport, setDpr }) => {
+    if (viewport.dpr === want) return
+    drawn.dpr = want
+    setDpr(want)
+  })
   return null
 }
 
@@ -937,7 +941,8 @@ export default function Scene() {
       key={`${lite ? 'lite' : 'full'} ${round}`}
       frameloop={resting ? 'never' : 'demand'}
       shadows={lite ? false : 'percentage'}
-      dpr={rest}
+      // What is drawn right now, or the canvas would change it at once when it renders again (Resolution)
+      dpr={drawn.dpr || rest}
       // Below 1 as long as the camera moves (Resolution)
       performance={{ min: 0.5, debounce: 250 }}
       camera={{ position: [12, 16, 15], fov: FOV, near: 0.3, far: 400 }}

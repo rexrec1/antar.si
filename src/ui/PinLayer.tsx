@@ -12,7 +12,7 @@ import type { Item, Room } from '@/model/types'
 import { isStreetSurface, roomArea } from '@/model/geometry'
 import { kick } from '@/scene/frame'
 import { registerLabel } from '@/scene/labels'
-import { useView } from '@/scene/camera'
+import { isTouchPointer, useView } from '@/scene/camera'
 import { t, tn } from '@/i18n'
 import { LOG_TINT, logFact, logIcon, logTitle } from './logText'
 import { onTint } from './tints'
@@ -157,6 +157,8 @@ function GhostTag() {
   const via = usePlacement((s) => s.via)
   if (!target) return null
   const label = target.type === 'room' ? target.preset.label : CATALOG[target.kind].label
+  // A finger that lets go places it, and it has no R key
+  const touch = isTouchPointer()
   return (
     <Anchor id="ghost">
       {result && (
@@ -165,8 +167,8 @@ function GhostTag() {
             result.ok ? 'bg-[var(--surface-solid)] text-ink ring-2 ring-ok' : 'bg-miss text-on-tint'
           }`}
         >
-          {label} · {result.ok ? (via === 'drag' ? t('drop to place') : t('click to place')) : result.reason}
-          {result.ok && (target.type === 'item' || target.preset.parts) && <span className="ml-2 text-[10.5px] font-medium text-ink-3">{t('R to rotate')}</span>}
+          {label} · {result.ok ? (via === 'drag' || touch ? t('drop to place') : t('click to place')) : result.reason}
+          {result.ok && !touch && (target.type === 'item' || target.preset.parts) && <span className="ml-2 text-[10.5px] font-medium text-ink-3">{t('R to rotate')}</span>}
         </div>
       )}
     </Anchor>

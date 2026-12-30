@@ -102,6 +102,7 @@ Scripts outside the bundled subsets (for example Cyrillic in the UI font, Devana
 - **Hold button:** for what a stray touch must not do (unlock, open the garage, disarm): tinted, says "Hold to ...", fills while held for 0.7 s; a short press only changes its label to "Hold the button" for two seconds.
 - **Popover:** opens below its chip or button, 340 px wide (the width of the screen on phones), scrolls inside, closes with a press outside.
 - **Dialogs** stand in the middle over a dimmed scene (from the bottom on phones) with a round close button; a button that deletes asks for a second press and turns red.
+- **Waste collection:** a month whose days carry small dots in the colors of the bins; the picked day is dark. Beside it (below on phones) the bins as chips in their color, how often each comes, and the list of what was entered, the next one first.
 - **Cards** never scroll sideways.
 
 ### Top bar, chips and tools
@@ -145,7 +146,7 @@ A graphite gradient with a cool light in one corner, nearly black at night. The 
 
 ### Edit mode
 
-- **Build bar (like a building game):** a search box and icon tabs (Rooms, Furniture, Lights, Climate, Media, Security, Sensors, Smart devices, Kitchen and appliances, Bathroom, Desk and decor, Pets, Garden and balcony, Garage and vehicles, Doors and windows), below them cards with the item's real 3D thumbnail, name and size. The active card has a brand border.
+- **Build bar (like a building game):** a search box and icon tabs (Rooms, Furniture, Lights, Climate, Media, Security, Sensors, Smart devices, Kitchen and appliances, Bathroom, Desk and decor, Pets, Garden and balcony, Garage and vehicles, Doors and windows), below them cards with the item's real 3D thumbnail, name and size. The active card has a brand border. A finger scrolls the cards sideways; pulled up or held for a moment a card comes along, a tap chooses it.
 - **Ghost:** the item itself, translucent and gently floating over a footprint: green where it fits, red where it does not, with a tag that says "drop" or why not.
 - **Selection:** a 3.5 px brand blue outline around the item, its bounding box and its footprint; area selection a dashed box; hover only a faint footprint. A small glass bubble above it: rotate, duplicate, delete, flip. Rooms show edge handles.
 - **Wall item height:** up / down arrows in a brand blue circle at the item's side, facing the camera, always large enough to grab.

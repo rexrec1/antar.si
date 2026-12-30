@@ -34,8 +34,8 @@ interface Reach {
 const PAD = 1.5
 /** The ground goes on around the home, as far as one can see */
 const GROUND: Reach = { x0: -1e6, x1: 1e6, z0: -1e6, z1: 1e6, top: 0.1 }
-/** Highest point of a roof with its chimney above the floor below it (m) */
-const ROOF_REACH = WALL_H + ROOF_MAX + 1.6
+/** Highest point of a roof with its chimney and the smoke of that above the floor below it (m) */
+const ROOF_REACH = WALL_H + ROOF_MAX + 3
 
 const around = (rooms: Room[], pad: number, top: number): Reach | null => {
   if (!rooms.length) return null

@@ -46,7 +46,8 @@ export function beginCardDrag(target: PlaceTarget, e: React.PointerEvent) {
     e.preventDefault()
     return take(target, e.clientX, e.clientY)
   }
-  if (finger) return
+  if (!e.isPrimary) return
+  if (finger) clearTimeout(finger.timer)
   finger = { id: e.pointerId, x: e.clientX, y: e.clientY, target, taken: false, timer: setTimeout(takeWithFinger, HOLD_MS) }
 }
 
@@ -104,7 +105,7 @@ function commitSoon(tries = 30) {
 
 export function usePlacementInput() {
   useEffect(() => {
-    let canvasDown: { x: number; y: number; finger: boolean } | null = null
+    let canvasDown: { id: number; x: number; y: number; finger: boolean } | null = null
 
     const onMove = (e: PointerEvent) => {
       if (finger && !finger.taken && e.pointerId === finger.id) {
@@ -116,6 +117,8 @@ export function usePlacementInput() {
       }
       const p = usePlacement.getState()
       if (pressAt && Math.hypot(e.clientX - pressAt.x, e.clientY - pressAt.y) > 20) pressAt.far = true
+      // The ghost follows the one finger that places, not two that move the camera
+      if (p.via === 'click' && e.pointerType !== 'mouse' && e.pointerId !== canvasDown?.id) return
       if (p.target) p.pointer(e.clientX, e.clientY, overCanvas(e.clientX, e.clientY))
     }
     const onDown = (e: PointerEvent) => {
@@ -128,7 +131,7 @@ export function usePlacementInput() {
         return p.pointer(e.clientX, e.clientY, false)
       }
       if (e.button !== 0 || !overCanvas(e.clientX, e.clientY)) return
-      canvasDown = { x: e.clientX, y: e.clientY, finger: e.pointerType !== 'mouse' }
+      canvasDown = { id: e.pointerId, x: e.clientX, y: e.clientY, finger: e.pointerType !== 'mouse' }
       if (!canvasDown.finger) return
       p.setResult(null)
       p.pointer(e.clientX, e.clientY, true)

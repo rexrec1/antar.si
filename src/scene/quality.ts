@@ -86,7 +86,8 @@ export function firstStep(renderer: string): number {
   if (/nvidia|geforce|radeon (rx|pro)|apple m\d|adreno \(tm\) (7[3-9]|8)|immortalis|xclipse/.test(n)) return 0
   // Entry level tablets: a full HD screen at 1.5x is too much from the start
   if (/powervr|videocore|mali-(4|t|g3|g5[12])|adreno \(tm\) ([345]|60|61)/.test(n)) return 6
-  return 3
+  // The finest one that stays the same while the camera moves
+  return 2
 }
 
 /** Frames per second below which the picture gets smaller (a fine one has to move smoothly, a small one well enough), and above which it may grow again */
