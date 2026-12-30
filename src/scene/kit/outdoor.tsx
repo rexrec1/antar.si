@@ -18,6 +18,7 @@ import { Ball, Box, Cyl, mat, rng } from './primitives'
 import { panelGeometry, solarMaterial } from './solar'
 import { pane, waterMaterial } from './surface'
 import { glowTexture, pegboardTexture, pixelTexture, rgb01, washTexture, woodGrainTexture } from './textures'
+import { markSize } from './thin'
 import { gainOf, type Visual } from './visual'
 import { useWallHeight } from './wallHeight'
 
@@ -58,10 +59,12 @@ function merge(parts: Part[], uv = false) {
   const colored = parts.some((x) => x.c || x.g.attributes.color)
   const list = parts.map(({ g, p = [0, 0, 0], r = [0, 0, 0], q, s = 1, c }) => {
     const x = g.index ? g.toNonIndexed() : g.clone()
-    for (const name of Object.keys(x.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'color' && !(uv && name === 'uv')) x.deleteAttribute(name)
+    for (const name of Object.keys(x.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'color' && name !== 'aSize' && !(uv && name === 'uv')) x.deleteAttribute(name)
     if (typeof s === 'number') _s.setScalar(s)
     else _s.set(...s)
-    x.applyMatrix4(_m.compose(_p.set(...p), q ?? _q.setFromEuler(_e.set(...r)), _s))
+    _m.compose(_p.set(...p), q ?? _q.setFromEuler(_e.set(...r)), _s)
+    markSize(x, _m)
+    x.applyMatrix4(_m)
     // A part that already has colors (merged earlier) keeps them
     if (colored && (c || !x.attributes.color)) {
       _col.set(shadeOf(c ?? '#ffffff'))
@@ -115,6 +118,7 @@ function vcMat(roughness = 0.8, flat = false, double = false, metalness = 0) {
   let m = vcMats.get(key)
   if (!m) {
     m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness, flatShading: flat, side: double ? THREE.DoubleSide : THREE.FrontSide })
+    m.defines = { ...m.defines, HS_PARTS: '' }
     vcMats.set(key, m)
   }
   return m

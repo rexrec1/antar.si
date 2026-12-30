@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.1
+
+- **Fog leaves your home in sight**: in foggy weather a large house disappeared completely. The fog now goes by the size of the
+  home: the house and the garden stand in a light haze, and only what lies behind them fades away.
+- **Calm snow**: no more dashes and dots that flicker while the view turns. The snow lies evenly on the roof, the solar panels,
+  the lawn and the trees, the boards of fences and shutters stay calm from afar, a large home gets fewer and finer flakes, and
+  when it snows and rains at once wet flakes fall instead of streaks.
+
 ## 0.9.0
 
 - **Updates in the app**: when a new version is published, Moj dom 3D says so on the screen. **Update** brings it in with one press,

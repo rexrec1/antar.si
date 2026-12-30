@@ -10,8 +10,8 @@ import { hsOutside } from './roomLights'
  * point. The roofs and the ground around the lot have snow of their own (kit/surface.ts, EditLayer.tsx).
  */
 
-/** Size of a pixel (m), larger on a very large lot */
-const CELL = 0.1
+/** Size of a pixel (m), larger on a very large lot; as fine as this no green line of lawn stays along the walls */
+const CELL = 0.05
 const MAX_PX = 1024
 /** Nothing above */
 const OPEN = -1000

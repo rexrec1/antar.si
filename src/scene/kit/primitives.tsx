@@ -35,6 +35,8 @@ export function mat(color: string, o: MatOpts = {}) {
     // Nothing but a color, roughness and metalness: the batch can draw it (kit/batch.ts)
     m.userData.plain = opacity >= 1 && (!o.emissive || o.emissive === '#000000')
     m.userData.finish = FINISH[o.finish ?? look?.finish ?? 'plain']
+    // Merged parts know how thin they are (kit/thin.ts)
+    m.defines = { ...m.defines, HS_PARTS: '' }
     cache.set(key, m)
     // The oldest one goes: whatever still shows it keeps it
     if (cache.size > MOST) cache.delete(cache.keys().next().value!)

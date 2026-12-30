@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { APERTURE_INSET, WALL_IN } from '@/model/geometry'
 import { useEase, useMotor } from './common'
 import { Box, mat, Shape, shape } from './primitives'
+import { markSize } from './thin'
 
 /*
  * Shading on the outside of a window (Item.variant, catalog.ts > OUTER_SHADES): a roller shutter, an exterior venetian
@@ -69,11 +70,13 @@ const louverSlat = () =>
 const leaf = (w: number, h: number, right: boolean) =>
   shape(`shutter-leaf-${w}-${h}-${right}`, () => {
     const pos: number[] = []
+    const size: number[] = []
     const box = (cx: number, cy: number, sx: number, sy: number, sz: number, tilt = 0) => {
       const g = new THREE.BoxGeometry(sx, sy, sz).toNonIndexed()
       if (tilt) g.rotateX(tilt)
       g.translate(cx, cy, 0)
       pos.push(...g.attributes.position.array)
+      size.push(...markSize(g).attributes.aSize.array)
       g.dispose()
     }
     const F = 0.065
@@ -86,6 +89,7 @@ const leaf = (w: number, h: number, right: boolean) =>
     for (const s of [-1, 1]) for (let i = 0; i < n; i++) box(w / 2, s * (F / 2 + ((i + 0.5) * field) / n), w - 2 * F, 0.05, 0.008, right ? -0.75 : 0.75)
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setAttribute('aSize', new THREE.BufferAttribute(new Uint8Array(size), 4))
     g.computeVertexNormals()
     return g
   })

@@ -2,6 +2,7 @@ import { createContext } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { END_GLSL, FACADE_PARS, facadeUniforms, FINISH, FINISH_GLSL, LEAF_GLSL, SHEEN_GLSL, SURFACE_GLSL, surfaceTime, WALL_GLSL, wallCap } from './surface'
+import { markShape, THIN_GLSL } from './thin'
 
 /*
  * Batches: a furnished home is thousands of small boxes, cylinders and spheres, and a draw call for each of them is what
@@ -35,6 +36,7 @@ const customs = new Map<string, THREE.BufferGeometry>()
 export function asUnit<T extends THREE.BufferGeometry>(key: string, g: T): T {
   const shape = `own:${key}`
   customs.set(shape, g)
+  markShape(g)
   g.userData.unit = { shape, dim: [1, 1, 1, 0] } satisfies Unit
   return g
 }
@@ -146,7 +148,7 @@ attribute vec4 aSurf;
 #ifndef BATCH_DEPTH
   flat varying vec2 vSurf;
   flat varying vec3 vFinish;
-  varying vec3 vGrain;
+  varying vec3 vGrain;${THIN_GLSL}
 #endif
 #ifdef BATCH_CYL
   attribute vec2 aIn;
@@ -178,10 +180,14 @@ const VERT_POSITION = /* glsl */ `
 #ifndef BATCH_DEPTH
   vSurf = aSurf.xy;
   vFinish = vec3( aSurf.z, aSurf.w > 1.5 ? 2.0 + mod( aSurf.w - 2.0, 8.0 ) : aSurf.w, bFace );
+  // For the snow on it (kit/thin.ts)
   #ifdef BATCH_CYL
+    vThin = 2.0 * max( aDim.x, aDim.y );
+    if ( abs( instanceMatrix[ 1 ].y ) > 0.7 && 2.0 * aDim.z < vThin ) vThin = - 2.0 * aDim.z;
     vGrain = transformed.yxz;
   #else
     vec3 bS = aDim.xyz + aDim.w;
+    vThin = thinOf( aSize.y > 0.0 ? PART_SIZE : 2.0 * bS, mat3( instanceMatrix ) );
     vGrain = bS.x >= bS.y && bS.x >= bS.z ? transformed : bS.y >= bS.z ? transformed.yxz : transformed.zyx;
   #endif
 #endif
@@ -200,6 +206,8 @@ const FRAG_PARS = /* glsl */ `
 flat varying vec2 vSurf;
 flat varying vec3 vFinish;
 varying vec3 vGrain;
+flat varying float vThin;
+#define HS_THIN vThin
 uniform vec3 sfCap;
 float sfRough = 0.0;
 float sfSheen = 0.0;${SURFACE_GLSL}${FACADE_PARS}`
@@ -219,7 +227,7 @@ const lookKey = (l: Look) => `${l.flat ? 1 : 0}${l.side}${l.shadowSide ?? '-'}${
 function batchMaterial(cyl: boolean, look: Look) {
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: look.flat, shadowSide: look.shadowSide, side: look.side, vertexColors: look.vertexColors })
   if (cyl) m.defines = { ...m.defines, BATCH_CYL: '' }
-  if (look.leaf) m.defines = { ...m.defines, BATCH_LEAF: '' }
+  if (look.leaf) m.defines = { ...m.defines, BATCH_LEAF: '', HS_LEAF: '' }
   m.onBeforeCompile = (shader, renderer) => {
     THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(m, shader, renderer)
     shader.uniforms.sfCap = wallCap
