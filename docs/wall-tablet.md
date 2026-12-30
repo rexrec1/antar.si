@@ -185,12 +185,15 @@ and the tablet shows the dark clock.
   in **Edit**. To switch it off: **Settings > Sounds and messages > Say when a machine has finished**.
 - **Waste collection:** from five in the afternoon on the day before, the tablet says which bins go out, on the screen, in its chips and
   on the clock, and the bins stand in front of the 3D home in their colors. Press **Bins are out** and they roll to the street; the
-  other tablets and phones know it too. The days come from Home Assistant, in one of these ways:
+  other tablets and phones know it too. The days come from you or from Home Assistant:
+  - **Enter them in the app:** press **Enter the waste collection** in the card of the whole home (or **Settings > Sounds and
+    messages > Days of the waste collection**). Press a day in the month, choose the bins that are emptied then and how often:
+    every week, every two, three or four weeks, every month, or once. A day that is left out for a holiday: press it, press the
+    bin, **Only this day**. Later the same window opens from the chip with the bin, **Change the days**.
   - The integration **Waste Collection Schedule** from the Marketplace knows the collections of many towns, also from a calendar
     file of yours. Its calendar and its sensors are found by themselves.
-  - Without it: add the integration **Local calendar**, call the calendar "Waste collection" and enter each kind once as an event
-    for the whole day that repeats (every week, every two weeks), with the kind as its title: Paper, Packaging, Organic waste,
-    Mixed waste, Glass.
+  - Any other calendar of Home Assistant with the kinds as titles of its events: Paper, Packaging, Organic waste, Mixed waste,
+    Glass.
 
   If the app does not recognize your calendar, pick it under **Settings > Sounds and messages > Calendar of the waste collection**.
   The reminder is switched off there too.

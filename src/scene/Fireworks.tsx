@@ -6,6 +6,7 @@ import { panelSpace, isWide } from '@/ui/panelState'
 import { useView } from './camera'
 import { lessMotion } from './frame'
 import { rng } from './kit/primitives'
+import { AHEAD_GLSL } from './kit/surface'
 import { useSeason } from './useFestive'
 import { useWeak } from './useWeak'
 import { weatherLight } from './weatherState'
@@ -146,6 +147,7 @@ void main() {
   gl_PointSize = clamp( px, 3.0, 480.0 );
   vA *= min( 1.0, px * px / 9.0 );
   gl_Position = projectionMatrix * mv;
+  ${AHEAD_GLSL}
 }`
 const FRAG = /* glsl */ `
 varying vec3 vColor;

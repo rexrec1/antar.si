@@ -1,7 +1,9 @@
 // The waste collection (user request, December 2026: "the tablet reminds you the evening before, and the bins stand in front
 // of the house"): the days read from the calendars and sensors of Home Assistant, the reminder and "Bins are out", what is
 // shared with other devices, the bins in the 3D home and their way to the street. On a fake live home (dev/fakeLive.ts), then
-// in the sample home. The clock is moved with the test hook waste(). Run with the dev server open: `npm run check:waste`
+// in the sample home; and the days entered in the app itself (user report: "I cannot find where to add a calendar for the
+// waste"), from the home's card, the list and the settings. The clock is moved with the test hook waste(). Run with the dev
+// server open: `npm run check:waste`; one part alone: `npm run check:waste -- own` (days, scene, own, ways, sample)
 import { chromium } from 'playwright'
 import { openSettings } from './settings.mjs'
 
@@ -211,6 +213,197 @@ const scene = async () => {
   await p.context().close()
 }
 
+/* ---------- days entered in the app itself ---------- */
+const DAY_MS = 86_400_000
+/** Midnight so many days from today, as the app counts them, and its name in the plan */
+const from = (n) => {
+  const d = new Date()
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
+}
+const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const rounds = (p) => p.evaluate(() => window.__homescape.getState().layout.layout.waste ?? null)
+/** Shows the month of a day in the window */
+const turnTo = async (p, d) => {
+  const want = key(d).slice(0, 7)
+  for (let i = 0; i < 20; i++) {
+    const now = await p.locator('[data-waste-month]').getAttribute('data-waste-month')
+    if (now === want) return
+    await p.click(now < want ? '#waste-month-next' : '#waste-month-back')
+  }
+}
+/** What the month shows on a day */
+const onDay = async (p, n) => {
+  await turnTo(p, from(n))
+  return p.locator(`#waste-plan [data-day="${key(from(n))}"]`).getAttribute('data-kinds')
+}
+const press = async (p, n) => {
+  await turnTo(p, from(n))
+  await p.click(`#waste-plan [data-day="${key(from(n))}"]`)
+}
+const often = (p, kind, value) => p.selectOption(`[data-waste-round="${kind}"] [data-waste-every]`, value)
+
+const own = async () => {
+  const p = await device({ store: { 'homescape-roof-v2': 'off' } })
+  await p.evaluate(() => window.__homescape.fakeLive())
+  ok(await until(p, () => shows(p, '#overview-waste')), 'Nobody knows the days: the card of the home offers to enter them')
+  ok(!(await p.locator('#kpi-waste').count()), 'and no chip speaks of a collection')
+  await p.click('#overview-waste')
+  ok(await shows(p, '#waste-plan'), 'A press opens a month')
+  const heads = await p.evaluate(() => [document.querySelector('#waste-plan [aria-current="date"]')?.dataset.day, document.querySelectorAll('#waste-plan [data-day]').length])
+  ok(heads[0] === key(new Date()) && heads[1] >= 28, `with every day of it, today marked (${heads.join(', ')})`)
+
+  await press(p, 2)
+  await p.click('[data-waste-kind="paper"]')
+  ok(JSON.stringify((await rounds(p)).map(({ id: _, ...r }) => r)) === JSON.stringify([{ kind: 'paper', from: key(from(2)), every: 2 }]), 'A day and a bin: collected from that day on, every two weeks')
+  const two = [await onDay(p, 2), await onDay(p, 9), await onDay(p, 16), await onDay(p, 30)]
+  ok(two.join('|') === 'paper||paper|paper', `The month shows them (${two.join('|')})`)
+  await press(p, 2)
+  await often(p, 'paper', '4')
+  const four = [await onDay(p, 2), await onDay(p, 16), await onDay(p, 30)]
+  ok(four.join('|') === 'paper||paper', 'Another rhythm: every four weeks')
+  await press(p, 9)
+  await p.click('[data-waste-kind="packaging"]')
+  ok((await rounds(p))[1].every === 4, 'The next bin begins with the rhythm chosen last')
+  await often(p, 'packaging', '1')
+  // The same weekday of every month: worked out here once more
+  await press(p, 5)
+  await p.click('[data-waste-kind="glass"]')
+  await often(p, 'glass', 'month')
+  const nth = Math.ceil(from(5).getDate() / 7)
+  const next = new Date(from(5).getFullYear(), from(5).getMonth() + 1, 1)
+  const list = []
+  for (let d = next; d.getMonth() === next.getMonth(); d = new Date(d.getTime() + DAY_MS + 7_200_000)) {
+    d = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+    if (d.getDay() === from(5).getDay()) list.push(d)
+  }
+  await turnTo(p, next)
+  const glass = await p.evaluate(() => [...document.querySelectorAll('#waste-plan [data-day]')].filter((e) => e.dataset.kinds.split(' ').includes('glass')).map((e) => e.dataset.day))
+  ok(glass.join() === key(nth === 5 ? list.at(-1) : list[nth - 1]), `Every month: the same weekday of the next one (${glass.join()})`)
+
+  // A holiday: one day is left out, and comes back
+  await press(p, 23)
+  await p.click('[data-waste-kind="packaging"]')
+  ok(await shows(p, '#waste-ask'), 'Taking a bin off a day that comes again asks: this day or all of them')
+  await p.click('#waste-drop-day')
+  const left = [await onDay(p, 16), await onDay(p, 23), await onDay(p, 30)]
+  ok(left.join('|') === 'packaging||packaging paper', `Only this day: the others stay (${left.join('|')})`)
+  await press(p, 23)
+  await p.click('[data-waste-kind="packaging"]')
+  ok((await onDay(p, 23)) === 'packaging' && (await rounds(p)).filter((r) => r.kind === 'packaging').length === 1 && !(await rounds(p))[1].skip, 'Pressed again it is back in its round')
+
+  // Something else, with a name
+  await press(p, 3)
+  await p.click('[data-waste-kind="other"]')
+  await often(p, 'other', '0')
+  await p.fill('[data-waste-name]', 'Bulky waste')
+  await p.press('[data-waste-name]', 'Enter')
+  const lines = await p.locator('[data-waste-line]').allInnerTexts()
+  ok(lines.length === 4 && /Paper\s+Every 4 weeks/.test(lines[0]) && /Bulky waste/.test(lines[1]) && /Glass\s+Every month/.test(lines[2]) && /Packaging\s+Every week/.test(lines[3]), `The list below says what was entered, the next one first (${lines.map((l) => l.replace(/\s+/g, ' ')).join(' | ')})`)
+  await p.keyboard.press('Escape')
+  ok(!(await p.locator('#waste-plan').count()) && !(await p.locator('#overview-waste').count()), 'Escape closes the window, and the card has nothing left to offer')
+
+  // They count like those of Home Assistant
+  const w = await waste(p)
+  ok(w.days.slice(0, 4).map((d) => d.bins.map((x) => x.kind).join('+')).join(' ') === 'paper other glass packaging', `The app knows the coming days (${w.days.map((d) => d.bins.map((x) => x.kind).join('+')).join(' ')})`)
+  await p.click('#kpi-waste')
+  const rows = await p.locator('#waste-card [data-waste-day]').allInnerTexts()
+  ok(/Paper/.test(rows[0]) && /Bulky waste/.test(rows[1]), 'The chip lists them, what has a name with its name')
+  await p.keyboard.press('Escape')
+  await waste(p, from(2).getTime() - 4 * HOUR)
+  ok((await waste(p)).due && /Put the bins out/.test(await text(p, '#kpi-waste')), 'The evening before the app reminds')
+  ok(await until(p, async () => (await waste(p)).bins.some((x) => x.at === 'home' && x.size === 1)), 'and the bin stands in front of the house')
+  await p.click('#kpi-waste')
+  await p.click('#waste-out')
+  ok(await until(p, async () => (await waste(p)).isOut && Boolean((await kept(p))?.out)), '"Bins are out" ends it, on the other devices too')
+
+  // The plan carries them: this browser, and Home Assistant for the other devices
+  const plan = await until(p, () => p.evaluate(async () => (await window.__homescape.fakeRemote())?.homes?.find((h) => h.layout.waste)?.layout.waste ?? null))
+  ok(plan?.length === 4, 'Other devices get the days with the plan')
+  const calls = await p.evaluate(async () => (await window.__homescape.fakeLiveCalls()).map((c) => `${c.domain}.${c.service}`))
+  ok(!calls.length, 'In Home Assistant itself nothing is changed')
+  await p.reload()
+  await p.waitForSelector('body[data-ready="1"]', { timeout: 60_000 })
+  ok((await rounds(p))?.length === 4, 'After a reload they are still there')
+
+  // Away again
+  await until(p, () => shows(p, '#kpi-waste'))
+  await p.click('#kpi-waste')
+  await p.click('#waste-days')
+  const bin = p.locator('[data-waste-line="paper"] [data-waste-remove]')
+  await bin.click()
+  ok((await rounds(p)).length === 4, 'One press on the bin next to a line removes nothing')
+  await bin.click()
+  ok((await rounds(p)).map((r) => r.kind).join() === 'packaging,glass,other', 'the second one removes it')
+  await press(p, 9)
+  await p.click('[data-waste-kind="packaging"]')
+  await p.click('#waste-drop-all')
+  ok((await rounds(p)).map((r) => r.kind).join() === 'glass,other', 'All days of a bin go at once')
+  await p.evaluate(() => window.__homescape.getState().layout.undo())
+  ok((await rounds(p)).length === 3, 'and come back with undo')
+  await p.context().close()
+}
+
+/* ---------- the ways to that window, next to Home Assistant's days, with a PIN and on a phone ---------- */
+const ways = async () => {
+  const p = await device()
+  await live(p)
+  await until(p, async () => (await waste(p)).days.length >= 4)
+  ok(!(await p.locator('#overview-waste').count()), 'Home Assistant knows the days: the card offers nothing')
+  await openSettings(p, 'sound')
+  await p.click('#settings-waste-days')
+  await press(p, 2)
+  const there = await p.evaluate(() => [...document.querySelectorAll('[data-waste-kind]')].filter((e) => e.getAttribute('aria-pressed') === 'true').map((e) => `${e.dataset.wasteKind}${e.disabled ? ' fixed' : ''}`).join(', '))
+  ok((await onDay(p, 2)) === 'packaging paper' && there === 'packaging fixed, paper fixed' && /Home Assistant/.test(await text(p, '#waste-plan')), `The settings lead to it too; what Home Assistant says is shown, not changed (${there})`)
+  await p.click('[data-waste-kind="mixed"]')
+  ok(await until(p, async () => (await waste(p)).days[0].bins.length === 3), 'A bin that Home Assistant forgot is added to its day')
+  await p.keyboard.press('Escape')
+  ok(!(await p.locator('#waste-plan').count()) && (await shows(p, '#settings')), 'Escape goes back to the settings')
+
+  // A tablet for everybody: the days belong to whoever has the PIN
+  await openSettings(p, 'tablet')
+  await p.click('#pin-set')
+  const type = async (pin) => {
+    for (const d of pin) await p.click(`[data-pin-keys] button[aria-label="${d}"]`)
+  }
+  await type('1234')
+  await type('1234')
+  await p.click('#settings-close')
+  await p.reload()
+  await p.waitForSelector('body[data-ready="1"]', { timeout: 60_000 })
+  await until(p, () => shows(p, '#kpi-waste'))
+  await p.click('#kpi-waste')
+  await p.click('#waste-days')
+  ok((await shows(p, '#pin-pad')) && !(await p.locator('#waste-plan').count()), 'With a PIN on the tablet the window asks for it first')
+  await type('1234')
+  ok(await until(p, () => shows(p, '#waste-plan')), 'and opens with the right one')
+  await p.context().close()
+
+  const phone = await device({ width: 390, height: 844 })
+  await phone.evaluate(() => window.__homescape.fakeLive())
+  await until(phone, () => shows(phone, '#overview-waste'))
+  await phone.click('[data-waste-hint-close]')
+  await phone.reload()
+  await phone.waitForSelector('body[data-ready="1"]', { timeout: 60_000 })
+  await phone.evaluate(() => window.__homescape.fakeLive())
+  await phone.waitForTimeout(1500)
+  ok(!(await phone.locator('#overview-waste').count()), 'Whoever does not want it is not asked again')
+  await openSettings(phone, 'sound')
+  await phone.click('#settings-waste-days')
+  await press(phone, 1)
+  await phone.click('[data-waste-kind="bio"]')
+  const fit = await phone.evaluate(() => {
+    const box = document.querySelector('#waste-plan').getBoundingClientRect()
+    const wide = [...document.querySelectorAll('#waste-plan *')].filter((e) => e.getBoundingClientRect().right > box.right + 0.5).length
+    const small = [...document.querySelectorAll('#waste-plan button, #waste-plan select')].filter((e) => {
+      const r = e.getBoundingClientRect()
+      return (r.height < 44 || r.width < 44) && e.getAttribute('role') !== 'switch'
+    })
+    return { inside: box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight + 0.5 && box.top >= 0, wide, small: small.map((e) => e.id || e.dataset.day || e.textContent) }
+  })
+  ok(fit.inside && !fit.wide && !fit.small.length, `On a phone the window fits and every button is large enough for a thumb (${JSON.stringify(fit)})`)
+  await phone.context().close()
+}
+
 /* ---------- the sample home and a phone ---------- */
 const sample = async () => {
   const p = await device({ store: { 'homescape-roof-v2': 'off' } })
@@ -259,7 +452,7 @@ const sample = async () => {
   await phone.context().close()
 }
 
-const parts = { days, scene, sample }
+const parts = { days, scene, own, ways, sample }
 const only = process.argv.slice(2)
 for (const [name, run] of Object.entries(parts)) if (!only.length || only.includes(name)) await run()
 

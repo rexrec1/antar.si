@@ -1752,8 +1752,9 @@ function stairsGeometry() {
     const z1 = -1.5
     const railY = (z: number) => y0 + ((z0 - z) / (z0 - z1)) * (y1 - y0)
     const rail: Part[] = [
-      { g: boxG(0.08, 1.12, 0.08), p: [x, 0.56, z0], c: C.kraftDark },
-      { g: boxG(0.08, 0.92, 0.08), p: [x, STAIR_H + 0.46, z1], c: C.kraftDark },
+      // (a little wider than the string of the steps they stand in, or the two would share a face)
+      { g: boxG(0.1, 1.12, 0.1), p: [x, 0.56, z0], c: C.kraftDark },
+      { g: boxG(0.1, 0.92, 0.1), p: [x, STAIR_H + 0.46, z1], c: C.kraftDark },
       rod([x, y0 + 0.04, z0], [x, y1 + 0.04, z1], 0.03, C.kraftDark, 10),
     ]
     for (let i = 1; i < STEPS - 1; i++) {

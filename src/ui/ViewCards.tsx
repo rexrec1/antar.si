@@ -47,6 +47,7 @@ import { useGroupSize, useHeatingSummary } from './useGroups'
 import { useHelpers, useScenes } from './useHelpers'
 import { fmt, itemsOf, useBound, useItemOf, useRoomStats, type RoomStats } from './useHome'
 import { useWheelScrollX } from './useWheelScrollX'
+import { WasteHint } from './WasteChip'
 
 /*
  * Cards of the right panel in view mode, made for fingers: a device with its controls, a room with all its lights and
@@ -523,6 +524,7 @@ export function Overview() {
             </div>
           )}
           <AttentionTop />
+          <WasteHint id="overview-waste" />
           {missing < ids.length && <RoutineButtons className="grid grid-cols-2 gap-2" />}
           <Scenes />
           <Favorites />

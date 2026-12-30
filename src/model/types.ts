@@ -517,6 +517,24 @@ export interface Layout {
   household?: Household
   /** How the house looks from outside; missing fields: model/houseLook.ts > DEFAULT_LOOK */
   look?: HouseLook
+  /** Days of waste collection entered by hand (model/wasteRounds.ts); they count together with those Home Assistant knows */
+  waste?: WasteRound[]
+}
+
+export type WasteKind = 'mixed' | 'packaging' | 'paper' | 'bio' | 'glass' | 'other'
+
+/** One kind of waste and the days it is collected */
+export interface WasteRound {
+  id: string
+  kind: WasteKind
+  /** The first day: "2027-01-05" */
+  from: string
+  /** Comes back every so many weeks, on the same weekday of every month ("the first Tuesday"), or not at all (0) */
+  every: number | 'month'
+  /** Days on which it does not come after all */
+  skip?: string[]
+  /** What 'other' is ("Bulky waste") */
+  name?: string
 }
 
 /** Roof: tiled hip roof, the same shape in standing seam metal, flat roof with a parapet ('concrete') */

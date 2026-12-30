@@ -1,28 +1,31 @@
-import { Check, Trash2 } from 'lucide-react'
+import { CalendarPlus, Check, Pencil, Trash2, X } from 'lucide-react'
 import { useRef } from 'react'
 import { t } from '@/i18n'
+import { useLayout } from '@/model/layoutStore'
 import { type WasteBin, type WasteDay, type WasteKind } from '@/model/waste'
 import { chipClass } from './chip'
 import { tick } from './haptics'
 import { Popover } from './Popover'
 import { useTablet } from './tablet'
 import { useClock } from './useClock'
-import { binName, binNames, binsOut, useWaste, wasteClock } from './waste'
+import { binName, binNames, binsOut, forgetWasteHint, planWaste, useWaste, wasteClock } from './waste'
 import { dayName } from './whenText'
 
 /*
  * Waste collection (ui/waste.ts) in the interface: the chip over the scene says which day is next and which bins, in their
- * own colors; its list has the coming days and "Bins are out". The same list is a card on the Dashboard.
+ * own colors; its list has the coming days and "Bins are out". The same list is a card on the Dashboard. The days themselves
+ * are entered in ui/WasteDialog.tsx.
  */
 
 /** Color of a bin, as they stand in the street (index.css) */
 export const binTint = (kind: WasteKind) => `var(--bin-${kind})`
 const DAY = 24 * 3_600_000
 
-function BinIcon({ kind, size = 9 }: { kind: WasteKind; size?: number }) {
+const ROUND: Record<number, string> = { 7: 'size-7', 8: 'size-8', 9: 'size-9', 12: 'size-12' }
+export function BinIcon({ kind, size = 9 }: { kind: WasteKind; size?: 7 | 8 | 9 | 12 }) {
   return (
-    <span className={`grid shrink-0 place-items-center rounded-full ${size === 9 ? 'size-9' : 'size-7'}`} style={{ background: `color-mix(in srgb, ${binTint(kind)} 20%, transparent)`, color: binTint(kind) }}>
-      <Trash2 size={size === 9 ? 18 : 15} strokeWidth={2.2} />
+    <span className={`grid shrink-0 place-items-center rounded-full ${ROUND[size]}`} style={{ background: `color-mix(in srgb, ${binTint(kind)} 20%, transparent)`, color: binTint(kind) }}>
+      <Trash2 size={size === 12 ? 22 : size === 9 ? 18 : 15} strokeWidth={2.2} />
     </span>
   )
 }
@@ -73,6 +76,42 @@ function DayRow({ d, now }: { d: WasteDay; now: number }) {
   )
 }
 
+/** Whether nobody has told the days yet, in a home that has rooms */
+export function useWasteHint() {
+  const none = useWaste((s) => s.hint && s.asked && !s.days.length)
+  const home = useLayout((s) => !s.layout?.waste?.length && Boolean(s.layout?.levels.some((l) => l.rooms.length)))
+  return useTablet((s) => s.waste) && none && home
+}
+
+/** Where there are no days yet: what the app could do, and the way there; the cross takes it away for good on this device */
+export function WasteHint({ id }: { id: string }) {
+  if (!useWasteHint()) return null
+  return (
+    <div className="flex items-center gap-1 rounded-2xl bg-surface-2 pr-1" data-waste-hint>
+      <button type="button" id={id} onClick={() => (tick(), planWaste())} className="flex min-h-14 min-w-0 flex-1 touch-manipulation items-center gap-3 rounded-2xl py-2 pl-2.5 text-left">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface text-ink-2">
+          <CalendarPlus size={18} strokeWidth={2.1} />
+        </span>
+        <span className="grid min-w-0 leading-snug">
+          <span className="text-[13.5px] font-semibold">{t('Enter the waste collection')}</span>
+          <span className="text-[12.5px] text-ink-2">{t('You are reminded the evening before.')}</span>
+        </span>
+      </button>
+      <button type="button" data-waste-hint-close onClick={() => (tick(), forgetWasteHint())} className="grid size-11 shrink-0 touch-manipulation place-items-center rounded-full text-ink-3 hover:text-ink" title={t('Do not suggest it again')} aria-label={t('Do not suggest it again')}>
+        <X size={17} />
+      </button>
+    </div>
+  )
+}
+
+/** The way to the window from the list of the coming days */
+const WasteChange = ({ id }: { id: string }) => (
+  <button type="button" id={id} onClick={() => (tick(), planWaste())} className="flex h-11 touch-manipulation items-center gap-2 justify-self-start rounded-xl px-2 text-[13px] font-semibold text-ink-2 hover:text-ink">
+    <Pencil size={15} className="shrink-0" />
+    {t('Change the days')}
+  </button>
+)
+
 /** The coming days, and the button when the next one is near */
 export function WasteList({ id, max = 8 }: { id: string; max?: number }) {
   const days = useWaste((s) => s.days)
@@ -89,6 +128,7 @@ export function WasteList({ id, max = 8 }: { id: string; max?: number }) {
           <DayRow key={d.key} d={d} now={now} />
         ))}
       </ul>
+      <WasteChange id={id.replace('-out', '-days')} />
     </div>
   )
 }

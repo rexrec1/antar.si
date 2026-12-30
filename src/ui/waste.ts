@@ -1,16 +1,19 @@
 import { create } from 'zustand'
 import { type AgendaEvent, agendaName, readEvents } from '@/ha/agenda'
-import { homeMark, isOfThisHome } from '@/ha/demoSource'
+import { hasDemoExtras, homeMark, isOfThisHome } from '@/ha/demoSource'
 import { countOf, ofDomain, sameList } from '@/ha/states'
 import { isSimulated, useHa } from '@/ha/store'
 import type { HaSource } from '@/ha/types'
 import { t, tc } from '@/i18n'
-import { AHEAD, collectionDays, isPickup, maySay, nextCollection, type WasteBin, type WasteDay, type WasteSources } from '@/model/waste'
+import { useLayout } from '@/model/layoutStore'
+import { AHEAD, collectionDays, isPickup, maySay, nextCollection, OWN, type WasteBin, type WasteDay, type WasteSources } from '@/model/waste'
+import { guarded } from './pin'
 import { useTablet } from './tablet'
 
 /*
- * Follows the days of waste collection (model/waste.ts) while the app is open: reads the calendars of Home Assistant now and
- * then and listens to the sensors that tell a day. The evening before, until somebody says "Bins are out", it is an alert
+ * Follows the days of waste collection (model/waste.ts) while the app is open: those entered in the app, which belong to the
+ * plan (Layout.waste, ui/WasteDialog.tsx), and those of Home Assistant: reads its calendars now and then and listens to the
+ * sensors that tell a day. The evening before, until somebody says "Bins are out", it is an alert
  * (ui/useAttention.ts), a line on the clock and the bins stand in front of the house (scene/WasteBins.tsx). What was said,
  * and a calendar picked by hand, belong to the user in Home Assistant (user data), so the phone and the tablet agree.
  */
@@ -37,7 +40,14 @@ interface WasteState extends Kept {
   isOut: boolean
   /** The list of the chip is open: also a press on a bin in the 3D home opens it */
   open: boolean
+  /** The window in which the days are entered is open (ui/WasteDialog.tsx) */
+  plan: boolean
+  /** Home Assistant has been asked: no days now means that there are none */
+  asked: boolean
+  /** The home's card may suggest entering the days (WasteDialog.tsx > WasteHint) */
+  hint: boolean
 }
+const HINT_KEY = 'homescape-waste-hint'
 
 const readKept = (v: unknown): Kept => {
   const k = v as Partial<Kept> | null
@@ -51,7 +61,28 @@ function readHere(): Kept {
   }
 }
 
-export const useWaste = create<WasteState>(() => ({ days: [], next: null, due: false, isOut: false, open: false, ...readHere() }))
+const readHint = () => {
+  try {
+    return localStorage.getItem(HINT_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+
+export const useWaste = create<WasteState>(() => ({ days: [], next: null, due: false, isOut: false, open: false, plan: false, asked: false, hint: readHint(), ...readHere() }))
+
+/** Opens the window with the days; a device with a PIN asks for it first */
+export const planWaste = () => guarded(() => useWaste.setState({ plan: true, open: false }))
+
+/** The suggestion to enter the days goes for good on this device */
+export function forgetWasteHint() {
+  useWaste.setState({ hint: false })
+  try {
+    localStorage.setItem(HINT_KEY, '0')
+  } catch {
+    /* storage unavailable: valid for this session only */
+  }
+}
 
 /** Name of a bin: its kind, or what Home Assistant calls it */
 export function binName(b: WasteBin) {
@@ -95,14 +126,14 @@ export const besideWaste = (list: AgendaEvent[]) => {
   return list.filter((e) => !isPickup(e, from))
 }
 
-const unreal = (d: WasteDay) => useHa.getState().source?.kind === 'demo' || isSimulated(d.entity)
+const unreal = (d: WasteDay) => useHa.getState().source?.kind === 'demo' || (d.entity === OWN ? hasDemoExtras() : isSimulated(d.entity))
 
 /** Works out what stands on the screen; tell: the evening has just come */
 function publish(tell = false) {
   const { live: entities } = useHa.getState()
   const was = useWaste.getState()
   const now = clock()
-  const days = collectionDays({ ...source(), events, sensors: sensors.flatMap((id) => (entities[id] ? [entities[id]] : [])), now })
+  const days = collectionDays({ ...source(), rounds: useLayout.getState().layout?.waste, events, sensors: sensors.flatMap((id) => (entities[id] ? [entities[id]] : [])), now })
   const { next, due } = nextCollection(days, now)
   const isOut = next != null && (unreal(next) ? sample : was.out) === next.key
   const same = JSON.stringify(days) === JSON.stringify(was.days)
@@ -153,6 +184,7 @@ export function startWaste() {
     if (mine !== round || (calendars.length && all.every((list) => !list))) return
     events = all.flatMap((list) => list ?? [])
     publish()
+    useWaste.setState({ asked: true })
   }
   const later = () => {
     clearTimeout(soon)
@@ -168,7 +200,10 @@ export function startWaste() {
     home = homeMark()
     sensors = ofDomain(entities, 'sensor').flatMap((e) => (here(e.entity_id) && maySay(e, of.has(e.entity_id), clock()) ? [e.entity_id] : []))
     const list = ofDomain(entities, 'calendar').flatMap((e) => (here(e.entity_id) ? [e.entity_id] : [])).sort()
-    if (sameList(list, calendars)) return publish()
+    if (sameList(list, calendars)) {
+      publish()
+      return useWaste.setState({ asked: useWaste.getState().asked || !list.length })
+    }
     calendars = list
     events = events.filter((e) => list.includes(e.calendar))
     void load()
@@ -209,6 +244,9 @@ export function startWaste() {
     if (sensors.some((id) => s.live[id] !== p.live[id])) publish()
     if (calendars.some((id) => s.live[id] !== p.live[id])) later()
   })
+  const offPlan = useLayout.subscribe((s, p) => {
+    if (s.layout?.waste !== p.layout?.waste) publish()
+  })
   const timer = setInterval(() => publish(true), MIN / 2)
   const slow = setInterval(() => (find(), void load()), AGAIN)
   connection = useHa.getState().source
@@ -216,6 +254,7 @@ export function startWaste() {
   find()
   return () => {
     off()
+    offPlan()
     clearInterval(timer)
     clearInterval(slow)
     clearTimeout(soon)

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.0
+
+- **No more flicker on phones and tablets**: the doormat, the soil under the trees, the water in the pool and lines on the house
+  flickered on some Android devices while the view turned. Their graphics chips measure depth coarsely; the app now needs far less
+  of that, and flat things lie calmly on the ground from any distance.
+- **The picture stays sharp while you move it**: on devices that are fast enough it no longer gets coarser with every touch and sharp
+  again afterwards.
+- **Enter the waste collection in the app**: no calendar needed. Press **Enter the waste collection** in the card of your home, pick a
+  day in the month, the bins and how often they are emptied: every week, every two, three or four weeks, every month or once. Leave
+  out single days for a holiday. The evening before, the app reminds you, on all your devices. Later you find the days under the chip
+  with the bin and in **Settings > Sounds and messages**.
+- **Building with a finger**: in **Edit** the row with the furniture now moves left and right with your finger. Pull a card up to take
+  it into the home, or tap it and then tap the place where it should stand.
+
 ## 0.10.0
 
 - **House log**: the button with the clock and the arrow lists who came and who left, which doors and windows were opened and for how

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { bake, type Prim, type V3 } from './bake'
 import { rng } from './kit/primitives'
+import { AHEAD_GLSL } from './kit/surface'
 
 /*
  * Pet and outdoor visitor models: cats and dogs placed in the home roam on their own and can be interacted with; animals
@@ -461,6 +462,12 @@ export function petParts(look: PetLook) {
 /** Shared material of the animals: vertex colors, matte like soft fur (room lights light it too). */
 export const petMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 })
 petMaterial.defines = { ...petMaterial.defines, HS_DRY: '', HS_ALIVE: '' }
+// Birds fly above everything the near plane knows of
+petMaterial.onBeforeCompile = (shader, renderer) => {
+  THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(petMaterial, shader, renderer)
+  shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n${AHEAD_GLSL}`)
+}
+petMaterial.customProgramCacheKey = () => 'pet'
 
 /* ---------- outdoor visitors: bird, squirrel, butterfly ---------- */
 

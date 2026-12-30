@@ -11,6 +11,7 @@ import { useHouseLook } from '@/ui/useHouseLook'
 import { roofView, useView } from './camera'
 import { floorY, lidRise } from './floors'
 import { useAmbient } from './kit/effects'
+import { AHEAD_GLSL } from './kit/surface'
 import { drawSky, setOutside } from './outside'
 import { ROOF_MAX, ROOF_PITCH } from './roof'
 import { useNight } from './useNight'
@@ -102,6 +103,7 @@ void main() {
   // With the roof lifted the drops over the house fade (the interior stays visible, it does not look like rain indoors); so do the ones at the camera
   vAlpha *= mix( 1.0, uRoof, step( uBottom + 0.01, fl.y ) ) * smoothstep( 2.0, 6.0, dist );
   gl_Position = projectionMatrix * mv;
+  ${AHEAD_GLSL}
 }`
 
 const FRAG = /* glsl */ `

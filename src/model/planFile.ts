@@ -1,6 +1,7 @@
 import { CATALOG } from './catalog'
 import { STORE_VERSION } from './layoutStore'
-import type { FloorMaterial, Gender, HouseLook, Layout, RoofStyle, RoomType } from './types'
+import type { FloorMaterial, Gender, HouseLook, Layout, RoofStyle, RoomType, WasteKind } from './types'
+import { keyDay } from './wasteRounds'
 
 /*
  * Reading a plan file (ha/planSync.ts > importPlanFile) before anything reaches the store. A file is either all homes
@@ -140,10 +141,17 @@ const look = (l: unknown) =>
     optColor(l.roofColor) &&
     optColor(l.facade))
 
+const WASTE: Record<WasteKind, true> = { mixed: true, packaging: true, paper: true, bio: true, glass: true, other: true }
+/** Layout.waste: known kinds, real days, a rhythm in weeks or by the month */
+const waste = (w: unknown) =>
+  w == null ||
+  (Array.isArray(w) &&
+    w.every((r) => isObj(r) && typeof r.id === 'string' && has(WASTE, r.kind) && typeof r.from === 'string' && !Number.isNaN(keyDay(r.from)) && (r.every === 'month' || (num(r.every) && Number.isInteger(r.every) && r.every >= 0)) && texts(r.skip) && optText(r.name)))
+
 /** A plan the scene can draw (Layout version 1) */
 export function isPlan(v: unknown): v is Layout {
   if (!isObj(v) || v.version !== 1 || !Array.isArray(v.levels) || !v.levels.length || !v.levels.every(level)) return false
-  return dashboard(v.dashboard) && optNum(v.up) && (v.apartment == null || (isObj(v.apartment) && num(v.apartment.floor))) && household(v.household) && look(v.look)
+  return dashboard(v.dashboard) && optNum(v.up) && (v.apartment == null || (isObj(v.apartment) && num(v.apartment.floor))) && household(v.household) && look(v.look) && waste(v.waste)
 }
 
 /** A plan from a newer Moj dom 3D: a higher Layout version */

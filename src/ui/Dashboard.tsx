@@ -70,7 +70,7 @@ import { Switch } from './Switch'
 import { TimerList } from './Timers'
 import { tintOf } from './tints'
 import { clockText, dayText, useClock } from './useClock'
-import { WasteList } from './WasteChip'
+import { useWasteHint, WasteHint, WasteList } from './WasteChip'
 import { useWaste } from './waste'
 import { useCameraList } from './useCameraList'
 import { useHelpers, useScenes } from './useHelpers'
@@ -725,6 +725,7 @@ function Side() {
   const helpers = useHelpers()
   const metered = useHa((s) => wattsOf(flowsOf(s)) != null)
   const waste = useWaste((s) => s.days.length > 0)
+  const wasteHint = useWasteHint()
   const side: { key: string; node: ReactNode }[] = []
   if (alarm)
     side.push({
@@ -767,6 +768,8 @@ function Side() {
         </SideCard>
       ),
     })
+  // Nobody has said when the bins are emptied
+  if (wasteHint) side.push({ key: 'side:waste', node: <WasteHint id="dash-waste-enter" /> })
   for (const e of todos)
     side.push({
       key: `side:${e.entity_id}`,

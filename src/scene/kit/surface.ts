@@ -155,6 +155,12 @@ export const END_GLSL = /* glsl */ `
   }
 `
 
+/**
+ * Vertex code after gl_Position for small things in the air (rain, snow, fireworks, birds): the picture begins where the home
+ * begins (scene/nearPlane.ts); what is closer is drawn on that plane instead of being cut off.
+ */
+export const AHEAD_GLSL = 'gl_Position.z = max( gl_Position.z, - 0.9999 * gl_Position.w );'
+
 /** Declarations and function of the facade; q: along the wall and up from the ground, in meters */
 export const FACADE_PARS = /* glsl */ `
 uniform vec3 sfFacade;

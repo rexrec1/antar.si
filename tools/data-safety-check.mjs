@@ -260,6 +260,7 @@ const NOT_PLAN = 'This file is not a Moj dom 3D plan.'
     'an unknown item kind': (f) => (f.levels[0].items[0].kind = 'spaceship'),
     'an item without a position': (f) => (f.levels[0].items[0].x = null),
     'extra entities not a list': (f) => (f.levels[0].items[0].extras = 'light.a'),
+    'a waste collection on a day that is none': (f) => (f.waste = [{ id: 'w', kind: 'paper', from: '2027-02-31', every: 2 }]),
     'no floors': (f) => (f.levels = []),
     'a broken plan in an all-homes file': (f) => {
       f.levels[0].items = 'none'
@@ -277,15 +278,18 @@ const NOT_PLAN = 'This file is not a Moj dom 3D plan.'
   ok(refused.length === all.length, `A malformed plan file is refused with a friendly message and the plan stays (${refused.length}/${all.length}; not refused: ${all.filter((w) => !refused.includes(w)).join(', ') || 'none'})`)
   const newer = [await importFile(p, filePlan({ schema: 99 })), await importFile(p, filePlan({ version: 2 }))]
   ok(newer.every((m) => m.includes('newer version')) && (await rooms(p)).includes('Mine'), 'A plan file from a newer version is refused')
-  const plain = await importFile(p, filePlan())
+  const rounds = [{ id: 'w1', kind: 'paper', from: '2027-02-03', every: 2, skip: ['2027-02-17'] }, { id: 'w2', kind: 'other', from: '2027-02-09', every: 0, name: 'Bulky waste' }]
+  const plain = await importFile(p, filePlan({ waste: rounds }))
   const kinds = await itemKinds(p)
   ok(plain.includes('Plan imported.') && (await rooms(p)).join() === 'From the file', `A single-plan export without a schema (older versions) imports ("${plain}")`)
   ok(kinds.join() === 'tv:', `A file of unknown age gets no steps of development builds: its standing TV stays one item (${kinds.join(', ')})`)
+  const [way] = await Promise.all([p.waitForEvent('download'), p.click('button[title="Export the plan (JSON)"]')])
+  const { readFileSync } = await import('node:fs')
+  ok(JSON.stringify(JSON.parse(readFileSync(await way.path(), 'utf8')).waste) === JSON.stringify(rounds), 'The days of the waste collection travel in the file, in and out')
   await importFile(p, filePlan({ schema: 3 }))
   const migrated = await itemKinds(p)
   ok(migrated.includes('tv:stand') && migrated.some((k) => k.startsWith('tvUnit')), `An older single-plan export is migrated on import (schema 3: ${migrated.join(', ')})`)
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('button[title="Export the plan (JSON)"]')])
-  const { readFileSync } = await import('node:fs')
   const file = JSON.parse(readFileSync(await dl.path(), 'utf8'))
   ok(Number.isInteger(file.schema) && file.schema >= 8 && file.levels?.[0]?.rooms?.[0]?.name === 'From the file', `An exported plan says its format (schema ${file.schema})`)
   const again = await importFile(p, file)

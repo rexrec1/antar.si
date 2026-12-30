@@ -1,7 +1,7 @@
 {
   "name": "homescape",
   "private": true,
-  "version": "0.10.0",
+  "version": "0.11.0",
   "license": "GPL-3.0-or-later",
   "description": "Your Home Assistant home as a live, interactive 3D dollhouse in the browser",
   "keywords": [
@@ -46,7 +46,7 @@
     "check:apartment": "node tools/apartment-check.mjs",
     "check:home": "node tools/home-check.mjs",
     "perf": "node tools/perf-check.mjs",
-    "check": "node tools/controls-check.mjs && node tools/home-check.mjs && node tools/windows-check.mjs && node tools/apartment-check.mjs && node tools/world-check.mjs && node tools/interior-check.mjs && node tools/outdoor-check.mjs && node tools/pets-check.mjs && node tools/sound-check.mjs && node tools/demo-check.mjs && node tools/street-check.mjs && node tools/building-check.mjs && node tools/house-check.mjs && node tools/sync-check.mjs && node tools/update-check.mjs && node tools/data-safety-check.mjs && node tools/weather-check.mjs && node tools/festive-check.mjs && node tools/waste-check.mjs && node tools/heat-check.mjs && node tools/log-check.mjs && node tools/dashboard-check.mjs && node tools/helpers-check.mjs && node tools/household-check.mjs && node tools/persons-check.mjs && node tools/cameras-check.mjs && node tools/tablet-check.mjs && node tools/devices-check.mjs",
+    "check": "node tools/controls-check.mjs && node tools/touch-check.mjs && node tools/home-check.mjs && node tools/windows-check.mjs && node tools/apartment-check.mjs && node tools/world-check.mjs && node tools/interior-check.mjs && node tools/outdoor-check.mjs && node tools/pets-check.mjs && node tools/sound-check.mjs && node tools/demo-check.mjs && node tools/street-check.mjs && node tools/building-check.mjs && node tools/house-check.mjs && node tools/sync-check.mjs && node tools/update-check.mjs && node tools/data-safety-check.mjs && node tools/weather-check.mjs && node tools/flicker-check.mjs && node tools/festive-check.mjs && node tools/waste-check.mjs && node tools/heat-check.mjs && node tools/log-check.mjs && node tools/dashboard-check.mjs && node tools/helpers-check.mjs && node tools/household-check.mjs && node tools/persons-check.mjs && node tools/cameras-check.mjs && node tools/tablet-check.mjs && node tools/devices-check.mjs",
     "check:world": "node tools/world-check.mjs",
     "check:interior": "node tools/interior-check.mjs",
     "check:integration": "node tools/integration-check.mjs",
@@ -65,6 +65,8 @@
     "check:heat": "node tools/heat-check.mjs",
     "check:log": "node tools/log-check.mjs",
     "check:festive": "node tools/festive-check.mjs",
+    "check:flicker": "node tools/flicker-check.mjs",
+    "check:touch": "node tools/touch-check.mjs",
     "check:dashboard": "node tools/dashboard-check.mjs",
     "check:helpers": "node tools/helpers-check.mjs",
     "check:household": "node tools/household-check.mjs",

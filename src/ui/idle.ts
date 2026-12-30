@@ -13,6 +13,7 @@ import { usePin } from './pin'
 import { useSaver } from './saverState'
 import { isWall, useTablet } from './tablet'
 import { useYearEnd } from './yearEndState'
+import { useWaste } from './waste'
 
 /*
  * What happens while nobody touches the screen (the times are in ui/tablet.ts): open cards close and the whole home comes
@@ -44,6 +45,7 @@ export function goHome() {
   usePlacement.getState().cancel()
   if (L.multi) L.setMulti(null)
   if (L.tool !== 'select') L.setTool('select')
+  useWaste.setState({ plan: false })
   // Menus and windows close on Esc
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
   if (L.mode === 'edit') L.setMode('view')
