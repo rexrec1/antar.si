@@ -883,12 +883,14 @@ function ClockKeeper() {
   return null
 }
 
+/** The resolution of the canvas as it is now; 0 before its first frame */
+const drawn = { dpr: 0 }
+
 /**
  * How many device pixels are drawn per CSS pixel: while the camera moves (its controls then call regress()) as many as the
  * device manages, which on most is the same as at rest (quality.ts). A canvas that gets another size is empty until something
  * is drawn into it, so it changes in the frame that is drawn right after, never in between: the whole home would flash.
  */
-const drawn = { dpr: 0 }
 function Resolution({ rest, moving }: { rest: number; moving: number }) {
   const want = useThree((s) => s.performance.current) < 1 ? moving : rest
   const invalidate = useThree((s) => s.invalidate)
