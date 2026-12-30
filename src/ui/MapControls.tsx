@@ -1,5 +1,5 @@
 import { formatThickness, useUnits, type Units } from '@/model/units'
-import { Box, BrickWall, Check, CircleHelp, Ellipsis, Hand, House, type LucideIcon, Map, Minus, PanelRightClose, PanelRightOpen, Plus, Rotate3d, RotateCcw, RotateCw, Tag, Thermometer, Users, Warehouse, X } from 'lucide-react'
+import { Box, BrickWall, Check, CircleHelp, Ellipsis, Hand, History, House, type LucideIcon, Map, Minus, PanelRightClose, PanelRightOpen, Plus, Rotate3d, RotateCcw, RotateCw, Tag, Thermometer, Users, Warehouse, X } from 'lucide-react'
 import { Fragment, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cameraApi, type StreetKinds, toggleRoof, useView } from '@/scene/camera'
@@ -8,6 +8,7 @@ import { t, tn } from '@/i18n'
 import { isApartment } from '@/model/apartment'
 import { useLayout } from '@/model/layoutStore'
 import HouseholdEditor from './HouseholdEditor'
+import { toggleLog, useLog } from './logState'
 import { usePanel } from './panelState'
 import { usePeoplePanel } from './peoplePanelState'
 import { Switch } from './Switch'
@@ -205,6 +206,7 @@ function useTools() {
   const flat = useLayout((s) => isApartment(s.layout))
   const edit = useLayout((s) => s.mode === 'edit')
   const heat = useHeatKind()
+  const log = useLog((s) => s.open)
   const V = useView.getState
   const home: Tool[] = [
     { key: 'house', Icon: House, label: t('Whole home'), title: t('Whole home (F)'), onClick: () => V().request({ kind: 'house' }) },
@@ -222,6 +224,7 @@ function useTools() {
       on: roof !== 'off',
     })
   if (!edit) home.push({ key: 'heat', id: 'heat-toggle', Icon: Thermometer, label: t('Heat map'), title: t('Heat map: every room in the color of its temperature or humidity (H)'), onClick: toggleHeat, on: heat !== null })
+  if (!edit) home.push({ key: 'log', id: 'log-toggle', Icon: History, label: t('House log'), title: t('House log: what happened at home, and the home as it was then (L)'), onClick: toggleLog, on: log })
   const camera: Tool[] = [
     { key: 'in', Icon: Plus, label: t('Zoom in'), title: t('Zoom in (+)'), onClick: cameraApi.zoomIn },
     { key: 'out', Icon: Minus, label: t('Zoom out'), title: t('Zoom out (-)'), onClick: cameraApi.zoomOut },

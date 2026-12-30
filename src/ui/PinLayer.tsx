@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { createElement, memo, useEffect } from 'react'
 import { formatArea, formatSize, useUnits } from '@/model/units'
 import { isActive } from '@/ha/derive'
 import { useHa } from '@/ha/store'
@@ -10,11 +10,15 @@ import { itemName, itemStateLabel, quickReadings } from './Bindings'
 import { hasQuick } from './quickState'
 import type { Item, Room } from '@/model/types'
 import { isStreetSurface, roomArea } from '@/model/geometry'
+import { kick } from '@/scene/frame'
 import { registerLabel } from '@/scene/labels'
 import { useView } from '@/scene/camera'
 import { t, tn } from '@/i18n'
+import { LOG_TINT, logFact, logIcon, logTitle } from './logText'
+import { onTint } from './tints'
 import { heatText, useHeatKind, useHeatRooms } from './useHeat'
 import { fmt, useRoomStats } from './useHome'
+import { logTag, useHappening } from './useLogView'
 
 /**
  * Cycles the opening direction: left-in -> right-in -> right-out -> left-out -> back to the start. A sliding glass door
@@ -169,6 +173,29 @@ function GhostTag() {
   )
 }
 
+/** The house log at a moment of the past: what is just happening, at the place where it happens */
+function LogTag() {
+  const x = useHappening()
+  const here = useLayout((s) => !x?.level || x.level.id === s.levelId)
+  useEffect(() => {
+    logTag.entry = x
+    kick()
+  }, [x])
+  if (!x || !here) return null
+  const tint = x.danger ? 'var(--miss)' : LOG_TINT[x.kind]
+  return (
+    <Anchor id="log-event">
+      <div key={x.key} data-log-tag={x.what} className="flex max-w-[min(300px,80vw)] items-center gap-2 whitespace-nowrap rounded-full bg-ink py-1.5 pl-1.5 pr-3.5 text-surface shadow-lg [animation:pop-in_220ms_cubic-bezier(0.2,0.8,0.2,1)_both]">
+        <span className="grid size-7 shrink-0 place-items-center rounded-full" style={{ background: tint, color: onTint(tint) }}>
+          {createElement(logIcon(x), { size: 15 })}
+        </span>
+        <span className="truncate text-[13px] font-semibold">{logTitle(x)}</span>
+        <span className="shrink-0 text-[13px] opacity-75">{logFact(x)}</span>
+      </div>
+    </Anchor>
+  )
+}
+
 /** Label layer above the 3D scene and below the UI */
 export default function PinLayer() {
   const stats = useRoomStats()
@@ -193,6 +220,7 @@ export default function PinLayer() {
               ))}
       </div>
       {!placing && <SelectedTag />}
+      <LogTag />
       <GhostTag />
     </div>
   )

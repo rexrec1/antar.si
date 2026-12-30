@@ -123,7 +123,7 @@ function stateText({ task, todo }: Job, plan: Plan) {
 function Row({ id, job, plan }: { id: RoutineId; job: Job; plan: Plan }) {
   const run = useRoutine((s) => s.run)
   const now = useRoutine((s) => s.now)
-  const entities = useHa((s) => s.entities)
+  const entities = useHa((s) => s.live)
   const [wide, setWide] = useState(false)
   const { task, todo, skipped } = job
   const progress = run && progressOf(task, run, entities, now)
@@ -226,7 +226,7 @@ function Also({ id }: { id: RoutineId }) {
 /** Open doors and windows that nothing here can close, and things that are hot */
 function Left({ plan }: { plan: Plan }) {
   const levels = useLayout((s) => s.layout?.levels)
-  const entities = useHa((s) => s.entities)
+  const entities = useHa((s) => s.live)
   const registry = useHa((s) => s.registry)
   const lists = useHomeLists()
   const { open, hot } = useMemo(() => {
@@ -279,7 +279,7 @@ function Window({ id }: { id: RoutineId }) {
   const plan = useRoutinePlan(id)
   const run = useRoutine((s) => s.run)
   const now = useRoutine((s) => s.now)
-  const entities = useHa((s) => s.entities)
+  const entities = useHa((s) => s.live)
   const [code, setCode] = useState('')
   const field = useRef<HTMLDivElement>(null)
   const rows = plan.jobs.filter((j) => j.task !== 'also' && (j.todo.length || j.skipped.length || !QUIET.includes(j.task) || run?.steps.some((s) => s.task === j.task)))

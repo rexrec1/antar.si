@@ -53,6 +53,18 @@ interface Window {
     fireworks: (seconds?: number | null, clock?: { step?: number | null; until?: number }) => Promise<{ on: boolean; t: number; bursts: number; year: string; brightest: number; up: { x: number; y: number }[] }>
     /** Test: as if midnight of New Year's Eve were so many seconds away (ui/yearEnd.ts) */
     midnightIn: (seconds: number) => void
+    /** Test: the house log (ui/logState.ts): opens, closes or plays it, or goes to a moment (hours of the day that is shown); returns the day, the moment, how many devices are known and what happened (newest first) */
+    houseLog: (what?: 'open' | 'close' | 'play' | 'pause' | 'now' | number) => {
+      open: boolean
+      day: number
+      at: number | null
+      status: string
+      filter: string
+      playing: boolean
+      speed: number
+      devices: number
+      entries: { key: string; at: number; until: number | null; kind: string; what: string; ids: string[]; state?: string; minor?: boolean; item?: string; level?: string; room?: string }[]
+    }
     /** Source that imitates a live Home Assistant connection (dev/fakeLive.ts); received service calls in fakeLiveCalls(); demo() goes back */
     fakeLive: (areas?: { area_id: string; name: string; floor_id?: string }[]) => Promise<boolean>
     /** Home plan sync (ha/planSync.ts): status, this device's record, last seen Home Assistant version */
@@ -107,8 +119,8 @@ interface Window {
     /** Plays the night sounds (owl, distant dog) right away */
     soundNight: () => Promise<void>
     soundPlay: (name: string, at?: { x: number; y?: number; z: number } | null, opt?: { v?: string; gain?: number }) => Promise<boolean>
-    /** Current state of an entity (demo or live) */
-    entity: (id: string) => unknown
+    /** State of an entity (demo or live) as the picture shows it; now: as it is, also while the house log looks back */
+    entity: (id: string, now?: boolean) => unknown
     entityIds: () => string[]
     /** First-person walk: position, foot height and view (scene/FpsControls.tsx); teleport to move (tests) */
     fps: () => Promise<{ x: number; z: number; h: number; yaw: number; pitch: number }>

@@ -61,7 +61,7 @@ export default function HeatMap() {
   const ends = lived.length > 1 ? ([lived[0], lived[lived.length - 1]] as const) : null
   const colors = Array.from({ length: STOPS + 1 }, (_, i) => heatColor(kind, from + ((to - from) * i) / STOPS, night))
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-[62px] z-30 flex justify-center px-2 wide:bottom-[84px] wide:top-auto wide:pl-4 wide:pr-[calc(var(--panel)+8px)]">
+    <div className="pointer-events-none absolute inset-x-0 top-[62px] z-30 flex justify-center px-2 wide:bottom-(--bar) wide:top-auto wide:pl-4 wide:pr-[calc(var(--panel)+8px)]">
       <section id="heat-map" data-kind={kind} aria-label={t('Heat map')} className="glass pop-in @container pointer-events-auto w-full max-w-[680px] rounded-[26px] p-3">
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">

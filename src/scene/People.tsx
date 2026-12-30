@@ -2,6 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { play } from '@/audio/engine'
 import { stepAt } from '@/audio/floor'
+import { useShownTime } from '@/ha/shownTime'
 import { passDoors } from './doorTraffic'
 import { useLayout } from '@/model/layoutStore'
 import { roomAt } from '@/model/geometry'
@@ -42,6 +43,8 @@ const STRIDE = 1.3
 /** Body turn rate (rad/s) and sit down or stand up time (s) */
 const TURN = 6
 const SIT_TIME = 0.9
+/** A past day runs by like a film (ui/logState.ts): people hurry */
+const HURRY = 2.3
 
 interface Walker {
   x: number
@@ -270,7 +273,9 @@ function Crowd({ plan, level, apartment, stairs, looks, names }: { plan: PeopleP
   useAmbient(true)
 
   // The floor the people stand on, whether anybody was planned on it yet, and who was on another floor the last time
-  const last = useRef<{ level: string | null; elsewhere: Set<number> }>({ level: null, elsewhere: new Set() })
+  const last = useRef<{ level: string | null; elsewhere: Set<number>; jump: number }>({ level: null, elsewhere: new Set(), jump: 0 })
+  // The house log jumped to another moment: everyone is where they were then
+  const jump = useShownTime((s) => s.jump)
 
   // When the plan changes: a spot with an owner (`who`: at night everyone's own bed, someone a presence sensor follows) goes
   // to that person, every other spot to the nearest person who is not asleep, out or on another floor (someone already
@@ -278,8 +283,8 @@ function Crowd({ plan, level, apartment, stairs, looks, names }: { plan: PeopleP
   useEffect(() => {
     const ws = walkers.current
     // On another floor everyone is in place at once, as when the scene opens
-    if (last.current.level !== level.id) ws.fill(null)
-    const firstTime = last.current.level !== level.id
+    const firstTime = last.current.level !== level.id || last.current.jump !== jump
+    if (firstTime) ws.fill(null)
     // People arriving later come in through the front door (model/people.ts > arrivalPoint; inside it in a flat), or up or
     // down the stairs when they were on another floor
     const door = arrivalPoint(level, apartment)
@@ -357,14 +362,14 @@ function Crowd({ plan, level, apartment, stairs, looks, names }: { plan: PeopleP
     ws.forEach((w, i) => {
       if (w && !assigned.has(i)) leave(i)
     })
-    last.current = { level: level.id, elsewhere: new Set(plan.elsewhere) }
+    last.current = { level: level.id, elsewhere: new Set(plan.elsewhere), jump }
     peopleDebug.plan = plan
     invalidate()
-  }, [plan, level, apartment, stairs, invalidate])
+  }, [plan, level, apartment, stairs, jump, invalidate])
 
   const doorAt = useRef(0)
   useFrame((state, delta) => {
-    const dt = Math.min(delta, 0.1)
+    const dt = Math.min(delta, 0.1) * (useShownTime.getState().film ? HURRY : 1)
     const t = state.clock.elapsedTime
     let moving = false
     walkers.current.forEach((w, i) => {

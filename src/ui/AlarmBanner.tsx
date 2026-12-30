@@ -13,7 +13,7 @@ import { guardedHold } from './pin'
  * over every open card, list and camera. In the scene every room flashes red (scene/AlarmFlash.tsx).
  */
 export function AlarmBanner() {
-  const alarm = useHa((s) => ofDomain(s.entities, 'alarm_control_panel').find((e) => e.state === 'triggered'))
+  const alarm = useHa((s) => ofDomain(s.live, 'alarm_control_panel').find((e) => e.state === 'triggered'))
   const [code, setCode] = useState('')
   if (!alarm) return null
   const needCode = Boolean(alarm.attributes.code_format)

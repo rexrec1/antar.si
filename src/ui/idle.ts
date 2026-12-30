@@ -8,6 +8,7 @@ import { useView } from '@/scene/camera'
 import { useCameras } from './cameraState'
 import { freshWaits, loadFresh } from './freshApp'
 import { listenKiosk, MOTION, screenOn } from './kiosk'
+import { closeLog, useLog } from './logState'
 import { usePin } from './pin'
 import { useSaver } from './saverState'
 import { isWall, useTablet } from './tablet'
@@ -52,6 +53,7 @@ export function goHome() {
   if (view.fps) view.setFps(false)
   if (view.plan) view.setPlan(false)
   if (view.heat) view.setHeat(null)
+  closeLog()
   view.setDashboard(start === 'dashboard')
   view.request({ kind: 'house' })
 }
@@ -60,7 +62,7 @@ let wentHome = false
 function look() {
   const s = useTablet.getState()
   const away = (Date.now() - last) / MIN
-  const busy = watching() || useLayout.getState().mode === 'edit'
+  const busy = watching() || useLayout.getState().mode === 'edit' || useLog.getState().playing
   if (floorPlanWorkspaceActive()) return
   const after = (min: number) => min > 0 && away >= (busy ? Math.max(min, BUSY_MIN) : min)
   if (after(s.goHome) && !wentHome) {
@@ -100,10 +102,10 @@ export function startIdle() {
   window.addEventListener(MOTION, motion)
   // Motion in front of the tablet, the alarm: from the states of Home Assistant
   const offHa = useHa.subscribe((s, p) => {
-    if (s.entities === p.entities || !useSaver.getState().on) return
+    if (s.live === p.live || !useSaver.getState().on) return
     const { wakeOn } = useTablet.getState()
-    if (wakeOn && s.entities[wakeOn]?.state === 'on' && p.entities[wakeOn]?.state !== 'on') return wake()
-    if (ofDomain(s.entities, 'alarm_control_panel').some((e) => e.state === 'triggered' && p.entities[e.entity_id]?.state !== 'triggered')) wake()
+    if (wakeOn && s.live[wakeOn]?.state === 'on' && p.live[wakeOn]?.state !== 'on') return wake()
+    if (ofDomain(s.live, 'alarm_control_panel').some((e) => e.state === 'triggered' && p.live[e.entity_id]?.state !== 'triggered')) wake()
   })
   // Someone rings: the picture of the door opens by itself (ui/doorbell.ts)
   const offCamera = useCameras.subscribe((s, p) => {

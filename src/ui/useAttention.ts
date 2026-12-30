@@ -83,5 +83,5 @@ export function useAttention(): HomeAlert[] {
   const waste = useWaste((s) => (s.due && !s.isOut ? s.next : null))
   // Something becomes "open for too long" without a state change: looked at every minute
   const now = Math.floor(useClock().getTime() / 60_000) * 60_000
-  return useHa((s) => alertsOf(levels, s.entities, s.registry, now, until, tellMachines ? done : null, tellWaste ? waste : null))
+  return useHa((s) => alertsOf(levels, s.live, s.registry, now, until, tellMachines ? done : null, tellWaste ? waste : null))
 }

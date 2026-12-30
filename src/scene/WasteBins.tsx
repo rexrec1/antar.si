@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { play } from '@/audio/engine'
 import { t } from '@/i18n'
+import { useShownTime } from '@/ha/shownTime'
 import { isApartment } from '@/model/apartment'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { BIN_COLOR, type BinPlan, planBins } from '@/model/wasteSpots'
@@ -143,7 +144,8 @@ export function WasteBins() {
   const [day, setDay] = useState(now)
   if (now && now !== day) setDay(now)
   const plan = useMemo(() => (here && day ? planBins(here, day.bins) : []), [here, day])
-  if (!here || !day || !active || !plan.length) return null
+  const past = useShownTime((s) => s.at !== null)
+  if (!here || !day || !active || !plan.length || past) return null
   return <Bins key={`${here.id} ${day.key}`} plan={plan} y={floorY(here, active)} stay={now != null} out={isOut && now?.key === day.key} gone={() => setDay(null)} />
 }
 

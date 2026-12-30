@@ -33,7 +33,7 @@ let shift = 0
 export const yearNow = () => Date.now() + shift
 
 const wanted = () => useLayout.getState().layout?.look?.festive !== 'off'
-const asleep = (now: number) => ofDomain(useHa.getState().entities, 'alarm_control_panel').some((e) => e.state === 'armed_night') || saidGoodNight(useRoutine.getState().slept, now)
+const asleep = (now: number) => ofDomain(useHa.getState().live, 'alarm_control_panel').some((e) => e.state === 'armed_night') || saidGoodNight(useRoutine.getState().slept, now)
 /** Whether the whole home is on the screen and nobody is busy with something else */
 function free() {
   const L = useLayout.getState()
@@ -139,7 +139,7 @@ export function startYearEnd() {
       if (s.ids.length) endCinema()
     }),
     useHa.subscribe((s, p) => {
-      if (useYearEnd.getState().cinema && s.entities !== p.entities && ofDomain(s.entities, 'alarm_control_panel').some((e) => e.state === 'triggered')) endCinema()
+      if (useYearEnd.getState().cinema && s.live !== p.live && ofDomain(s.live, 'alarm_control_panel').some((e) => e.state === 'triggered')) endCinema()
     }),
   ]
   return () => {

@@ -29,6 +29,7 @@ import { enterRoom, houseClosed, pointAtHouse } from './enterRoom'
 import { useFps } from './fps'
 import { useMachines } from '@/ui/machines'
 import { useCameras } from '@/ui/cameraState'
+import { useLog } from '@/ui/logState'
 import { pointAt, quickTarget, useQuick } from '@/ui/quickState'
 import { quickObjects } from './hoverTargets'
 import { ItemSelection } from './Selection'
@@ -356,6 +357,8 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
           if (document.pointerLockElement) return
           if (s.tool !== 'select' || e.delta > clickSlop(pointerKind.last) || busy()) return
           e.stopPropagation()
+          // The house log looks back: nothing is switched, the list tells about what was pressed
+          if (useLog.getState().open) return s.select({ type: 'item', id: item.id })
           // Cabinet, dresser, drawer in view mode: a click opens the door, another click closes it (no card opens).
           // On a cabinet with a linked light (such as an under-counter LED) a tap does not open the doors but the pill,
           // which offers both the LED and the doors; with a mouse the pill already shows on hover, so a click opens the doors
@@ -410,7 +413,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
           if (shell) pointAtHouse(true)
           if (!interactive) return
           setHover(true)
-          if (!edit && !busy()) {
+          if (!edit && !busy() && !useLog.getState().open) {
             pointAt(item.id, e.point)
             useQuick.getState().show(item.id)
           }

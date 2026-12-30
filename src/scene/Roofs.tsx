@@ -26,6 +26,7 @@ import { CHIMNEY_KINDS, roofGeometry, type RoofGeo } from './roof'
 import { solarGeometry } from './roofSolar'
 import { useFestive } from './useFestive'
 import { weatherLight } from './weatherState'
+import { useLog } from '@/ui/logState'
 
 /*
  * Roof display: homes have roofs, yet the inside stays visible. The shape is in scene/roof.ts, style and color come with
@@ -206,8 +207,9 @@ export function Roofs() {
   const fps = useView((s) => s.fps)
   const lower = useView((s) => s.lowerFloors)
   const exterior = useView((s) => s.exterior)
-  // The heat map is about the rooms under the roof
+  // The heat map and the house log are about what is under the roof
   const heat = useView((s) => s.heat !== null)
+  const log = useLog((s) => s.open)
   const focus = useView((s) => s.focus)
   // A flat (apartment mode) has no roof: the roofs stay lifted and hidden, the walls are never "covered"
   const flat = useLayout((s) => isApartment(s.layout))
@@ -260,7 +262,7 @@ export function Roofs() {
     // Closed: in the walk; in view mode when set so, else from afar (threshold: the home's diagonal; 15% hysteresis on the
     // way back, so it does not flicker); in edit mode while the exterior is being chosen. Not above an open basement: the
     // ground lies over it
-    const far = (focus.kind === 'house' && focus.sky) || (!heat && (pref === 'on' || (pref === 'auto' && !plan && focus.kind === 'house' && !selected && !near.current)))
+    const far = (focus.kind === 'house' && focus.sky) || (!heat && !log && (pref === 'on' || (pref === 'auto' && !plan && focus.kind === 'house' && !selected && !near.current)))
     const want = !flat && entries.length > 0 && (fps || (e0 >= 0 && (mode === 'view' ? far : exterior && !plan)))
     if (useView.getState().closed !== want) useView.setState({ closed: want })
     const tall = !fps && entries.some((en) => en.elevation > e0)

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { activeHomeId, activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { dropFloors } from '@/model/apartment'
 import { isOutdoor } from '@/model/geometry'
+import { useLog } from '@/ui/logState'
 import { isWide, usePanel } from '@/ui/panelState'
 import { cameraApi, homeFlight, registerControls, useView } from './camera'
 
@@ -55,15 +56,17 @@ export function CameraRig() {
     if (controls) apply()
   }, [controls, nonce, plan, levelId, hasLayout, mode, empty])
 
-  // The heat map comes or goes: the whole home is framed anew, a room stays where it is and only makes way for the key of the map
+  // The heat map or the house log comes or goes: the whole home is framed anew, a room stays where it is and only makes way for the key of the map
   const heat = useView((s) => s.heat !== null)
-  const heated = useRef(heat)
+  const log = useLog((s) => s.open)
+  const above = `${heat} ${log}`
+  const wasAbove = useRef(above)
   useEffect(() => {
-    if (heated.current === heat) return
-    heated.current = heat
+    if (wasAbove.current === above) return
+    wasAbove.current = above
     if (useView.getState().focus.kind === 'house') apply()
     else cameraApi.reoffset()
-  }, [heat])
+  }, [above])
 
   // When the right panel opens, closes or changes width the scene center shifts (the framing stays)
   useEffect(

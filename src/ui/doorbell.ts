@@ -49,7 +49,7 @@ const FRESH_MS = 60_000
 const allItems = (layout: Layout | null): Item[] => layout?.levels.flatMap((l) => l.items) ?? []
 
 /** Entities that ring: those of doorbells, chimes and intercoms in the plan, and those recognized by class or name */
-function isRing(id: string, entities: Entities, items: Item[]) {
+export function isRing(id: string, entities: Entities, items: Item[]) {
   if (!RING_DOMAINS.includes(domainOf(id)) || NOT_A_RING.test(id)) return false
   const e = entities[id]
   const dc = deviceClass(e) ?? ''
@@ -79,21 +79,21 @@ export function useDoorbell() {
     () =>
       useHa.subscribe((s, p) => {
         // Not on the first states of a connection
-        if (s.entities === p.entities || s.source !== p.source || !useDoorbellSetting.getState().on) return
+        if (s.live === p.live || s.source !== p.source || !useDoorbellSetting.getState().on) return
         const layout = useLayout.getState().layout
         let items: Item[] | null = null
-        for (const b of RING_DOMAINS.flatMap((d) => ofDomain(s.entities, d))) {
+        for (const b of RING_DOMAINS.flatMap((d) => ofDomain(s.live, d))) {
           const id = b.entity_id
-          const a = p.entities[id]
+          const a = p.live[id]
           if (!a || a === b || a.state === b.state || ['unavailable', 'unknown'].includes(b.state)) continue
           const d = domainOf(id)
           if (d === 'binary_sensor' && (b.state !== 'on' || a.state !== 'off')) continue
           items ??= allItems(layout)
-          if (!isRing(id, s.entities, items)) continue
+          if (!isRing(id, s.live, items)) continue
           if (d !== 'binary_sensor' && Date.now() - Date.parse(b.state) > FRESH_MS) continue
-          const camera = ringCamera(id, s.entities, s.registry, layout)
+          const camera = ringCamera(id, s.live, s.registry, layout)
           if (!camera) continue
-          const name = friendlyName(s.entities[camera])
+          const name = friendlyName(s.live[camera])
           useCameras.setState({ key: camera, view: 'single', from: null, ring: { at: Date.now(), name, entityId: id } })
           return
         }

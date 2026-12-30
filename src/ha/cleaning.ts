@@ -53,7 +53,7 @@ function watch(id: string) {
   const from = Date.now()
   let out = false
   const off = useHa.subscribe((s) => {
-    const state = s.entities[id]?.state
+    const state = s.live[id]?.state
     if (state === 'cleaning') out = true
     if (useCleanJobs.getState()[id] && !(out ? ['docked', 'returning', 'idle', 'error'].includes(state ?? 'docked') : Date.now() - from > START_MS)) return
     off()

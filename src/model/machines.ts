@@ -17,7 +17,7 @@ const WAITS = 12 * 60 * MIN
 
 type Machine = 'washer' | 'dryer' | 'dishwasher' | 'printer'
 /** How long next to no power means the end, not a rest (ms): a dishwasher dries for a while without drawing any */
-const REST: Record<Machine, number> = { washer: 5 * MIN, dryer: 5 * MIN, dishwasher: 15 * MIN, printer: 5 * MIN }
+export const REST: Record<Machine, number> = { washer: 5 * MIN, dryer: 5 * MIN, dishwasher: 15 * MIN, printer: 5 * MIN }
 /** A machine that tells its state in words or by a contact does not rest: a moment is enough against a flicker (ms) */
 const FLICKER = 1 * MIN
 

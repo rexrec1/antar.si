@@ -85,7 +85,7 @@ let sensors: string[] = []
 let sample: string | null = null
 
 const source = (): Pick<WasteSources, 'nameOf' | 'ofWaste' | 'only'> => {
-  const { entities, registry } = useHa.getState()
+  const { live: entities, registry } = useHa.getState()
   const { calendar } = useWaste.getState()
   return { nameOf: agendaName, ofWaste: (id) => Boolean(registry?.waste?.includes(id)), only: calendar && entities[calendar] && isOfThisHome(calendar) ? calendar : null }
 }
@@ -99,7 +99,7 @@ const unreal = (d: WasteDay) => useHa.getState().source?.kind === 'demo' || isSi
 
 /** Works out what stands on the screen; tell: the evening has just come */
 function publish(tell = false) {
-  const { entities } = useHa.getState()
+  const { live: entities } = useHa.getState()
   const was = useWaste.getState()
   const now = clock()
   const days = collectionDays({ ...source(), events, sensors: sensors.flatMap((id) => (entities[id] ? [entities[id]] : [])), now })
@@ -160,7 +160,7 @@ export function startWaste() {
   }
   /** Looks which entities may tell a day; again when some came or went */
   const find = () => {
-    const { entities, registry } = useHa.getState()
+    const { live: entities, registry } = useHa.getState()
     const skip = new Set(registry?.skip)
     const of = new Set(registry?.waste)
     const here = (id: string) => !skip.has(id) && isOfThisHome(id)
@@ -203,11 +203,11 @@ export function startWaste() {
       calendars = []
       events = []
     }
-    if (s.entities === p.entities && s.registry === p.registry) return
+    if (s.live === p.live && s.registry === p.registry) return
     // Another home was opened, or something came or went
-    if (countOf(s.entities) !== count || s.registry !== p.registry || homeMark() !== home) return find()
-    if (sensors.some((id) => s.entities[id] !== p.entities[id])) publish()
-    if (calendars.some((id) => s.entities[id] !== p.entities[id])) later()
+    if (countOf(s.live) !== count || s.registry !== p.registry || homeMark() !== home) return find()
+    if (sensors.some((id) => s.live[id] !== p.live[id])) publish()
+    if (calendars.some((id) => s.live[id] !== p.live[id])) later()
   })
   const timer = setInterval(() => publish(true), MIN / 2)
   const slow = setInterval(() => (find(), void load()), AGAIN)

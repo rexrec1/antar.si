@@ -2,6 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { deviceClass, domainOf, isActive, isCharging, isWorking, num } from '@/ha/derive'
+import { useShownNow, useShownTime } from '@/ha/shownTime'
 import type { HassEntity } from '@/ha/types'
 import { markShadows } from '../frame'
 import { KEPT } from '../graphicsLoss'
@@ -173,23 +174,19 @@ export function useMoving(w: number, h: number, on: boolean, fps: number, draw: 
 
 /* ---------- time ---------- */
 
-/** The current time, refreshed every ms (clocks); requests a frame when it changes */
+/** The time of the picture, refreshed every ms (clocks); requests a frame when it changes */
 export function useNow(ms = 30_000) {
-  const [now, setNow] = useState(() => new Date())
+  const now = useShownNow(ms)
   const invalidate = useThree((s) => s.invalidate)
-  useEffect(() => {
-    const id = setInterval(() => {
-      setNow(new Date())
-      invalidate()
-    }, ms)
-    return () => clearInterval(id)
-  }, [ms, invalidate])
-  return now
+  useEffect(() => invalidate(), [now, invalidate])
+  return useMemo(() => new Date(now), [now])
 }
 
 /** Whether a time stamp (an event entity's state, last_changed) is less than ms old; renders again when it gets old */
 export function useRecent(stamp: string | undefined, ms: number) {
   const at = Date.parse(stamp ?? '')
+  // In the house log: how it was at the moment that is looked at
+  const then = useShownTime((s) => (s.at == null ? null : s.at >= at - 500 && s.at - at < ms))
   const [now, setNow] = useState(() => Date.now())
   const invalidate = useThree((s) => s.invalidate)
   const left = Number.isFinite(at) ? at + ms - now : 0
@@ -206,7 +203,7 @@ export function useRecent(stamp: string | undefined, ms: number) {
     }, left + 50)
     return () => clearTimeout(id)
   }, [left, invalidate])
-  return left > 0
+  return then ?? left > 0
 }
 
 /* ---------- motion ---------- */

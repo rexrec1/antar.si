@@ -180,6 +180,10 @@ A graphite gradient with a cool light in one corner, nearly black at night. The 
   for cold (and damp), a light neutral for comfortable, orange for warm (dry, stale); mid gray where nothing measures. Everything
   outside is gray. Light and shade only model the shapes, so a color means the same at noon and at night. The value stands large in
   the room's tag: color never says it alone. Two hues and a neutral middle, checked for color blindness; never a rainbow.
+- **House log:** the home goes back in time without a filter or a frame around it: the same picture in the light of that moment, a dark
+  tag where something is just happening. The list is a calm column of times, each with a small disc in the color of its kind (people
+  blue, doors teal, visits purple, security red); what is still ahead of the shown moment is faint. The slider is one bar across the
+  screen: the night shaded, a thin tick in the same colors for every event, a thumb a finger can hold.
 - **An alarm** turns every room red and pulses, with a red edge around the screen and a band to disarm it.
 
 ### Sound

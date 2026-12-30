@@ -1,5 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { deviceClass, domainOf, isActive, num } from '@/ha/derive'
@@ -9,7 +9,7 @@ import { WALL_H } from '@/model/geometry'
 import { assistRing, clockHands, clockText, distanceM, parkingBar, phoneState } from '@/model/household'
 import { markShadows } from '../frame'
 import { KEPT } from '../graphicsLoss'
-import { useRecent } from './common'
+import { useNow, useRecent } from './common'
 import { Airflow, Glow, Mist, MusicNotes, Ripple, Spin, useAmbient, useLitMaterial, useWaterClock } from './effects'
 import { Fire } from './fire'
 import { C } from './palette'
@@ -130,20 +130,6 @@ function useDisplay(text: string, style: 'lcd' | 'screen' | 'off') {
   const m = useMemo(() => new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }), [tex])
   useEffect(() => () => m.dispose(), [m])
   return m
-}
-
-/** The current time, refreshed every half minute (clocks); requests a frame when it changes. */
-function useNow(ms = 30_000) {
-  const [now, setNow] = useState(() => new Date())
-  const invalidate = useThree((s) => s.invalidate)
-  useEffect(() => {
-    const id = setInterval(() => {
-      setNow(new Date())
-      invalidate()
-    }, ms)
-    return () => clearInterval(id)
-  }, [ms, invalidate])
-  return now
 }
 
 /** Eases a value toward target and applies it each frame until it arrives (a flap, a lid, a door). */

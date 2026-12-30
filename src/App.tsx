@@ -4,6 +4,7 @@ import { openDemoHome } from '@/demo/demoHomes'
 import { type Notice, useNoticeFeed } from '@/ha/notices'
 import { useTimerBell } from '@/ha/timers'
 import { startPlanSync, withoutEdit } from '@/ha/planSync'
+import { useShownTime } from '@/ha/shownTime'
 import { useHa } from '@/ha/store'
 import { t, tn } from '@/i18n'
 import { groupFamily, HEATING, heatingSummary } from '@/model/groups'
@@ -58,6 +59,8 @@ import KpiTiles from '@/ui/KpiTiles'
 import MapControls from '@/ui/MapControls'
 import PinLayer from '@/ui/PinLayer'
 import HeatMap from '@/ui/HeatMap'
+import LogBar from '@/ui/LogBar'
+import { closeLog, openLog, pause as pauseLog, play as playLog, seek, toggleLog, toNow, useLog } from '@/ui/logState'
 import RoomBar from '@/ui/RoomBar'
 import { toggleHeat } from '@/ui/useHeat'
 import { TimerDone } from '@/ui/Timers'
@@ -200,6 +203,7 @@ function useShortcuts() {
         if (placing.target) placing.cancel()
         else if (s.multi) s.setMulti(null)
         else if (s.tool !== 'select') s.setTool('select')
+        else if (!s.selection && useLog.getState().open) closeLog()
         else s.select(null)
         return
       }
@@ -224,6 +228,11 @@ function useShortcuts() {
       // The heat map on and off (ui/useHeat.ts)
       if (key === 'h' && !mod && s.mode === 'view') {
         toggleHeat()
+        return
+      }
+      // The house log (ui/logState.ts)
+      if (key === 'l' && !mod && s.mode === 'view') {
+        toggleLog()
         return
       }
       // Close / open the right panel (ui/panelState.ts)
@@ -516,6 +525,7 @@ export default function App() {
   useDoorbell()
   useNoticeFeed(true, tellNotice)
   useTimerBell()
+  const log = useLog((s) => s.open)
   const camera = useCameras((c) => c.view !== null)
   // The camera window is loaded ahead of time: a ring at the door must not wait for it, nor fail while the network is weak
   useEffect(() => {
@@ -635,6 +645,17 @@ export default function App() {
         return JSON.parse(JSON.stringify(fireworksDebug))
       },
       midnightIn: (seconds) => midnightIn(seconds),
+      // The house log (ui/logState.ts): opens, closes or plays it, goes to a moment (hours of the day that is shown); what it knows
+      houseLog: (what) => {
+        if (what === 'open') openLog()
+        if (what === 'close') closeLog()
+        if (what === 'play') playLog()
+        if (what === 'pause') pauseLog()
+        if (what === 'now') toNow()
+        if (typeof what === 'number') seek(useLog.getState().day + what * 3_600_000)
+        const { data, entries, ...log } = useLog.getState()
+        return { ...log, at: useShownTime.getState().at, devices: data?.rows.size ?? 0, entries: entries.map(({ item, level, room, ...x }) => ({ ...x, item: item?.id, level: level?.id, room: room?.name })) }
+      },
       // The heat map as it is drawn; with a kind it is switched to it first (null: off)
       heat: async (kind) => {
         if (kind !== undefined) useView.getState().setHeat(kind)
@@ -682,7 +703,7 @@ export default function App() {
           m.fpsTeleport.to = { x, z, yaw, pitch }
           kick()
         }),
-      entity: (id) => useHa.getState().entities[id] ?? null,
+      entity: (id, now) => useHa.getState()[now ? 'live' : 'entities'][id] ?? null,
       entityIds: () => Object.keys(useHa.getState().entities),
       // Test: writes an entity state locally in demo mode (never touches a real home; does nothing in live mode).
       setEntity: (e) => {
@@ -731,11 +752,11 @@ export default function App() {
             <>
               {!dashboard && (
                 <>
-                  {!floorPlanWorkspace && (mode === 'view' ? <KpiTiles /> : <EditToolbar />)}
+                  {!floorPlanWorkspace && (mode === 'view' ? !log && <KpiTiles /> : <EditToolbar />)}
                   {!floorPlanWorkspace && <MapControls />}
                   <Inspector />
                   {mode === 'view' && <HeatMap />}
-                  {!floorPlanWorkspace && (mode === 'edit' ? <BuildBar /> : <RoomBar />)}
+                  {!floorPlanWorkspace && (mode === 'edit' ? <BuildBar /> : log ? <LogBar /> : <RoomBar />)}
                 </>
               )}
               {/* The dashboard stays briefly while leaving and fades out (index.css > dash-out) */}

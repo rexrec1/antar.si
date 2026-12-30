@@ -2,6 +2,9 @@
 
 ## 0.10.0
 
+- **House log**: the button with the clock and the arrow lists who came and who left, which doors and windows were opened and for how
+  long, who rang and what happened to the locks and the alarm. Drag the slider below it, and the 3D home shows how it was at that
+  moment, up to nine days back; the play button lets the day run by like a film. It reads the history of Home Assistant.
 - **Festive lights**: in December your home has strings of lights along its roof, in the garden and on the railings, and a wreath on
   the front door. Warm, cold or colored, by themselves until January 6, always or never: **Settings > Appearance**.
 - **Fireworks for the new year**: on December 31 the screen counts down, and at midnight fireworks go up over your home and write the

@@ -36,6 +36,9 @@ const ROOM_BAR_PX = 80
 const BUILD_BAR_EXTRA_PX = 120
 /** The key of the heat map (ui/HeatMap.tsx): above the room bar, on narrow screens below the chips */
 const HEAT_PX = 138
+/** The slider of the house log (ui/LogBar.tsx) is this much taller than the room bar */
+const LOG_PX = 58
+const logOpen = () => document.documentElement.hasAttribute('data-log')
 /** Editing on a phone: shift to the middle of the gap between the top bar (~64) and the build bar (~190), and the total vertical margin */
 const NARROW_EDIT_UP_PX = 64
 const NARROW_EDIT_USED_PX = 260
@@ -316,7 +319,7 @@ function viewport() {
   // On a narrow screen the card of what is selected stands above the build bar, over the scene (px)
   const card = edit && !wide && useLayout.getState().selection ? sheetSpace() * h : 0
   // Extra vertical space taken by the UI (px): the framing fits into an area that much shorter.
-  const heat = useView.getState().heat ? HEAT_PX : 0
+  const heat = (useView.getState().heat ? HEAT_PX : 0) + (!edit && logOpen() ? LOG_PX : 0)
   const used = !edit ? heat : wide ? BUILD_BAR_EXTRA_PX : Math.min(NARROW_EDIT_USED_PX + card, 0.72 * h)
   return { w, h, wide, edit, used, card, heat }
 }
@@ -352,12 +355,12 @@ const drawing = () => useView.getState().plan || (useLayout.getState().mode === 
 
 /**
  * The closed house (scene/Roofs.tsx) shows all its floors: how much taller than one floor it is, and how far its middle is
- * above the open floor (m). Nothing while the roof is hidden, while drawing and on the heat map: there only open floors show.
+ * above the open floor (m). Nothing while the roof is hidden, while drawing, on the heat map and in the house log: there only open floors show.
  */
 function tallness(rooms: Room[], layout: Layout | null) {
   const v = useView.getState()
   const open = (layout?.levels.find((l) => l.rooms === rooms) ?? activeLevel(useLayout.getState()))?.elevation ?? 0
-  if (!layout || (v.roof === 'off' && !v.exterior) || drawing() || v.heat || open < 0 || isApartment(layout)) return { more: 0, mid: 0 }
+  if (!layout || (v.roof === 'off' && !v.exterior) || drawing() || v.heat || logOpen() || open < 0 || isApartment(layout)) return { more: 0, mid: 0 }
   const top = Math.max(0, ...layout.levels.filter((l) => l.rooms.length).map((l) => l.elevation ?? 0))
   // With the lower floors switched off the open one stands on the ground
   const base = v.lowerFloors ? 0 : open

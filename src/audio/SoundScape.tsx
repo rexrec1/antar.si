@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { deviceClass, domainOf, isActive, isBusy, isRunning, isWorking, num } from '@/ha/derive'
 import { countOf, ofDomain } from '@/ha/states'
+import { useShownTime } from '@/ha/shownTime'
 import { useHa } from '@/ha/store'
 import type { Entities, HassEntity } from '@/ha/types'
 import { currentWeather } from '@/ha/weather'
@@ -532,7 +533,7 @@ function tick() {
   const L = useLayout.getState()
   const lv = activeLevel(L)
   if (!lv) return setLoops([])
-  const ents = useHa.getState().entities
+  const ents = useHa.getState().live
   const now = Date.now()
   const fps = useView.getState().fps
   // Room of the listener in the walkthrough (for muffling)
@@ -573,7 +574,7 @@ export function SoundScape() {
     setMuffler(muffleAt)
     const id = setInterval(tick, TICK_MS)
     const offHa = useHa.subscribe((s, p) => {
-      if (s.entities !== p.entities) onEntities(p.entities, s.entities)
+      if (s.live !== p.live) onEntities(p.live, s.live)
     })
     const offLayout = useLayout.subscribe(onLayout)
     const offMachines = useMachines.subscribe((s, p) => {
@@ -582,10 +583,16 @@ export function SoundScape() {
     const offRun = useSound.subscribe((s, p) => {
       if (s.running && !p.running) tick()
     })
-    // The clock of a wall tablet: the home is quiet under it
-    const offSaver = useSaver.subscribe((s) => hush(s.on && !s.leaving))
+    // The clock of a wall tablet: the home is quiet under it. So is a moment of the past (the house log)
+    const quiet = () => {
+      const { on, leaving } = useSaver.getState()
+      hush((on && !leaving) || useShownTime.getState().at !== null)
+    }
+    const offSaver = useSaver.subscribe(quiet)
+    const offPast = useShownTime.subscribe((s, p) => (s.at === null) !== (p.at === null) && quiet())
     return () => {
       offSaver()
+      offPast()
       hush(false)
       clearInterval(id)
       offHa()

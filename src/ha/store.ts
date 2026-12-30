@@ -50,7 +50,10 @@ interface HaState {
   status: ConnStatus
   error: string | null
   source: HaSource | null
+  /** The home as it is shown: the present, or while the house log looks back a moment of the past (ui/logState.ts) */
   entities: Entities
+  /** The home as it is now, whatever the screen shows: for everything that watches, reminds and acts */
+  live: Entities
   registry: HaRegistry | null
   settings: ConnSettings
   /**
@@ -73,6 +76,8 @@ interface HaState {
   clearNotice: () => void
   /** Attaches a source (demo, live, or a fake live source for tests) */
   attach: (source: HaSource) => Promise<void>
+  /** Shows these devices as they were at a moment of the past; null: the present again */
+  showPast: (past: Entities | null) => void
 }
 
 let unsubscribe: (() => void) | null = null
@@ -128,7 +133,11 @@ function errorText(err: unknown) {
 }
 
 export const useHa = create<HaState>()((set, get) => {
-  const merge = () => set({ entities: overlay ? { ...overlay.entities, ...mainEntities } : mainEntities })
+  let past: Entities | null = null
+  const merge = () => {
+    const live = overlay ? { ...overlay.entities, ...mainEntities } : mainEntities
+    set({ live, entities: past ? { ...live, ...past } : live })
+  }
   /** On a live source, sets up the local simulation layer while the sample home is open, otherwise removes it */
   const syncOverlay = () => {
     const need = get().source?.kind === 'live' && hasDemoExtras()
@@ -155,7 +164,8 @@ export const useHa = create<HaState>()((set, get) => {
     registryWatch = null
     get().source?.close()
     mainEntities = {}
-    set({ source, status: 'connected', error: null, entities: {}, offline: null })
+    past = null
+    set({ source, status: 'connected', error: null, entities: {}, live: {}, offline: null })
     offStatus =
       source.onStatus?.((status) => {
         if (get().source !== source) return
@@ -224,6 +234,7 @@ export const useHa = create<HaState>()((set, get) => {
     error: null,
     source: null,
     entities: {},
+    live: {},
     registry: null,
     settings: readSettings(),
     offline: null,
@@ -318,5 +329,9 @@ export const useHa = create<HaState>()((set, get) => {
 
     clearNotice: () => set({ notice: null }),
     attach,
+    showPast: (was) => {
+      past = was
+      merge()
+    },
   }
 })
