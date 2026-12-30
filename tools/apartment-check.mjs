@@ -342,15 +342,16 @@ await H(() => {
   window.__homescape.setTheme('day')
 })
 await settle(1500)
-// (a car may already be driving: then the forced one waits)
 await H(() => window.__homescape.street().then((s) => s.force('car')))
 await settle(900)
-// Where frames are slow it has driven on between the two questions: a few tries
+// Where frames are slow it has driven on between the two questions: a few tries. While another car is about to leave where
+// the new one would come in, none is sent: it is asked for again once the road is empty
 let car = null
-for (let i = 0; i < 10 && !(car?.hit > -D + 0.4); i++) {
+for (let i = 0; i < 40 && !(car?.hit > -D + 0.4); i++) {
   if (i) await settle(200)
   car = await H(async () => {
     const s = await window.__homescape.street()
+    if (!s.cars.length) s.force('car')
     const c = s.cars[0]
     return c ? { x: c.x, z: c.z, hit: (await window.__homescape.pick(c.x, 5, c.z, 0, -1, 0))?.y ?? null } : null
   })
