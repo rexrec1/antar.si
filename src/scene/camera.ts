@@ -2,7 +2,7 @@ import type CameraControlsImpl from 'camera-controls'
 import type { Camera } from 'three'
 import { create } from 'zustand'
 import { isApartment } from '@/model/apartment'
-import { bounds, homeBounds } from '@/model/geometry'
+import { bounds, homeBounds, isOutdoor, WALL_H } from '@/model/geometry'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import type { Layout, RoofStyle, Room } from '@/model/types'
 import { isWide, panelSpace, sheetSpace } from '@/ui/panelState'
@@ -25,6 +25,12 @@ const TOOLS_PX = 66
 const EDIT_TOOLS_PX = 114
 /** Vertical shift between the chips at the top and the room bar at the bottom (px): the drawn home rises above its floor's center */
 const BIAS_PX = 22
+/** The whole home keeps this far from the edges of the screen, the bar at the top and the room bar at the bottom (px) */
+const EDGE_PX = 12
+/** How far the roof reaches over the walls (m, scene/roof.ts) */
+const EAVE = 0.5
+const TOP_BAR_PX = 70
+const ROOM_BAR_PX = 80
 /** In edit mode the bottom build bar is this much taller than the room bar (px) */
 const BUILD_BAR_EXTRA_PX = 120
 /** Editing on a phone: shift to the middle of the gap between the top bar (~64) and the build bar (~190), and the total vertical margin */
@@ -311,16 +317,22 @@ let bare = false
 const tanHalf = Math.tan((FOV * Math.PI) / 360)
 const worldPerPx = (d: number, h: number) => (2 * d * tanHalf) / h
 
-function panelOffset(d: number): [number, number, number] {
-  if (bare) return [0, 0, 0]
+/** How far the point the camera looks at stands left of and above the middle of the screen (px) */
+function shift(): [number, number] {
+  if (bare) return [0, 0]
   const { h, wide, edit, used, card } = viewport()
-  const wpp = worldPerPx(d, h)
-  // +y moves the scene up. On a wide screen by half the build bar's extra height;
-  // on a phone above the bottom card in view mode, between the top bar and the build bar (or the card over it) in edit mode.
+  // On a wide screen up by half the build bar's extra height; on a phone above the bottom card in view mode, between the top
+  // bar and the build bar (or the card over it) in edit mode.
   // It is centered between what stands on the left (the edit toolbar) and on the right (the tool column and the panel, ui/panelState.ts)
-  if (wide) return [((panelSpace() + TOOLS_PX - (edit ? EDIT_TOOLS_PX : 0)) / 2) * wpp, (-BIAS_PX + used / 2) * wpp, 0]
+  if (wide) return [(panelSpace() + TOOLS_PX - (edit ? EDIT_TOOLS_PX : 0)) / 2, -BIAS_PX + used / 2]
   // On a narrow screen the scene moves up while the bottom card is open (proportional to the card height), centered when closed
-  return [0, (edit ? NARROW_EDIT_UP_PX + card / 2 : Math.min(0.5, sheetSpace()) * 0.4 * h) * wpp, 0]
+  return [0, edit ? NARROW_EDIT_UP_PX + card / 2 : Math.min(0.5, sheetSpace()) * 0.4 * h]
+}
+
+function panelOffset(d: number): [number, number, number] {
+  const [left, up] = shift()
+  const wpp = worldPerPx(d, window.innerHeight)
+  return [left * wpp, up * wpp, 0]
 }
 
 /** Whether the whole home is looked at from above, room by room: in edit mode (unless its exterior is being chosen) and in the plan view */
@@ -355,6 +367,39 @@ function fit(b: ReturnType<typeof bounds>, plan: boolean, more = 0) {
   const span = (bw * 0.78 + bd * 0.63) * 1.08
   const vspan = (bw * 0.45 + bd * 0.62) * 0.75 + 2.4 + more * 0.75
   return Math.max(span / (2 * tanHalf * (free / h)), (vspan / (2 * tanHalf * vfree)) * 1.25, 7)
+}
+
+/**
+ * How far away the camera has to be for a house (its floor plan and heights, m, from the point looked at) to stand in the
+ * free part of the screen with all its corners. `fit` goes by the size alone: a narrow, deep house comes so close to the
+ * camera with its front corner that the corner was cut off.
+ */
+function clear(b: ReturnType<typeof bounds>, low: number, high: number) {
+  const { w, h, wide, edit, used } = viewport()
+  const [left, up] = shift()
+  const len = Math.hypot(...DIR)
+  const [nx, ny, nz] = DIR.map((v) => v / len)
+  const flat = Math.hypot(nx, nz)
+  const q = h / (2 * tanHalf)
+  const right = wide && !bare ? panelSpace(w) + TOOLS_PX : 0
+  // From the middle of the screen to the edges of its free part (px)
+  const L = w / 2 - EDGE_PX - (wide && edit ? EDIT_TOOLS_PX : 0)
+  const R = w / 2 - EDGE_PX - right
+  const T = h / 2 - (bare ? EDGE_PX : TOP_BAR_PX)
+  const B = h / 2 - (bare ? EDGE_PX : ROOM_BAR_PX + used)
+  let d = 0
+  for (const x of [b.minX, b.maxX])
+    for (const z of [b.minZ, b.maxZ])
+      for (const y of [low, high]) {
+        // The corner as the camera sees it: to the right, up, and how much nearer than the point looked at (m)
+        const toRight = (x * nz - z * nx) / flat
+        const toTop = y * flat - ((x * nx + z * nz) * ny) / flat
+        const near = x * nx + y * ny + z * nz
+        d = Math.max(d, (L * near - q * toRight) / Math.max(40, L - left), (R * near + q * toRight) / Math.max(40, R + left))
+        // On a narrow screen the card at the bottom covers a part of the scene whatever the distance
+        if (wide) d = Math.max(d, (T * near + q * toTop) / Math.max(40, T - up), (B * near - q * toTop) / Math.max(40, B + up))
+      }
+  return d
 }
 
 export const cameraApi = {
@@ -477,9 +522,15 @@ export const cameraApi = {
     const plan = useView.getState().plan
     const { more, mid } = home ? tallness(rooms, layout) : { more: 0, mid: 0 }
     y += mid
-    const d = fit(bb, plan, more)
     const cx = (bb.minX + bb.maxX) / 2
     const cz = (bb.minZ + bb.maxZ) / 2
+    let d = fit(bb, plan, more)
+    const house = home && !plan ? rooms.filter((r) => !isOutdoor(r) || r.type === 'balcony' || r.type === 'terrace') : []
+    if (house.length) {
+      // With its eaves, from the ground to the top of the walls of the highest floor in the picture
+      const e = bounds(house)
+      d = Math.max(d, clear({ minX: e.minX - EAVE - cx, maxX: e.maxX + EAVE - cx, minZ: e.minZ - EAVE - cz, maxZ: e.maxZ + EAVE - cz }, -more / 2, more / 2 + WALL_H))
+    }
     const len = Math.hypot(...DIR)
     const position: [number, number, number] = plan ? [cx, y + d, cz + 0.001] : [cx + (DIR[0] / len) * d, y + (DIR[1] / len) * d, cz + (DIR[2] / len) * d]
     return { target: [cx, y, cz] as [number, number, number], position, focal: panelOffset(d) }

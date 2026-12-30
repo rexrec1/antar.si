@@ -820,6 +820,42 @@ let L = await level()
   await lp.close()
 }
 
+// --- The whole home stands in the picture with all its corners, also a narrow, deep house that reaches far toward the camera ---
+{
+  const deep = [
+    { id: 'a', name: 'Living room', x: -3.25, z: -6.75, w: 6.5, d: 5.2 },
+    { id: 'b', name: 'Kitchen', x: -3.25, z: -1.55, w: 5.25, d: 4.2 },
+    { id: 'c', name: 'Bedroom', x: -3.25, z: 2.65, w: 5.5, d: 4.2 },
+  ]
+  const wide = [{ id: 'a', name: 'Living room', x: -9, z: -2, w: 18, d: 4 }]
+  const cut = []
+  for (const [w, h] of [[1024, 800], [1280, 800], [1920, 1200], [960, 600], [800, 1280]]) {
+    await p.setViewportSize({ width: w, height: h })
+    await p.waitForTimeout(150)
+    for (const [name, rooms] of Object.entries({ deep, wide })) {
+      const box = await p.evaluate((rooms) => {
+        const { target, position, focal } = window.__homescape.framePose(rooms, 0.4, 0, true)
+        const sub = (a, c) => a.map((v, i) => v - c[i]), dot = (a, c) => a.reduce((n, v, i) => n + v * c[i], 0)
+        const cross = (a, c) => [a[1] * c[2] - a[2] * c[1], a[2] * c[0] - a[0] * c[2], a[0] * c[1] - a[1] * c[0]]
+        const unit = (a) => a.map((v) => v / Math.hypot(...a))
+        const back = unit(sub(position, target)), right = unit(cross([0, 1, 0], back)), up = cross(back, right)
+        const eye = position.map((v, i) => v + right[i] * focal[0] - up[i] * focal[1])
+        const px = innerHeight / 2 / Math.tan((16 * Math.PI) / 180)
+        const xs = rooms.flatMap((r) => [r.x - 0.5, r.x + r.w + 0.5]), zs = rooms.flatMap((r) => [r.z - 0.5, r.z + r.d + 0.5])
+        const seen = [Math.min(...xs), Math.max(...xs)].flatMap((x) => [Math.min(...zs), Math.max(...zs)].flatMap((z) => [0, 2.6].map((y) => {
+          const v = sub([x, y, z], eye)
+          return innerWidth / 2 + (dot(v, right) / -dot(v, back)) * px
+        })))
+        const tools = document.querySelector('#panel-toggle')?.getBoundingClientRect()
+        return { left: Math.round(Math.min(...seen)), right: Math.round(Math.max(...seen)), free: Math.round(tools?.width ? tools.left : innerWidth) }
+      }, rooms)
+      if (box.left < 8 || box.right > box.free) cut.push(`${name} ${w}x${h} ${JSON.stringify(box)}`)
+    }
+  }
+  ok(cut.length === 0, `The whole home fits into the free part of the screen on tablets of every size${cut.length ? `: ${cut.join('; ')}` : ''}`)
+  await p.setViewportSize({ width: 1600, height: 900 })
+}
+
 ok(errors.length === 0, `No page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`)
 await b.close()
 console.log(failures ? `${failures} checks failed` : 'All checks passed')
