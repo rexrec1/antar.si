@@ -18,6 +18,7 @@ import { Ball, Box, Cyl, lathe, mat, ring, Shape, shape, tube } from './primitiv
 import { rockShape } from './street'
 import { pane, waterMaterial } from './surface'
 import { artTexture } from './textures'
+import { markSize } from './thin'
 import type { Visual } from './visual'
 
 /*
@@ -982,7 +983,7 @@ const boards = (w: number, h: number) =>
     const step = h / n
     const parts = Array.from({ length: n }, (_, i) => new THREE.BoxGeometry(w, step - 0.008, 0.026).translate(0, (i + 0.5) * step - h / 2, 0.013))
     parts.push(new THREE.BoxGeometry(w, h, 0.02).translate(0, 0, -0.01))
-    const g = mergeGeometries(parts.map((x) => x.toNonIndexed()))
+    const g = mergeGeometries(parts.map((x) => markSize(x.toNonIndexed())))
     parts.forEach((x) => x.dispose())
     return g
   })

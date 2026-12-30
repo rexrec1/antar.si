@@ -11,6 +11,7 @@ import { openNeighbors } from '@/model/walls'
 import { isStreetRoom, onStreet } from '@/model/apartment'
 import { STREET_LAMP_AUTO } from './kit/palette'
 import { DEFAULT_Y } from './kit/registry'
+import { THIN_GLSL } from './kit/thin'
 import { localEntity } from '@/model/localDevices'
 
 /*
@@ -99,7 +100,9 @@ export const setLampGloss = (k: number) => {
 }
 
 const VERT_DECL = /* glsl */ `
-varying vec3 vHsWorld;`
+varying vec3 vHsWorld;
+#ifdef HS_PARTS${THIN_GLSL}
+#endif`
 
 const VERT_MAIN = /* glsl */ `
 {
@@ -111,6 +114,9 @@ const VERT_MAIN = /* glsl */ `
     hsW = instanceMatrix * hsW;
   #endif
   vHsWorld = ( modelMatrix * hsW ).xyz;
+  #ifdef HS_PARTS
+    vThin = thinOf( PART_SIZE, mat3( modelMatrix ) );
+  #endif
 }`
 
 const FRAG_DECL = /* glsl */ `
@@ -128,6 +134,10 @@ uniform float hsSkyRise;
 varying vec3 vHsWorld;
 #ifdef HS_LEAF
   varying float vUp;
+#endif
+#ifdef HS_PARTS
+  flat varying float vThin;
+  #define HS_THIN vThin
 #endif
 float hsHash( vec2 p ) {
   vec3 q = fract( vec3( p.xyx ) * 0.1031 );
@@ -164,7 +174,7 @@ float hsOpen( vec3 n ) {
 /**
  * Snow lies on what faces up, first in patches; rain darkens it, makes it shine and stands in puddles on flat ground.
  * HS_DRY: a material the weather leaves alone. HS_PATH: a road or a path. HS_LEAF: leaves. HS_BLANKET: the sides turn white too
- * (solar panels, the edge of a lawn). HS_THIN: the size of the part (m, kit/batch.ts).
+ * (solar panels, the edge of a lawn). HS_THIN: the size of the part (m, kit/batch.ts; HS_PARTS: of a merged mesh, kit/thin.ts).
  * White next to dark is the strongest contrast in the picture, so nothing narrower than a pixel may have it: it would break up
  * into dots and dashes that flicker as soon as the camera moves. A narrow top (a board on edge, a rail) therefore keeps the
  * color of its sides from afar, and the thin side of a flat part (a slat, a curb) turns white with its top.

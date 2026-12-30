@@ -11,6 +11,7 @@ import { PergolaVine } from './plants'
 import { Ball, Box, Cyl, mat, rng, Shape, shape } from './primitives'
 import { waterMaterial } from './surface'
 import { artTexture } from './textures'
+import { markSize } from './thin'
 import type { Visual } from './visual'
 
 /*
@@ -50,10 +51,12 @@ function merge(parts: Part[]) {
   const colored = parts.some((x) => x.c || x.g.attributes.color)
   const list = parts.map(({ g, p = [0, 0, 0], r = [0, 0, 0], q, s = 1, c }) => {
     const x = g.index ? g.toNonIndexed() : g.clone()
-    for (const name of Object.keys(x.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'color') x.deleteAttribute(name)
+    for (const name of Object.keys(x.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'color' && name !== 'aSize') x.deleteAttribute(name)
     if (typeof s === 'number') _s.setScalar(s)
     else _s.set(...s)
-    x.applyMatrix4(_m.compose(_p.set(...p), q ?? _q.setFromEuler(_e.set(...r)), _s))
+    _m.compose(_p.set(...p), q ?? _q.setFromEuler(_e.set(...r)), _s)
+    markSize(x, _m)
+    x.applyMatrix4(_m)
     if (colored && (c || !x.attributes.color)) {
       _col.set(shadeOf(c ?? '#ffffff'))
       const n = x.attributes.position.count
@@ -98,7 +101,11 @@ function cached<T>(key: string, make: () => T): T {
 
 /** Shared material for the vertex colored merged geometries. */
 function vcMat(roughness = 0.8, flat = false, metalness = 0) {
-  return cached(`vc-${roughness}-${flat}-${metalness}`, () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness, flatShading: flat }))
+  return cached(`vc-${roughness}-${flat}-${metalness}`, () => {
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness, flatShading: flat })
+    m.defines = { ...m.defines, HS_PARTS: '' }
+    return m
+  })
 }
 
 type MeshProps = { position?: V3; rotation?: V3; scale?: V3 | number; renderOrder?: number }
