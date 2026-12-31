@@ -239,7 +239,9 @@ const pick = async (sel, text) => {
   for (let k = 0; k < 4; k++) {
     await p.keyboard.press('KeyE')
     await p.waitForTimeout(1500)
-    const c = await covered()
+    let c = await covered()
+    // Somebody may just be walking past: the names slide to their places
+    for (const end = Date.now() + 5000; c.n && Date.now() < end; c = await covered()) await p.waitForTimeout(150)
     seen = Math.max(seen, c.tags)
     bad += c.n
   }
