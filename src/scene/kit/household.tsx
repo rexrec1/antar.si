@@ -11,13 +11,16 @@ import { markShadows } from '../frame'
 import { KEPT } from '../graphicsLoss'
 import { sendNext } from '../sendFirst'
 import { useNow, useRecent } from './common'
-import { Airflow, Glow, Mist, MusicNotes, Ripple, Spin, useAmbient, useLitMaterial, useWaterClock } from './effects'
+import { basinPlane, useBasin } from './basin'
+import { Airflow, Glow, Mist, MusicNotes, Spin, useAmbient, useLitMaterial, Wet } from './effects'
+import { Flow } from './flow'
+import { airTime, flowGeometry, type Jet } from './jets'
 import { Fire } from './fire'
 import { C } from './palette'
 import { GreenhouseCrops } from './plants'
 import { Ball, Box, Cyl, lathe, mat, ring, Shape, shape, tube } from './primitives'
 import { rockShape } from './street'
-import { pane, waterMaterial } from './surface'
+import { pane } from './surface'
 import { artTexture } from './textures'
 import { markSize } from './thin'
 import type { Visual } from './visual'
@@ -1619,23 +1622,30 @@ export function ChevalMirror({ v }: P) {
 
 /* ---------- pets ---------- */
 
-/** Pet water fountain (on the floor): a bowl with a dome spout; water ripples while the pump is on. */
+const petWater = () =>
+  flowGeometry(
+    'pet-fountain',
+    () =>
+      Array.from({ length: 9 }, (_, i) => {
+        const a = (i / 9) * Math.PI * 2
+        const time = airTime(0.24, 0.028)
+        return { from: [Math.cos(a) * 0.012, 0.11, Math.sin(a) * 0.012], go: [(Math.cos(a) * 0.066) / time, 0.24, (Math.sin(a) * 0.066) / time], time, r: 0.0042, loose: [0, 0.35] }
+      }),
+    8,
+  )
+
+/** Pet water fountain (on the floor): a bowl with a spout, from which water runs down all around while the pump is on. */
 export function PetFountain({ v }: P) {
-  const time = useWaterClock(v.on)
-  const water = useMemo(() => waterMaterial({ half: [0.104, 0.104], round: true, a: '#7fb8c4', b: '#c3e2e4', time }), [time])
-  useEffect(() => () => water.dispose(), [water])
+  const water = useBasin({ half: [0.104, 0], deep: 0.026, wall: '#e9e7e2', take: [0.8, 0.2, 0.15], body: '#5f9fae', still: 0.2, moved: 1.3, size: 0.07, falls: 0.078 }, v.on)
   const led = useLitMaterial('#5a5d61', v.on, '#8fd0ff', 1, 2)
   const body = mat(bodyOf(v, '#f1efec'), { roughness: 0.4 })
   return (
     <group>
       <Shape g={lathe('pet-fountain', [[0, 0], [0.112, 0], [0.122, 0.012], [0.125, 0.05], [0.118, 0.088], [0.108, 0.09], [0.103, 0.08], [0.1, 0.06], [0, 0.055]], 40)} material={body} />
-      <mesh position={[0, 0.079, 0]} rotation-x={-Math.PI / 2} geometry={disc(0.104, 36)} material={water} />
+      <mesh position={[0, 0.081, 0]} geometry={basinPlane([0.104, 0])} material={water} receiveShadow />
       <Shape g={lathe('pet-fountain-petals', [[0, 0.07], [0.03, 0.072], [0.05, 0.088], [0.046, 0.096], [0.02, 0.1], [0, 0.112]], 32)} material={body} />
       <Ball r={0.004} position={[0, 0.03, 0.1245]} material={led} shadow={false} />
-      {/* small rings on the water while the pump runs (Ripple is room sized: scaled down) */}
-      <group position={[0, 0.085, 0]} scale={0.07}>
-        <Ripple active={v.on} color="#dff1f5" at={[0, 0, 0]} />
-      </group>
+      <Flow g={petWater()} on={v.on} />
     </group>
   )
 }
@@ -1846,7 +1856,18 @@ function Hen({ at, rot, color, seed }: { at: [number, number, number]; rot: numb
 
 /* ---------- garden ---------- */
 
-/** Hose reel with a tap (low on the outside house wall): green hose on a reel; water drips from the nozzle while the bound valve is open. */
+/** From the end of the hose onto the ground, with a few drops that jump up */
+const hoseWater = () =>
+  flowGeometry(
+    'hose',
+    () => [
+      ...[0, 1, 2].map((i) => ({ from: [0.158, 0.022, 0.105], go: [0.16 + i * 0.03, 0.12, 0.42 - i * 0.03], time: airTime(0.12, 0.02), r: 0.006, loose: [0, 0.3] }) as Jet),
+      ...[0, 1, 2, 3, 4, 5].map((i) => ({ from: [0.18, 0.004, 0.15], go: [Math.cos(i * 1.1) * 0.2, 0.35 + (i % 3) * 0.12, Math.sin(i * 1.1) * 0.2], time: airTime(0.35 + (i % 3) * 0.12, 0), r: 0.0025, loose: [1, 1] }) as Jet),
+    ],
+    8,
+  )
+
+/** Hose reel with a tap (low on the outside house wall): green hose on a reel; water runs from its end while the bound valve is open. */
 export function HoseReel({ v }: P) {
   const open = v.on
   return (
@@ -1862,9 +1883,8 @@ export function HoseReel({ v }: P) {
         <Cyl r={0.21} h={0.02} position={[0, -0.07, 0]} color="#2a2c33" segments={28} />
       </group>
       <Cyl r={0.012} h={0.3} position={[0.1, 0.15, 0.06]} rotation={[0.3, 0, 0.4]} color="#4d7a57" segments={12} />
-      <group position={[0.18, 0.02, 0.12]} scale={0.15}>
-        <Ripple active={open} color="#bfe3ff" at={[0, 0, 0]} />
-      </group>
+      <Flow g={hoseWater()} on={open} />
+      {open && <Wet position={[0.2, 0.006, 0.2]} size={0.6} />}
     </group>
   )
 }

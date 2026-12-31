@@ -97,15 +97,13 @@ void main() {
   return <mesh position={position} rotation-x={up ? Math.PI : 0} scale={[r, h, r]} geometry={beamGeometry} material={m} renderOrder={9} raycast={noHit} userData={{ selectionAid: true }} />
 }
 
-/** Light on water: a halo that lies flat (width, depth), so the surface does not cut it. */
-export function Shine({ position, color, opacity, size }: { position: [number, number, number]; color: string; opacity: number; size: [number, number] }) {
+/** The ground where water comes down: darker, with a soft edge */
+export function Wet({ position, size, opacity = 0.4 }: { position: [number, number, number]; size: number; opacity?: number }) {
   const tex = useMemo(() => glowTexture(), [])
-  const drained = useDrained()
-  if (drained || opacity <= 0.01) return null
   return (
-    <mesh position={position} rotation-x={-Math.PI / 2} scale={[size[0], size[1], 1]} renderOrder={10} raycast={noHit} userData={{ selectionAid: true }}>
+    <mesh position={position} rotation-x={-Math.PI / 2} scale={[size, size, 1]} renderOrder={2} raycast={noHit} userData={{ selectionAid: true }}>
       <planeGeometry />
-      <meshBasicMaterial map={tex} color={color} opacity={opacity} {...ADDITIVE} />
+      <meshBasicMaterial map={tex} color="#16211d" opacity={opacity} transparent depthWrite={false} toneMapped={false} />
     </mesh>
   )
 }
@@ -399,19 +397,6 @@ export function Spin({ speed, axis = 'z', name, children }: { speed: number; axi
       {children}
     </group>
   )
-}
-
-const stepClock = (time: { value: number }, dt: number) => {
-  time.value += Math.min(dt, 0.1)
-}
-/** Clock of the water in a basin (kit/surface.ts > waterMaterial): runs while its pump or jets do */
-export function useWaterClock(on: boolean) {
-  const time = useMemo(() => ({ value: 3 }), [])
-  useAmbient(on, true)
-  useFrame((_, dt) => {
-    if (on) stepClock(time, dt)
-  })
-  return time
 }
 
 /** Rotation about one axis that eases toward a value (like a door opening). Requests frames and shadows until done. */

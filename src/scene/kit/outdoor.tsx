@@ -11,15 +11,18 @@ import { U_FLIGHT, U_GAP, U_LANDING, U_SIZE, wallSides } from '@/model/stairs'
 import { useView } from '../camera'
 import { markShadows } from '../frame'
 import { charges, entitiesOf, useMotor } from './common'
-import { Glow, LightBeam, Mist, Shine, Spin, useAmbient, useEased, useLitMaterial, useWaterClock } from './effects'
+import { basinPlane, lampIn, useBasin } from './basin'
+import { Flow } from './flow'
+import { airTime, flowGeometry } from './jets'
+import { Glow, LightBeam, Mist, Spin, useAmbient, useEased, useLitMaterial, Wet } from './effects'
 import { C, shadeOf } from './palette'
 import { FenceHedge } from './plants'
 import { Ball, Box, Cyl, mat, rng } from './primitives'
 import { panelGeometry, solarMaterial } from './solar'
-import { pane, waterMaterial } from './surface'
+import { pane } from './surface'
 import { glowTexture, pegboardTexture, pixelTexture, rgb01, washTexture, woodGrainTexture } from './textures'
 import { markSize } from './thin'
-import { gainOf, type Visual } from './visual'
+import { type Visual } from './visual'
 import { useWallHeight } from './wallHeight'
 
 /*
@@ -177,13 +180,6 @@ function useFollow(target: number, apply: (x: number) => void, speed = 3, reset?
 
 /** First extra entity of this domain that is on (light, switch). */
 const relatedOn = (v: Visual, domain: string) => v.related.find((e) => domainOf(e.entity_id) === domain && isActive(e))
-
-/** Light that tints the water: the main entity if it is a light that is on, else an extra light that is on, else null. */
-function tintLight(v: Visual) {
-  if (v.bound && v.domain === 'light' && v.on) return { color: v.color, level: Math.max(0.3, v.level) }
-  const e = relatedOn(v, 'light')
-  return e ? { color: lightColor(e), level: Math.max(0.3, lightLevel(e)) * gainOf(v) } : null
-}
 
 /** Effect mesh: excluded from the selection box and from clicks. */
 const AID = { userData: { selectionAid: true }, raycast: () => null } as const
@@ -390,41 +386,25 @@ export function StringLights({ v }: P) {
 
 /* ---------- sprinkler ---------- */
 
-const JETS = 8
-const DROPS = 64
-const _o = new THREE.Object3D()
+/** Arcs all around: far ones, and shorter ones between them */
+const sprinklerWater = () =>
+  flowGeometry('sprinkler', () => {
+    const r = rng(8)
+    return Array.from({ length: 27 }, (_, i) => {
+      const a = ((i + r() * 0.4) / 27) * Math.PI * 2
+      const up = 1.9 - (i % 3) * 0.35 + r() * 0.1
+      const time = airTime(up, 0.11)
+      const out = ([1.12, 0.78, 0.45][i % 3] + r() * 0.08) / time
+      return { from: [Math.cos(a) * 0.03, 0.11, Math.sin(a) * 0.03], go: [Math.cos(a) * out, up, Math.sin(a) * out], time, r: 0.0045 + r() * 0.002, loose: [0.25, 1] }
+    })
+  }, 10)
 
 /**
- * Sprinkler head: a ring flush with the ground and a head that pops up while on. While on, water drops arc out in several
- * directions to a ~1.2 m radius (slowly rotating) and a wet patch appears around it. The drops are one InstancedMesh,
- * excluded from selection and clicks; frames are requested only while on.
+ * Sprinkler head: a ring flush with the ground and a head that pops up while on. While on, water arcs out in all directions
+ * to a ~1.2 m radius (slowly turning, kit/flow.tsx) and the ground around it is wet; frames are requested only then.
  */
 export function Sprinkler({ v }: P) {
   const on = v.on
-  const drops = useRef<THREE.InstancedMesh>(null)
-  const dropGeo = cached('drop', () => new THREE.SphereGeometry(1, 6, 5))
-  const water = useMemo(() => new THREE.MeshBasicMaterial({ color: '#4fb0ff', transparent: true, opacity: 0.85, depthWrite: false }), [])
-  useEffect(() => () => water.dispose(), [water])
-  useAmbient(on)
-  useFrame(({ clock }) => {
-    const m = drops.current
-    if (!m) return
-    m.visible = on
-    if (!on) return
-    const t = clock.elapsedTime
-    const per = DROPS / JETS
-    for (let i = 0; i < DROPS; i++) {
-      const j = i % JETS
-      const ph = (t * 0.7 + Math.floor(i / JETS) / per + j * 0.13) % 1
-      const a = (j / JETS) * Math.PI * 2 + t * 0.5
-      const r = 0.05 + ph * 1.15
-      _o.position.set(Math.cos(a) * r, 0.1 + 1.7 * ph * (1 - ph), Math.sin(a) * r)
-      _o.scale.setScalar(0.032 * (1 - ph * 0.45))
-      _o.updateMatrix()
-      m.setMatrixAt(i, _o.matrix)
-    }
-    m.instanceMatrix.needsUpdate = true
-  })
   const body = v.unavailable ? DIM : '#3d4a3f'
   const rise = on ? 0.09 : 0.012
   return (
@@ -432,13 +412,8 @@ export function Sprinkler({ v }: P) {
       <Cyl r={0.075} h={0.02} position={[0, 0.01, 0]} color={body} segments={18} />
       <Cyl r={0.022} h={rise} position={[0, 0.02 + rise / 2, 0]} color={C.steel} segments={12} shadow={false} />
       <Cyl r={0.032} rTop={0.026} h={0.028} position={[0, 0.034 + rise, 0]} color={body} segments={12} shadow={false} />
-      <instancedMesh ref={drops} args={[dropGeo, water, DROPS]} visible={false} frustumCulled={false} renderOrder={8} {...AID} />
-      {on && (
-        <mesh rotation-x={-Math.PI / 2} position-y={0.004} renderOrder={2} {...AID}>
-          <circleGeometry args={[1.2, 40]} />
-          <meshBasicMaterial color="#5fa8d8" transparent opacity={0.12} depthWrite={false} />
-        </mesh>
-      )}
+      <Flow g={sprinklerWater()} on={on} spin={0.7} />
+      {on && <Wet position={[0, 0.006, 0]} size={3.4} opacity={0.34} />}
     </group>
   )
 }
@@ -735,43 +710,48 @@ function poolLadderGeometry() {
 
 /**
  * Pool: width Item.len (default 4 m, x), length Item.len2 (2.5 m, z). The ground cannot be cut, so it sits flush with the
- * surface: ~15 cm stone coping (top at ~5 cm), the water (kit/surface.ts > waterMaterial: tiles and a web of light seen
- * through waves) and a ladder on top. While the pump runs (main entity a switch that is on, or an extra switch that is on)
- * the water moves. With a light bound (main entity a light that is on, or an extra light that is on) the water glows in that
- * light's color, with a shine on it at night.
+ * surface: ~15 cm stone coping (top at ~5 cm), the water with all that is seen in it (kit/basin.ts: walls, steps, floor)
+ * and a ladder. While the pump runs (main entity a switch that is on, or an extra switch that is on)
+ * the water moves. With a light bound (main entity a light that is on, or an extra light that is on) lamps in its
+ * wall light the water in that color, brighter at night.
  */
 export function Pool({ v }: P) {
   const w = Math.max(1, v.opts.len ?? 4)
   const d = Math.max(1, v.opts.len2 ?? 2.5)
-  const iw = w - 2 * COPING
-  const id = d - 2 * COPING
+  const half: [number, number] = [w / 2 - COPING, d / 2 - COPING]
   const pump = (v.domain === 'switch' && v.on) || Boolean(relatedOn(v, 'switch'))
-  const light = tintLight(v)
-  const lc = light?.color
-  const ll = light?.level ?? 0
-  const time = useWaterClock(pump)
-  const water = useMemo(() => waterMaterial({ half: [iw / 2, id / 2], a: '#1b8fc4', b: '#7fd6e8', tiles: true, glow: lc, level: ll * (v.night ? 1.5 : 0.5), time }), [iw, id, lc, ll, v.night, time])
-  useEffect(() => () => water.dispose(), [water])
+  const water = useBasin(
+    {
+      half,
+      deep: Math.min(1.4, 0.5 + half[1] * 0.75),
+      drop: 0.07,
+      wall: '#e2eef0',
+      band: '#2b6a8c',
+      tile: 0.12,
+      steps: half[0] > 1.6 ? 3 : 0,
+      ladder: [w / 2 - 0.7, 0.1 - half[1]],
+      take: [0.4, 0.075, 0.04],
+      body: '#0e4d5e',
+      still: 0.35,
+      moved: 1,
+      lamps: Math.min(4, Math.max(1, Math.round(half[0] / 1.2))),
+    },
+    pump,
+    lampIn(v),
+  )
   return (
     <group>
       <M g={copingGeometry(w, d)} m={mat('#dedad2', { finish: 'stone', roughness: 0.85 })} />
-      <mesh rotation-x={-Math.PI / 2} position-y={0.02} material={water} receiveShadow>
-        <planeGeometry args={[iw, id]} />
-      </mesh>
+      <mesh position-y={0.046} material={water} geometry={basinPlane(half)} receiveShadow />
       <M g={poolLadderGeometry()} m={mat(C.steel, { roughness: 0.25, metalness: 0.6 })} position={[w / 2 - 0.7, 0, -d / 2 + COPING]} />
-      {light && v.night && <Shine position={[0, 0.07, 0]} color={light.color} opacity={Math.min(0.7, light.level * 0.5)} size={[iw * 1.1, id * 1.3]} />}
     </group>
   )
 }
 
 /* ---------- hot tub ---------- */
 
-const TUB_WATER = 0.82
-const BUBBLES = 28
-const BUBBLE_SEEDS = (() => {
-  const r = rng(41)
-  return Array.from({ length: BUBBLES }, () => ({ x: (r() - 0.5) * 1.3, z: (r() - 0.5) * 1.3, ph: r(), sp: 0.6 + r() * 0.6 }))
-})()
+/** Height of its rim's inner edge; the water stands a little lower */
+const TUB_TOP = 0.885
 
 /** Hot tub rim: a four-piece frame (built once). */
 function tubRimGeometry() {
@@ -787,43 +767,13 @@ function tubRimGeometry() {
 
 /**
  * Hot tub (2 × 2 m, ~0.9 m): wood-clad body with rounded corners, light rim, two headrests, a control panel on the edge;
- * water at ~0.8 m. While on (v.on) bubbles boil on the surface (one InstancedMesh) and light steam rises (Mist). If the
- * main entity is a light that is on, or an extra light is on, the water glows in that color; a halo above it at night.
+ * a white shell with a bench all around. While on (v.on) its jets stir the water into foam and light steam rises (Mist).
+ * If the main entity is a light that is on, or an extra light is on, lamps in the shell light the water.
  */
 export function HotTub({ v }: P) {
   const on = v.on
-  const light = tintLight(v)
-  const lc = light?.color
-  const ll = light?.level ?? 0
-  const bubbles = useRef<THREE.InstancedMesh>(null)
-  const bubbleGeo = cached('bubble', () => new THREE.SphereGeometry(1, 8, 6))
-  const foam = useMemo(() => new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75, depthWrite: false }), [])
-  const time = useWaterClock(on)
-  const water = useMemo(() => waterMaterial({ half: [0.8, 0.8], a: '#4aa8c4', b: '#a5dfe8', glow: lc, level: ll * (v.night ? 1.4 : 0.4), time }), [lc, ll, v.night, time])
-  useEffect(
-    () => () => {
-      foam.dispose()
-      water.dispose()
-    },
-    [foam, water],
-  )
+  const water = useBasin({ half: [0.8, 0.8], deep: 0.72, drop: 0.075, wall: '#eef1f0', band: '#dfe3e2', bench: true, take: [0.5, 0.09, 0.06], body: '#1b6c7d', still: 0.35, moved: 2.4, size: 0.34, foam: 0.9, lamps: 2 }, on, lampIn(v))
   const led = useLitMaterial('#5a5f70', on, C.cool, 1, 2.2)
-  useAmbient(on)
-  useFrame(({ clock }) => {
-    const m = bubbles.current
-    if (!m) return
-    m.visible = on
-    if (!on) return
-    const t = clock.elapsedTime
-    BUBBLE_SEEDS.forEach((b, i) => {
-      const ph = (t * b.sp + b.ph) % 1
-      _o.position.set(b.x + Math.sin(t * 2 + i) * 0.02, TUB_WATER - 0.02 + ph * 0.05, b.z)
-      _o.scale.setScalar(0.012 + Math.sin(ph * Math.PI) * 0.03)
-      _o.updateMatrix()
-      m.setMatrixAt(i, _o.matrix)
-    })
-    m.instanceMatrix.needsUpdate = true
-  })
   const shell = v.unavailable ? mat(DIM) : mat(C.walnut)
   return (
     <group>
@@ -838,19 +788,15 @@ export function HotTub({ v }: P) {
         </group>
       ))}
       <M g={tubRimGeometry()} m={mat('#ecebe8', { roughness: 0.35 })} />
-      <mesh rotation-x={-Math.PI / 2} position-y={TUB_WATER} material={water} renderOrder={3}>
-        <planeGeometry args={[1.6, 1.6]} />
-      </mesh>
+      <mesh position-y={TUB_TOP} material={water} geometry={basinPlane([0.8, 0.8])} receiveShadow />
       {[-0.45, 0.45].map((x) => (
         <Box key={x} size={[0.32, 0.06, 0.13]} position={[x, 0.93, -0.86]} color="#3a3f4c" radius={0.03} shadow={false} />
       ))}
       <Box size={[0.2, 0.025, 0.1]} position={[0.62, 0.912, 0.9]} color="#3a3f4c" radius={0.01} shadow={false} />
       <Box size={[0.06, 0.008, 0.02]} position={[0.62, 0.928, 0.9]} material={led} shadow={false} />
-      <instancedMesh ref={bubbles} args={[bubbleGeo, foam, BUBBLES]} visible={false} frustumCulled={false} renderOrder={4} {...AID} />
-      <group position={[0, TUB_WATER, 0]}>
+      <group position={[0, TUB_TOP - 0.05, 0]}>
         <Mist active={on} y={0.05} color="#ffffff" size={1.7} />
       </group>
-      {light && v.night && <Shine position={[0, TUB_WATER + 0.02, 0]} color={light.color} opacity={Math.min(0.7, light.level * 0.5)} size={[1.9, 1.9]} />}
     </group>
   )
 }

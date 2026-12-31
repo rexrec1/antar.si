@@ -6,6 +6,7 @@ import { PetBody } from '../PetBody'
 import { restState } from '../petAnim'
 import { petKey, usePetLive } from '../petLive'
 import { petLook, type Species } from '../petModel'
+import { basinPlane, useBasin } from './basin'
 import { entitiesOf } from './common'
 import { Glow, Spin, useLitMaterial } from './effects'
 import { C } from './palette'
@@ -100,7 +101,12 @@ export function DogBed({ v }: P) {
 }
 
 const steel = () => mat('#cdd1da', { metalness: 0.55, roughness: 0.3 })
-const water = () => mat('#9fd0dc', { roughness: 0.06, opacity: 0.75 })
+
+/** The water in a bowl */
+function BowlWater() {
+  const m = useBasin({ half: [0.07, 0], deep: 0.03, wall: '#b9bec6', take: [2, 0.5, 0.35], body: '#8fb8c2', still: 0.3, moved: 0.3, size: 0.06 }, false)
+  return <mesh position={[0, 0.0495, 0]} geometry={basinPlane([0.07, 0])} material={m} receiveShadow />
+}
 
 /** Single bowl: stainless steel with a colored base ring; food or water inside. */
 function Bowl({ x, kind, ring, s = 1 }: { x: number; kind: 'food' | 'water'; ring: string; s?: number }) {
@@ -116,7 +122,7 @@ function Bowl({ x, kind, ring, s = 1 }: { x: number; kind: 'food' | 'water'; rin
           ))}
         </>
       ) : (
-        <Cyl r={0.068} h={0.006} position={[0, 0.046, 0]} material={water()} segments={28} shadow={false} />
+        <BowlWater />
       )}
     </group>
   )

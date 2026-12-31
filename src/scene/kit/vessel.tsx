@@ -66,3 +66,21 @@ export function vesselGeometry(w: number, d: number, rings: [number, number][], 
 export function Vessel({ w, d, rings, n = 2, hollow = false, ...rest }: Omit<ShapeProps, 'g'> & { w: number; d: number; rings: [number, number][]; n?: number; hollow?: boolean }) {
   return <Shape g={vesselGeometry(w, d, rings, n, hollow)} {...rest} />
 }
+
+/** A flat surface in a vessel (the water in it), lying at height 0 */
+export function ovalPlane(w: number, d: number, n = 2, segments = 56) {
+  const key = `flat${w},${d},${n}`
+  let g = geos.get(key)
+  if (g) return g
+  const shape = new THREE.Shape(
+    Array.from({ length: segments }, (_, i) => {
+      const c = Math.cos((i / segments) * Math.PI * 2)
+      const s = Math.sin((i / segments) * Math.PI * 2)
+      return new THREE.Vector2((Math.sign(c) * Math.abs(c) ** (2 / n) * w) / 2, (Math.sign(s) * Math.abs(s) ** (2 / n) * d) / 2)
+    }),
+  )
+  g = new THREE.ShapeGeometry(shape)
+  g.rotateX(-Math.PI / 2)
+  geos.set(key, g)
+  return g
+}

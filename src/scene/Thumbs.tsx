@@ -13,7 +13,7 @@ import { SeasonsCtx } from './kit/garden'
 import { floorMaterial, floorSlab } from './kit/surface'
 import { markedFloor } from './kit/textures'
 import { OFF_VISUAL, type Visual } from './kit/visual'
-import { GroundEdging, Railing } from './RoomMesh'
+import { GroundEdging, PondTop, Railing, shoreOf } from './RoomMesh'
 import { withoutRoomLights } from './roomLights'
 import './tone'
 
@@ -53,16 +53,16 @@ function thumbVisual(kind: ItemKind): Visual {
 }
 
 /** A piece of floor: its real surface on top, white sides */
-function Slab({ floor, rect }: { floor: FloorMaterial; rect: Rect }) {
-  const surface = floorMaterial(floor)
-  const tex = useMemo(() => markedFloor(floor, rect.w, rect.d, null), [floor, rect])
+function Slab({ floor, rect, shore }: { floor: FloorMaterial; rect: Rect; shore?: string }) {
+  const surface = shore ? null : floorMaterial(floor)
+  const tex = useMemo(() => (shore ? null : markedFloor(floor, rect.w, rect.d, null)), [floor, rect, shore])
   useEffect(() => () => tex?.dispose(), [tex])
-  const slab = useMemo(() => floorSlab(rect, 0, 0, !surface), [rect, surface])
+  const slab = useMemo(() => floorSlab(rect, 0, 0, !surface && !shore), [rect, surface, shore])
   useEffect(() => () => slab.dispose(), [slab])
   return (
     <mesh position={[rect.x + rect.w / 2, -0.06, rect.z + rect.d / 2]} geometry={slab}>
       <meshStandardMaterial attach="material-0" color={C.white} />
-      {surface ? <primitive object={surface} attach="material-1" /> : <meshStandardMaterial attach="material-1" map={tex} roughness={0.85} />}
+      {shore ? <PondTop shore={shore} /> : surface ? <primitive object={surface} attach="material-1" /> : <meshStandardMaterial attach="material-1" map={tex} roughness={0.85} />}
     </mesh>
   )
 }
@@ -99,7 +99,7 @@ function MiniGround({ floor }: { floor: FloorMaterial }) {
   }, [floor, rect])
   return (
     <group>
-      <Slab floor={floor} rect={rect} />
+      <Slab floor={floor} rect={rect} shore={floor === 'water' ? shoreOf(runs, { x: 0, z: 0 }) : undefined} />
       {(floor === 'sidewalk' || floor === 'water') && <GroundEdging runs={runs} floor={floor} />}
     </group>
   )

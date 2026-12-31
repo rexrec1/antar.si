@@ -1,5 +1,4 @@
-import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -7,11 +6,13 @@ import { t } from '@/i18n'
 import { useBinsLive } from '../binsLive'
 import { KEPT } from '../graphicsLoss'
 import { petKey } from '../petLive'
-import { Glow, LightBeam, useAmbient, useEased, useLitMaterial, useWaterClock } from './effects'
+import { basinPlane, lampIn, useBasin } from './basin'
+import { Glow, LightBeam, useEased, useLitMaterial, Wet } from './effects'
+import { Flow } from './flow'
+import { airTime, FALL, flowGeometry, type Jet } from './jets'
 import { C, shadeOf, STREET_LAMP_AUTO } from './palette'
 import { PergolaVine } from './plants'
 import { Ball, Box, Cyl, lathe, mat, rng, Shape, shape } from './primitives'
-import { waterMaterial } from './surface'
 import { artTexture } from './textures'
 import { markSize } from './thin'
 import type { Visual } from './visual'
@@ -141,10 +142,6 @@ function fitFont(g: CanvasRenderingContext2D, text: string, px: number, maxW: nu
   while (g.measureText(text).width > maxW && size > 8) g.font = `800 ${(size *= 0.92)}px ${SIGN_FONT}`
   return g.font
 }
-
-/** Shared sphere geometry for water drops. */
-const dropGeo = () => cached('drop', () => new THREE.SphereGeometry(1, 6, 5))
-const _o = new THREE.Object3D()
 
 /* ---------- street lamp ---------- */
 
@@ -761,30 +758,30 @@ export function SteppingStones({ v }: P) {
 
 /* ---------- rock ---------- */
 
-/** Boulder of radius 1: a ball cut by a dozen soft facets, a little rough (once per seed) */
-export const rockShape = (seed: number) =>
-  shape(`rock-${seed}`, () => {
-    const g = mergeVertices(new THREE.IcosahedronGeometry(1, 7).deleteAttribute('uv').deleteAttribute('normal'))
-    const r = rng(seed * 97)
-    const cuts = Array.from({ length: 13 }, () => ({ n: new THREE.Vector3(r() - 0.5, r() - 0.42, r() - 0.5).normalize(), h: 0.72 + r() * 0.2 }))
-    const waves = Array.from({ length: 5 }, () => ({ n: new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(), f: 5 + r() * 9, p: r() * 6 }))
-    const pos = g.attributes.position
-    const d = new THREE.Vector3()
-    for (let i = 0; i < pos.count; i++) {
-      d.fromBufferAttribute(pos, i).normalize()
-      // Soft minimum over the cut planes: flat faces, worn edges
-      let sum = Math.exp(-24)
-      for (const c of cuts) {
-        const k = d.dot(c.n)
-        if (k > 0.05) sum += Math.exp((-24 * c.h) / k)
-      }
-      let len = -Math.log(sum) / 24
-      for (const w of waves) len += 0.006 * Math.sin(d.dot(w.n) * w.f + w.p)
-      pos.setXYZ(i, d.x * len, d.y * len, d.z * len)
+/** Boulder of radius 1: a ball cut by a dozen soft facets, a little rough; detail: how fine its mesh is */
+export function rockGeometry(seed: number, detail = 7) {
+  const g = mergeVertices(new THREE.IcosahedronGeometry(1, detail).deleteAttribute('uv').deleteAttribute('normal'))
+  const r = rng(seed * 97)
+  const cuts = Array.from({ length: 13 }, () => ({ n: new THREE.Vector3(r() - 0.5, r() - 0.42, r() - 0.5).normalize(), h: 0.72 + r() * 0.2 }))
+  const waves = Array.from({ length: 5 }, () => ({ n: new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(), f: 5 + r() * 9, p: r() * 6 }))
+  const pos = g.attributes.position
+  const d = new THREE.Vector3()
+  for (let i = 0; i < pos.count; i++) {
+    d.fromBufferAttribute(pos, i).normalize()
+    // Soft minimum over the cut planes: flat faces, worn edges
+    let sum = Math.exp(-24)
+    for (const c of cuts) {
+      const k = d.dot(c.n)
+      if (k > 0.05) sum += Math.exp((-24 * c.h) / k)
     }
-    g.computeVertexNormals()
-    return g
-  })
+    let len = -Math.log(sum) / 24
+    for (const w of waves) len += 0.006 * Math.sin(d.dot(w.n) * w.f + w.p)
+    pos.setXYZ(i, d.x * len, d.y * len, d.z * len)
+  }
+  g.computeVertexNormals()
+  return g
+}
+export const rockShape = (seed: number) => shape(`rock-${seed}`, () => rockGeometry(seed))
 
 /** Rock. Item.variant 'cluster' (default): a group of three rocks; 'boulder' one large rock with a pebble at its foot. */
 export function Rock({ v }: P) {
@@ -849,111 +846,112 @@ export function Pergola({ v }: P) {
 
 /* ---------- fountain ---------- */
 
-const POOL_WATER = 0.36
 const BOWL_Y = 0.92
-const JET_N = 32
-const SPILL_N = 32
+/** Radius of the pool's and the bowl's opening, height of the water in the pool */
+const FOUNT_R = 0.74
+const BOWL_R = 0.385
+const FOUNT_WATER = 0.375
+/** Where the curtain from the bowl meets the pool */
+const CURTAIN_R = 0.52
 
 const fountainRimGeo = () =>
   cached('fountain-rim', () =>
     latheG([
-      [0.72, 0.26],
-      [0.72, 0.42],
-      [0.76, 0.46],
-      [0.86, 0.46],
-      [0.9, 0.42],
       [0.92, 0],
-    ], 40),
+      [0.92, 0.05],
+      [0.88, 0.075],
+      [0.855, 0.12],
+      [0.85, 0.36],
+      [0.88, 0.4],
+      [0.9, 0.41],
+      [0.9, 0.445],
+      [0.88, 0.46],
+      [0.765, 0.46],
+      [0.745, 0.45],
+      [FOUNT_R, 0.3],
+    ], 56),
   )
 const fountainBowlGeo = () =>
   cached('fountain-bowl', () =>
     latheG([
       [0.0, 0.0],
-      [0.18, 0.02],
-      [0.33, 0.1],
-      [0.4, 0.17],
-      [0.38, 0.19],
-      [0.32, 0.14],
-      [0.0, 0.1],
-    ], 32),
+      [0.13, 0.005],
+      [0.22, 0.03],
+      [0.34, 0.095],
+      [0.4, 0.155],
+      [0.41, 0.175],
+      [0.4, 0.185],
+      [BOWL_R, 0.18],
+      [0.36, 0.13],
+    ], 48),
+  )
+const fountainPostGeo = () =>
+  cached('fountain-post', () =>
+    latheG([
+      [0.125, 0],
+      [0.125, 0.18],
+      [0.105, 0.2],
+      [0.088, 0.32],
+      [0.1, 0.48],
+      [0.15, BOWL_Y - 0.27],
+    ], 28),
   )
 
+/** The nozzle's jets into the bowl, the curtain over the bowl's edge, drops that jump up where it lands */
+const fountainWater = () =>
+  flowGeometry('fountain', () => {
+    const r = rng(12)
+    const jets: Jet[] = []
+    const top = BOWL_Y + 0.33
+    const ring = (n: number, make: (dir: [number, number], i: number) => Jet) => {
+      for (let i = 0; i < n; i++) {
+        const a = ((i + r() * 0.5) / n) * Math.PI * 2
+        jets.push(make([Math.cos(a), Math.sin(a)], i))
+      }
+    }
+    ring(3, ([x, z]) => ({ from: [x * 0.004, top, z * 0.004], go: [x * 0.1, 2.35, z * 0.1], time: airTime(2.35, 0.15), r: 0.011, loose: [0, 0.9] }))
+    ring(12, ([x, z]) => {
+      const up = 1.55 + r() * 0.12
+      const time = airTime(up, 0.15)
+      return { from: [x * 0.012, top - 0.01, z * 0.012], go: [(x * 0.25) / time, up, (z * 0.25) / time], time, r: 0.0075, loose: [0, 0.75] }
+    })
+    // The curtain: many strands, no two alike, already on their way down where they leave the edge
+    const time = (Math.sqrt(0.35 * 0.35 + 2 * FALL * (BOWL_Y + 0.165 - FOUNT_WATER)) - 0.35) / FALL
+    ring(92, ([x, z]) => {
+      const out = (CURTAIN_R - 0.41 + (r() - 0.5) * 0.05) / time
+      return { from: [x * 0.41, BOWL_Y + 0.165, z * 0.41], go: [x * out, -0.35, z * out], time, r: 0.0035 + 0.0125 * r() * r(), loose: [0.02, 0.35 + 0.6 * r()] }
+    })
+    const splash = (n: number, at: number, y: number, up: number) =>
+      ring(n, ([x, z]) => {
+        const v = up * (0.6 + r() * 0.6)
+        const out = (r() - 0.4) * 0.5
+        return { from: [x * at, y, z * at], go: [x * out, v, z * out], time: airTime(v, 0), r: 0.003 + r() * 0.0025, loose: [1, 1] }
+      })
+    splash(34, CURTAIN_R, FOUNT_WATER, 0.95)
+    splash(12, 0.25, BOWL_Y + 0.175, 0.6)
+    return jets
+  }, 10)
+
 /**
- * Garden fountain (Ø 1.8 m): round pool with a stone rim, a pedestal in the middle, a stone bowl and nozzle on top. While
- * the pump's plug or valve is on, water arcs from the nozzle into the bowl like a dome and spills from the bowl's edge
- * into the pool (one InstancedMesh), with ripples spreading in the pool; off, the water is still. Requests frames only
- * while on.
+ * Garden fountain (Ø 1.8 m): a round pool with a stone rim, a post with a bowl and a nozzle. While its pump's plug or valve
+ * is on, jets rise from the nozzle into the bowl, which runs over: a curtain falls into the pool and makes rings and foam
+ * there (kit/flow.tsx, kit/water.ts). Off, both waters lie still. Frames only while on.
  */
 export function Fountain({ v }: P) {
   const on = v.on
-  const drops = useRef<THREE.InstancedMesh>(null)
-  const rings = useRef<THREE.Group>(null)
-  const time = useWaterClock(on)
-  const water = useMemo(() => waterMaterial({ half: [0.73, 0.73], round: true, a: '#2f7f95', b: '#86c6cc', time }), [time])
-  const spray = useMemo(() => new THREE.MeshBasicMaterial({ color: '#bfe6ff', transparent: true, opacity: 0.85, depthWrite: false }), [])
-  useEffect(
-    () => () => {
-      water.dispose()
-      spray.dispose()
-    },
-    [water, spray],
-  )
-  useAmbient(on)
-  useFrame(({ clock }) => {
-    const m = drops.current
-    const g = rings.current
-    if (!m || !g) return
-    m.visible = on
-    g.visible = on
-    if (!on) return
-    const t = clock.elapsedTime
-    for (let i = 0; i < JET_N + SPILL_N; i++) {
-      const jet = i < JET_N
-      const k = jet ? i : i - JET_N
-      const a = (k / (jet ? JET_N : SPILL_N)) * Math.PI * 2 * 3 + (jet ? 0 : 0.4)
-      const ph = (t * (jet ? 0.9 : 0.7) + ((k * 7) % 16) / 16) % 1
-      if (jet) {
-        const r = 0.03 + ph * 0.26
-        _o.position.set(Math.cos(a) * r, BOWL_Y + 0.28 + 0.62 * ph - 0.78 * ph * ph, Math.sin(a) * r)
-        _o.scale.setScalar(0.018)
-      } else {
-        const r = 0.4 + ph * 0.12
-        _o.position.set(Math.cos(a) * r, BOWL_Y + 0.17 - (BOWL_Y + 0.17 - POOL_WATER) * ph * ph, Math.sin(a) * r)
-        _o.scale.set(0.014, 0.03, 0.014)
-      }
-      _o.updateMatrix()
-      m.setMatrixAt(i, _o.matrix)
-    }
-    m.instanceMatrix.needsUpdate = true
-    g.children.forEach((c, i) => {
-      const ph = (t * 0.45 + i / 2) % 1
-      c.scale.setScalar(0.5 + ph * 0.24)
-      ;((c as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (1 - ph) * 0.5
-    })
-  })
+  const pool = useBasin({ half: [FOUNT_R, 0], deep: 0.32, drop: 0.45 - FOUNT_WATER, wall: '#a3aaa0', tile: 0.06, band: '#b7b2a6', post: 0.125, take: [0.9, 0.25, 0.22], body: '#174f52', still: 0.3, moved: 1.1, size: 0.3, falls: CURTAIN_R, lamps: 2 }, on, lampIn(v))
+  const bowl = useBasin({ half: [BOWL_R, 0], deep: 0.09, drop: 0.003, wall: '#aeb0a8', take: [0.9, 0.25, 0.22], body: '#174f52', still: 0.2, moved: 1.2, size: 0.2, falls: 0.25 }, on)
   const stone = mat('#d3cec4', { roughness: 0.85, finish: 'stone' })
   return (
     <group>
       <M g={fountainRimGeo()} m={stone} />
-      <mesh rotation-x={-Math.PI / 2} position-y={POOL_WATER} material={water} receiveShadow>
-        <circleGeometry args={[0.73, 40]} />
-      </mesh>
-      <Cyl r={0.15} rTop={0.1} h={BOWL_Y - POOL_WATER} position={[0, (BOWL_Y + POOL_WATER) / 2, 0]} material={stone} segments={20} />
+      <mesh position-y={0.45} material={pool} geometry={basinPlane([FOUNT_R, 0])} receiveShadow />
+      <M g={fountainPostGeo()} m={stone} position={[0, 0.3, 0]} />
       <M g={fountainBowlGeo()} m={stone} position={[0, BOWL_Y, 0]} />
-      <mesh rotation-x={-Math.PI / 2} position-y={BOWL_Y + 0.15} material={water}>
-        <circleGeometry args={[0.33, 32]} />
-      </mesh>
-      <Cyl r={0.045} rTop={0.03} h={0.16} position={[0, BOWL_Y + 0.2, 0]} material={stone} segments={14} />
-      <Ball r={0.04} position={[0, BOWL_Y + 0.29, 0]} material={stone} detail={1} />
-      <instancedMesh ref={drops} args={[dropGeo(), spray, JET_N + SPILL_N]} visible={false} frustumCulled={false} renderOrder={8} {...AID} />
-      <group ref={rings} position={[0, POOL_WATER + 0.004, 0]} rotation-x={-Math.PI / 2} visible={false}>
-        {[0, 1].map((i) => (
-          <mesh key={i} renderOrder={6} {...AID}>
-            <ringGeometry args={[0.92, 1, 40]} />
-            <meshBasicMaterial color="#ffffff" transparent opacity={0} depthWrite={false} toneMapped={false} />
-          </mesh>
-        ))}
-      </group>
+      <mesh position-y={BOWL_Y + 0.179} material={bowl} geometry={basinPlane([BOWL_R, 0])} receiveShadow />
+      <Cyl r={0.05} rTop={0.03} h={0.2} position={[0, BOWL_Y + 0.21, 0]} material={stone} segments={16} />
+      <Cyl r={0.018} rTop={0.013} h={0.03} position={[0, BOWL_Y + 0.322, 0]} material={mat('#8d7a52', { roughness: 0.35, metalness: 0.6 })} segments={12} shadow={false} />
+      <Flow g={fountainWater()} on={on} />
     </group>
   )
 }
@@ -963,9 +961,7 @@ export function Fountain({ v }: P) {
 /** Bird bath (~0.8 m): stone pedestal and shallow bowl with water, a small blue bird on the rim. */
 export function BirdBath() {
   const stone = mat('#d3cec4', { roughness: 0.85, finish: 'stone' })
-  const time = useWaterClock(false)
-  const water = useMemo(() => waterMaterial({ half: [0.235, 0.235], round: true, a: '#4a93a3', b: '#93cbd0', time }), [time])
-  useEffect(() => () => water.dispose(), [water])
+  const water = useBasin({ half: [0.235, 0], deep: 0.055, drop: 0.012, wall: '#b9b6ab', take: [0.9, 0.3, 0.3], body: '#2b6a70', still: 0.35, moved: 0.35, size: 0.16 }, false)
   const bowl = cached('birdbath-bowl', () =>
     latheG([
       [0.0, 0.0],
@@ -982,9 +978,7 @@ export function BirdBath() {
       <Cyl r={0.16} rTop={0.13} h={0.06} position={[0, 0.03, 0]} material={stone} segments={20} />
       <Cyl r={0.09} rTop={0.06} h={0.62} position={[0, 0.37, 0]} material={stone} segments={16} />
       <M g={bowl} m={stone} position={[0, 0.68, 0]} />
-      <mesh rotation-x={-Math.PI / 2} position-y={0.771} material={water} receiveShadow>
-        <circleGeometry args={[0.235, 36]} />
-      </mesh>
+      <mesh position-y={0.776} material={water} geometry={basinPlane([0.235, 0])} receiveShadow />
       <group position={[0.21, 0.8, 0.05]} rotation={[0, -0.6, 0]}>
         <Ball r={0.04} scale={[1.4, 1, 1]} color="#75685a" detail={2} />
         <Ball r={0.031} position={[0.022, -0.004, 0]} color="#c98a5c" detail={2} shadow={false} />
@@ -1128,7 +1122,23 @@ export function UtilityPole({ v }: P) {
 
 /* ---------- outdoor shower ---------- */
 
-const SHOWER_N = 48
+/** Many thin streams from the head, drops that jump up from the deck */
+const showerWater = () =>
+  flowGeometry('shower', () => {
+    const r = rng(5)
+    const jets: Jet[] = Array.from({ length: 34 }, (_, i) => {
+      const a = i * 2.4
+      const d = 0.1 * Math.sqrt((i + 0.5) / 34)
+      const time = (Math.sqrt(1.3 * 1.3 + 2 * FALL * 2.16) - 1.3) / FALL
+      return { from: [Math.cos(a) * d, 2.21, 0.12 + Math.sin(a) * d], go: [Math.cos(a) * d * 0.9, -1.3, Math.sin(a) * d * 0.9], time, r: 0.003 + r() * 0.002, loose: [0.05, 0.95] }
+    })
+    for (let i = 0; i < 18; i++) {
+      const a = r() * Math.PI * 2
+      const up = 0.5 + r() * 0.5
+      jets.push({ from: [Math.cos(a) * 0.13, 0.05, 0.12 + Math.sin(a) * 0.13], go: [Math.cos(a) * 0.5 * r(), up, Math.sin(a) * 0.5 * r()], time: airTime(up, 0), r: 0.003, loose: [1, 1] })
+    }
+    return jets
+  })
 
 /**
  * Outdoor shower: 80 cm wooden slatted floor, steel post at the back (-z), an arm reaching forward with a wide head on top,
@@ -1137,27 +1147,6 @@ const SHOWER_N = 48
  */
 export function OutdoorShower({ v }: P) {
   const on = v.on
-  const drops = useRef<THREE.InstancedMesh>(null)
-  const spray = useMemo(() => new THREE.MeshBasicMaterial({ color: '#9fd8ff', transparent: true, opacity: 0.85, depthWrite: false }), [])
-  useEffect(() => () => spray.dispose(), [spray])
-  useAmbient(on)
-  useFrame(({ clock }) => {
-    const m = drops.current
-    if (!m) return
-    m.visible = on
-    if (!on) return
-    const t = clock.elapsedTime
-    for (let i = 0; i < SHOWER_N; i++) {
-      const ph = (t * 1.3 + (i * 0.618) % 1) % 1
-      const a = i * 2.4
-      const r = 0.02 + ((i * 37) % 10) / 100 + ph * 0.05
-      _o.position.set(Math.cos(a) * r, 2.18 - ph * 2.1, 0.12 + Math.sin(a) * r)
-      _o.scale.set(0.009, 0.035, 0.009)
-      _o.updateMatrix()
-      m.setMatrixAt(i, _o.matrix)
-    }
-    m.instanceMatrix.needsUpdate = true
-  })
   const deck = cached('shower-deck', () => merge(Array.from({ length: 6 }, (_, i) => ({ g: boxG(0.8, 0.04, 0.11), p: [0, 0.02, -0.34 + i * 0.136] as V3, c: i % 2 ? WOOD : WOOD_DARK }))))
   const steel = mat(v.unavailable ? DIM : '#c3c8d6', { roughness: 0.3, metalness: 0.25 })
   return (
@@ -1168,13 +1157,8 @@ export function OutdoorShower({ v }: P) {
       <Cyl r={0.12} rTop={0.06} h={0.05} position={[0, 2.24, 0.12]} material={steel} segments={24} />
       <Cyl r={0.015} h={0.14} position={[0, 0.42, -0.23]} rotation={[Math.PI / 2, 0, 0]} material={steel} segments={8} />
       <Box size={[0.08, 0.02, 0.03]} position={[0, 1.1, -0.26]} material={steel} shadow={false} />
-      <instancedMesh ref={drops} args={[dropGeo(), spray, SHOWER_N]} visible={false} frustumCulled={false} renderOrder={8} {...AID} />
-      {on && (
-        <mesh rotation-x={-Math.PI / 2} position-y={0.043} renderOrder={2} {...AID}>
-          <circleGeometry args={[0.32, 28]} />
-          <meshBasicMaterial color="#4a6f8f" transparent opacity={0.22} depthWrite={false} />
-        </mesh>
-      )}
+      <Flow g={showerWater()} on={on} />
+      {on && <Wet position={[0, 0.044, 0.08]} size={0.95} />}
     </group>
   )
 }

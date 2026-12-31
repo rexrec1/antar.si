@@ -364,65 +364,6 @@ export function pane(color = '#c3dbe6', opacity = 0.2, roughness = 0.05) {
   return m
 }
 
-/** A basin of water: half its size in meters (a round one: its radius twice), deep and shallow color, tiles on its floor, a lamp in it */
-export interface WaterLook {
-  half: [number, number]
-  round?: boolean
-  a: string
-  b: string
-  tiles?: boolean
-  glow?: string
-  level?: number
-  /** Its own clock: moves only while pump or jets run */
-  time: { value: number }
-}
-
-/**
- * Clear water in a basin, for a flat mesh with uv 0..1: the floor seen through moving waves (tiles, a web of light), darker
- * toward the middle, a bright line at the edge. The caller disposes it.
- */
-export function waterMaterial(o: WaterLook) {
-  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.06, emissive: o.glow ?? '#000000', emissiveIntensity: o.glow ? (o.level ?? 1) : 0 })
-  m.defines = { ...m.defines, HS_DRY: '' }
-  const uniforms = { wtA: { value: new THREE.Color(o.a) }, wtB: { value: new THREE.Color(o.b) }, wtHalf: { value: new THREE.Vector3(o.half[0], o.half[1], o.round ? 1 : 0) }, wtTiles: { value: o.tiles ? 1 : 0 }, wtTime: o.time }
-  m.onBeforeCompile = (shader, renderer) => {
-    THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(m, shader, renderer)
-    Object.assign(shader.uniforms, uniforms)
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWater;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvWater = uv;')
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vWater;\nuniform vec3 wtA;\nuniform vec3 wtB;\nuniform vec3 wtHalf;\nuniform float wtTiles;\nuniform float wtTime;${SURFACE_GLSL}`)
-      .replace(
-        '#include <color_fragment>',
-        `vec2 wtN;
-  float wtWeb;
-  {
-    vec2 p = ( vWater - 0.5 ) * 2.0 * wtHalf.xy;
-    float px = max( length( dFdx( p ) ), length( dFdy( p ) ) );
-    float t = wtTime;
-    vec2 g = vec2( 0.9, 0.35 ) * cos( dot( p, vec2( 0.9, 0.35 ) ) * 7.0 + t * 1.3 ) + vec2( - 0.45, 0.85 ) * cos( dot( p, vec2( - 0.45, 0.85 ) ) * 9.5 + t * 1.7 );
-    g += ( vec2( sfNoise( p * 5.0 + t * 0.35 ), sfNoise( p * 5.0 - t * 0.3 + 9.0 ) ) - 0.5 ) * 2.2;
-    wtN = g * 0.03 * sfFade( 3.0, px );
-    vec2 q = p + g * 0.014;
-    float e = wtHalf.z > 0.5 ? wtHalf.x - length( p ) : min( wtHalf.x - abs( p.x ), wtHalf.y - abs( p.y ) );
-    float span = min( wtHalf.x, wtHalf.y );
-    vec3 c = mix( wtB, wtA, smoothstep( 0.0, max( 0.25, span * 0.85 ), e ) );
-    vec2 k = abs( fract( q * 4.0 ) - 0.5 ) * 0.25;
-    c *= 1.0 - 0.16 * wtTiles * ( 1.0 - sfJoint( 0.125 - max( k.x, k.y ), 0.006, px ) );
-    float w1 = sfNoise( q * 3.6 + vec2( t * 0.22, - t * 0.13 ) ) - 0.5;
-    float w2 = sfNoise( q * 4.7 - vec2( t * 0.17, t * 0.2 ) + 7.0 ) - 0.5;
-    wtWeb = ( exp( - w1 * w1 * 420.0 ) + exp( - w2 * w2 * 420.0 ) ) * sfFade( 2.5, px );
-    c += ( wtB * 0.5 + 0.12 ) * 0.42 * wtWeb;
-    c = mix( vec3( 0.86, 0.95, 0.96 ), c, smoothstep( 0.0, 0.03, e ) );
-    diffuseColor.rgb = c;
-  }`,
-      )
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= diffuseColor.rgb * ( 0.8 + 0.9 * wtWeb );')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize( normal + ( viewMatrix * vec4( wtN.x, 0.0, wtN.y, 0.0 ) ).xyz );')
-  }
-  m.customProgramCacheKey = () => 'basin'
-  return m
-}
-
 /* ---------- roof ---------- */
 
 const ROOF_GLSL: Record<'tile' | 'metal' | 'concrete', string> = {
@@ -511,7 +452,7 @@ export function advanceSurface(dt: number) {
 
 /* ---------- floors ---------- */
 
-type Pattern = 'planks' | 'herringbone' | 'tiles' | 'marble' | 'terrazzo' | 'carpet' | 'concrete' | 'grass' | 'deck' | 'paving' | 'gravel' | 'water'
+type Pattern = 'planks' | 'herringbone' | 'tiles' | 'marble' | 'terrazzo' | 'carpet' | 'concrete' | 'grass' | 'deck' | 'paving' | 'gravel'
 
 const PATTERN_GLSL: Record<Pattern, string> = {
   // Boards 0.19 x 1.9 m, each row shifted by its own amount
@@ -671,20 +612,6 @@ const PATTERN_GLSL: Record<Pattern, string> = {
     c = mix( mix( colA, colB, 0.5 ), mix( colA, colB, tone ) * ( 1.08 - 0.9 * d1 ), f ) * ( 0.95 + 0.1 * sfNoise( p * 1.3 ) );
     r = 0.9;
     n = dir * 0.8 * f;`,
-  // Still water: ripples from a few crossing waves, darker towards the deep
-  water: /* glsl */ `
-    float t = sfTime;
-    vec2 g = vec2( 0.0 );
-    g += vec2( 1.0, 0.3 ) * cos( dot( p, vec2( 1.0, 0.3 ) ) * 5.1 + t * 1.1 );
-    g += vec2( - 0.5, 0.9 ) * cos( dot( p, vec2( - 0.5, 0.9 ) ) * 7.7 + t * 1.4 );
-    g += vec2( 0.8, - 0.7 ) * cos( dot( p, vec2( 0.8, - 0.7 ) ) * 12.3 + t * 1.9 ) * 0.7;
-    g += ( vec2( sfNoise( p * 6.0 + t * 0.3 ), sfNoise( p * 6.0 - t * 0.25 + 9.0 ) ) - 0.5 ) * 1.6;
-    n = g * 0.035 * sfFade( 4.0, px );
-    float k = sfNoise( p * 1.1 + t * 0.05 );
-    c = mix( colA, colB, k );
-    float caustic = pow( clamp( 0.5 + 0.5 * sin( ( p.x + g.x * 0.05 ) * 9.0 ) * sin( ( p.y + g.y * 0.05 ) * 9.0 ), 0.0, 1.0 ), 6.0 );
-    c += colB * 0.35 * caustic * sfFade( 6.0, px );
-    r = 0.06;`,
 }
 
 interface FloorLook {
@@ -712,7 +639,6 @@ export const FLOOR_LOOK: Partial<Record<FloorMaterial, FloorLook>> = {
   paving: { pattern: 'paving', a: '#cdc6ba', b: '#ddd7cc', c: '#a29a8c' },
   sidewalk: { pattern: 'tiles', a: '#cbcac6', b: '#bdbcb8', c: '#9b9a97' },
   gravel: { pattern: 'gravel', a: '#b3a894', b: '#e6dfd1' },
-  water: { pattern: 'water', a: '#1f6f8f', b: '#3fa3b8' },
 }
 
 /** Declarations and the pattern of a floor for the standard material's fragment shader */
@@ -748,15 +674,14 @@ export const PATH = { STANDARD: '', HS_PATH: '' }
 
 const floors = new Map<FloorMaterial, THREE.MeshStandardMaterial>()
 
-/** Material of a floor's top face (shared by all rooms with it); null for road surfaces */
+/** Material of a floor's top face (shared by all rooms with it); null for road surfaces and ponds (kit/pond.ts) */
 export function floorMaterial(floor: FloorMaterial): THREE.MeshStandardMaterial | null {
   const look = FLOOR_LOOK[floor]
   if (!look) return null
   let m = floors.get(floor)
   if (!m) {
     const made = new THREE.MeshStandardMaterial({ color: '#ffffff' })
-    if (floor === 'water') made.defines = { ...made.defines, HS_DRY: '' }
-    else if (PATHS.includes(floor)) made.defines = PATH
+    if (PATHS.includes(floor)) made.defines = PATH
     else if (floor === 'grass') made.defines = { ...made.defines, HS_LAWN: '' }
     const uniforms = { colA: { value: new THREE.Color(look.a) }, colB: { value: new THREE.Color(look.b) }, colC: { value: new THREE.Color(look.c ?? look.a) }, sfTime: surfaceTime }
     made.onBeforeCompile = (shader, renderer) => {
