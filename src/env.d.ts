@@ -53,6 +53,12 @@ interface Window {
     fireworks: (seconds?: number | null, clock?: { step?: number | null; until?: number }) => Promise<{ on: boolean; t: number; bursts: number; year: string; brightest: number; up: { x: number; y: number }[] }>
     /** Test: as if midnight of New Year's Eve were so many seconds away (ui/yearEnd.ts) */
     midnightIn: (seconds: number) => void
+    /** Test: the garden through the year (scene/useGarden.ts): a look (null: none, what automated browsers see), a date (ms) and a latitude to go by, {} as everybody sees it */
+    garden: (to?: {
+      phase?: import('@/model/seasons').Phase | null
+      now?: number
+      latitude?: number
+    }) => Promise<{ phase: import('@/model/seasons').Phase | null; trees: number; litter: boolean; air: number }>
     /** Test: the house log (ui/logState.ts): opens, closes or plays it, or goes to a moment (hours of the day that is shown); returns the day, the moment, how many devices are known and what happened (newest first) */
     houseLog: (what?: 'open' | 'close' | 'play' | 'pause' | 'now' | number) => {
       open: boolean

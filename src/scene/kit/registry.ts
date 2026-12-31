@@ -14,6 +14,7 @@ import * as Ls from './leisure'
 import * as O from './outdoor'
 import * as Pt from './pets'
 import * as Pl from './plants'
+import * as Tr from './trees'
 import * as R from './robots'
 import * as Se from './sensors'
 import { LaserProjector } from './laser'
@@ -146,7 +147,7 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   airFryer: S.AirFryer,
   waterValve: S.WaterValve,
   homeBattery: S.HomeBattery,
-  tree: Pl.Tree,
+  tree: Tr.Tree,
   bush: Pl.Bush,
   flowerBed: thirsty(Pl.FlowerBed, 0.85, 0.15, 0.13),
   gardenLight: O.GardenLight,
@@ -196,7 +197,7 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   slide: St.Slide,
   trampoline: St.Trampoline,
   sandbox: St.Sandbox,
-  streetTree: Pl.StreetTree,
+  streetTree: Tr.StreetTree,
   utilityPole: St.UtilityPole,
   outdoorShower: St.OutdoorShower,
   manhole: St.Manhole,

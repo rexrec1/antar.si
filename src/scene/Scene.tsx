@@ -43,6 +43,7 @@ import { makeEnvironment } from './environment'
 import { FestiveClock } from './Festive'
 import { Fireworks } from './Fireworks'
 import { FpsControls } from './FpsControls'
+import { Garden } from './Garden'
 import { ACTIVE_LEVEL, useFps } from './fps'
 import { People } from './People'
 import { Pets } from './Pets'
@@ -784,6 +785,7 @@ function Contents() {
       <RoomLightSync night={night} real={real} />
       <ContactSync />
       <FestiveClock />
+      <Garden />
       <AlarmFlash />
       <People />
       <Pets />

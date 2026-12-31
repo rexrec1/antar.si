@@ -94,10 +94,25 @@ export const hsHeat = {
   hsHeatMap: { value: null as THREE.Texture | null },
   hsHeatBox: { value: new THREE.Vector4() },
 }
+/**
+ * The garden through the year (scene/Garden.tsx). Fallen leaves or petals: a picture from above (their color, how much of the
+ * ground they cover), where it lies, the height of the ground under the trees and the length of a leaf (m), on. The lawn: its
+ * two tones, on.
+ */
+export const hsGarden = {
+  hsLitter: { value: null as THREE.Texture | null },
+  hsLitterBox: { value: new THREE.Vector4() },
+  hsLitterAt: { value: new THREE.Vector2() },
+  hsLitterOn: { value: 0 },
+  hsLawnA: { value: new THREE.Color() },
+  hsLawnB: { value: new THREE.Color() },
+  hsLawnOn: { value: 0 },
+}
 const hsUniforms = {
   ...hsContact,
   ...hsOutside,
   ...hsHeat,
+  ...hsGarden,
   hsCount: { value: 0 },
   hsTex: { value: hsTex },
   /** Highlights of the lamps on glossy surfaces (floors, metal, glass): 0 off (lite mode), 1 full */
@@ -144,8 +159,22 @@ uniform float hsHeatOn;
 uniform sampler2D hsHeatMap;
 uniform vec4 hsHeatBox;
 varying vec3 vHsWorld;
+#ifdef HS_LAWN
+  uniform vec3 hsLawnA;
+  uniform vec3 hsLawnB;
+  uniform float hsLawnOn;
+#endif
+#if defined( HS_LAWN ) || defined( HS_PATH )
+  uniform sampler2D hsLitter;
+  uniform vec4 hsLitterBox;
+  uniform vec2 hsLitterAt;
+  uniform float hsLitterOn;
+#endif
 #ifdef HS_LEAF
   varying float vUp;
+#endif
+#ifdef HS_WIRE
+  varying vec3 vWire;
 #endif
 #ifdef HS_PARTS
   flat varying float vThin;
@@ -185,8 +214,55 @@ float hsOpen( vec3 n ) {
 }`
 
 /**
+ * Leaves that fell from the trees (petals in spring) lie on the ground around them, under the snow. They are painted, not
+ * modeled: nothing lies on anything, so nothing can flicker, and finer than a pixel they are their average color. Three
+ * layers of cells with at most one leaf each, every layer at its own angle.
+ */
+const FRAG_LITTER = /* glsl */ `
+#if defined( HS_LAWN ) || defined( HS_PATH )
+if ( hsLitterOn > 0.0 && abs( vHsWorld.y - hsLitterAt.x ) < 0.2 ) {
+  vec2 lp = vHsWorld.xz;
+  vec4 fell = textureLod( hsLitter, ( lp - hsLitterBox.xy ) * hsLitterBox.zw, 0.0 );
+  // Stored as square roots: dark browns keep their steps
+  fell.rgb *= fell.rgb;
+  if ( fell.a > 0.004 && vHsWorld.y > textureLod( hsSky, ( lp - hsSkyBox.xy ) * hsSkyBox.zw, 0.0 ).r + hsSkyRise ) {
+    float px = max( length( dFdx( lp ) ), length( dFdy( lp ) ) );
+    float size = hsLitterAt.y;
+    float share = hsLitterOn * clamp( fell.a * ( 0.45 + 1.1 * hsNoise( lp, 1.3, px ) ), 0.0, 1.0 );
+    float close = 1.0 - smoothstep( 0.22, 0.55, px / size );
+    vec3 c = diffuseColor.rgb;
+    // Petals would look like a haze over the lawn: as patches, and a little fewer
+    vec3 far = mix( c, fell.rgb * 0.92, 1.0 - pow( 1.0 - 0.2 * share * ( 0.35 + 1.3 * hsNoise( lp + 5.0, 4.3, px ) ), 3.0 ) );
+    if ( close > 0.0 ) {
+      float cell = 1.32 * size;
+      mat2 turn = mat2( 0.83, 0.56, - 0.56, 0.83 );
+      for ( int k = 0; k < 3; k ++ ) {
+        lp = turn * lp + 17.3;
+        vec2 id = floor( lp / cell );
+        float h = hsHash( id + 0.31 );
+        if ( h > share ) continue;
+        vec2 f = ( fract( lp / cell ) - 0.5 - 0.24 * ( vec2( hsHash( id + 3.1 ), hsHash( id + 5.7 ) ) - 0.5 ) ) * cell;
+        float g = hsHash( id + 9.4 );
+        float a = 6.2832 * g;
+        f = vec2( cos( a ) * f.x + sin( a ) * f.y, cos( a ) * f.y - sin( a ) * f.x );
+        float u = 2.0 * f.x / size;
+        float d = 0.31 * size * ( 1.0 - u * u ) - abs( f.y );
+        // Its shadow on what is below, then the leaf with its rib
+        c *= 1.0 - 0.3 * smoothstep( - 0.14 * size - px, 0.02 * size, d );
+        vec3 one = fell.rgb * ( 0.62 + 0.72 * fract( g * 37.0 ) ) * ( 1.0 - 0.22 * ( 1.0 - smoothstep( 0.0, 0.03 * size + px, abs( f.y ) ) ) );
+        one = mix( one, one.grb, 0.16 * ( fract( g * 91.0 ) - 0.2 ) );
+        c = mix( c, one, smoothstep( - 0.6 * px, 0.6 * px, d ) );
+      }
+    }
+    diffuseColor.rgb = mix( far, c, close );
+    roughnessFactor = mix( roughnessFactor, 0.9, share );
+  }
+}
+#endif`
+
+/**
  * Snow lies on what faces up, first in patches; rain darkens it, makes it shine and stands in puddles on flat ground.
- * HS_DRY: a material the weather leaves alone. HS_PATH: a road or a path. HS_LEAF: leaves. HS_BLANKET: the sides turn white too
+ * HS_DRY: a material the weather leaves alone. HS_PATH: a road or a path. HS_LEAF: leaves. HS_WIRE: twigs. HS_BLANKET: the sides turn white too
  * (solar panels, the edge of a lawn). HS_THIN: the size of the part (m, kit/batch.ts; HS_PARTS: of a merged mesh, kit/thin.ts).
  * White next to dark is the strongest contrast in the picture, so nothing narrower than a pixel may have it: it would break up
  * into dots and dashes that flicker as soon as the camera moves. A narrow top (a board on edge, a rail) therefore keeps the
@@ -210,6 +286,11 @@ if ( hsSnow + hsWet > 0.004 ) {
   #endif
   #ifdef HS_THIN
     if ( HS_THIN < 0.0 ) whole = 1.0 - smoothstep( 0.8, 2.4, - HS_THIN / px );
+  #endif
+  #ifdef HS_WIRE
+    // From afar a twig and the snow on it are one color (kit/surface.ts > WIRE_GLSL)
+    float fine = 1.0 - smoothstep( 2.0, 6.0, vWire.z / px );
+    whole = fine;
   #endif
   // Not its underside; the lower edge of a panel on a steep roof leans over too
   bool shows = up > - 0.75;
@@ -239,6 +320,9 @@ if ( hsSnow + hsWet > 0.004 ) {
     #endif
     #ifdef HS_THIN
       if ( HS_THIN > 0.0 ) lay *= smoothstep( 0.8, 2.4, HS_THIN / px );
+    #endif
+    #ifdef HS_WIRE
+      lay *= mix( 1.0, 0.72 * smoothstep( 0.0, 0.6, vWire.y ), fine );
     #endif
     float damp = rain * smoothstep( 0.55, 0.95, up ) * ( 1.0 - lay );
     float pool = damp * smoothstep( 0.55, 0.62, 0.65 * a + 0.35 * b ) * step( 0.99, up ) * step( roughnessFactor, 0.97 );
@@ -439,12 +523,12 @@ if ( hsTint > 0.0 ) {
 THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (shader) {
   Object.assign(shader.uniforms, hsUniforms)
   shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${VERT_DECL}`).replace('#include <worldpos_vertex>', `#include <worldpos_vertex>${VERT_MAIN}`)
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>${FRAG_DECL}`).replace('#include <lights_physical_fragment>', FRAG_WEATHER + FRAG_HEAT).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${FRAG_MAIN}${FRAG_GRAY}`)
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>${FRAG_DECL}`).replace('#include <lights_physical_fragment>', FRAG_LITTER + FRAG_WEATHER + FRAG_HEAT).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${FRAG_MAIN}${FRAG_GRAY}`)
 }
 
-/** Room lights, contact shadows, the weather and the heat map are turned off while drawing thumbnails (objects at the origin could fall inside a room). */
+/** Room lights, contact shadows, the weather, the heat map and the seasons are turned off while drawing thumbnails (objects at the origin could fall inside a room). */
 export function withoutRoomLights(fn: () => void) {
-  const off = [hsUniforms.hsCount, hsContact.hsAoOn, hsOutside.hsSnow, hsOutside.hsWet, hsHeat.hsHeatOn]
+  const off = [hsUniforms.hsCount, hsContact.hsAoOn, hsOutside.hsSnow, hsOutside.hsWet, hsHeat.hsHeatOn, hsGarden.hsLitterOn, hsGarden.hsLawnOn]
   const were = off.map((u) => u.value)
   for (const u of off) u.value = 0
   try {

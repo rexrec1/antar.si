@@ -142,6 +142,32 @@ export class Pen {
     this.tri([a0, a2, pt(-w, l * 0.5, f)], [n, n, n], [c, c, c], out.y)
   }
 
+  /** Single leaves, buds or small blossoms on the twigs of a bare tree (branches.ts), n of them, wherever there is room */
+  sprout(twigs: { p: THREE.Vector3; d: THREE.Vector3 }[], o: { n: number; size: number; slim?: number; colors: string[] }) {
+    const r = this.r
+    const cols = o.colors.map((c) => new THREE.Color(c))
+    const box = new THREE.Box3().setFromPoints(twigs.map((t) => t.p))
+    const mid = box.getCenter(new THREE.Vector3())
+    const tall = box.max.y - box.min.y || 1
+    const out = new THREE.Vector3()
+    const up = new THREE.Vector3()
+    const side = new THREE.Vector3()
+    const nrm = new THREE.Vector3()
+    const c = new THREE.Color()
+    for (let i = 0; i < o.n; i++) {
+      const { p, d } = twigs[Math.floor(r() * twigs.length)]
+      out.copy(p).sub(mid).normalize()
+      up.set(r() - 0.5, r() * 0.7 - 0.25, r() - 0.5).addScaledVector(d, 0.6).normalize()
+      side.crossVectors(up, out).normalize()
+      nrm.crossVectors(side, up).normalize()
+      if (nrm.dot(out) < 0) nrm.negate()
+      const l = o.size * (0.7 + 0.6 * r())
+      c.copy(cols[Math.floor(r() * cols.length)]).multiplyScalar((0.72 + 0.28 * ((p.y - box.min.y) / tall)) * (0.88 + 0.2 * r()))
+      this.leaf([p.x, p.y, p.z], up, side, nrm, l, l * (o.slim ?? 0.4), nrm.clone().multiplyScalar(0.5).addScaledVector(out, 0.7).normalize(), c, out)
+    }
+    return this
+  }
+
   /** Leaves on a flat patch (a clipped hedge): center, its two half extents, `per` leaves per square meter */
   sheet(at: V3, a: V3, b: V3, o: { per: number; size: number; colors: string[]; slim?: number; shade?: number }) {
     const r = this.r
@@ -304,6 +330,12 @@ export class Pen {
       this.tri([base, e, q], nn, [deep, col, col])
     }
     this.ball([x + n.x * r * 0.08, y + n.y * r * 0.08, z + n.z * r * 0.08], r * 0.24, heart, 0)
+    return this
+  }
+
+  /** Closed cup of petals on a stalk (a tulip, a crocus): its foot, height and color */
+  cup([x, y, z]: V3, h: number, color: string, tip = color, petals = 6) {
+    for (let k = 0; k < petals; k++) this.blade({ at: [x, y, z], yaw: (k * Math.PI * 2) / petals + (k % 2) * 0.2, pitch: 0.95, l: h * 1.15, w: h * 0.72, bend: -0.95, belly: 0.5, rows: 2, color, tip, fold: 0.1 })
     return this
   }
 

@@ -266,6 +266,43 @@ export const LEAF_GLSL = /* glsl */ `
 #endif
 #define LEAF_SWAY( w ) { vUp = aUp; vec3 lw = w; float amp = 0.012 * smoothstep( 0.3, 2.6, position.y ); transformed.x += amp * sin( sfTime * 1.7 + lw.x * 2.1 + lw.y * 1.3 ); transformed.z += amp * sin( sfTime * 1.3 + lw.z * 2.3 + lw.y ); }`
 
+/** One pixel as a part of the picture's height (BatchLayer.tsx, before every frame) */
+export const surfacePixel = { value: 1 / 1080 }
+
+/**
+ * Twigs (kit/branches.ts): never thinner than a pixel. What they are too wide by that they lose in strength (vWire.x, their
+ * alpha), or they would break up into dashes that flicker as soon as the camera moves. aWire: their radius and how level they
+ * run; m: the mesh in the world (moves transformed). The finest ones cast no shadow: softened, all of them together would
+ * give a bare tree the shadow of a leafy one.
+ */
+export const WIRE_GLSL = /* glsl */ `
+#ifdef HS_WIRE
+  attribute vec2 aWire;
+  uniform float sfPixel;
+  varying vec3 vWire;
+  #define WIRE( m ) { \
+    float wScale = length( m[ 0 ].xyz ); \
+    float wR = aWire.x * wScale; \
+    float wFar = max( - ( viewMatrix * m * vec4( position, 1.0 ) ).z, 0.0 ); \
+    float wDraw = max( wR, 1.25 * sfPixel * wFar / projectionMatrix[ 1 ][ 1 ] ); \
+    transformed += normal * ( wDraw - wR ) / wScale; \
+    vWire = vec3( max( wR / wDraw, 0.26 ), aWire.y, 2.0 * wR ); \
+  }
+  #define WIRE_SHADOW transformed -= normal * aWire.x * step( aWire.x, 0.0055 );
+#endif`
+
+/** Alpha says how much of a pixel a twig covers; what is written into the picture stays opaque */
+export function asWire<M extends THREE.Material>(m: M) {
+  m.defines = { ...m.defines, HS_WIRE: '' }
+  m.alphaToCoverage = true
+  m.blending = THREE.CustomBlending
+  m.blendSrc = THREE.OneFactor
+  m.blendDst = THREE.ZeroFactor
+  m.blendSrcAlpha = THREE.ZeroFactor
+  m.blendDstAlpha = THREE.OneFactor
+  return m
+}
+
 /** The soft rim of fabric seen at a flat angle; before three's opaque_fragment */
 export const SHEEN_GLSL = /* glsl */ `
   outgoingLight += sfSheen * 0.45 * totalDiffuse * pow( 1.0 - saturate( dot( normal, geometryViewDir ) ), 3.0 );
@@ -583,7 +620,8 @@ const PATTERN_GLSL: Record<Pattern, string> = {
     float a = sfNoise( p * 0.35 + 2.0 ) * 0.6 + sfNoise( p * 1.4 ) * 0.4;
     float b = sfNoise( p * 9.0 );
     float d = sfNoise( p * vec2( 95.0, 60.0 ) );
-    c = mix( colA, colB, a * 0.65 + b * 0.35 );
+    // By the time of the year (scene/Garden.tsx)
+    c = mix( mix( colA, hsLawnA, hsLawnOn ), mix( colB, hsLawnB, hsLawnOn ), a * 0.65 + b * 0.35 );
     c *= 1.0 + 0.55 * ( d - 0.5 ) * sfFade( 80.0, px ) + 0.16 * ( b - 0.5 );
     r = 1.0;
     n = ( vec2( sfNoise( p * 70.0 ), sfNoise( p * 70.0 + 19.0 ) ) - 0.5 ) * 0.9 * sfFade( 70.0, px );`,
@@ -716,6 +754,7 @@ export function floorMaterial(floor: FloorMaterial): THREE.MeshStandardMaterial 
     const made = new THREE.MeshStandardMaterial({ color: '#ffffff' })
     if (floor === 'water') made.defines = { ...made.defines, HS_DRY: '' }
     else if (PATHS.includes(floor)) made.defines = PATH
+    else if (floor === 'grass') made.defines = { ...made.defines, HS_LAWN: '' }
     const uniforms = { colA: { value: new THREE.Color(look.a) }, colB: { value: new THREE.Color(look.b) }, colC: { value: new THREE.Color(look.c ?? look.a) }, sfTime: surfaceTime }
     made.onBeforeCompile = (shader, renderer) => {
       THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(made, shader, renderer)

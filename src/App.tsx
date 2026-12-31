@@ -674,6 +674,13 @@ export default function App() {
         const { festiveDebug } = await import('@/scene/Festive')
         return { ...useSeason.getState(), ...festiveDebug }
       },
+      // The garden as it is drawn; with something it is switched to it first: a time of the year (null: none), a date and a latitude to go by, or as everybody sees it
+      garden: async (to) => {
+        const { forceGarden, useGarden } = await import('@/scene/useGarden')
+        if (to !== undefined) forceGarden(to)
+        const { gardenDebug } = await import('@/scene/Garden')
+        return { ...gardenDebug, phase: useGarden.getState().phase }
+      },
       fakeLive: (areas) => import('@/dev/fakeLive').then((m) => m.fakeLive(areas)),
       doorTraffic: () => import('@/scene/doorTraffic').then((m) => Object.keys(m.useDoorTraffic.getState().open)),
       fakeLiveCalls: () => import('@/dev/fakeLive').then((m) => [...m.fakeCalls]),

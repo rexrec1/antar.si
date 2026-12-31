@@ -1,234 +1,30 @@
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { regularTreeScale, treeScale } from '@/model/catalog'
+import { treeScale } from '@/model/catalog'
 import { WALL_H } from '@/model/geometry'
+import type { Phase } from '@/model/seasons'
+import { twigs } from './branches'
 import { Glow, useAmbient } from './effects'
-import { TreeLights } from './festive'
 import { Leaves, limbs, plant, type Pen, type Puff } from './foliage'
-import { EARLY } from './layers'
+import { usePhase } from './garden'
 import { C } from './palette'
 import { Ball, Box, Cyl, lathe, mat, rng, Shape, shape, tube } from './primitives'
 import { lit } from './surface'
+import { bark, BARK_DARK, DEEP, GREENS, Wood } from './trees'
 import { Vessel } from './vessel'
 import type { Visual } from './visual'
 
 /*
- * Plants: garden trees, bushes and hedges, flower beds, planters, street trees; houseplants, vases, the Christmas tree.
- * Leaves come from kit/foliage.tsx (one geometry per plant, vertex colors), pots and trunks are plain kit shapes. Every
- * plant is seeded: the same on every load. Origin at the center of the base.
+ * Plants: bushes and hedges, flower beds, planters; houseplants, vases, the Christmas tree (trees: trees.tsx). Leaves come
+ * from kit/foliage.tsx (one geometry per plant, vertex colors), pots and trunks are plain kit shapes. Every plant is seeded:
+ * the same on every load. What grows outside goes by the time of the year (useGarden.ts). Origin at the center of the base.
  */
 
 type P = { v: Visual }
 type V3 = [number, number, number]
 
-const BARK = '#8a7159'
-const BARK_DARK = '#6d5845'
-const BIRCH = '#e6e2d9'
 const SOIL = '#4b3a2f'
-const GREENS = [C.leaf, C.leafDark, '#5d8f58', '#7bab6d', '#558a55']
-const DEEP = ['#3f6f49', '#4a7d52', '#37633f']
-const bark = (color = BARK) => mat(color, { roughness: 0.95, finish: 'stone' })
-
-/* ---------- trees ---------- */
-
-/** Crown of a broadleaf tree around (0, y): one large ball, a ring around it, a few on top */
-function crown(y: number, R: number, seed: number, o: { tall?: number; ring?: number; top?: number } = {}): Puff[] {
-  const r = rng(seed)
-  const tall = o.tall ?? 1
-  const out: Puff[] = [[0, y, 0, R * 0.62]]
-  const n = o.ring ?? 7
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + r() * 0.5
-    out.push([Math.cos(a) * R * 0.52, y - R * 0.32 * tall + r() * R * 0.45 * tall, Math.sin(a) * R * 0.52, R * (0.4 + r() * 0.12)])
-  }
-  for (let i = 0; i < (o.top ?? 3); i++) {
-    const a = i * 2.1 + r()
-    out.push([Math.cos(a) * R * 0.24, y + R * (0.42 + 0.2 * r()) * tall, Math.sin(a) * R * 0.24, R * (0.36 + r() * 0.08)])
-  }
-  return out
-}
-
-interface TreeLook {
-  trunk: () => THREE.BufferGeometry
-  color?: string
-  leaves: () => THREE.BufferGeometry
-}
-
-const oakTrunk = () =>
-  limbs('oak', [
-    { pts: [[0, 0, 0], [0.02, 0.35, 0.01], [0.03, 1.1, 0.02], [0, 2.4, 0]], r: [0.19, 0.08] },
-    { pts: [[0.02, 1.35, 0], [0.28, 1.9, 0.08], [0.55, 2.4, 0.14]], r: [0.075, 0.03], sides: 7 },
-    { pts: [[0, 1.6, 0], [-0.26, 2.05, -0.1], [-0.5, 2.5, -0.18]], r: [0.07, 0.03], sides: 7 },
-    { pts: [[0, 1.75, 0], [0.04, 2.2, -0.28], [0.1, 2.6, -0.46]], r: [0.06, 0.03], sides: 7 },
-    { pts: [[0, 1.5, 0], [-0.08, 2.0, 0.26], [-0.1, 2.5, 0.46]], r: [0.06, 0.03], sides: 7 },
-  ])
-const slimTrunk = (key: string, h: number, r0: number) =>
-  limbs(`slim-${key}`, [
-    { pts: [[0, 0, 0], [0.03, h * 0.3, 0.01], [-0.02, h * 0.7, -0.02], [0, h, 0]], r: [r0, r0 * 0.35] },
-    { pts: [[0, h * 0.5, 0], [0.2, h * 0.68, 0.06], [0.34, h * 0.86, 0.1]], r: [r0 * 0.42, r0 * 0.16], sides: 6 },
-    { pts: [[0, h * 0.56, 0], [-0.18, h * 0.74, -0.08], [-0.3, h * 0.92, -0.14]], r: [r0 * 0.4, r0 * 0.16], sides: 6 },
-    { pts: [[0, h * 0.62, 0], [0.02, h * 0.78, -0.2], [0.06, h * 0.94, -0.3]], r: [r0 * 0.36, r0 * 0.16], sides: 6 },
-  ])
-
-const TREES: Record<string, TreeLook> = {
-  oak: { trunk: oakTrunk, leaves: () => plant('oak', (p) => p.cloud(crown(2.95, 1.25, 17), { n: 1500, size: 0.22, slim: 0.38, colors: GREENS })) },
-  maple: { trunk: oakTrunk, color: BARK_DARK, leaves: () => plant('maple', (p) => p.cloud(crown(2.95, 1.25, 23), { n: 1500, size: 0.21, slim: 0.46, colors: ['#c4552f', '#d9772f', '#b3412c', '#e0993a', '#cc6630'] })) },
-  birch: {
-    trunk: () => slimTrunk('birch', 3.1, 0.09),
-    color: BIRCH,
-    leaves: () => plant('birch', (p) => p.cloud(crown(2.9, 1.05, 31, { tall: 1.55, ring: 7, top: 4 }), { n: 1450, size: 0.16, slim: 0.4, colors: ['#8db264', '#a3c274', '#7da35a', '#b3cc80'], core: 0.7 })),
-  },
-  blossom: {
-    trunk: oakTrunk,
-    color: BARK_DARK,
-    leaves: () =>
-      plant('blossom', (p) => {
-        const c = crown(2.85, 1.25, 41)
-        p.cloud(c, { n: 1650, size: 0.16, slim: 0.55, colors: ['#f3cdd6', '#f8e2e6', '#eeb4c3', '#fbeef0', '#f0c0cd'], core: 0.72 })
-      }),
-  },
-  fruit: {
-    trunk: oakTrunk,
-    leaves: () =>
-      plant('fruit', (p) => {
-        const c = crown(2.7, 1.15, 53)
-        p.cloud(c, { n: 1300, size: 0.21, slim: 0.38, colors: GREENS })
-        for (let i = 0; i < 26; i++) {
-          const [x, y, z, r] = c[1 + (i % (c.length - 1))]
-          const a = Math.atan2(z, x) + (p.r() - 0.5) * 1.8
-          const e = (p.r() - 0.6) * 1.1
-          p.ball([x + Math.cos(a) * Math.cos(e) * r * 1.02, y + Math.sin(e) * r * 1.02, z + Math.sin(a) * Math.cos(e) * r * 1.02], 0.055, i % 4 ? '#c23b30' : '#d98a3a', 1)
-        }
-      }),
-  },
-  olive: {
-    trunk: () =>
-      limbs('olive', [
-        { pts: [[0, 0, 0], [0.1, 0.4, 0.04], [-0.02, 0.95, -0.05]], r: [0.15, 0.085] },
-        { pts: [[0.05, 0.02, 0.03], [-0.05, 0.4, 0.05], [0.02, 0.9, 0.02]], r: [0.1, 0.05], sides: 7 },
-        { pts: [[-0.02, 0.92, -0.05], [-0.2, 1.25, 0.06], [-0.36, 1.7, 0.16]], r: [0.065, 0.03], sides: 7 },
-        { pts: [[0, 0.9, -0.02], [0.18, 1.2, -0.06], [0.34, 1.65, -0.12]], r: [0.065, 0.03], sides: 7 },
-        { pts: [[-0.01, 0.92, -0.03], [0.03, 1.3, 0.02], [0.05, 1.8, 0.06]], r: [0.055, 0.03], sides: 7 },
-      ]),
-    color: '#87796a',
-    leaves: () =>
-      plant('olive', (p) =>
-        p.cloud(
-          [[0, 1.98, 0, 0.55, 0.75], [-0.42, 1.78, 0.2, 0.42, 0.75], [0.4, 1.75, -0.14, 0.42, 0.75], [0.1, 2.24, -0.16, 0.38, 0.75], [-0.16, 2.18, 0.26, 0.36, 0.75], [0.32, 2.04, 0.32, 0.34, 0.75], [-0.1, 1.8, -0.4, 0.36, 0.75]],
-          { n: 1150, size: 0.15, slim: 0.2, colors: ['#8f9f82', '#a9b69b', '#78896b', '#9aa98c'], core: 0.74 },
-        ),
-      ),
-  },
-  palm: {
-    trunk: () =>
-      shape('palm-trunk', () => {
-        // A curved trunk with a ring every 20 cm
-        const pts: THREE.Vector2[] = []
-        for (let i = 0; i <= 56; i++) {
-          const t = i / 56
-          pts.push(new THREE.Vector2(0.135 - 0.05 * t + 0.05 * Math.exp(-t * 14) + 0.012 * (i % 3 === 0 ? 1 : 0), 3.75 * t))
-        }
-        const g = new THREE.LatheGeometry(pts, 11)
-        const a = g.attributes.position
-        for (let i = 0; i < a.count; i++) a.setX(i, a.getX(i) + 0.35 * (a.getY(i) / 3.75) ** 2)
-        g.computeVertexNormals()
-        return g
-      }),
-    color: '#a08663',
-    leaves: () =>
-      plant('palm', (p) => {
-        for (let i = 0; i < 15; i++) {
-          const high = i % 3 === 0
-          p.frond([0.35, 3.74, 0], i * 2.39996 + p.r() * 0.3, high ? 0.95 + p.r() * 0.2 : 0.35 + p.r() * 0.35, 1.5 + p.r() * 0.3, i % 2 ? '#5f9455' : '#4c8049', '#8bb36c')
-        }
-        for (let i = 0; i < 4; i++) p.ball([0.35 + Math.cos(i * 1.6) * 0.12, 3.64, Math.sin(i * 1.6) * 0.12], 0.085, '#7a5a3a', 1)
-      }),
-  },
-  pine: {
-    trunk: () => limbs('pine', [{ pts: [[0, 0, 0], [0, 0.8, 0], [0, 3.6, 0]], r: [0.14, 0.03] }]),
-    color: BARK_DARK,
-    leaves: () => plant('pine', (p) => p.fir({ from: 0.72, to: 4.25, radius: 1.12, layers: 13, colors: DEEP, tips: ['#5f9563', '#6fa56d', '#558a5a'] })),
-  },
-  cypress: {
-    trunk: () => limbs('cypress', [{ pts: [[0, 0, 0], [0, 0.6, 0], [0, 1.6, 0]], r: [0.09, 0.05] }]),
-    color: BARK_DARK,
-    leaves: () =>
-      plant('cypress', (p) =>
-        p.cloud(
-          Array.from({ length: 8 }, (_, i): Puff => {
-            const t = i / 7
-            return [(p.r() - 0.5) * 0.06, 0.75 + t * 3.1, (p.r() - 0.5) * 0.06, 0.4 * Math.sin(Math.PI * (0.22 + 0.72 * t)) ** 0.8 + 0.07, 1.5]
-          }),
-          { n: 1500, size: 0.13, slim: 0.24, colors: ['#3f6b47', '#4a7a50', '#355c3d', '#568a5a'], core: 0.86 },
-        ),
-      ),
-  },
-}
-export const TREE_KINDS = Object.keys(TREES)
-
-/**
- * Garden tree, about 2.6-4.3 m as drawn and scaled to its height (Item.len); the crown may reach past the footprint. Kind
- * Item.variant: oak (default), maple in autumn colors, birch, blossom (cherry), fruit (apple), olive, palm, pine, cypress.
- */
-export function Tree({ v }: P) {
-  const t = TREES[v.opts.variant ?? ''] ?? TREES.oak
-  const k = regularTreeScale(v.opts.len)
-  // Festive lights: on the conifers of the garden (not on their pictures in the build bar)
-  const lights = v.at && LIT_TREES[v.opts.variant ?? '']
-  return (
-    <group>
-      <group scale={k}>
-        <Shape g={t.trunk()} material={bark(t.color)} />
-        <Leaves g={t.leaves()} />
-      </group>
-      {lights && <TreeLights g={t.leaves()} k={k} {...lights} />}
-    </group>
-  )
-}
-const LIT_TREES: Record<string, { rows: number; around: number }> = { pine: { rows: 14, around: 16 }, cypress: { rows: 15, around: 9 } }
-
-/** Cast iron grate around a street tree: a frame, bars that leave the trunk free, soil under it */
-function TreeGrate() {
-  return (
-    <group>
-      <Box size={[1.08, 0.012, 1.08]} position={[0, 0.006, 0]} color={SOIL} shadow={false} userData={EARLY} />
-      {[-1, 1].map((s) => (
-        <group key={s}>
-          <Box size={[1.2, 0.03, 0.06]} position={[0, 0.015, s * 0.57]} color={C.ink} userData={EARLY} />
-          <Box size={[0.06, 0.03, 1.08]} position={[s * 0.57, 0.015, 0]} color={C.ink} userData={EARLY} />
-        </group>
-      ))}
-      {[-0.45, -0.36, -0.27, 0.27, 0.36, 0.45].map((x) => (
-        <Box key={x} size={[0.03, 0.024, 1.08]} position={[x, 0.014, 0]} color={C.ink} shadow={false} userData={EARLY} />
-      ))}
-      {[-0.45, -0.36, -0.27, 0.27, 0.36, 0.45].map((z) => (
-        <Box key={z} size={[0.5, 0.024, 0.03]} position={[0, 0.014, z]} color={C.ink} shadow={false} userData={EARLY} />
-      ))}
-    </group>
-  )
-}
-
-/** Street tree (~3.9 m) in a 1.2 m iron grate set into the sidewalk. Item.variant 'round' (default, like a linden) or 'columnar'. */
-export function StreetTree({ v }: P) {
-  const tall = v.opts.variant === 'columnar'
-  return (
-    <group>
-      <TreeGrate />
-      {tall ? (
-        <>
-          <Shape g={TREES.cypress.trunk()} material={bark(BARK_DARK)} />
-          <Leaves g={TREES.cypress.leaves()} />
-        </>
-      ) : (
-        <>
-          <Shape g={slimTrunk('linden', 3.0, 0.085)} material={bark()} />
-          <Leaves g={plant('linden', (p) => p.cloud(crown(3.0, 0.95, 61, { tall: 1.1, ring: 6 }), { n: 1100, size: 0.19, slim: 0.44, colors: GREENS }))} />
-        </>
-      )}
-    </group>
-  )
-}
 
 /* ---------- bushes, flowers ---------- */
 
@@ -258,29 +54,125 @@ const hedge = (L: number, H = 0.51, D = 0.25) =>
     }
   })
 
-const roundBush = () =>
-  plant('bush', (p) => {
+/** A flowering shrub: in blossom from spring to September, reddish with berries in autumn, green with red berries in winter */
+const BUSHES: Partial<Record<Phase, { leaves: string[]; blossoms?: number; berries?: number }>> = {
+  winter: { leaves: ['#46694a', '#527a52', '#3f6043', '#5d8458'], berries: 46 },
+  buds: { leaves: ['#5f8a53', '#7ba35f', '#527d4d', '#8bb068'], blossoms: 7 },
+  bloom: { leaves: ['#6aa457', '#82b965', '#5b954f', '#93c670'], blossoms: 34 },
+  late: { leaves: GREENS, blossoms: 9 },
+  autumn: { leaves: ['#a8553a', '#8f7a3e', '#b96f3a', '#7d8a45', '#c0623c'], berries: 40 },
+  fall: { leaves: ['#7f4b38', '#6f6a3c', '#94573a', '#5f7443'], berries: 46 },
+}
+const roundBush = (phase: Phase | null) =>
+  plant(phase && BUSHES[phase] ? `bush-${phase}` : 'bush', (p) => {
+    const { leaves, blossoms = 0, berries = 0 } = (phase && BUSHES[phase]) || { leaves: GREENS, blossoms: 22 }
     const puffs: Puff[] = [[-0.2, 0.32, 0.02, 0.29], [0.2, 0.3, -0.03, 0.29], [0, 0.42, 0.02, 0.33], [-0.08, 0.6, 0.02, 0.23], [0.13, 0.56, -0.05, 0.22], [0.02, 0.28, 0.2, 0.22]]
-    p.cloud(puffs, { n: 640, size: 0.11, slim: 0.36, colors: GREENS })
-    for (let i = 0; i < 22; i++) {
+    p.cloud(puffs, { n: 640, size: 0.11, slim: 0.36, colors: leaves })
+    for (let i = 0; i < blossoms + berries; i++) {
       const [x, y, z, r] = puffs[i % puffs.length]
       const a = p.r() * Math.PI * 2
       const e = 0.15 + p.r() * 1.2
       const d: V3 = [Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)]
-      p.flower([x + d[0] * r * 1.06, y + d[1] * r * 1.06, z + d[2] * r * 1.06], d, 0.045, i % 3 ? '#e79ab2' : '#f7e3e8', '#f0d58a', 5)
+      const at: V3 = [x + d[0] * r * 1.06, y + d[1] * r * 1.06, z + d[2] * r * 1.06]
+      if (i < blossoms) p.flower(at, d, 0.045, i % 3 ? '#e79ab2' : '#f7e3e8', '#f0d58a', 5)
+      else for (let k = 0; k < 3; k++) p.ball([at[0] + (p.r() - 0.5) * 0.035, at[1] + (p.r() - 0.5) * 0.035, at[2] + (p.r() - 0.5) * 0.035], 0.013, k ? '#c2352c' : '#d6493a', 0)
     }
   })
 
-/** Bush. Item.variant 'round' (default): a flowering shrub, ~0.8 m. 'hedge': clipped boxwood, length Item.len (default 1.5 m, along x), 1.05 m tall. */
 /** The hedge of a fence (outdoor.tsx > Fence): narrow, 1.1 m high */
 export const FenceHedge = ({ length }: { length: number }) => <Leaves g={hedge(length, 0.55, 0.15)} />
 
+/** Bush. Item.variant 'round' (default): a flowering shrub, ~0.8 m. 'hedge': clipped boxwood (evergreen), length Item.len (default 1.5 m, along x), 1.05 m tall. */
 export function Bush({ v }: P) {
-  return <Leaves g={v.opts.variant === 'hedge' ? hedge(v.opts.len ?? 1.5) : roundBush()} />
+  const phase = usePhase()
+  return <Leaves g={v.opts.variant === 'hedge' ? hedge(v.opts.len ?? 1.5) : roundBush(phase)} />
+}
+
+/** What grows in the beds: bulbs in spring, perennials in summer, asters and golden grass in autumn, heather and dry grass in winter */
+type Bed = 'early' | 'bulbs' | 'summer' | 'autumn' | 'winter'
+const BED: Record<Phase, Bed> = { winter: 'winter', buds: 'early', bloom: 'bulbs', spring: 'summer', summer: 'summer', late: 'autumn', autumn: 'autumn', fall: 'winter' }
+const bedOf = (phase: Phase | null): Bed => (phase ? BED[phase] : 'summer')
+/** Seed and key of a bed: the one of summer is the one it always had */
+const bedKey = (key: string, bed: Bed) => (bed === 'summer' ? key : `${key}-${bed}`)
+
+const TULIPS = ['#d5443c', '#ec8fa8', '#f0b93a', '#f7f2ea', '#8d5aa8', '#e2703a']
+const ASTERS = ['#9a7cc4', '#c884b4', '#7f6bb8', '#d9a3c4', '#a8506e']
+const STRAW: [string, string] = ['#c2a76a', '#e3d2a0']
+
+/** Tuft of grass */
+function tuft(p: Pen, [x, y, z]: V3, n: number, l: number, [color, tip]: [string, string], pitch = 1.15) {
+  const r = p.r
+  for (let k = 0; k < n; k++) p.blade({ at: [x, y, z], yaw: r() * 6.28, pitch: pitch + r() * 0.35, l: l * (0.65 + 0.4 * r()), w: 0.012, bend: 0.9 + r() * 0.8, rows: 3, color, tip, fold: 0.1 })
+}
+/** A bed outside of summer, on the same strip as border() */
+function seasonBorder(p: Pen, L: number, D: number, y: number, tall: number, bed: Exclude<Bed, 'summer'>) {
+  const r = p.r
+  const n = Math.max(3, Math.round(L / 0.2))
+  const step = L / n
+  /** A flower on its stalk: where it stands, its height, and what sits on top */
+  const stalk = (x: number, z: number, h: number, top: (at: V3, lean: number) => void, color = '#6fa05c') => {
+    const a = r() * 6.28
+    const lean = 0.04 + r() * 0.16
+    p.blade({ at: [x, y, z], yaw: a, pitch: Math.PI / 2 - lean, l: h * 1.02, w: 0.009, bend: 0, rows: 1, color, fold: 0 })
+    top([x + Math.cos(a) * Math.sin(lean) * h, y + h * Math.cos(lean), z + Math.sin(a) * Math.sin(lean) * h], a)
+  }
+  for (let i = 0; i < n; i++) {
+    const x = -L / 2 + (i + 0.5) * step + (r() - 0.5) * 0.04
+    const z = -D * 0.2 + (r() - 0.5) * 0.06
+    const near = D * 0.22
+    if (bed === 'early' || bed === 'bulbs') {
+      const daffodil = bed === 'early' || r() < 0.25
+      const color = TULIPS[Math.floor(r() * TULIPS.length)]
+      for (let k = 0; k < 7; k++) {
+        const px = x + (r() - 0.5) * step * 0.95
+        const pz = z + (r() - 0.5) * D * 0.4
+        const h = (0.17 + r() * 0.09) * tall
+        if (daffodil) stalk(px, pz, h, (at, a) => p.flower(at, [Math.cos(a) * 0.9, 0.7, Math.sin(a) * 0.9 + 0.4], 0.034, '#f6d64a', '#ee9a2e', 6))
+        else stalk(px, pz, h, (at) => p.cup([at[0], at[1] - 0.008, at[2]], 0.06 * (0.85 + 0.3 * r()), color))
+        for (let q = 0; q < 2; q++) p.blade({ at: [px, y, pz], yaw: r() * 6.28, pitch: 1.05 + r() * 0.3, l: h * 0.85, w: 0.022, bend: 0.5, rows: 2, color: '#7fae72', tip: '#93bf80' })
+      }
+      // Crocuses, later grape hyacinths, in front
+      for (let k = 0; k < 4; k++) {
+        const px = x + (r() - 0.5) * step
+        const pz = near + (r() - 0.5) * D * 0.24
+        if (bed === 'early') p.cup([px, y + 0.012, pz], 0.042, ['#8f6bc0', '#f3eef7', '#f0bf3e'][Math.floor(r() * 3)])
+        else for (let q = 0; q < 5; q++) p.ball([px, y + 0.05 + q * 0.011, pz], 0.013 - q * 0.0015, q % 2 ? '#5a68b8' : '#7280cc', 0)
+        p.blade({ at: [px, y, pz], yaw: r() * 6.28, pitch: 1, l: 0.07, w: 0.012, bend: 0.8, rows: 2, color: '#6fa05c' })
+      }
+    } else if (bed === 'autumn') {
+      if (r() < 0.36) tuft(p, [x, y, z], 18, 0.36 * tall, ['#a39a52', '#e0bd6c'])
+      else {
+        // A cushion full of asters
+        const c = ASTERS[Math.floor(r() * ASTERS.length)]
+        const cr = (0.095 + r() * 0.02) * tall
+        p.cloud([[x, y + cr * 0.75, z, cr, 0.95]], { n: 60, size: 0.05, slim: 0.36, colors: ['#6d8f55', '#5b7d4c', '#7f9a5a'] })
+        for (let k = 0; k < 15; k++) {
+          const a = r() * 6.28
+          const e = 0.25 + r() * 1.2
+          const d: V3 = [Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)]
+          p.flower([x + d[0] * cr * 1.05, y + cr * 0.75 + d[1] * cr, z + d[2] * cr * 1.05], d, 0.026, c, '#e7b73e', 7)
+        }
+      }
+      // Stonecrop in front: flat dusky heads
+      const cr = 0.055 + r() * 0.02
+      p.cloud([[x + step / 2 - 0.02, y + cr * 0.8, near, cr, 0.8]], { n: 40, size: 0.045, slim: 0.5, colors: ['#8a9f78', '#9fae86', '#7b9069'] })
+      for (let k = 0; k < 7; k++) p.ball([x + step / 2 - 0.02 + (r() - 0.5) * cr * 1.6, y + cr * 1.62, near + (r() - 0.5) * cr * 1.6], 0.017, k % 2 ? '#a8566a' : '#c07a86', 0, 0.6)
+    } else {
+      if (i % 3 === 0) tuft(p, [x, y, z], 15, 0.3 * tall, STRAW, 1.05)
+      else if (i % 3 === 1) {
+        const cr = (0.1 + r() * 0.02) * tall
+        p.cloud([[x, y + cr * 0.7, z, cr, 0.9]], { n: 90, size: 0.05, slim: 0.4, colors: ['#4c6f50', '#587c57', '#446448'] })
+      } else for (let k = 0; k < 6; k++) stalk(x + (r() - 0.5) * 0.09, z + (r() - 0.5) * 0.09, (0.08 + r() * 0.09) * tall, (at) => p.ball(at, 0.011, '#7a6246', 0), '#9c8460')
+      // Heather in front
+      const cr = 0.06 + r() * 0.02
+      p.cloud([[x + step / 2 - 0.02, y + cr * 0.6, near, cr, 0.85]], { n: 70, size: 0.034, slim: 0.34, colors: i % 2 ? ['#c26a92', '#d68bab', '#a8557c', '#6d8558'] : ['#eee3e8', '#d8c3cf', '#8a9c78', '#f6eff2'] })
+    }
+  }
 }
 
 /** Mixed border on a strip L long and D deep whose soil is at height y: grasses, lavender, daisies and low green cushions */
-function border(p: Pen, L: number, D: number, y: number, tall = 1) {
+function border(p: Pen, L: number, D: number, y: number, tall = 1, bed: Bed = 'summer') {
+  if (bed !== 'summer') return seasonBorder(p, L, D, y, tall, bed)
   const r = p.r
   const n = Math.max(3, Math.round(L / 0.2))
   for (let i = 0; i < n; i++) {
@@ -327,6 +219,7 @@ function border(p: Pen, L: number, D: number, y: number, tall = 1) {
 /** Flower bed: length Item.len (default 1.5 m, along x), depth 0.6 m; a low edging of boards or stone (Item.variant 'wood' or 'stone'), mixed perennials. */
 export function FlowerBed({ v }: P) {
   const L = v.opts.len ?? 1.5
+  const bed = bedOf(usePhase())
   const m = v.opts.variant === 'stone' ? mat('#c9c5bd', { finish: 'stone', roughness: 0.9 }) : mat('#9b7350', { finish: 'wood', roughness: 0.85 })
   return (
     <group>
@@ -337,7 +230,7 @@ export function FlowerBed({ v }: P) {
         </group>
       ))}
       <Box size={[L - 0.09, 0.13, 0.51]} position={[0, 0.065, 0]} color={SOIL} shadow={false} />
-      <Leaves g={plant(`bed-${L.toFixed(2)}`, (p) => border(p, L - 0.14, 0.5, 0.13), Math.round(L * 100) + 11)} />
+      <Leaves g={plant(bedKey(`bed-${L.toFixed(2)}`, bed), (p) => border(p, L - 0.14, 0.5, 0.13, 1, bed), Math.round(L * 100) + 11)} />
     </group>
   )
 }
@@ -347,6 +240,7 @@ const PLANTER_BODY: Record<string, string> = { wood: '#9b7350', concrete: '#c9c6
 /** Large planter (50 cm): length Item.len (default 1.2 m, along x). Item.variant 'wood' (slats), 'concrete' or 'corten' (weathering steel). */
 export function Planter({ v }: P) {
   const L = v.opts.len ?? 1.2
+  const bed = bedOf(usePhase())
   const kind = PLANTER_BODY[v.opts.variant ?? ''] ? v.opts.variant! : 'wood'
   const m = mat(PLANTER_BODY[kind], { finish: kind === 'wood' ? 'wood' : 'stone', roughness: kind === 'corten' ? 0.75 : 0.9 })
   return (
@@ -374,11 +268,11 @@ export function Planter({ v }: P) {
       <Box size={[L - 0.06, 0.03, 0.44]} position={[0, 0.487, 0]} color={SOIL} shadow={false} />
       <Leaves
         g={plant(
-          `planter-${L.toFixed(2)}`,
+          bedKey(`planter-${L.toFixed(2)}`, bed),
           (p) => {
             const n = Math.max(2, Math.round(L / 0.5))
             for (let i = 0; i < n; i++) p.cloud([[-L / 2 + ((i + 0.5) * L) / n, 0.68, -0.05, 0.17]], { n: 190, size: 0.075, slim: 0.4, colors: GREENS })
-            border(p, L - 0.1, 0.4, 0.5, 0.8)
+            border(p, L - 0.1, 0.4, 0.5, 0.8, bed)
           },
           Math.round(L * 100) + 4,
         )}
@@ -387,24 +281,59 @@ export function Planter({ v }: P) {
   )
 }
 
+/** Leaves and hanging flowers of the vine through the year; null: only its stems */
+const VINE: Record<Phase, { n: number; colors: string[]; flowers?: boolean; core?: number } | null> = {
+  winter: null,
+  buds: { n: 170, colors: ['#a5bd6c', '#8fae5c', '#b9c97e'], core: 0 },
+  bloom: { n: 520, colors: ['#9cc46a', '#8dbb5e', '#afd07c'], flowers: true, core: 0 },
+  spring: { n: 820, colors: ['#7fb95e', '#6ea955', '#90c56c'], flowers: true },
+  summer: { n: 820, colors: GREENS, flowers: true },
+  late: { n: 820, colors: ['#7b9a4e', '#a5903f', '#6a9050', '#b8653a'] },
+  autumn: { n: 820, colors: ['#b5402f', '#c9592f', '#9c3530', '#d5803a', '#a84a3a'] },
+  fall: { n: 210, colors: ['#8f3b2f', '#a8512f', '#7f4a35'], core: 0 },
+}
+/** The vine's stems along the beams it climbs, seen when it has lost its leaves */
+const vineStems = () =>
+  twigs('vine', () => {
+    const r = rng(77)
+    const out: { p: V3[]; r: [number, number]; sides?: number; color: string; tip?: string }[] = []
+    for (let k = 0; k < 4; k++) {
+      const p: V3[] = [[1.32, 2.5 + k * 0.03, 1.36]]
+      for (let i = 1; i < 12; i++) p.push([1.32 - i * 0.215, 2.6 + (r() - 0.5) * 0.09, 1.34 - (0.045 + 0.03 * k) * i * (0.6 + 0.8 * r())])
+      out.push({ p, r: [0.013, 0.004], sides: 5, color: '#6f5d4c', tip: '#8a7360' })
+      for (let i = 1; i < 12; i++)
+        for (let q = 0; q < 2; q++) {
+          const a = r() * 6.28
+          const l = 0.1 + 0.14 * r()
+          const [x, y, z] = p[i]
+          out.push({ p: [[x, y, z], [x + Math.cos(a) * l * 0.5, y + 0.03 * r(), z + Math.sin(a) * l * 0.5], [x + Math.cos(a) * l, y - 0.07 * r(), z + Math.sin(a) * l]], r: [0.005, 0.002], sides: 3, color: '#7d6853' })
+        }
+    }
+    return out
+  })
+
 /** Vines over a pergola's corner, with hanging flowers (kit/street.tsx > Pergola) */
 export function PergolaVine() {
+  const phase = usePhase()
+  const look = phase ? VINE[phase] : VINE.summer
+  const thin = !look || look.core === 0
   return (
     <group>
+      {thin && <Wood g={vineStems()} />}
       <Shape g={limbs('vine', [{ pts: [[1.5, 0, 1.47], [1.44, 0.9, 1.5], [1.5, 1.8, 1.44], [1.3, 2.6, 1.4]], r: [0.03, 0.014], sides: 6 }])} material={bark(BARK_DARK)} />
-      <Leaves
-        g={plant('vine', (p) => {
+      {look && <Leaves
+        g={plant(look === VINE.summer ? 'vine' : `vine-${phase}`, (p) => {
           const puffs: Puff[] = []
           for (let i = 0; i < 13; i++) puffs.push([1.45 - i * 0.2, 2.6 + p.r() * 0.05, 1.3 - p.r() * 0.45 * (i / 6), 0.17 + p.r() * 0.09, 0.7])
           for (let i = 0; i < 5; i++) puffs.push([1.47 + (p.r() - 0.5) * 0.06, 0.5 + i * 0.44, 1.48, 0.11 + p.r() * 0.04])
-          p.cloud(puffs, { n: 820, size: 0.12, slim: 0.4, colors: GREENS })
-          for (let i = 0; i < 16; i++) {
+          p.cloud(puffs, { n: look.n, size: 0.12, slim: 0.4, colors: look.colors, core: look.core })
+          for (let i = 0; i < (look.flowers ? 16 : 0); i++) {
             const x = 1.4 - p.r() * 2.3
             const z = 1.42 - p.r() * 0.3
             for (let k = 0; k < 6; k++) p.ball([x + (p.r() - 0.5) * 0.03, 2.46 - k * 0.035, z + (p.r() - 0.5) * 0.03], 0.03 - k * 0.0035, k % 2 ? '#a892cf' : '#c3b2e0', 0)
           }
         })}
-      />
+      />}
     </group>
   )
 }

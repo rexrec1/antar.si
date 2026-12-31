@@ -9,6 +9,7 @@ import type { FloorMaterial, ItemKind, Rect } from '@/model/types'
 import { C } from './kit/palette'
 import { Box } from './kit/primitives'
 import { KIT } from './kit/registry'
+import { SeasonsCtx } from './kit/garden'
 import { floorMaterial, floorSlab } from './kit/surface'
 import { markedFloor } from './kit/textures'
 import { OFF_VISUAL, type Visual } from './kit/visual'
@@ -194,7 +195,9 @@ export default function ThumbnailFactory() {
       >
         <hemisphereLight args={['#ffffff', '#c6cbea', 1.4]} />
         <directionalLight position={[3, 5, 4]} intensity={2.2} />
-        <Capture />
+        <SeasonsCtx value={false}>
+          <Capture />
+        </SeasonsCtx>
       </Canvas>
     </div>
   )
