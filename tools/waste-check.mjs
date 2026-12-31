@@ -31,6 +31,11 @@ const device = async ({ width = 1180, height = 700, store = {} } = {}) => {
   await p.waitForSelector('body[data-ready="1"]', { timeout: 60_000 })
   return p
 }
+/** The sample home. Without a graphics card one picture of it takes a second and more, and every press waits for several: more patience there */
+const sampleHome = async (p) => {
+  p.setDefaultTimeout(60_000)
+  await p.evaluate(() => window.__homescape.loadDemo('american'))
+}
 /** A busy computer draws the page slowly: waits for what should be there instead of a fixed time */
 const until = async (p, fn, ms = 15_000) => {
   for (const end = Date.now() + ms; Date.now() < end; await p.waitForTimeout(100)) {
@@ -247,7 +252,7 @@ const evening = async (p) => {
 const tag = async () => {
   // In the sample home the bins stand between a driveway, gardens and a carport with names of their own
   const p = await device()
-  await p.evaluate(() => window.__homescape.loadDemo('american'))
+  await sampleHome(p)
   const at = await evening(p)
   ok(at && /Put the bins out/.test(at.text) && at.h >= 34, `The tag hangs right above the bins (${at?.off.toFixed(0)} px from them, ${at?.w.toFixed(0)} x ${at?.h.toFixed(0)} px)`)
   const over = []
@@ -265,12 +270,12 @@ const tag = async () => {
 
   const { x, y, w, h, names: before } = await tagNow(p)
   await p.mouse.click(x + w / 2, y + h / 2)
-  ok(await until(p, () => shows(p, '#waste-card')), 'A press on it opens the list')
+  ok(await until(p, () => shows(p, '#waste-card'), 40_000), 'A press on it opens the list')
   await p.click('#waste-out')
   const after = await until(p, async () => {
     const names = await p.evaluate(() => (document.querySelector('[data-bins-tag]') ? null : [...document.querySelectorAll('[data-room-tag]')].filter((n) => getComputedStyle(n.parentElement).visibility === 'visible' && Number(getComputedStyle(n.parentElement).opacity) > 0.9).map((n) => n.textContent)))
     return names && names.length > before.length ? names : null
-  })
+  }, 40_000)
   ok(after, `"Bins are out": it is gone, and the names that made way are back (${after?.filter((n) => !before.includes(n)).join(', ')})`)
   await p.context().close()
 
@@ -533,7 +538,7 @@ const ways = async () => {
 /* ---------- the sample home and a phone ---------- */
 const sample = async () => {
   const p = await device({ store: { 'homescape-roof-v2': 'off' } })
-  await p.evaluate(() => window.__homescape.loadDemo('american'))
+  await sampleHome(p)
   const w = await until(p, async () => {
     const x = await waste(p)
     return x.next ? x : null
@@ -563,7 +568,7 @@ const sample = async () => {
   await p.context().close()
 
   const phone = await device({ width: 390, height: 844 })
-  await phone.evaluate(() => window.__homescape.loadDemo('american'))
+  await sampleHome(phone)
   const s = await until(phone, async () => {
     const x = await waste(phone)
     return x.next ? x : null

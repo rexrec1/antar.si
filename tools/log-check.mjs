@@ -31,6 +31,11 @@ const device = async ({ width = 1280, height = 800, touch = false, store = {} } 
   await p.waitForSelector('body[data-ready="1"]', { timeout: 60_000 })
   return p
 }
+/** The sample home. Without a graphics card one picture of it takes a second and more, and every press waits for several: more patience there */
+const sampleHome = async (p) => {
+  p.setDefaultTimeout(60_000)
+  await p.evaluate(() => window.__homescape.loadDemo('american'))
+}
 /** A busy computer draws the page slowly: waits for what should be there instead of a fixed time */
 const until = async (p, fn, ms = 15_000) => {
   for (const end = Date.now() + ms; Date.now() < end; await p.waitForTimeout(100)) {
@@ -422,7 +427,7 @@ const small = async () => {
 /* ---------- the sample home ---------- */
 const sample = async () => {
   const p = await device({ store: { 'homescape-quality': 'lite' } })
-  await p.evaluate(() => window.__homescape.loadDemo('american'))
+  await sampleHome(p)
   await p.waitForTimeout(2500)
   await log(p, 'open')
   await ready(p)

@@ -28,6 +28,11 @@ const device = async ({ width = 1280, height = 800, touch = false, store = {} } 
   await p.waitForSelector('body[data-ready="1"]', { timeout: 60_000 })
   return p
 }
+/** The sample home. Without a graphics card one picture of it takes a second and more, and every press waits for several: more patience there */
+const sampleHome = async (p) => {
+  p.setDefaultTimeout(60_000)
+  await p.evaluate(() => window.__homescape.loadDemo('american'))
+}
 /** A busy computer draws the page slowly: waits for what should be there instead of a fixed time */
 const until = async (p, fn, ms = 15_000) => {
   for (const end = Date.now() + ms; Date.now() < end; await p.waitForTimeout(100)) {
@@ -210,7 +215,7 @@ const life = async () => {
 
   // Upstairs: the rooms of that floor, and nothing of the one below
   const q = await device()
-  await q.evaluate(() => window.__homescape.loadDemo('american'))
+  await sampleHome(q)
   await until(q, () => q.evaluate(() => window.__homescape.getState().layout.layout.levels.length === 2), 30_000)
   await heat(q, 'temperature')
   const below = Object.keys((await heat(q)).rooms)
