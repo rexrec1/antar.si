@@ -97,12 +97,13 @@ export function drawOwnSamples(gl: THREE.WebGLRenderer, failed: () => void) {
     ;(target as { isXRRenderTarget?: boolean }).isXRRenderTarget = true
     ;(gl as unknown as { setRenderTargetFramebuffer: (t: THREE.WebGLRenderTarget, f: WebGLFramebuffer) => void }).setRenderTargetFramebuffer(target, into)
     const own = { w, h, into, buffers: buffers as WebGLRenderbuffer[], target }
-    if (c.checkFramebufferStatus(c.FRAMEBUFFER) !== c.FRAMEBUFFER_COMPLETE) {
-      free(own)
-      return null
-    }
-    Object.assign(samplesDebug, { width: w, height: h, samples: c.getParameter(c.SAMPLES), depth: c.getParameter(c.DEPTH_BITS), made: samplesDebug.made + 1 })
-    return own
+    const complete = c.checkFramebufferStatus(c.FRAMEBUFFER) === c.FRAMEBUFFER_COMPLETE
+    if (complete) Object.assign(samplesDebug, { width: w, height: h, samples: c.getParameter(c.SAMPLES), depth: c.getParameter(c.DEPTH_BITS), made: samplesDebug.made + 1 })
+    // Back to the canvas: three.js only goes there by itself after it has drawn shadows
+    gl.state.bindFramebuffer(c.FRAMEBUFFER, null)
+    if (complete) return own
+    free(own)
+    return null
   }
 
   /** What is on the canvas along a few lines, in blocks */

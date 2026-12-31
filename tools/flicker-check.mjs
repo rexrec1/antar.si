@@ -454,6 +454,12 @@ if (part('samples')) {
   await q.waitForTimeout(900)
   const g = await frame(q)
   ok(g.width > g.height && g.width === g.size[0] && g.height === g.size[1] && g.own > 50, `It always has the size of the canvas (${f.size.join(' x ')}, turned ${g.width} x ${g.height})`)
+  // Without shadows it is the first thing that is drawn at all
+  await q.evaluate(() => localStorage.setItem('homescape-quality', 'lite'))
+  await q.reload()
+  await q.waitForSelector('body[data-ready="1"]', { timeout: 60_000 })
+  const l = await frame(q)
+  ok(l.own > 50 && !l.canvas && !l.others && l.off >= 0 && l.off < 0.02, `The same in the Lite quality, without shadows (${l.own} things, ${(l.off * 100).toFixed(1)}% differ)`)
   await q.context().close()
 
   // A chip that puts nothing onto the canvas: the page notices it with the first picture, and remembers it
