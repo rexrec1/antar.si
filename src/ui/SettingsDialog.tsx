@@ -32,6 +32,7 @@ import { Switch } from './Switch'
 import { HOME_MIN, isWall, SAVER_MIN, type SaverLook, useTablet, WALL } from './tablet'
 import { clockText } from './useClock'
 import { UpdateProgress } from './UpdateNotice'
+import { NewsList } from './WhatsNew'
 import { updateBlocked, useUpdate } from './updateState'
 import { useWheelScrollX } from './useWheelScrollX'
 import { pickWasteCalendar, planWaste, useWaste } from './waste'
@@ -414,9 +415,12 @@ function SoundPage() {
 
 /** Whether there is a newer version of the app, and the way to it (ui/updateState.ts) */
 function UpdateRow() {
-  const { way, now, choice, busy, failed, check, install } = useUpdate()
-  if (!way) return null
+  const { way, now, choice, busy, failed, brings, check, install, ask } = useUpdate()
   const waits = Boolean(now?.latest && isNewer(now.latest, now.version))
+  useEffect(() => {
+    if (waits) void ask()
+  }, [waits, now?.latest, ask])
+  if (!way) return null
   const when = now?.checked ? new Date(now.checked).toLocaleString(currentLang(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : null
   const hint = failed
     ? waits && !now?.error
@@ -432,6 +436,11 @@ function UpdateRow() {
   const button = 'flex h-11 touch-manipulation items-center justify-center gap-2 rounded-xl px-4 text-[13px] font-semibold disabled:opacity-60'
   return (
     <Row Icon={CircleArrowUp} title={waits ? t('Version {version} is available', { version: now?.latest ?? '' }) : t('Updates')} hint={hint} wide>
+      {waits && brings && brings.length > 0 && (
+        <div id="settings-update-news" className="mb-3.5">
+          <NewsList list={brings} label={t("What's new")} />
+        </div>
+      )}
       {busy === 'install' ? (
         <UpdateProgress />
       ) : (
@@ -490,7 +499,11 @@ function HomePage({ onConnect }: { onConnect: () => void }) {
           {t('Reload')}
         </button>
       </Row>
-      <Row Icon={Smartphone} title={t('Version {version}', { version })} hint={t('These settings belong to this device only; the plan of the home is shared through Home Assistant.')} />
+      <Row Icon={Smartphone} title={t('Version {version}', { version })} hint={t('These settings belong to this device only; the plan of the home is shared through Home Assistant.')}>
+        <button type="button" id="settings-news" onClick={() => useUpdate.getState().showNews()} className={`${button} bg-surface-2 text-ink-2 hover:text-ink`}>
+          {t("What's new")}
+        </button>
+      </Row>
       <Row Icon={Code} title={t('Source code on GitHub')} hint={t('Free software under the GPL-3.0 license, based on {name} by {author}.', { name: ORIGIN.name, author: ORIGIN.author })}>
         <a id="settings-source" href={REPO_URL} target="_blank" rel="noopener" className={`${button} bg-surface-2 text-ink-2 hover:text-ink`}>
           GitHub
@@ -507,8 +520,8 @@ export default function SettingsDialog({ onConnect }: { onConnect: () => void })
   useEffect(() => {
     if (!page) return
     const onKey = (e: KeyboardEvent) => {
-      // The window with the collection days lies over this one
-      if (e.key !== 'Escape' || useWaste.getState().plan) return
+      // The window with the collection days and the one with the news lie over this one
+      if (e.key !== 'Escape' || useWaste.getState().plan || useUpdate.getState().news) return
       e.stopPropagation()
       useSettings.getState().close()
     }

@@ -216,9 +216,9 @@ and the tablet shows the dark clock.
   `127.0.0.1`.
 - **Messages:** persistent notifications of your automations ("Water the garden") appear on the screen and on the
   clock until someone dismisses them.
-- **Updates:** Moj dom 3D says when there is a new version. Press **Update**, put it off until tomorrow, or skip it until the next
-  one ([more about updates](home-assistant.md#updates)). After an update on another device, a wall tablet loads the new version by
-  itself while nobody uses it.
+- **Updates:** Moj dom 3D says when there is a new version and what is new in it. Press **Update**, put it off until tomorrow, or
+  skip it until the next one ([more about updates](home-assistant.md#updates)). After an update on another device, a wall tablet
+  loads the new version by itself while nobody uses it.
 - **Sound:** browsers keep a page silent until it is touched for the first time. After a restart of the tablet touch the screen
   once, so timers, the doorbell and alerts can be heard. An app that lets pages play sound by themselves can spare you that
   (Fully Kiosk: **Web Content Settings > Autoplay Audio**; Home Assistant app: **Settings > Companion app > Autoplay videos**).

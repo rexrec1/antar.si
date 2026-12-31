@@ -1,3 +1,4 @@
+import type { News } from '@/model/news'
 import { PACKAGES_URL } from '@/site'
 import { version } from '../../package.json'
 import type { HaSource } from './types'
@@ -42,6 +43,32 @@ export function isNewer(v: string | null, than: string | null) {
 export async function askIntegration(source: HaSource, what: '' | '/check' | '/install' = '') {
   if (!source.message) throw new Error('No connection')
   return source.message<AppUpdate>({ type: `homescape/update${what}` })
+}
+
+/** The project's page is asked no longer than this (ms) */
+const PATIENCE = 5000
+/** Longer than anything a release says: whatever else lies there is no news */
+const LONGEST = 400
+
+const isNews = (v: unknown): v is News => {
+  const n = v as News | null
+  return typeof n?.version === 'string' && Array.isArray(n.news) && n.news.every((x) => Array.isArray(x) && x.length === 2 && x.every((s) => typeof s === 'string' && s.length <= LONGEST))
+}
+
+/** What the published versions brought, in a language (or in English): the newest first. wanted: the version that somebody has to know */
+export async function askNews(lang: string, wanted: string): Promise<News[]> {
+  const stop = new AbortController()
+  const timer = setTimeout(() => stop.abort(), PATIENCE)
+  try {
+    for (const l of new Set([lang, 'en'])) {
+      // The version in the address: a list from before the release may still be in a cache
+      const answer = await fetch(`${PACKAGES_URL}/news/${l}.json?${wanted}`, { signal: stop.signal })
+      if (answer.ok) return ((await answer.json()) as unknown[]).filter(isNews)
+    }
+  } finally {
+    clearTimeout(timer)
+  }
+  return []
 }
 
 /** Asks the page of the project itself (without the integration) */

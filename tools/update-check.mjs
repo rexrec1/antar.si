@@ -1,7 +1,9 @@
 // Updates of the app from the app itself (user request, December 2026: "it should notice by itself that there is an update and say
-// so; the update can be put off or skipped until the next one; and it can be looked for by hand"; ui/updateState.ts). The fake
-// live home (dev/fakeLive.ts) plays the integration (custom_components/homescape/updates.py). Nothing real is asked or updated.
+// so; the update can be put off or skipped until the next one; and it can be looked for by hand"; ui/updateState.ts), and what is
+// new in them ("see whether an update says what is new in it"; ui/WhatsNew.tsx, src/news.json). The fake live home
+// (dev/fakeLive.ts) plays the integration (custom_components/homescape/updates.py). Nothing real is asked or updated.
 // The integration itself: npm run check:integration. Run with the dev server open: `npm run check:update`
+import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { openSettings } from './settings.mjs'
 
@@ -14,13 +16,28 @@ const ok = (c, m) => {
 }
 const b = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 const errors = []
+const { version: VERSION } = JSON.parse(readFileSync('package.json', 'utf8'))
+/** What the app itself says about its versions */
+const OWN = JSON.parse(readFileSync('src/news.json', 'utf8'))
 /** What the page asked the project's own address for */
 let asked = []
-const device = async ({ width = 1280, height = 800, lang = 'en', quality = 'lite', ...home } = {}) => {
+/** What is published there about the versions, by language */
+const NEWS = {
+  en: ['99.2.0', '99.1.0', '99.0.0', '98.0.0'].map((v) => ({ version: v, news: [[`Title of ${v}`, `What ${v} brings.`], ['Second title', 'And one more thing.']] })),
+  sl: [{ version: '99.1.0', news: [['Voda kot prava', 'V bazenu vidite dno in stopnice, vodnjak brizga prave curke, v dežju pa vsaka kapljica pusti kolobar.'], ['Novi akvariji', 'Z rastlinami, lesom, svetlobo na pesku in ribami, ki plavajo.'], ['Aplikacija pove, kaj je novega', 'Pred posodobitvijo in po njej.']] }],
+}
+/** news: 'down' the project's page cannot be reached, 'silent' it does not answer */
+const device = async ({ width = 1280, height = 800, lang = 'en', quality = 'lite', news, ...home } = {}) => {
   const ctx = await b.newContext({ viewport: { width, height }, locale: lang })
   await ctx.route('https://rexrec1.github.io/**', (route) => {
-    asked.push(route.request().url())
-    return route.fulfill({ json: { version: '99.1.0', size: 18_600_000 }, headers: { 'access-control-allow-origin': '*' } })
+    const url = route.request().url()
+    asked.push(url)
+    const headers = { 'access-control-allow-origin': '*' }
+    const told = /\/app\/news\/(\w+)\.json/.exec(url)?.[1]
+    if (!told) return route.fulfill({ json: { version: '99.1.0', size: 18_600_000 }, headers })
+    if (news === 'silent') return undefined
+    if (news === 'down') return route.abort()
+    return NEWS[told] ? route.fulfill({ json: NEWS[told], headers }) : route.fulfill({ status: 404, headers, body: '' })
   })
   await ctx.addInitScript(([lang, quality]) => {
     localStorage.setItem('homescape-lang', lang)
@@ -38,11 +55,12 @@ const device = async ({ width = 1280, height = 800, lang = 'en', quality = 'lite
   return p
 }
 /** Connects a loaded page to the fake live home, with an integration that says what `server` says */
-const begin = async (p, { way = 'integration', server = {} } = {}) => {
+const begin = async (p, { way = 'integration', server = {}, kept = {} } = {}) => {
   await p.waitForSelector('body[data-ready="1"]')
   await p.evaluate(
-    async ([way, server]) => {
+    async ([way, server, kept]) => {
       const h = window.__homescape
+      for (const [key, value] of Object.entries(kept)) await h.fakeRemote(value, key)
       const srv = (window.__server = { version: '99.0.0', latest: '99.0.0', size: 18_600_000, checked: new Date().toISOString(), error: null, progress: null, blocked: null, ...server })
       await h.fakeHome({
         answers: {
@@ -54,7 +72,7 @@ const begin = async (p, { way = 'integration', server = {} } = {}) => {
       h.updates(way)
       await h.fakeLive()
     },
-    [way, server],
+    [way, server, kept],
   )
   await p.waitForTimeout(500)
 }
@@ -83,10 +101,12 @@ ok(/newest version/.test(await row(A)), 'The settings say that this is the newes
 await A.click('#settings-close')
 await server(A, { latest: '99.1.0' })
 await again(A)
+await until(A, () => shown(A))
 let said = await text(A)
 ok(/99\.1\.0 is available/.test(said) && /You have version 99\.0\.0/.test(said) && /19 MB/.test(said), 'A newer version: the notice names it, the one in use and the size of the download')
 const small = await A.$$eval('#update-notice button', (list) => list.map((x) => x.getBoundingClientRect().height).filter((h) => h < 44).length)
 ok((await A.locator('#update-notice button').count()) === 3 && small === 0, 'Update, remind me tomorrow, skip this version: three buttons for a finger')
+ok(/What's new\s+Title of 99\.1\.0\s+What 99\.1\.0 brings\./.test(said) && !/Title of 99\.[02]/.test(said) && asked.filter((u) => u.includes('/app/news/en.json')).length === 1, 'It says what is new in that version, and only in that one')
 await A.evaluate(() => window.__homescape.setMode('edit'))
 const editing = await shown(A)
 await A.evaluate(() => window.__homescape.setMode('view'))
@@ -150,11 +170,58 @@ await until(A, async () => (await sent(A)).length > before)
 await server(A, { version: '99.3.0', progress: null })
 const loaded = await A.waitForFunction(() => !window.__old && document.body?.dataset.ready === '1', null, { timeout: 30_000 }).then(() => true, () => false)
 ok(loaded, 'When the new version is there the page loads itself again')
-await A.evaluate(() => sessionStorage.setItem('homescape-updated-from', '0.1.0'))
+
+// --- What is new, after the update ---
+const news = (p) => p.isVisible('#whats-new')
+const told = (p) => p.$$eval('#whats-new [data-news]', (list) => list.map((x) => x.dataset.news))
+// As an older version left it: the press on Update, and the last news that were read here
+await A.evaluate((v) => (sessionStorage.setItem('homescape-updated-from', v), localStorage.setItem('homescape-news-read', v)), OWN[2].version)
 await A.reload()
-await A.waitForFunction(() => /was updated to version/.test(window.__lastNotice ?? ''), null, { timeout: 30_000 }).catch(() => {})
-ok(/was updated to version/.test(await A.evaluate(() => window.__lastNotice ?? '')) && (await A.evaluate(() => sessionStorage.getItem('homescape-updated-from'))) === null, 'And says once which version it is now')
+await begin(A)
+await until(A, () => news(A))
+said = await text(A, '#whats-new')
+ok(said.includes(`was updated to version ${VERSION}`) && (await told(A)).join() === `${OWN[0].version},${OWN[1].version}` && said.includes(OWN[0].news[0][0]), `After it the page says which version it is now and what is new in all versions since the last one (${(await told(A)).join(', ')})`)
+await A.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
+await A.waitForTimeout(200)
+const stays = await news(A)
+await A.screenshot({ path: 'shots/whats-new.png' })
+await A.click('#whats-new-close')
+ok(stays && !(await news(A)) && (await choice(A)).read === VERSION, 'It stays until somebody has read it, also when a tablet goes home by itself; then the other devices know it too')
+await A.reload()
+await begin(A)
+await A.waitForTimeout(800)
+ok(!(await news(A)), 'Once is enough')
+await openSettings(A, 'home')
+await A.click('#settings-news')
+ok((await told(A)).join() === OWN.map((n) => n.version).join() && !/was updated/.test(await text(A, '#whats-new')), 'The settings show it again, with the versions before')
+await A.keyboard.press('Escape')
+ok(!(await news(A)) && (await A.isVisible('#settings')), 'Esc closes that window, not the settings below it')
 await A.context().close()
+
+// Read on another device; never told anything, with and without a home in Home Assistant
+const plan = { v: 1, schema: 10, updatedAt: Date.now() - 86_400_000, device: 'other', homeId: 'h', homes: [{ id: 'h', name: 'Home', layout: { version: 1, name: 'Home', levels: [{ id: 'l', name: '', elevation: 0, rooms: [{ id: 'r', name: 'Room', areaId: null, type: 'room', x: 0, z: 0, w: 5, d: 4, floor: 'oak' }], items: [] }] } }] }
+const told2 = []
+for (const kept of [{ 'homescape-update': { read: VERSION } }, { 'homescape-update': { read: OWN[1].version } }, { 'homescape-plan': plan }, {}]) {
+  const p = await device({ kept })
+  await p.waitForTimeout(600)
+  told2.push((await told(p)).join('+') || '-')
+  if (told2.length === 4) told2.push((await choice(p))?.read)
+  await p.context().close()
+}
+ok(told2.join() === `-,${VERSION},${VERSION},-,${VERSION}`, `Not told: who read it on another device and who is new here; told: who last read about an older version, and who has a home but was never told (${told2.join(', ')})`)
+
+// --- What is new: several versions at once, no answer from the project's page ---
+const S = await device({ server: { version: '98.0.0', latest: '99.1.0' } })
+await until(S, () => shown(S))
+const both = await S.$$eval('#update-news [data-news]', (list) => list.map((x) => `${x.dataset.news}:${x.querySelector('h3')?.textContent}`))
+ok(both.join() === '99.1.0:Version 99.1.0,99.0.0:Version 99.0.0', `Two versions at once: what is new in each of them (${both.join(', ')})`)
+await S.context().close()
+for (const [news, most] of [['down', 4000], ['silent', 9000]]) {
+  const p = await device({ news, server: { latest: '99.1.0' } })
+  const there = await until(p, () => shown(p), most)
+  ok(there && !(await p.isVisible('#update-news')) && (await p.isVisible('#update-install')), news === 'down' ? "The project's page cannot be reached: the notice comes without the news" : 'It does not answer: the notice does not wait for it for long')
+  await p.context().close()
+}
 
 // --- Who may, and what stands in the way ---
 const B = await device({ server: { latest: '99.1.0', blocked: 'user' } })
@@ -179,16 +246,24 @@ said = await row(C)
 await C.click('#settings-update-check')
 await until(C, async () => /is available/.test(await row(C)))
 const found = await row(C)
-ok(alone === 0 && /Asks the page of the project/.test(said) && asked.length === 1 && asked[0].endsWith('/app/version.json') && /99\.1\.0 is available/.test(found) && /the way you installed it/.test(found) && !(await C.isVisible('#settings-update-install')), 'Installed in another way the page asks only by hand, and says how to update')
+ok((await until(C, () => C.isVisible('#settings-update-news'))) && /Title of 99\.1\.0/.test(await text(C, '#settings-update-news')), 'The settings say what is new as well')
+ok(alone === 0 && /Asks the page of the project/.test(said) && asked[0].endsWith('/app/version.json') && asked.slice(1).every((u) => u.includes('/app/news/')) && /99\.1\.0 is available/.test(found) && /the way you installed it/.test(found) && !(await C.isVisible('#settings-update-install')), 'Installed in another way the page asks only by hand, and says how to update')
 await C.context().close()
 
 // --- A phone, another language ---
 const D = await device({ width: 390, height: 844, lang: 'sl', quality: 'standard', server: { latest: '99.1.0' } })
+await until(D, () => shown(D))
 said = await text(D)
 const box = await D.locator('#update-notice').boundingBox()
 const wide = await D.$$eval('#update-notice button', (list) => list.filter((x) => x.scrollWidth > x.clientWidth + 1).length)
+ok(/Voda kot prava/.test(said) && box.y + box.height <= 844, 'What is new, in Slovenian')
 ok(/Na voljo je različica 99\.1\.0/.test(said) && /Preskoči to različico/.test(said) && box.x >= 0 && box.x + box.width <= 390 && wide === 0, 'On a phone, in Slovenian: everything fits')
 await D.screenshot({ path: 'shots/update-phone.png' })
+await D.setViewportSize({ width: 844, height: 390 })
+await D.waitForTimeout(500)
+const low = await D.$$eval('#update-notice button', (list) => list.every((x) => x.getBoundingClientRect().bottom <= innerHeight - 8))
+ok(low, 'On a phone on its side the news scroll, the buttons stay in the picture')
+await D.screenshot({ path: 'shots/update-phone-side.png' })
 await D.setViewportSize({ width: 1280, height: 800 })
 await D.waitForTimeout(700)
 await D.screenshot({ path: 'shots/update-notice.png' })

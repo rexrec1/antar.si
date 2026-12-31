@@ -18,6 +18,8 @@ same('homescape/config.yaml > version', config('version'), version)
 const manifest = JSON.parse(read('custom_components/homescape/manifest.json'))
 same('custom_components/homescape/manifest.json > version', manifest.version, version)
 same('The first entry of homescape/CHANGELOG.md', read('homescape/CHANGELOG.md').match(/^## (\S+)/m)?.[1], version)
+// What the app says about a new version, before and after an update
+same('The first version in src/news.json', JSON.parse(read('src/news.json'))[0]?.version, version)
 
 const site = read('src/site.ts')
 const repo = site.match(/REPO_URL = '([^']+)'/)?.[1] ?? ''

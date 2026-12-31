@@ -1,0 +1,33 @@
+[
+  {
+    "version": "0.13.0",
+    "news": [
+      ["Water like the real thing", "You look into the pool down to its floor and its steps, the fountain throws real jets, and in the rain every drop leaves a ring."],
+      ["New aquariums", "With plants, wood, light on the sand and fish that swim."],
+      ["The app says what is new", "Before an update and after it. You can read it again in the settings, under Home Assistant."]
+    ]
+  },
+  {
+    "version": "0.12.0",
+    "news": [
+      ["The garden goes through the year", "Trees blossom in spring, turn yellow in autumn and stand bare in winter."],
+      ["A calm picture", "The pool and the ground under the trees no longer flicker on phones and tablets."]
+    ]
+  },
+  {
+    "version": "0.11.0",
+    "news": [
+      ["Waste collection without a calendar", "Enter the days in the app itself; it reminds you the evening before."],
+      ["Building with a finger", "The row with the furniture moves left and right, and you pull a piece up into the home."],
+      ["Sharp while it moves", "On fast devices the picture no longer gets coarser when you touch it."]
+    ]
+  },
+  {
+    "version": "0.10.0",
+    "news": [
+      ["House log", "See who came, which doors were opened and who rang, and play the whole day in the 3D home."],
+      ["Heat map", "One press colors the rooms by their temperature or humidity."],
+      ["Festive lights and fireworks", "Strings of lights in December, and fireworks over your home at the turn of the year."]
+    ]
+  }
+]

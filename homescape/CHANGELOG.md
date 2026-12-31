@@ -9,6 +9,9 @@
 - **Indoors too**: the aquarium and the fishbowl are new, with plants, wood, light on the sand, rising bubbles and fish that beat their
   tails. The bathtub, the water dispenser, the garden hose, the sprinkler, the garden shower, the well and the bowls of your pets have
   the new water as well.
+- **What's new, in the app itself**: when there is a new version, the notice says what it brings, in your language, before you decide. The
+  first time the new version is open a window says it once more, and you find it again under **Settings > Home Assistant** (**What's
+  new**), with the versions before it.
 
 ## 0.12.0
 
