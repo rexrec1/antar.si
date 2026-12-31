@@ -1,5 +1,9 @@
 [
   {
+    "version": "0.13.1",
+    "news": [["The reminder above the bins", "The names of the rooms no longer cover it, on a phone it is large enough to read, and a press on it opens the list."]]
+  },
+  {
     "version": "0.13.0",
     "news": [
       ["Water like the real thing", "You look into the pool down to its floor and its steps, the fountain throws real jets, and in the rain every drop leaves a ring."],

@@ -3,7 +3,7 @@
 // shared with other devices, the bins in the 3D home and their way to the street. On a fake live home (dev/fakeLive.ts), then
 // in the sample home; and the days entered in the app itself (user report: "I cannot find where to add a calendar for the
 // waste"), from the home's card, the list and the settings. The clock is moved with the test hook waste(). Run with the dev
-// server open: `npm run check:waste`; one part alone: `npm run check:waste -- own` (days, scene, own, ways, sample)
+// server open: `npm run check:waste`; one part alone: `npm run check:waste -- own` (days, scene, tag, own, ways, sample)
 import { chromium } from 'playwright'
 import { openSettings } from './settings.mjs'
 
@@ -30,6 +30,11 @@ const device = async ({ width = 1180, height = 700, store = {} } = {}) => {
   await p.goto(BASE)
   await p.waitForSelector('body[data-ready="1"]', { timeout: 60_000 })
   return p
+}
+/** The sample home. Without a graphics card one picture of it takes a second and more, and every press waits for several: more patience there */
+const sampleHome = async (p) => {
+  p.setDefaultTimeout(60_000)
+  await p.evaluate(() => window.__homescape.loadDemo('american'))
 }
 /** A busy computer draws the page slowly: waits for what should be there instead of a fixed time */
 const until = async (p, fn, ms = 15_000) => {
@@ -211,6 +216,132 @@ const scene = async () => {
   await p.evaluate(() => window.__homescape.getState().layout.setApartment({ floor: 2 }))
   ok(await until(p, async () => (await waste(p)).bins.length === 0), 'In a flat only the interface reminds')
   await p.context().close()
+}
+
+/* ---------- the tag above the bins ---------- */
+/** The tag, where the bins below it stand on the screen, and which names of rooms are to be read, lie on it or on the bins */
+const tagNow = (p) =>
+  p.evaluate(async () => {
+    const H = window.__homescape
+    const { bins } = await H.waste()
+    const el = document.querySelector('[data-bins-tag]')
+    if (!el || !bins.length) return null
+    const r = el.getBoundingClientRect()
+    const on = bins.map((b) => H.project(b.x, 0.6, b.z))
+    const names = [...document.querySelectorAll('[data-room-tag]')]
+      .filter((n) => getComputedStyle(n.parentElement).visibility === 'visible' && !(Number(getComputedStyle(n.parentElement).opacity) < 0.5))
+      .map((n) => ({ name: n.textContent, r: n.getBoundingClientRect() }))
+      .filter(({ r }) => r.width > 0)
+    const over = names.filter(({ r: n }) => (n.right > r.left && n.left < r.right && n.bottom > r.top && n.top < r.bottom) || on.some((q) => q.x > n.left && q.x < n.right && q.y > n.top && q.y < n.bottom))
+    const top = H.project(bins.reduce((a, b) => a + b.x, 0) / bins.length, 1.3, bins.reduce((a, b) => a + b.z, 0) / bins.length)
+    return { x: r.x, y: r.y, w: r.width, h: r.height, off: Math.hypot(r.x + r.width / 2 - top.x, r.bottom - top.y), names: names.map((n) => n.name), over: over.map((n) => n.name), text: el.textContent }
+  })
+/** The evening before the next collection, with the tag at its place */
+const evening = async (p) => {
+  const s = await until(p, async () => {
+    const x = await waste(p)
+    return x.next ? x : null
+  }, 40_000)
+  await waste(p, s.next.day - 4 * HOUR)
+  return until(p, async () => {
+    const x = await tagNow(p)
+    return x && x.off < 14 && !x.over.length ? x : null
+  }, 30_000)
+}
+
+const tag = async () => {
+  // In the sample home the bins stand between a driveway, gardens and a carport with names of their own
+  const p = await device()
+  await sampleHome(p)
+  const at = await evening(p)
+  ok(at && /Put the bins out/.test(at.text) && at.h >= 34, `The tag hangs right above the bins (${at?.off.toFixed(0)} px from them, ${at?.w.toFixed(0)} x ${at?.h.toFixed(0)} px)`)
+  const over = []
+  for (let i = 0; i < 4; i++) {
+    await p.keyboard.press('KeyE')
+    await p.waitForTimeout(1100)
+    const x = await until(p, async () => {
+      const x = await tagNow(p)
+      return x && !x.over.length ? x : null
+    }, 4000)
+    if (!x) over.push(...((await tagNow(p))?.over ?? ['no tag']))
+  }
+  ok(!over.length, `No name of a room lies on it or on the bins, from four sides${over.length ? `: ${over.join(', ')}` : ''}`)
+  await p.screenshot({ path: 'shots/waste-tag.png' })
+
+  const { x, y, w, h, names: before } = await tagNow(p)
+  await p.mouse.click(x + w / 2, y + h / 2)
+  ok(await until(p, () => shows(p, '#waste-card'), 40_000), 'A press on it opens the list')
+  await p.click('#waste-out')
+  const after = await until(p, async () => {
+    const names = await p.evaluate(() => (document.querySelector('[data-bins-tag]') ? null : [...document.querySelectorAll('[data-room-tag]')].filter((n) => getComputedStyle(n.parentElement).visibility === 'visible' && Number(getComputedStyle(n.parentElement).opacity) > 0.9).map((n) => n.textContent)))
+    return names && names.length > before.length ? names : null
+  }, 40_000)
+  ok(after, `"Bins are out": it is gone, and the names that made way are back (${after?.filter((n) => !before.includes(n)).join(', ')})`)
+  await p.context().close()
+
+  // Nobody is home: those who wait at the front door stand next to the bins, and their names (part of the picture) must not lie under the tag
+  const q = await device()
+  const day = await live(q)
+  await until(q, async () => (await waste(q)).days.length >= 4)
+  await q.evaluate(() => {
+    const H = window.__homescape
+    H.getState().layout.setHousehold([
+      { id: 'r1', name: 'Ana', gender: 'female' },
+      { id: 'r2', name: 'Marko', gender: 'male' },
+      { id: 'r3', name: 'Tina', gender: 'female', age: 'teen' },
+    ])
+    const now = new Date().toISOString()
+    return H.fakeEntity({ entity_id: 'alarm_control_panel.home', state: 'armed_away', attributes: { friendly_name: 'Home alarm', supported_features: 3 }, last_changed: now, last_updated: now })
+  })
+  await waste(q, day - 4 * HOUR)
+  const under = () =>
+    q.evaluate(async () => {
+      const r = document.querySelector('[data-bins-tag]')?.getBoundingClientRect()
+      const { width, height } = document.querySelector('canvas').getBoundingClientRect()
+      const names = await window.__homescape.nameTags()
+      const lie = (n) => {
+        const [x, foot] = [width / 2 + n.x * height, height / 2 - n.y * height]
+        return Math.abs(x - r.x - r.width / 2) < (n.w * height + r.width) / 2 && foot > r.top + 1 && foot - n.h * height < r.bottom
+      }
+      return { names: names.length, lie: r ? names.filter(lie).length : -1 }
+    })
+  const waiting = await until(q, async () => (await under()).names === 3 && (await under()).lie >= 0, 60_000)
+  let lie = 0
+  for (let i = 0; i < 8; i++) {
+    await q.keyboard.press('KeyE')
+    await q.waitForTimeout(900)
+    // Names slide to their place
+    if (!(await until(q, async () => (await under()).lie === 0, 4000))) lie += 1
+  }
+  ok(waiting && !lie, `The names of people who wait beside them are not under it, from eight sides${lie ? ` (under it from ${lie})` : ''}`)
+  // On the heat map only the values count; the walk has no labels, there the tag is part of the picture
+  await q.keyboard.press('KeyH')
+  ok(await until(q, async () => !(await q.locator('[data-bins-tag]').count())), 'The heat map does without it')
+  await q.keyboard.press('KeyH')
+  await until(q, () => q.locator('[data-bins-tag]').count())
+  const known = (await under()).names
+  await q.click('#fps-toggle')
+  ok(await until(q, async () => !(await q.locator('[data-bins-tag]').count()) && (await waste(q)).tag), `In the walk it hangs above the bins as well (${known})`)
+  await q.context().close()
+
+  // On a phone it is as large as anywhere: a finger finds it
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'en', hasTouch: true, isMobile: true })
+  await ctx.addInitScript(() => {
+    for (const [k, v] of Object.entries({ 'homescape-lang': 'en', 'homescape-quality': 'lite', 'homescape-hint-controls': '1', 'homescape-street': JSON.stringify({ cars: false, walkers: false, kids: false }) })) localStorage.setItem(k, v)
+  })
+  const phone = await ctx.newPage()
+  phone.setDefaultTimeout(12_000)
+  phone.on('pageerror', (e) => errors.push(e.message))
+  await phone.goto(BASE)
+  await phone.waitForSelector('body[data-ready="1"]', { timeout: 60_000 })
+  await live(phone)
+  const small = await evening(phone)
+  const reach = small && (await phone.evaluate(({ x, y, w, h }) => [y - 3, y + h + 3].every((v) => document.elementFromPoint(x + w / 4, v)?.closest('[data-bins-tag]')), small))
+  ok(small && small.w <= 390 * 0.8 && reach, `On a phone it can be read and pressed (${small?.w.toFixed(0)} x ${small?.h.toFixed(0)} px, and a little beyond)`)
+  await phone.screenshot({ path: 'shots/waste-tag-phone.png' })
+  if (small) await phone.touchscreen.tap(small.x + small.w / 2, small.y + small.h / 2)
+  ok(await until(phone, () => shows(phone, '#waste-card')), 'with the list behind it')
+  await ctx.close()
 }
 
 /* ---------- days entered in the app itself ---------- */
@@ -407,7 +538,7 @@ const ways = async () => {
 /* ---------- the sample home and a phone ---------- */
 const sample = async () => {
   const p = await device({ store: { 'homescape-roof-v2': 'off' } })
-  await p.evaluate(() => window.__homescape.loadDemo('american'))
+  await sampleHome(p)
   const w = await until(p, async () => {
     const x = await waste(p)
     return x.next ? x : null
@@ -437,7 +568,7 @@ const sample = async () => {
   await p.context().close()
 
   const phone = await device({ width: 390, height: 844 })
-  await phone.evaluate(() => window.__homescape.loadDemo('american'))
+  await sampleHome(phone)
   const s = await until(phone, async () => {
     const x = await waste(phone)
     return x.next ? x : null
@@ -452,7 +583,7 @@ const sample = async () => {
   await phone.context().close()
 }
 
-const parts = { days, scene, own, ways, sample }
+const parts = { days, scene, tag, own, ways, sample }
 const only = process.argv.slice(2)
 for (const [name, run] of Object.entries(parts)) if (!only.length || only.includes(name)) await run()
 

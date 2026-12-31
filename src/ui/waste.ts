@@ -74,6 +74,12 @@ export const useWaste = create<WasteState>(() => ({ days: [], next: null, due: f
 /** Opens the window with the days; a device with a PIN asks for it first */
 export const planWaste = () => guarded(() => useWaste.setState({ plan: true, open: false }))
 
+/** A press on the bins in the 3D home, or on the tag above them: the list of the chip, which may have to come into the picture first */
+export function openWaste() {
+  document.getElementById('kpi-waste')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  useWaste.setState({ open: true })
+}
+
 /** The suggestion to enter the days goes for good on this device */
 export function forgetWasteHint() {
   useWaste.setState({ hint: false })

@@ -10,9 +10,10 @@ import { activeLevel, useLayout } from '@/model/layoutStore'
 import { BIN_COLOR, type BinPlan, planBins } from '@/model/wasteSpots'
 import { useQuick } from '@/ui/quickState'
 import { useTablet } from '@/ui/tablet'
-import { useWaste } from '@/ui/waste'
-import { setBinsLive } from './binsLive'
+import { openWaste, useWaste } from '@/ui/waste'
+import { setBinsLive, useBinsLive } from './binsLive'
 import { clickSlop, pointerKind, useView } from './camera'
+import { addMarks } from './cameraFeed'
 import { floorY } from './floors'
 import { lessMotion, markShadows } from './frame'
 import { Bin, WasteBags } from './kit/street'
@@ -21,9 +22,10 @@ import { petKey } from './petLive'
 
 /*
  * The bins of the next waste collection (ui/waste.ts), each in the color of what goes into it. On the evening before they
- * wait by the wall of the house with a tag above them; "Bins are out" rolls them to the street one after another, tilted on
- * their two wheels, and when the day is over the empty ones roll back. Where they stand is worked out in model/wasteSpots.ts;
- * wheelie bins of the plan in the right color are the bins themselves (binsLive.ts). Frames only while one moves.
+ * wait by the wall of the house with a tag above them (ui/PinLayer.tsx > BinsTag); "Bins are out" rolls them to the street
+ * one after another, tilted on their two wheels, and when the day is over the empty ones roll back. Where they stand is
+ * worked out in model/wasteSpots.ts; wheelie bins of the plan in the right color are the bins themselves (binsLive.ts).
+ * Frames only while one moves.
  */
 
 /** How far a bin leans back while it rolls (rad), its speed (m/s) and the pause before the next one follows (s) */
@@ -47,6 +49,10 @@ interface Roll {
   wait: number
   to: 'home' | 'street'
 }
+
+/** Where the tag hangs (m above the ground), and how near to each other bins stand together under one tag */
+const TAG_Y = 1.3
+const TOGETHER = 2.6
 
 /** For the checks */
 export const binsDebug: { bins: { kind: string; item: string | null; x: number; z: number; rot: number; lean: number; size: number; at: 'home' | 'street' | 'way' }[]; moving: boolean; tag: boolean } = { bins: [], moving: false, tag: false }
@@ -98,6 +104,14 @@ function whoFirst(plan: BinPlan[], out: boolean) {
   const mid = (at: { x: number; z: number }[], k: 'x' | 'z') => at.reduce((a, p) => a + p[k], 0) / at.length
   const [dx, dz] = [mid(to, 'x') - mid(from, 'x'), mid(to, 'z') - mid(from, 'z')]
   return plan.map((_, i) => i).sort((i, j) => (from[j].x - from[i].x) * dx + (from[j].z - from[i].z) * dz)
+}
+
+/** The middle of the bins that stand together. Those of the plan may stand anywhere: between two on either side of the house a tag would hang above nothing */
+function middle(plan: BinPlan[]) {
+  const groups = plan.map((b) => plan.filter((q) => Math.hypot(q.home.x - b.home.x, q.home.z - b.home.z) < TOGETHER))
+  const most = groups.reduce((a, g) => (g.length > a.length ? g : a))
+  const mean = (k: 'x' | 'z') => most.reduce((a, b) => a + b.home[k], 0) / most.length
+  return { x: mean('x'), z: mean('z') }
 }
 
 /** One step of a bin; false: it stands where it belongs */
@@ -154,14 +168,24 @@ function Bins({ plan, y, stay, out, gone }: { plan: BinPlan[]; y: number; stay: 
   const outer = useRef<(THREE.Group | null)[]>([])
   const pivots = useRef<(THREE.Group | null)[]>([])
   const lids = useRef<(THREE.Group | null)[]>([])
+  // In the walk there is no layer of labels over the picture: there the tag is one of the scene, like the names of the people
+  const fps = useView((s) => s.fps)
   const tag = useRef<THREE.Sprite>(null)
   const [tagMat] = useState(nameTagMaterial)
   useEffect(() => () => tagMat.dispose(), [tagMat])
+  useEffect(() => addMarks(() => [tag.current]), [])
   const rolls = useRef<{ of: BinPlan[] | null; list: Roll[] }>({ of: null, list: [] })
   const clap = useRef({ i: 0, t: 1 })
   const [hover, setHover] = useState(false)
   useCursor(hover)
   const waiting = stay && !out
+  const hangs = useMemo(() => ({ ...middle(plan), y: y + TAG_Y }), [plan, y])
+
+  useEffect(() => {
+    if (!waiting) return
+    useBinsLive.setState({ tag: hangs })
+    return () => useBinsLive.setState({ tag: null })
+  }, [waiting, hangs])
 
   useEffect(() => {
     setBinsLive(plan.flatMap((b) => (b.item ? [petKey(b.home)] : [])))
@@ -242,13 +266,8 @@ function Bins({ plan, y, stay, out, gone }: { plan: BinPlan[]; y: number; stay: 
     })
     binsDebug.bins.length = plan.length
     binsDebug.moving = moving
-    const s = tag.current
-    if (s) {
-      const show = waiting && !moving
-      const [a, z] = [plan[0].home, plan[plan.length - 1].home]
-      placeNameTag(s, tagMat, waiting ? t('Put the bins out') : '', (a.x + z.x) / 2, y + 1.55, (a.z + z.z) / 2, state.camera, state.size)
-      binsDebug.tag = s.visible && (show || waiting)
-    }
+    binsDebug.tag = waiting
+    if (tag.current) placeNameTag(tag.current, tagMat, waiting ? t('Put the bins out') : '', hangs.x, hangs.y + 0.25, hangs.z, state.camera, state.size)
     if (shadows) markShadows()
     if (moving) invalidate()
     else if (!stay && !left) gone()
@@ -269,8 +288,7 @@ function Bins({ plan, y, stay, out, gone }: { plan: BinPlan[]; y: number; stay: 
       if (document.pointerLockElement) return
       e.stopPropagation()
       if (e.delta > clickSlop(pointerKind.last)) return
-      document.getElementById('kpi-waste')?.scrollIntoView({ block: 'nearest', inline: 'center' })
-      useWaste.setState({ open: true })
+      openWaste()
     },
     onPointerOver: (e: ThreeEvent<PointerEvent>) => {
       e.stopPropagation()
@@ -291,7 +309,7 @@ function Bins({ plan, y, stay, out, gone }: { plan: BinPlan[]; y: number; stay: 
           </group>
         </group>
       ))}
-      <sprite ref={tag} material={tagMat} renderOrder={40} raycast={() => null} />
+      {fps && <sprite ref={tag} material={tagMat} renderOrder={40} raycast={() => null} />}
     </group>
   )
 }
