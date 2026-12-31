@@ -1,4 +1,4 @@
-import { AppWindow, Bell, BellRing, CalendarDays, CalendarPlus, Check, ChevronDown, CircleArrowUp, Clock, Code, Download, Eye, House, Images, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Package, Palette, PartyPopper, Radar, RefreshCw, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Trash2, Users, Vibrate, WashingMachine, Wifi, X, type LucideIcon } from 'lucide-react'
+import { AppWindow, Bell, BellRing, CalendarDays, CalendarPlus, Check, ChevronDown, CircleArrowUp, Clock, Code, Download, Eye, House, Images, Languages, LayoutDashboard, Lock, LockOpen, Moon, MoonStar, Package, Palette, PartyPopper, Radar, RefreshCw, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Trash2, TreeDeciduous, Users, Vibrate, WashingMachine, Wifi, X, type LucideIcon } from 'lucide-react'
 import { createElement, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
@@ -19,6 +19,7 @@ import { useDoorbellSetting } from './doorbell'
 import { tick } from './haptics'
 import { hasKiosk } from './kiosk'
 import { FestiveControls, FireworksButton } from './FestiveControls'
+import { GardenControls } from './GardenControls'
 import { UnitPicker } from './LengthField'
 import { PhotoFolder } from './PhotoFolder'
 import { PinKeys } from './PinPad'
@@ -312,6 +313,9 @@ function LookPage() {
       </Row>
       <Row Icon={Users} title={t('Names above people and pets')}>
         <Switch id="settings-names" on={names} label={t('Names above people and pets')} onChange={() => setNames(!names)} />
+      </Row>
+      <Row wide Icon={TreeDeciduous} title={t('Garden through the year')} hint={t('Trees blossom in spring, turn color in autumn and stand bare in winter. The same on every device.')}>
+        <GardenControls id="settings-garden" />
       </Row>
       <Row wide Icon={PartyPopper} title={t('Festive lights')} hint={t('On the roof, the conifers and the front door from December 1 to January 6, with fireworks at midnight on New Year\'s Eve. The same on every device.')}>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2">

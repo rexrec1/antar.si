@@ -2,9 +2,11 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { deviceClass, domainOf, num } from '@/ha/derive'
+import { isWarm } from '@/model/seasons'
 import { AID, atWork, bodyOf, entitiesOf, keep, planeG, reading, TAU, tint, useBreath, useEase } from './common'
 import { Mist, Spin, useAmbient, useLitMaterial } from './effects'
 import { Fire } from './fire'
+import { usePhase } from './garden'
 import { DEEPER, deeper } from './layers'
 import { C } from './palette'
 import { Ball, Box, Cyl, lathe, mat, ring, rng, Shape, shape, tube } from './primitives'
@@ -178,9 +180,10 @@ function PaintedPanel({ i, position }: { i: number; position: V3 }) {
   )
 }
 
-/** Bee hives: Item.variant 'house' (default, a wooden bee house with painted front boards) or 'box' (stacked hive boxes). Bees fly by day. */
+/** Bee hives: Item.variant 'house' (default, a wooden bee house with painted front boards) or 'box' (stacked hive boxes). Bees fly by day in the warm part of the year. */
 export function Beehive({ v }: P) {
-  const bees = <Bees active={!v.night} />
+  const warm = isWarm(usePhase())
+  const bees = <Bees active={!v.night && warm} />
   if (v.opts.variant === 'box') {
     const body = bodyOf(v, '#f1e3c2')
     return (

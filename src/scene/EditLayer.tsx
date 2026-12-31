@@ -13,6 +13,7 @@ import type { Rect, Room } from '@/model/types'
 import { cameraApi, cameraKey, clickSlop, pointerKind, useView } from './camera'
 import { groundMaterial, setGround } from './ground'
 import { ORDER } from './kit/layers'
+import { MEADOW, usePhase } from './kit/garden'
 import { C } from './kit/palette'
 import { mat } from './kit/primitives'
 import { weatherLight } from './weatherState'
@@ -157,7 +158,8 @@ export function Ground({ night, y = 0, at }: { night: boolean; y?: number; at: {
   const draftBad = draftRect && tool !== 'area' ? Boolean(draftProblem(draftRect, tool, rooms())) : false
   const ground = useMemo(() => groundMaterial(), [])
   useEffect(() => () => ground.dispose(), [ground])
-  const base = night ? C.groundNight : fps ? '#a9b596' : C.ground
+  const phase = usePhase()
+  const base = night ? C.groundNight : fps ? MEADOW[phase ?? 'summer'] : C.ground
   useFrame(() => tintGround(ground, base))
   const edit = useLayout((s) => s.mode === 'edit')
   const invalidate = useThree((s) => s.invalidate)

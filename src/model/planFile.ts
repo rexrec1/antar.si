@@ -128,8 +128,9 @@ const SOLAR: Record<NonNullable<HouseLook['solar']>, true> = { none: true, sun: 
 const ACCENTS: Record<NonNullable<HouseLook['accent']>, true> = { none: true, wood: true, stone: true, panel: true }
 const FESTIVE: Record<NonNullable<HouseLook['festive']>, true> = { auto: true, on: true, off: true }
 const FESTIVE_COLOR: Record<NonNullable<HouseLook['festiveColor']>, true> = { warm: true, cold: true, color: true }
+const GARDEN: Record<NonNullable<HouseLook['garden']>, true> = { auto: true, spring: true, summer: true, autumn: true, winter: true }
 const known = (list: object, v: unknown) => v === undefined || has(list, v)
-/** Layout.look: known roof style, cladding, solar panels and festive lights, colors as #rrggbb */
+/** Layout.look: known roof style, cladding, solar panels, festive lights and season of the garden, colors as #rrggbb */
 const look = (l: unknown) =>
   l == null ||
   (isObj(l) &&
@@ -138,6 +139,7 @@ const look = (l: unknown) =>
     known(SOLAR, l.solar) &&
     known(FESTIVE, l.festive) &&
     known(FESTIVE_COLOR, l.festiveColor) &&
+    known(GARDEN, l.garden) &&
     optColor(l.roofColor) &&
     optColor(l.facade))
 

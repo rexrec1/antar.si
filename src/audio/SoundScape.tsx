@@ -11,6 +11,7 @@ import { isWallOpening } from '@/model/catalog'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { machineOf } from '@/model/machines'
 import { lateNight } from '@/model/people'
+import { isWarm } from '@/model/seasons'
 import type { Item, ItemKind, Level } from '@/model/types'
 import { cameraApi, useView } from '@/scene/camera'
 import { fpsDebug } from '@/scene/FpsControls'
@@ -20,6 +21,7 @@ import { petsDebug } from '@/scene/petsDebug'
 import { robotAt } from '@/scene/robotLive'
 import { streetDebug } from '@/scene/streetPlan'
 import { sunOf } from '@/scene/sun'
+import { useGarden } from '@/scene/useGarden'
 import { useMachines } from '@/ui/machines'
 import { useSaver } from '@/ui/saverState'
 import { isWall, useTablet } from '@/ui/tablet'
@@ -293,8 +295,8 @@ function nightNow(ents: Entities, now: number) {
 
 /*
  * Day and night ambience: by day birds, plus city hum when there is a road; at night a quiet night floor (very distant
- * road, light air), crickets, frogs when there is a pond, now and then an owl in the trees and a distant barking dog; the
- * city hum gets quieter. With street life on, the sound of passing cars moves with the cars themselves
+ * road, light air), crickets, frogs when there is a pond (both only in the warm part of the year; fewer birds sing in the
+ * cold one), now and then an owl in the trees and a distant barking dog; the city hum gets quieter. With street life on, the sound of passing cars moves with the cars themselves
  * (life > streetDebug.cars); with it off, a car made of sound only passes now and then.
  */
 function ambience(level: Level, ents: Entities, now: number, out: LoopSpec[]) {
@@ -308,6 +310,7 @@ function ambience(level: Level, ents: Entities, now: number, out: LoopSpec[]) {
   const rain = isRainy(weather)
   // In windy weather, in storms and when HA reports a high wind speed
   const windy = sky.fx.wind >= 0.6
+  const warm = isWarm(useGarden.getState().phase)
   // Two emitters: 4 m outside two opposite corners of the house (muffled from inside in the walkthrough)
   const spots = [
     { x: all.minX - 4, z: all.minZ - 4 },
@@ -316,15 +319,15 @@ function ambience(level: Level, ents: Entities, now: number, out: LoopSpec[]) {
   out.push({ key: 'amb:wind', voice: 'wind', x: spots[0].x, y: 2, z: spots[1].z, bus: 'nature', gain: windy ? 0.55 : 0.22, p: windy ? 0.8 : 0.2, ref: 6 })
   spots.forEach((s, i) => {
     if (rain) out.push({ key: `amb:rain:${i}`, voice: 'rain', x: s.x, y: 3, z: s.z, bus: 'nature', gain: 0.55, p: weather === 'pouring' ? 1 : 0.3, ref: 8 })
-    else if (day) out.push({ key: `amb:birds:${i}`, voice: 'birds', x: s.x, y: 4, z: s.z, bus: 'nature', gain: 0.35, ref: 6 })
-    else out.push({ key: `amb:crickets:${i}`, voice: 'crickets', x: s.x, y: 0.3, z: s.z, bus: 'nature', gain: 0.4, ref: 6 })
+    else if (day) out.push({ key: `amb:birds:${i}`, voice: 'birds', x: s.x, y: 4, z: s.z, bus: 'nature', gain: warm ? 0.35 : 0.2, ref: 6 })
+    else if (warm) out.push({ key: `amb:crickets:${i}`, voice: 'crickets', x: s.x, y: 0.3, z: s.z, bus: 'nature', gain: 0.4, ref: 6 })
   })
   if (night) {
     // Night floor from above the middle of the house (same level everywhere, muffled inside in the walkthrough)
     out.push({ key: 'amb:night', voice: 'night', x: (all.minX + all.maxX) / 2, y: 8, z: (all.minZ + all.maxZ) / 2, bus: 'nature', gain: 0.45, ref: 12 })
     // Frogs when there is a pond
     const pond = outdoorRooms.find((r) => r.floor === 'water')
-    if (pond && !rain) {
+    if (pond && !rain && warm) {
       const r = rectsOf(pond)[0]
       out.push({ key: 'amb:frogs', voice: 'frogs', x: r.x + r.w / 2, y: 0.2, z: r.z + r.d / 2, bus: 'nature', gain: 0.5, ref: 3 })
     }
