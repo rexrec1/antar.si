@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.1
+
+- **The reminder above the bins** in front of the house can be read again: the names of the rooms lay on top of it, and on a phone it
+  was tiny. Now they make way for it and for the bins, and a press on it opens the list with the coming days.
+
 ## 0.13.0
 
 - **Water that looks like water**: you now look into the pool and see its floor, the steps and the ladder, bent by the waves, with the

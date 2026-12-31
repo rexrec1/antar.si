@@ -8,10 +8,12 @@ import { dropFloors, isApartment } from '@/model/apartment'
 import { presetRects, usePlacement } from '@/model/placement'
 import type { Item, Layout, Level, Room } from '@/model/types'
 import { logTag } from '@/ui/useLogView'
+import { useBinsLive } from './binsLive'
 import { useView } from './camera'
 import { houseClosed } from './enterRoom'
 import { DEFAULT_Y } from './kit/registry'
 import { labelEntries, labelSize } from './labels'
+import { keepAbove } from './nameTag'
 
 /** The closed house: with several floors the names of the open one's rooms would stand on another floor's windows; while its exterior is being chosen they are in the way */
 const underRoof = (layout: Layout | null) =>
@@ -38,6 +40,11 @@ function anchorFor(id: string, out: THREE.Vector3) {
       out.set(result.x, (result.y != null ? result.y + ly - base : ly) - drop({ kind: target.kind, x: result.x, z: result.z }), result.z)
     }
     return true
+  }
+  if (id === 'waste-bins') {
+    const { tag } = useBinsLive.getState()
+    if (tag) out.set(tag.x, tag.y, tag.z)
+    return Boolean(tag)
   }
   if (!level) return false
   if (id.startsWith('room-')) {
@@ -107,10 +114,13 @@ function rankOf(id: string) {
   return a
 }
 
-/** Room names never lie on top of each other: the lower ranked one fades out until there is room again (a little more than it needs, so it does not flicker at the edge) */
-function settle(tags: Tag[]) {
+/**
+ * Room names never lie on top of each other: the lower ranked one fades out until there is room again (a little more than it needs, so it does not flicker at the edge).
+ * What happens or has to be done (first) comes before every name.
+ */
+function settle(tags: Tag[], first: Tag[]) {
   tags.sort((a, b) => b.rank - a.rank)
-  const kept: Tag[] = []
+  const kept = [...first]
   for (const tag of tags) {
     const under = tag.el.dataset.under === '1'
     const m = under ? 8 : 1
@@ -126,6 +136,8 @@ export function LabelProjector() {
   const v = useMemo(() => new THREE.Vector3(), [])
   useFrame(({ camera, size }) => {
     const tags: Tag[] = []
+    const first: Tag[] = []
+    let bins: Tag | null = null
     for (const [id, el] of labelEntries()) {
       if (!anchorFor(id, v)) {
         if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'
@@ -143,11 +155,15 @@ export function LabelProjector() {
       }
       const vis = off ? 'hidden' : 'visible'
       if (el.style.visibility !== vis) el.style.visibility = vis
-      if (!off && id.startsWith('room-')) tags.push({ el, x, y, ...labelSize(el), rank: rankOf(id) + (el.dataset.first ? 1e6 : 0) })
-      // What just happens in the house log comes before every name
-      else if (!off && id === 'log-event') tags.push({ el, x, y, ...labelSize(el), rank: Number.MAX_VALUE })
+      if (off) continue
+      if (id.startsWith('room-')) tags.push({ el, x, y, ...labelSize(el), rank: rankOf(id) + (el.dataset.first ? 1e6 : 0) })
+      // What just happens in the house log, and the bins that have to be put out
+      else if (id === 'log-event') first.push({ el, x, y, ...labelSize(el), rank: 0 })
+      else if (id === 'waste-bins') first.push((bins = { el, x, y, ...labelSize(el), rank: 0 }))
     }
-    settle(tags)
+    settle(tags, first)
+    // The names of people and pets are part of the picture below. The lower half of this label is empty (PinLayer.tsx > BinsTag)
+    keepAbove(bins && { x: bins.x, bottom: bins.y, w: bins.w, h: bins.h / 2 }, size)
   })
   return null
 }

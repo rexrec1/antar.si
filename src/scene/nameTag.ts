@@ -88,11 +88,26 @@ const boxes = new Map<THREE.Sprite, Box>()
 const STEP = 0.86
 const v = new THREE.Vector3()
 
+/** A tag of the label layer (LabelProjector.tsx), which lies over the picture and would cover a name: its lower edge and size like in Box */
+let above: { x: number; y: number; w: number; h: number } | null = null
+/** What the names have to go above: the middle of its lower edge and its size on the screen (px); null: nothing */
+export function keepAbove(tag: { x: number; bottom: number; w: number; h: number } | null, size: { width: number; height: number }) {
+  const was = above
+  const { width, height } = size
+  above = tag && { x: (tag.x - width / 2) / height, y: 0.5 - tag.bottom / height, w: tag.w / height, h: tag.h / height }
+  // One more picture, in which the names have gone up or come back down
+  if (!was !== !above || (was && above && Math.hypot(was.x - above.x, was.y - above.y) > 0.5 / height)) kick()
+}
+
 /** How far a tag moves up so that it does not lie on another one (two people on a sofa): the lower of two keeps its place, the other one goes above it */
 function clearance(sprite: THREE.Sprite, me: Box) {
   let up = 0
   for (let n = 0; n < 6; n++) {
     let moved = false
+    if (above && Math.abs(above.x - me.x) < (above.w + me.w) / 2 && me.y + up < above.y + above.h - 1e-6 && me.y + up + me.h * STEP > above.y) {
+      up = above.y + above.h - me.y
+      moved = true
+    }
     let after = false
     for (const [other, o] of boxes) {
       if (other === sprite) {

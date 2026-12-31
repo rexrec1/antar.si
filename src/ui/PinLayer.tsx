@@ -10,6 +10,7 @@ import { itemName, itemStateLabel, quickReadings } from './Bindings'
 import { hasQuick } from './quickState'
 import type { Item, Room } from '@/model/types'
 import { isStreetSurface, roomArea } from '@/model/geometry'
+import { useBinsLive } from '@/scene/binsLive'
 import { kick } from '@/scene/frame'
 import { registerLabel } from '@/scene/labels'
 import { isTouchPointer, useView } from '@/scene/camera'
@@ -19,6 +20,9 @@ import { onTint } from './tints'
 import { heatText, useHeatKind, useHeatRooms } from './useHeat'
 import { fmt, useRoomStats } from './useHome'
 import { logTag, useHappening } from './useLogView'
+import { tick } from './haptics'
+import { binNames, openWaste, useWaste } from './waste'
+import { binTint } from './WasteChip'
 
 /**
  * Cycles the opening direction: left-in -> right-in -> right-out -> left-out -> back to the start. A sliding glass door
@@ -198,6 +202,40 @@ function LogTag() {
   )
 }
 
+/**
+ * The evening before a waste collection: above the bins in front of the house, what has to be done. The names of the rooms make
+ * way for it and for the bins below it; a press opens the list, like one on a bin. Its lower half is empty, so that the tip
+ * of the pill stands at the point the label belongs to, and no name covers the bins.
+ */
+function BinsTag() {
+  const here = useBinsLive((s) => s.tag !== null)
+  const next = useWaste((s) => s.next)
+  // On the heat map only the values count, and under the dashboard nothing can be pressed
+  const heat = useHeatKind()
+  const covered = useView((s) => s.dashboard)
+  if (!here || !next || heat || covered) return null
+  const tint = binTint(next.bins[0].kind)
+  return (
+    <Anchor id="waste-bins">
+      <div className="flex flex-col items-center pb-[41px] [animation:pop-in_220ms_cubic-bezier(0.2,0.8,0.2,1)_both]">
+        <button
+          type="button"
+          data-bins-tag
+          title={binNames(next)}
+          onClick={() => (tick(), openWaste())}
+          className="reach pointer-events-auto flex h-9 max-w-[min(300px,80vw)] touch-manipulation items-center gap-2 whitespace-nowrap rounded-full bg-ink pl-1 pr-3.5 text-surface shadow-lg"
+        >
+          <span className="grid size-7 shrink-0 place-items-center rounded-full" style={{ background: tint, color: onTint(tint) }}>
+            <Trash2 size={15} strokeWidth={2.2} />
+          </span>
+          <span className="truncate text-[13px] font-semibold">{t('Put the bins out')}</span>
+        </button>
+        <span className="-mt-[5px] size-2.5 rotate-45 rounded-[2px] bg-ink" />
+      </div>
+    </Anchor>
+  )
+}
+
 /** Label layer above the 3D scene and below the UI */
 export default function PinLayer() {
   const stats = useRoomStats()
@@ -223,6 +261,7 @@ export default function PinLayer() {
       </div>
       {!placing && <SelectedTag />}
       <LogTag />
+      <BinsTag />
       <GhostTag />
     </div>
   )
