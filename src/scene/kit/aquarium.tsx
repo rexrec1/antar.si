@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useAmbient, useLitMaterial } from './effects'
 import { bladeLeaves, leafCloud, type LeafSpec, Leaves, limbs } from './foliage'
+import { clearGlass } from './glass'
 import { C } from './palette'
 import { Ball, Box, Cyl, lathe, mat, Shape } from './primitives'
 import { rockShape } from './street'
@@ -213,9 +214,9 @@ function backMaterial(glow: { value: number }) {
 /** Light of the lamp in the water, faint by day */
 const lampOf = (v: Visual) => (v.on ? (v.night ? 1 : 0.65) * Math.max(0.35, v.domain === 'light' ? v.level : 1) : 0)
 
-const glass = new THREE.MeshStandardMaterial({ color: '#eaf6fa', transparent: true, opacity: 0.1, roughness: 0.04, depthWrite: false })
+const glass = clearGlass('#eaf6fa', 0.05, 0.62)
 /** What the water itself takes away of what stands behind it */
-const body = new THREE.MeshStandardMaterial({ color: '#4fa9bd', transparent: true, opacity: 0.13, roughness: 0.3, depthWrite: false })
+const body = clearGlass('#1f7f95', 0.12, 0.42, true)
 
 /** Whether the fish are being fed, and for how long already */
 const feedingOf = (fedAt: number) => {
@@ -316,6 +317,14 @@ const flat = (key: string, make: () => THREE.BufferGeometry) => {
   if (!g) flats.set(key, (g = make()))
   return g
 }
+/** The four sides of a box, open above and below */
+const walls = (w: number, h: number, d: number) =>
+  flat(`walls${w},${h},${d}`, () => {
+    const g = new THREE.BoxGeometry(w, h, d)
+    const i = [...g.index!.array]
+    g.setIndex([...i.slice(0, 12), ...i.slice(24)])
+    return g
+  })
 const round = (r: number) => flat(`r${r.toFixed(4)}`, () => new THREE.CircleGeometry(r, 40).rotateX(-Math.PI / 2))
 
 /* ---------- aquarium ---------- */
@@ -335,8 +344,15 @@ const SCHOOL: { kind: FishKind; speed: number; phase: number; size: number; y: n
   { kind: 'neon', speed: 0.6, phase: 5.08, size: 0.044, y: 0.045 },
 ]
 
+/** Leaves that would come through the glass or out of the water lie against it */
+const inside = (g: THREE.BufferGeometry) => {
+  const p = g.attributes.position
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, THREE.MathUtils.clamp(p.getX(i), 0.02 - TANK.w / 2, TANK.w / 2 - 0.02), Math.min(p.getY(i), WATER_TOP - 0.006), THREE.MathUtils.clamp(p.getZ(i), 0.02 - TANK.d / 2, TANK.d / 2 - 0.02))
+  return g
+}
 /** Long leaves that reach for the surface on the left, broad ones, a red bush, grass in front */
-const tall = () =>
+const tall = () => flat('aqua-tall', () => inside(tallLeaves()))
+const tallLeaves = () =>
   bladeLeaves('aqua-tall', (r) => [
     ...Array.from({ length: 22 }, (_, i): LeafSpec => ({ at: [-0.37 + (r() - 0.5) * 0.14, SAND, -0.11 + (r() - 0.5) * 0.08], yaw: r() * 6.3, pitch: 1.42 + r() * 0.12, l: 0.2 + r() * 0.17, w: 0.011, bend: 0.25 + r() * 0.5, color: i % 3 ? '#2d7d3c' : '#3f8f3f', tip: '#8fcf5a', fold: 0.08, rows: 8 })),
     ...Array.from({ length: 12 }, (_, i): LeafSpec => ({ at: [0.4 + (r() - 0.5) * 0.06, SAND, -0.1 + (r() - 0.5) * 0.06], yaw: i * 2.4, pitch: 1.2 + r() * 0.3, l: 0.13 + r() * 0.12, w: 0.024, bend: 0.5 + r() * 0.5, color: '#256b41', tip: '#5fae5a', stalk: 0.03 + r() * 0.05, rows: 6 })),
@@ -494,9 +510,9 @@ export function Aquarium({ v }: P) {
           <Ball key={i} r={0.006} color={C.kraftDark} detail={0} shadow={false} />
         ))}
       </group>
-      <mesh position={[0, TANK.y0 + inner.h / 2, 0]} material={body} geometry={flat('aqua-water', () => new THREE.BoxGeometry(inner.w, inner.h, inner.d))} renderOrder={4} />
+      <mesh position={[0, TANK.y0 + inner.h / 2, 0]} material={body} geometry={walls(inner.w, inner.h, inner.d)} renderOrder={4} />
       <mesh position={[0, WATER_TOP + 0.001, 0]} material={made.film} geometry={flat('aqua-top', () => new THREE.PlaneGeometry(inner.w, inner.d).rotateX(-Math.PI / 2))} renderOrder={5} />
-      <mesh position={[0, TANK.y0 + TANK.h / 2, 0]} material={glass} geometry={flat('aqua-glass', () => new THREE.BoxGeometry(TANK.w, TANK.h, TANK.d))} renderOrder={6} />
+      <mesh position={[0, TANK.y0 + TANK.h / 2, 0]} material={glass} geometry={walls(TANK.w, TANK.h, TANK.d)} renderOrder={6} />
     </group>
   )
 }

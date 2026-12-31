@@ -413,7 +413,7 @@ export function Sprinkler({ v }: P) {
       <Cyl r={0.022} h={rise} position={[0, 0.02 + rise / 2, 0]} color={C.steel} segments={12} shadow={false} />
       <Cyl r={0.032} rTop={0.026} h={0.028} position={[0, 0.034 + rise, 0]} color={body} segments={12} shadow={false} />
       <Flow g={sprinklerWater()} on={on} spin={0.7} />
-      {on && <Wet position={[0, 0.006, 0]} size={3.4} opacity={0.34} />}
+      {on && <Wet position={[0, 0.006, 0]} size={3} opacity={0.2} />}
     </group>
   )
 }

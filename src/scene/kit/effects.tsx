@@ -6,7 +6,7 @@ import { addWhole } from '../cameraFeed'
 import { ambientEnter, ambientLeave, markShadows } from '../frame'
 import { shadeOf } from './palette'
 import { lit } from './surface'
-import { glowTexture, lineGlowTexture, washTexture } from './textures'
+import { glowTexture, lineGlowTexture, washTexture, wetTexture } from './textures'
 
 /* Effects that make state visible: glow, light, mist, airflow, motion ripple. */
 
@@ -98,8 +98,8 @@ void main() {
 }
 
 /** The ground where water comes down: darker, with a soft edge */
-export function Wet({ position, size, opacity = 0.4 }: { position: [number, number, number]; size: number; opacity?: number }) {
-  const tex = useMemo(() => glowTexture(), [])
+export function Wet({ position, size, opacity = 0.26 }: { position: [number, number, number]; size: number; opacity?: number }) {
+  const tex = useMemo(() => wetTexture(), [])
   return (
     <mesh position={position} rotation-x={-Math.PI / 2} scale={[size, size, 1]} renderOrder={2} raycast={noHit} userData={{ selectionAid: true }}>
       <planeGeometry />

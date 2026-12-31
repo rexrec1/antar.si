@@ -1861,8 +1861,8 @@ const hoseWater = () =>
   flowGeometry(
     'hose',
     () => [
-      ...[0, 1, 2].map((i) => ({ from: [0.158, 0.022, 0.105], go: [0.16 + i * 0.03, 0.12, 0.42 - i * 0.03], time: airTime(0.12, 0.02), r: 0.006, loose: [0, 0.3] }) as Jet),
-      ...[0, 1, 2, 3, 4, 5].map((i) => ({ from: [0.18, 0.004, 0.15], go: [Math.cos(i * 1.1) * 0.2, 0.35 + (i % 3) * 0.12, Math.sin(i * 1.1) * 0.2], time: airTime(0.35 + (i % 3) * 0.12, 0), r: 0.0025, loose: [1, 1] }) as Jet),
+      ...[0, 1, 2, 3, 4].map((i) => ({ from: [0.157, 0.02, 0.02], go: [0.44 + (i - 2) * 0.02, 0.95 + (i % 2) * 0.03, 1.02 - (i - 2) * 0.018], time: airTime(0.95 + (i % 2) * 0.03, 0.02), r: 0.0095, loose: [0, 0.35] }) as Jet),
+      ...Array.from({ length: 12 }, (_, i) => ({ from: [0.28, 0.004, 0.31], go: [Math.cos(i * 1.9) * 0.34, 0.5 + (i % 4) * 0.16, 0.1 + Math.sin(i * 1.9) * 0.34], time: airTime(0.5 + (i % 4) * 0.16, 0), r: 0.003, loose: [1, 1] }) as Jet),
     ],
     8,
   )
@@ -1884,7 +1884,7 @@ export function HoseReel({ v }: P) {
       </group>
       <Cyl r={0.012} h={0.3} position={[0.1, 0.15, 0.06]} rotation={[0.3, 0, 0.4]} color="#4d7a57" segments={12} />
       <Flow g={hoseWater()} on={open} />
-      {open && <Wet position={[0.2, 0.006, 0.2]} size={0.6} />}
+      {open && <Wet position={[0.28, 0.006, 0.33]} size={0.8} />}
     </group>
   )
 }

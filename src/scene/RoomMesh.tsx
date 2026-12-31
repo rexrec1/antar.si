@@ -417,7 +417,7 @@ function pondRimGeometry(runs: WallRun[]) {
     const rnd = rng(Math.round((r.line * 7 + r.a0 * 13) * 100) + 5)
     for (let i = 0; i <= n; i++) {
       const a = r.a0 + (len * i) / n + (i % n ? (rnd() - 0.5) * 0.06 : 0)
-      const inset = r.line - OUT[r.side] * (0.08 + rnd() * 0.06)
+      const inset = r.line - OUT[r.side] * (0.03 + rnd() * 0.06)
       const rad = 0.1 + rnd() * rnd() * 0.09
       const g = rocks[Math.floor(rnd() * rocks.length)].clone()
       m.compose(new THREE.Vector3(r.horizontal ? a : inset, 0.005, r.horizontal ? inset : a), q.setFromEuler(e.set(rnd() * 0.3, rnd() * 6, rnd() * 0.3)), new THREE.Vector3(rad * (1 + rnd() * 0.4), rad * 0.62, rad))
