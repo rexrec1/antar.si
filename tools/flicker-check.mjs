@@ -217,7 +217,7 @@ const emptied = () => {
   window.__emptied = count
 }
 
-/** agent: the name of the browser; home: the sample home; broken: something its graphics chip does not do (code for the page) */
+/** agent: the name of the browser; home: the sample home; broken: something its graphics chip does not do (code for the page). As many pixels as on a phone (quality.ts > STEPS) */
 const device = async ({ width = 360, height = 640, scale = 1.5, store = {}, agent, home = true, broken } = {}) => {
   const ctx = await b.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: true, locale: 'en', ...(agent ? { userAgent: agent } : {}) })
   if (broken) await ctx.addInitScript(broken)
@@ -226,7 +226,7 @@ const device = async ({ width = 360, height = 640, scale = 1.5, store = {}, agen
   await ctx.addInitScript((store) => {
     if (localStorage.getItem('homescape-lang')) return
     const street = JSON.stringify({ cars: false, walkers: false, kids: false })
-    for (const [k, v] of Object.entries({ 'homescape-lang': 'en', 'homescape-hint-controls': '1', 'homescape-street': street, 'homescape-people': '0', 'homescape-labels': '0', 'homescape-panel': JSON.stringify({ open: false }), 'homescape-samples': 'browser', ...store }))
+    for (const [k, v] of Object.entries({ 'homescape-lang': 'en', 'homescape-hint-controls': '1', 'homescape-street': street, 'homescape-people': '0', 'homescape-labels': '0', 'homescape-panel': JSON.stringify({ open: false }), 'homescape-samples': 'browser', 'homescape-quality-step': '2', ...store }))
       localStorage.setItem(k, v)
   }, store)
   const p = await ctx.newPage()

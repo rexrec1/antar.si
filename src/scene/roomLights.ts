@@ -222,11 +222,12 @@ const FRAG_LITTER = /* glsl */ `
 #if defined( HS_LAWN ) || defined( HS_PATH )
 if ( hsLitterOn > 0.0 && abs( vHsWorld.y - hsLitterAt.x ) < 0.2 ) {
   vec2 lp = vHsWorld.xz;
+  // Out here, where all pixels go: some chips do not know the size of a pixel where only a few of them do
+  float px = max( length( dFdx( lp ) ), length( dFdy( lp ) ) );
   vec4 fell = textureLod( hsLitter, ( lp - hsLitterBox.xy ) * hsLitterBox.zw, 0.0 );
   // Stored as square roots: dark browns keep their steps
   fell.rgb *= fell.rgb;
   if ( fell.a > 0.004 && vHsWorld.y > textureLod( hsSky, ( lp - hsSkyBox.xy ) * hsSkyBox.zw, 0.0 ).r + hsSkyRise ) {
-    float px = max( length( dFdx( lp ) ), length( dFdy( lp ) ) );
     float size = hsLitterAt.y;
     float share = hsLitterOn * clamp( fell.a * ( 0.45 + 1.1 * hsNoise( lp, 1.3, px ) ), 0.0, 1.0 );
     float close = 1.0 - smoothstep( 0.22, 0.55, px / size );
