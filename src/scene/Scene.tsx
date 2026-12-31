@@ -1,3 +1,4 @@
+import './onePass'
 import { CameraControls, CameraControlsImpl } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'

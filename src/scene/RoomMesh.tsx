@@ -403,9 +403,21 @@ const curbMat = mat('#eceef4', { roughness: 0.9 })
 const rimMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 })
 const RIM_STONES = ['#a9a59c', '#97938a', '#bdb7aa', '#8b867c', '#b0a898']
 
+/** Leaves out the triangles that lie deeper than y altogether: a stone on the shore stands halfway in the water */
+function above(g: THREE.BufferGeometry, y: number) {
+  const { index, attributes } = g
+  if (!index) return
+  const keep: number[] = []
+  for (let i = 0; i < index.count; i += 3) {
+    const t = [index.getX(i), index.getX(i + 1), index.getX(i + 2)]
+    if (t.some((k) => attributes.position.getY(k) > y)) keep.push(...t)
+  }
+  g.setIndex(keep)
+}
+
 /** Pond edge stones: a flat, irregular stone every ~25 cm along each run (one merged geometry, vertex colors). */
 function pondRimGeometry(runs: WallRun[]) {
-  const rocks = [11, 12, 13, 14, 15].map((seed) => rockGeometry(seed, 3))
+  const rocks = [11, 12, 13, 14, 15].map((seed) => rockGeometry(seed, 2))
   const parts: THREE.BufferGeometry[] = []
   const m = new THREE.Matrix4()
   const q = new THREE.Quaternion()
@@ -422,6 +434,7 @@ function pondRimGeometry(runs: WallRun[]) {
       const g = rocks[Math.floor(rnd() * rocks.length)].clone()
       m.compose(new THREE.Vector3(r.horizontal ? a : inset, 0.005, r.horizontal ? inset : a), q.setFromEuler(e.set(rnd() * 0.3, rnd() * 6, rnd() * 0.3)), new THREE.Vector3(rad * (1 + rnd() * 0.4), rad * 0.62, rad))
       g.applyMatrix4(m)
+      above(g, WATER_Y)
       col.set(RIM_STONES[Math.floor(rnd() * RIM_STONES.length)])
       const c = new Float32Array(g.attributes.position.count * 3)
       for (let k = 0; k < c.length; k += 3) c.set([col.r, col.g, col.b], k)
