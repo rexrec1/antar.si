@@ -500,10 +500,11 @@ export function roofMaterial(style: 'tile' | 'metal' | 'concrete', color: string
 /** Color of the cut wall tops (they draw the plan's lines); Lights eases it from day to night */
 export const wallCap = { value: new THREE.Color('#ffffff') }
 
-/** Time of moving surfaces (water, leaves), seconds */
+/** Time of moving surfaces (water, leaves), seconds. It starts again now and then: the numbers of a tablet that runs for weeks get too coarse to move anything smoothly */
 export const surfaceTime = { value: 0 }
+const ROUND = 4 * 3600
 export function advanceSurface(dt: number) {
-  surfaceTime.value += dt
+  surfaceTime.value = (surfaceTime.value + dt) % ROUND
 }
 
 /* ---------- floors ---------- */
