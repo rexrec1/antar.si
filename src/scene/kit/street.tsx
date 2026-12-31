@@ -1305,7 +1305,8 @@ export function GardenShed({ v }: P) {
         <boxGeometry args={[2.1, 1.9, 1.7]} />
       </mesh>
       <M g={roof} m={vcMat(0.7)} />
-      <Box size={[1.08, 1.66, 0.012]} position={[0, 0.85, 0.852]} color="#2a2d36" shadow={false} />
+      {/* What one sees with the doors open; as light as they are while they are shut */}
+      <Box size={[1.08, 1.66, 0.012]} position={[0, 0.85, 0.852]} color={open ? '#2a2d36' : trim} shadow={false} />
       <group ref={left} position={[-0.52, 0, 0.87]}>
         <Box size={[0.5, 1.6, 0.04]} position={[0.26, 0.84, 0]} color={trim} />
         <Box size={[0.025, 0.12, 0.03]} position={[0.46, 0.9, 0.03]} color={C.steel} shadow={false} />

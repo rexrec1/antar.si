@@ -9,6 +9,7 @@ import { WALL_H } from '@/model/geometry'
 import { assistRing, clockHands, clockText, distanceM, parkingBar, phoneState } from '@/model/household'
 import { markShadows } from '../frame'
 import { KEPT } from '../graphicsLoss'
+import { sendNext } from '../sendFirst'
 import { useNow, useRecent } from './common'
 import { Airflow, Glow, Mist, MusicNotes, Ripple, Spin, useAmbient, useLitMaterial, useWaterClock } from './effects'
 import { Fire } from './fire'
@@ -97,7 +98,7 @@ function textTexture(key: string, w: number, h: number, draw: (g: CanvasRenderin
   c.width = w
   c.height = h
   draw(c.getContext('2d', KEPT)!)
-  t = new THREE.CanvasTexture(c)
+  t = sendNext(new THREE.CanvasTexture(c))
   t.colorSpace = THREE.SRGBColorSpace
   t.anisotropy = 4
   texts.set(key, t)
@@ -992,8 +993,13 @@ export function Sauna({ v }: P) {
   const W = 1.8
   return (
     <group>
-      <Box size={[W, 0.05, W]} position={[0, 0.025, 0]} material={black} />
-      <Box size={[W - 0.08, 0.012, W - 0.08]} position={[0, 0.056, 0]} material={bench} shadow={false} />
+      {[-1, 1].map((k) => (
+        <group key={k}>
+          <Box size={[W, 0.05, 0.05]} position={[0, 0.025, (k * (W - 0.05)) / 2]} material={black} />
+          <Box size={[0.05, 0.05, W - 0.1]} position={[(k * (W - 0.05)) / 2, 0.025, 0]} material={black} />
+        </group>
+      ))}
+      <Box size={[W - 0.1, 0.062, W - 0.1]} position={[0, 0.031, 0]} material={bench} shadow={false} />
       <mesh geometry={boards(W - 0.1, H - 0.14)} material={wood} position={[0, H / 2, -W / 2 + 0.04]} rotation-y={Math.PI} castShadow receiveShadow />
       <mesh geometry={boards(W - 0.1, H - 0.14)} material={wood} position={[-W / 2 + 0.04, H / 2, 0]} rotation-y={-Math.PI / 2} castShadow receiveShadow />
       <mesh geometry={boards(W - 0.1, H - 0.14)} material={wood} position={[W / 2 - 0.04, H / 2, 0]} rotation-y={Math.PI / 2} castShadow receiveShadow />
@@ -1925,8 +1931,13 @@ export function Greenhouse({ v }: P) {
       {[-0.8, -0.3, 0.2, 0.7].map((x) => (
         <Box key={x} size={[0.36, 0.25, 0.3]} position={[x, 0.18, -0.55]} color={C.oak} radius={0.006} />
       ))}
-      <Box size={[1.9, 0.62, 0.42]} position={[0, 0.37, 0.6]} color={C.oak} radius={0.006} />
-      <Box size={[1.82, 0.02, 0.34]} position={[0, 0.685, 0.6]} color="#4b3a2f" shadow={false} />
+      {[-1, 1].map((k) => (
+        <group key={k}>
+          <Box size={[1.9, 0.64, 0.04]} position={[0, 0.38, 0.6 + k * 0.19]} color={C.oak} radius={0.006} />
+          <Box size={[0.04, 0.64, 0.34]} position={[k * 0.93, 0.38, 0.6]} color={C.oak} />
+        </group>
+      ))}
+      <Box size={[1.82, 0.3, 0.34]} position={[0, 0.535, 0.6]} color="#4b3a2f" shadow={false} />
       <GreenhouseCrops />
       {grow && <Glow position={[0, 1.2, 0]} color="#c77dff" opacity={v.night ? 0.45 : 0.16} size={1.8} />}
     </group>

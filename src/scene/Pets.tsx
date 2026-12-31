@@ -57,6 +57,7 @@ import { petsDebug } from './petsDebug'
 import { birdParts, butterflyParts, CAT_LOOKS, DOG_LOOKS, FRAME, petLook, petMaterial, squirrelParts, type BirdKind, type PetLook } from './petModel'
 import { rng } from './kit/primitives'
 import { nameTagMaterial, placeNameTag } from './nameTag'
+import { sendNext } from './sendFirst'
 
 /*
  * Pets and animals passing by outside. Cats and dogs in the home move on their own like NPCs and can be interacted with.
@@ -144,7 +145,7 @@ function bubbleTexture(text: string, hearts: boolean, sleep = false) {
       g.fillText('♥', x0 + bw - 30, y0 + bh / 2 + 2)
     }
   }
-  t = new THREE.CanvasTexture(cv)
+  t = sendNext(new THREE.CanvasTexture(cv))
   t.colorSpace = THREE.SRGBColorSpace
   bubbleCache.set(key, t)
   return t

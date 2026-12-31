@@ -2,6 +2,7 @@ import { createContext } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { END_GLSL, FACADE_PARS, facadeUniforms, FINISH, FINISH_GLSL, LEAF_GLSL, SHEEN_GLSL, SURFACE_GLSL, surfaceTime, WALL_GLSL, wallCap } from './surface'
+import { ORDER } from './layers'
 import { markShape, THIN_GLSL } from './thin'
 
 /*
@@ -291,13 +292,15 @@ class BatchGroup {
   private cast: boolean
   private receive: boolean
   private look: Look
+  private order: number
 
-  constructor(root: THREE.Group, shape: string, cast: boolean, receive: boolean, look: Look) {
+  constructor(root: THREE.Group, shape: string, cast: boolean, receive: boolean, look: Look, order: number) {
     this.root = root
     this.shape = shape
     this.cast = cast
     this.receive = receive
     this.look = look
+    this.order = order
     this.shown = new Uint8Array(64)
     this.mesh = this.build(64)
   }
@@ -323,6 +326,7 @@ class BatchGroup {
     m.matrixAutoUpdate = false
     m.raycast = noRay
     m.count = 0
+    m.renderOrder = this.order
     m.name = `batch-${this.shape}`
     m.userData.selectionAid = true
     this.root.add(m)
@@ -472,10 +476,11 @@ export class Batch {
       return
     }
     const look: Look = { flat: mat.flatShading, side: mat.side, shadowSide: mat.shadowSide, vertexColors: mat.vertexColors, leaf: mat.userData.finish === FINISH.leaf }
-    const key = `${unit.shape}|${e.cast ? 1 : 0}${e.receive ? 1 : 0}${lookKey(look)}`
+    const order = mesh.userData.early ? ORDER.early : ORDER.batch
+    const key = `${unit.shape}|${e.cast ? 1 : 0}${e.receive ? 1 : 0}${lookKey(look)}${order}`
     let g = this.groups.get(key)
     if (!g) {
-      g = new BatchGroup(this.root, unit.shape, e.cast, e.receive, look)
+      g = new BatchGroup(this.root, unit.shape, e.cast, e.receive, look, order)
       this.groups.set(key, g)
     }
     g.add(e, unit, mat)

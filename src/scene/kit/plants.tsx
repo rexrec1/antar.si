@@ -6,6 +6,7 @@ import { WALL_H } from '@/model/geometry'
 import { Glow, useAmbient } from './effects'
 import { TreeLights } from './festive'
 import { Leaves, limbs, plant, type Pen, type Puff } from './foliage'
+import { EARLY } from './layers'
 import { C } from './palette'
 import { Ball, Box, Cyl, lathe, mat, rng, Shape, shape, tube } from './primitives'
 import { lit } from './surface'
@@ -191,18 +192,18 @@ const LIT_TREES: Record<string, { rows: number; around: number }> = { pine: { ro
 function TreeGrate() {
   return (
     <group>
-      <Box size={[1.12, 0.012, 1.12]} position={[0, 0.006, 0]} color={SOIL} shadow={false} />
+      <Box size={[1.08, 0.012, 1.08]} position={[0, 0.006, 0]} color={SOIL} shadow={false} userData={EARLY} />
       {[-1, 1].map((s) => (
         <group key={s}>
-          <Box size={[1.2, 0.03, 0.06]} position={[0, 0.015, s * 0.57]} color={C.ink} />
-          <Box size={[0.06, 0.03, 1.08]} position={[s * 0.57, 0.015, 0]} color={C.ink} />
+          <Box size={[1.2, 0.03, 0.06]} position={[0, 0.015, s * 0.57]} color={C.ink} userData={EARLY} />
+          <Box size={[0.06, 0.03, 1.08]} position={[s * 0.57, 0.015, 0]} color={C.ink} userData={EARLY} />
         </group>
       ))}
       {[-0.45, -0.36, -0.27, 0.27, 0.36, 0.45].map((x) => (
-        <Box key={x} size={[0.03, 0.024, 1.08]} position={[x, 0.014, 0]} color={C.ink} shadow={false} />
+        <Box key={x} size={[0.03, 0.024, 1.08]} position={[x, 0.014, 0]} color={C.ink} shadow={false} userData={EARLY} />
       ))}
       {[-0.45, -0.36, -0.27, 0.27, 0.36, 0.45].map((z) => (
-        <Box key={z} size={[0.5, 0.024, 0.03]} position={[0, 0.014, z]} color={C.ink} shadow={false} />
+        <Box key={z} size={[0.5, 0.024, 0.03]} position={[0, 0.014, z]} color={C.ink} shadow={false} userData={EARLY} />
       ))}
     </group>
   )
@@ -362,9 +363,14 @@ export function Planter({ v }: P) {
           </group>
         ))
       ) : (
-        <Box size={[L, 0.5, 0.5]} position={[0, 0.25, 0]} material={m} radius={kind === 'concrete' ? 0.025 : 0.004} />
+        [-1, 1].map((s) => (
+          <group key={s}>
+            <Box size={[L, 0.5, 0.045]} position={[0, 0.25, s * 0.2275]} material={m} radius={kind === 'concrete' ? 0.012 : 0.003} />
+            <Box size={[0.045, 0.5, 0.47]} position={[s * (L / 2 - 0.0225), 0.25, 0]} material={m} radius={kind === 'concrete' ? 0.012 : 0.003} />
+          </group>
+        ))
       )}
-      <Box size={[L - 0.07, 0.42, 0.43]} position={[0, 0.25, 0]} color="#3a2f28" shadow={false} />
+      <Box size={[L - 0.07, 0.3, 0.43]} position={[0, 0.17, 0]} color="#3a2f28" shadow={false} />
       <Box size={[L - 0.06, 0.03, 0.44]} position={[0, 0.487, 0]} color={SOIL} shadow={false} />
       <Leaves
         g={plant(

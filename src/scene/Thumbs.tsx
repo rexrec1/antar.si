@@ -61,11 +61,7 @@ function Slab({ floor, rect }: { floor: FloorMaterial; rect: Rect }) {
   return (
     <mesh position={[rect.x + rect.w / 2, -0.06, rect.z + rect.d / 2]} geometry={slab}>
       <meshStandardMaterial attach="material-0" color={C.white} />
-      <meshStandardMaterial attach="material-1" color={C.white} />
-      {surface ? <primitive object={surface} attach="material-2" /> : <meshStandardMaterial attach="material-2" map={tex} roughness={0.85} />}
-      <meshStandardMaterial attach="material-3" color={C.white} />
-      <meshStandardMaterial attach="material-4" color={C.white} />
-      <meshStandardMaterial attach="material-5" color={C.white} />
+      {surface ? <primitive object={surface} attach="material-1" /> : <meshStandardMaterial attach="material-1" map={tex} roughness={0.85} />}
     </mesh>
   )
 }

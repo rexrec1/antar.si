@@ -12,6 +12,7 @@ import { magnetEdge, overlapsRoom } from '@/model/rules'
 import type { Rect, Room } from '@/model/types'
 import { cameraApi, cameraKey, clickSlop, pointerKind, useView } from './camera'
 import { groundMaterial, setGround } from './ground'
+import { ORDER } from './kit/layers'
 import { C } from './kit/palette'
 import { mat } from './kit/primitives'
 import { weatherLight } from './weatherState'
@@ -170,6 +171,7 @@ export function Ground({ night, y = 0, at }: { night: boolean; y?: number; at: {
       <mesh
         rotation-x={-Math.PI / 2}
         position={[0, -0.125 + y, 0]}
+        renderOrder={ORDER.ground}
         receiveShadow
         onPointerDown={onDown}
         onPointerMove={onMove}

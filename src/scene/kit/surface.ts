@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { FloorMaterial, Rect } from '@/model/types'
+import { DEEPER, deeper } from './layers'
 
 /*
  * Procedural surfaces: floors, and the finishes of the batched primitives (wood grain, fabric, painted wall, stone;
@@ -722,7 +723,7 @@ export function floorMaterial(floor: FloorMaterial): THREE.MeshStandardMaterial 
       patchFloor(shader, look.pattern)
     }
     made.customProgramCacheKey = () => `floor-${look.pattern}`
-    m = made
+    m = deeper(made, DEEPER.floor)
     floors.set(floor, m)
   }
   return m
@@ -731,6 +732,7 @@ export function floorMaterial(floor: FloorMaterial): THREE.MeshStandardMaterial 
 /**
  * Slab of a floor part; the top face's uv are meters from the origin (the room's corner), so parts continue each other's
  * pattern and it moves with the room. drawn: its top is a picture (road markings), which covers it once: uv 0 to 1.
+ * Two materials: the sides (0) and the top (1).
  */
 const LAP = 0.0006
 export function floorSlab(rect: Rect, ox: number, oz: number, drawn = false, thick = 0.12) {
@@ -745,5 +747,10 @@ export function floorSlab(rect: Rect, ox: number, oz: number, drawn = false, thi
     pos.setZ(i, pos.getZ(i) + Math.sign(pos.getZ(i)) * LAP)
     if (!drawn) uv.setXY(i, pos.getX(i) + rect.x + rect.w / 2 - ox, pos.getZ(i) + rect.z + rect.d / 2 - oz)
   }
+  const faces = [...g.index!.array]
+  g.setIndex([...faces.slice(0, 12), ...faces.slice(18), ...faces.slice(12, 18)])
+  g.clearGroups()
+  g.addGroup(0, 30, 0)
+  g.addGroup(30, 6, 1)
   return g
 }

@@ -2,13 +2,15 @@
 // under the trees at the roads"). A phone measured in some frames only coarsely how far away things are, so what lies flat on
 // the ground took turns with the floor below it. The same frame is drawn here with a fine and with a coarse (16 bit) depth
 // buffer and has to look the same; the near plane that makes this possible (scene/nearPlane.ts) must not cut anything off;
-// and the picture keeps its resolution while the camera moves. In the sample home. Run with the dev server open:
-// `npm run check:flicker`
+// and the picture keeps its resolution while the camera moves. A phone also puts a frame aside in the middle and goes on
+// with it, with one depth left for the four samples of a pixel ("it still flickers at the trees and the pool"): the frame is
+// interrupted here at many places and has to look the same (scene/kit/layers.ts), and nothing may be sent to the graphics
+// chip while it is drawn (scene/sendFirst.ts). In the sample home. Run with the dev server open: `npm run check:flicker`
 import { chromium } from 'playwright'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 
-/** One part alone: `npm run check:flicker -- depth` (or resolution) */
+/** One part alone: `npm run check:flicker -- depth` (or torn, or resolution) */
 const part = (name) => !process.argv[2] || process.argv[2] === name
 
 let failures = 0
@@ -25,9 +27,117 @@ const buffers = () => {
     if (type !== 'webgl2' || !gl || gl.drawInto) return gl
     const bind = gl.bindFramebuffer.bind(gl)
     let into = null
-    gl.bindFramebuffer = (t, f) => bind(t, f ?? into)
-    /** Draws with this depth buffer; the picture as bytes */
-    gl.drawInto = (bits, draw) => {
+    let other = null
+    gl.bindFramebuffer = (t, f) => {
+      if (t !== gl.READ_FRAMEBUFFER) other = f ?? null
+      return bind(t, f ?? into)
+    }
+    // What is sent while the canvas is drawn: between the first and the last thing of a frame
+    const sent = (gl.sent = { frames: 0, before: 0, middle: 0, what: [] })
+    let [waiting, begun] = [[], false]
+    const P = WebGL2RenderingContext.prototype
+    gl.clear = (mask) => {
+      if (!other) {
+        // Whatever came after the last thing of a frame belongs to the next one
+        sent.before += waiting.length
+        ;[waiting, begun] = [[], false]
+        sent.frames++
+      }
+      return P.clear.call(gl, mask)
+    }
+    for (const f of ['texImage2D', 'texSubImage2D'])
+      gl[f] = (...a) => {
+        if (begun && !other) waiting.push(`${f} ${a.at(-1)?.constructor?.name}`)
+        else sent.before++
+        return P[f].apply(gl, a)
+      }
+    // One color and one depth for all four samples of a pixel, as after a frame that was put aside
+    let [count, tear, own] = [0, -1, null]
+    let copy = null
+    const program = () => {
+      const p = gl.createProgram()
+      const shader = (type, text) => {
+        const s = gl.createShader(type)
+        gl.shaderSource(s, `#version 300 es\n${text}`)
+        gl.compileShader(s)
+        gl.attachShader(p, s)
+      }
+      shader(gl.VERTEX_SHADER, 'void main() { vec2 p = vec2( ( gl_VertexID << 1 ) & 2, gl_VertexID & 2 ); gl_Position = vec4( p * 2.0 - 1.0, 0.0, 1.0 ); }')
+      shader(
+        gl.FRAGMENT_SHADER,
+        'precision highp float; precision highp sampler2D; uniform sampler2D c; uniform sampler2D d; out vec4 o; void main() { ivec2 p = ivec2( gl_FragCoord.xy ); o = texelFetch( c, p, 0 ); gl_FragDepth = texelFetch( d, p, 0 ).r; }',
+      )
+      gl.linkProgram(p)
+      return { p, c: gl.getUniformLocation(p, 'c'), d: gl.getUniformLocation(p, 'd'), vao: gl.createVertexArray() }
+    }
+    const interrupt = () => {
+      const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight]
+      const get = (k) => gl.getParameter(gl[k])
+      const was = { program: get('CURRENT_PROGRAM'), vao: get('VERTEX_ARRAY_BINDING'), unit: get('ACTIVE_TEXTURE'), mask: get('DEPTH_WRITEMASK'), func: get('DEPTH_FUNC'), colors: get('COLOR_WRITEMASK'), view: get('VIEWPORT') }
+      const flags = ['BLEND', 'CULL_FACE', 'DEPTH_TEST', 'POLYGON_OFFSET_FILL', 'SCISSOR_TEST'].map((k) => [gl[k], gl.isEnabled(gl[k])])
+      const units = [14, 15].map((u) => {
+        gl.activeTexture(gl.TEXTURE0 + u)
+        return [u, get('TEXTURE_BINDING_2D'), get('SAMPLER_BINDING')]
+      })
+      copy ??= program()
+      gl.disable(gl.SCISSOR_TEST)
+      const f = gl.createFramebuffer()
+      bind(gl.FRAMEBUFFER, f)
+      const textures = [
+        [gl.RGBA8, gl.COLOR_ATTACHMENT0],
+        [gl.DEPTH_COMPONENT32F, gl.DEPTH_ATTACHMENT],
+      ].map(([format, at], i) => {
+        const t = gl.createTexture()
+        gl.activeTexture(gl.TEXTURE0 + 14 + i)
+        gl.bindTexture(gl.TEXTURE_2D, t)
+        gl.bindSampler(14 + i, null)
+        gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h)
+        for (const k of ['MIN', 'MAG']) gl.texParameteri(gl.TEXTURE_2D, gl[`TEXTURE_${k}_FILTER`], gl.NEAREST)
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, at, gl.TEXTURE_2D, t, 0)
+        return t
+      })
+      bind(gl.READ_FRAMEBUFFER, own)
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST)
+      bind(gl.FRAMEBUFFER, own)
+      gl.useProgram(copy.p)
+      gl.bindVertexArray(copy.vao)
+      gl.uniform1i(copy.c, 14)
+      gl.uniform1i(copy.d, 15)
+      for (const [k] of flags) gl[k === gl.DEPTH_TEST ? 'enable' : 'disable'](k)
+      gl.depthMask(true)
+      gl.depthFunc(gl.ALWAYS)
+      gl.colorMask(true, true, true, true)
+      gl.viewport(0, 0, w, h)
+      P.drawArrays.call(gl, gl.TRIANGLES, 0, 3)
+      for (const [u, t, s] of units) {
+        gl.activeTexture(gl.TEXTURE0 + u)
+        gl.bindTexture(gl.TEXTURE_2D, t)
+        gl.bindSampler(u, s)
+      }
+      for (const [k, on] of flags) gl[on ? 'enable' : 'disable'](k)
+      gl.useProgram(was.program)
+      gl.bindVertexArray(was.vao)
+      gl.activeTexture(was.unit)
+      gl.depthMask(was.mask)
+      gl.depthFunc(was.func)
+      gl.colorMask(...was.colors)
+      gl.viewport(...was.view)
+      gl.deleteFramebuffer(f)
+      for (const t of textures) gl.deleteTexture(t)
+    }
+    for (const f of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'])
+      gl[f] = (...a) => {
+        if (!other) {
+          begun = true
+          sent.middle += waiting.length
+          sent.what.push(...waiting)
+          waiting = []
+          if (into && count++ === tear) interrupt()
+        }
+        return P[f].apply(gl, a)
+      }
+    /** Draws with this depth buffer; the picture as bytes. at: interrupted before the thing with this number. gl.count: how many things were drawn */
+    gl.drawInto = (bits, draw, at = -1) => {
       const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight]
       const make = (samples, depth) => {
         const f = gl.createFramebuffer()
@@ -42,19 +152,23 @@ const buffers = () => {
         const all = [buffer(gl.RGBA8, gl.COLOR_ATTACHMENT0), ...(depth ? [buffer(depth, gl.DEPTH_ATTACHMENT)] : [])]
         return { f, free: () => (gl.deleteFramebuffer(f), all.forEach((r) => gl.deleteRenderbuffer(r))) }
       }
-      const own = make(4, bits === 16 ? gl.DEPTH_COMPONENT16 : gl.DEPTH_COMPONENT32F)
-      into = own.f
+      const four = make(4, bits === 16 ? gl.DEPTH_COMPONENT16 : gl.DEPTH_COMPONENT32F)
+      into = own = four.f
+      count = 0
+      tear = at
       draw()
+      gl.count = count
+      tear = -1
       into = null
       gl.disable(gl.SCISSOR_TEST)
       const flat = make(0, 0)
-      bind(gl.READ_FRAMEBUFFER, own.f)
+      bind(gl.READ_FRAMEBUFFER, four.f)
       bind(gl.DRAW_FRAMEBUFFER, flat.f)
       gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST)
       const px = new Uint8Array(w * h * 4)
       bind(gl.FRAMEBUFFER, flat.f)
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px)
-      own.free()
+      four.free()
       flat.free()
       bind(gl.FRAMEBUFFER, null)
       return px
@@ -186,8 +300,74 @@ const same = async (p, what, name, view, most) => {
 
 /* ---------- 1. coarse depth, and what the near plane may not cut off ---------- */
 
+const p = part('depth') || part('torn') ? await device({ store: { 'homescape-roof-v2': 'off' } }) : null
+
+if (part('torn')) {
+  // The film on the TV and whoever is at home change with every frame
+  const sent = await p.evaluate(async () => {
+    const { gl } = await window.__homescape.three()
+    const { sent } = gl.getContext()
+    Object.assign(sent, { frames: 0, before: 0, middle: 0, what: [] })
+    for (let i = 0; i < 150 && sent.frames < 25; i++) await new Promise((r) => setTimeout(r, 100))
+    return { ...sent, what: [...new Set(sent.what)] }
+  })
+  ok(sent.frames >= 5 && sent.before >= 5 && !sent.middle, `Everything that changes is sent before a frame begins, nothing in the middle of it (${sent.frames} frames, ${sent.before} sent before, ${sent.middle} in the middle${sent.what.length ? `: ${sent.what.join(', ')}` : ''})`)
+
+  /** Interrupts the frame at these shares of it: how much of the picture changes strongly (percent), and the spots that do by so much */
+  const torn = await p.evaluate(async (shares) => {
+    const { gl, scene, camera } = await window.__homescape.three()
+    const at = gl.getContext()
+    const draw = () => {
+      gl.setRenderTarget(null)
+      gl.render(scene, camera)
+    }
+    const whole = at.drawInto(32, draw)
+    const [w, h, things] = [at.drawingBufferWidth, at.drawingBufferHeight, at.count]
+    const box = document.querySelector('canvas').getBoundingClientRect()
+    // What lies flat on the ground, a centimeter or two above it
+    const level = window.__homescape.getState().layout.layout.levels[0]
+    const spots = level.items
+      .filter((i) => ['pool', 'streetTree', 'doormat', 'hotTub', 'rug'].includes(i.kind))
+      .map((i) => {
+        const beside = i.kind === 'streetTree' ? 0.2 : 0
+        const q = window.__homescape.project(i.x + beside, i.kind === 'hotTub' ? 0.82 : 0.02, i.z + beside)
+        return { kind: i.kind, x: Math.round(((q.x - box.x) / box.width) * w), y: h - 1 - Math.round(((q.y - box.y) / box.height) * h) }
+      })
+      .filter((q) => q.x > 3 && q.x < w - 4 && q.y > 3 && q.y < h - 4)
+      // Not where the edge of something that stands in front runs through it
+      .filter((q) => {
+        const near = [-1, 0, 1].flatMap((j) => [-1, 0, 1].map((i) => whole.slice(((q.y + j) * w + q.x + i) * 4, ((q.y + j) * w + q.x + i) * 4 + 3)))
+        return [0, 1, 2].every((k) => Math.max(...near.map((c) => c[k])) - Math.min(...near.map((c) => c[k])) < 90)
+      })
+    /** Largest change of a color channel, averaged over 3 x 3 pixels */
+    const change = (a, b, x, y) => {
+      let most = 0
+      for (let k = 0; k < 3; k++) {
+        let sum = 0
+        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) sum += a[((y + j) * w + x + i) * 4 + k] - b[((y + j) * w + x + i) * 4 + k]
+        most = Math.max(most, Math.abs(sum) / 9)
+      }
+      return most
+    }
+    return {
+      things,
+      spots: spots.length,
+      kinds: new Set(spots.map((q) => q.kind)).size,
+      cuts: shares.map((share) => {
+        const other = at.drawInto(32, draw, Math.round(things * share))
+        let strong = 0
+        for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) if (change(whole, other, x, y) > 30) strong++
+        return { share, strong: (strong / (w * h)) * 100, bad: spots.map((q) => [`${q.kind} ${q.x},${h - 1 - q.y}`, Math.round(change(whole, other, q.x, q.y))]).filter(([, d]) => d > 12) }
+      }),
+    }
+  }, [0.03, 0.07, 0.12, 0.18, 0.25, 0.35, 0.5, 0.65, 0.8])
+  const most = Math.max(...torn.cuts.map((c) => c.strong))
+  const bad = torn.cuts.filter((c) => c.bad.length)
+  ok(most < 0.05, `A frame that is put aside in the middle and gone on with later looks the same, wherever that happens (${torn.cuts.length} places in ${torn.things} things, at most ${most.toFixed(3)}% of the picture change strongly)`)
+  ok(torn.spots > 6 && torn.kinds > 2 && !bad.length, `The water of the pool, the soil under the trees, mats and rugs keep their color in it (${torn.spots} spots${bad.length ? `; ${bad.map((c) => `at ${c.share}: ${c.bad.map((q) => q.join(' ')).join(', ')}`).join(' | ')}` : ''})`)
+}
+
 if (part('depth')) {
-  const p = await device({ store: { 'homescape-roof-v2': 'off' } })
   const far = await same(p, 'depth', 'Whole lot from afar', null, 0.05)
   ok(far.near > far.d * 0.5, `Seen from afar the near plane lies more than half the way to the home (${far.near.toFixed(0)} of ${far.d.toFixed(0)} m)`)
   await same(p, 'cut', 'Whole lot from afar', null, 0.01)
@@ -212,8 +392,8 @@ if (part('depth')) {
   await p.keyboard.press('t')
   await p.waitForTimeout(1500)
   await same(p, 'cut', `Upper floor open, the lower one and its garden below (${upper} floors)`, [40, 30, 68, 0, 6], 0.01)
-  await p.context().close()
 }
+await p?.context().close()
 
 /* ---------- 2. the resolution while the camera moves ---------- */
 

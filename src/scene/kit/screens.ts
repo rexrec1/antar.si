@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { useAmbient } from './effects'
+import { DEEPER, deeper } from './layers'
 
 /*
  * Moving picture on a screen that is on: it only has to look alive, not real. No video or texture: a small shader
@@ -83,11 +84,14 @@ export type ScreenKind = 1 | 2
 export function useScreen(on: boolean, kind: ScreenKind, off: THREE.Material, seed = 0, level = 1) {
   const m = useMemo(
     () =>
-      new THREE.ShaderMaterial({
-        vertexShader: VERT,
-        fragmentShader: FRAG,
-        uniforms: { uTime: screenClock, uSeed: { value: seed % 10 }, uKind: { value: kind }, uLevel: { value: level } },
-      }),
+      deeper(
+        new THREE.ShaderMaterial({
+          vertexShader: VERT,
+          fragmentShader: FRAG,
+          uniforms: { uTime: screenClock, uSeed: { value: seed % 10 }, uKind: { value: kind }, uLevel: { value: level } },
+        }),
+        DEEPER.picture,
+      ),
     [kind, level, seed],
   )
   useEffect(() => () => m.dispose(), [m])

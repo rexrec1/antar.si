@@ -13,6 +13,7 @@ import { STREET_LAMP_AUTO } from './kit/palette'
 import { DEFAULT_Y } from './kit/registry'
 import { THIN_GLSL } from './kit/thin'
 import { localEntity } from '@/model/localDevices'
+import { sendFirst } from './sendFirst'
 
 /*
  * Room lights: light must not pass through walls, and a light in the hallway should light a large area. three.js point
@@ -64,6 +65,7 @@ const COLS = 10
 const hsData = new Float32Array(COLS * HS_MAX * 4)
 const hsTex = new THREE.DataTexture(hsData, COLS, HS_MAX, THREE.RGBAFormat, THREE.FloatType)
 hsTex.needsUpdate = true
+sendFirst(hsTex)
 const put = (row: number, col: number, x: number, y: number, z: number, w: number) => {
   const o = (row * COLS + col) * 4
   hsData[o] = x

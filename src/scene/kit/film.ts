@@ -2,7 +2,9 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { t } from '@/i18n'
+import { sendFirst } from '../sendFirst'
 import { useAmbient } from './effects'
+import { DEEPER, deeper } from './layers'
 
 /*
  * Film playing on a TV. No video file: each TV draws a small canvas (384x216) at 24 frames per second and uses it as the
@@ -510,7 +512,7 @@ function makeFilm(): Film | null {
   tex.colorSpace = THREE.SRGBColorSpace
   tex.minFilter = THREE.LinearFilter
   tex.generateMipmaps = false
-  const material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })
+  const material = deeper(new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }), DEEPER.picture)
   const vignette = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.62)
   vignette.addColorStop(0, 'rgba(0,0,0,0)')
   vignette.addColorStop(1, 'rgba(0,0,0,0.55)')
@@ -621,6 +623,7 @@ export function useFilm(on: boolean, paused: boolean, off: THREE.Material, seed 
     },
     [film],
   )
+  useEffect(() => (on && film ? sendFirst(film.tex) : undefined), [on, film])
   useAmbient(on && !paused)
   useFrame(({ clock }) => {
     if (on && film) tick(film, clock.elapsedTime, paused, seed)

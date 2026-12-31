@@ -4,6 +4,7 @@ import { bake } from './bake'
 import { ARM, BONES, BROW, EYE, FRAMES, HEAD_Y, HEAD_Z, HIP_Y, LEG, SHOULDER_Y, SPREAD, TAIL, TRUNK, type Bone } from './humanFrame'
 import type { Look } from './humanLook'
 import { patched, SURFACE_GLSL } from './kit/surface'
+import { EarlySkeleton } from './sendFirst'
 
 /*
  * People as three.js sees them: the bones (measures in humanFrame.ts), the one mesh that bends with them (its shape comes
@@ -173,6 +174,7 @@ export interface Rig {
   body: THREE.Group
   bones: Record<Bone, THREE.Bone>
   mesh: THREE.SkinnedMesh
+  skeleton: EarlySkeleton
 }
 
 const noRay = () => {}
@@ -195,7 +197,7 @@ export function makeRig(look: Look): Rig {
   bones.armP.rotation.z = SPREAD
   body.updateMatrixWorld(true)
   const list = BONES.map((b) => bones[b])
-  const skeleton = new THREE.Skeleton(list, list.map((b) => b.matrixWorld.clone().invert()))
+  const skeleton = new EarlySkeleton(list, list.map((b) => b.matrixWorld.clone().invert()))
   const mesh = new THREE.SkinnedMesh(NOTHING, bodyMaterial)
   mesh.bind(skeleton, new THREE.Matrix4())
   mesh.boundingSphere = NOTHING.boundingSphere!.clone()
@@ -203,7 +205,7 @@ export function makeRig(look: Look): Rig {
   mesh.receiveShadow = true
   mesh.visible = false
   mesh.raycast = noRay
-  return { body, bones, mesh }
+  return { body, bones, mesh, skeleton }
 }
 
 /** Height of the eyes above the ground at scale 1 (the camera of the lab) */

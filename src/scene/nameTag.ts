@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { kick } from './frame'
 import { KEPT } from './graphicsLoss'
+import { sendNext } from './sendFirst'
 
 /*
  * Name tags above the people and pets (scene/People.tsx, scene/Pets.tsx): a small dark pill with the name in white, for
@@ -43,7 +44,7 @@ function draw(name: string, photo: HTMLImageElement | null) {
   g.textAlign = 'center'
   g.textBaseline = 'middle'
   g.fillText(text, (W + lead) / 2, H / 2 + 1)
-  const tex = new THREE.CanvasTexture(cv)
+  const tex = sendNext(new THREE.CanvasTexture(cv))
   tex.colorSpace = THREE.SRGBColorSpace
   return { tex, aspect: W / H }
 }

@@ -6,6 +6,7 @@ import { useShownNow, useShownTime } from '@/ha/shownTime'
 import type { HassEntity } from '@/ha/types'
 import { markShadows } from '../frame'
 import { KEPT } from '../graphicsLoss'
+import { sendFirst, sendNext } from '../sendFirst'
 import { useAmbient } from './effects'
 import type { Visual } from './visual'
 
@@ -87,7 +88,7 @@ export function textTexture(key: string, w: number, h: number, draw: (g: CanvasR
   c.width = w
   c.height = h
   draw(c.getContext('2d', KEPT)!)
-  t = new THREE.CanvasTexture(c)
+  t = sendNext(new THREE.CanvasTexture(c))
   t.colorSpace = THREE.SRGBColorSpace
   t.anisotropy = 4
   texts.set(key, t)
@@ -159,6 +160,7 @@ export function useMoving(w: number, h: number, on: boolean, fps: number, draw: 
     paintTo(s, paint.current, on ? 0 : -1)
     invalidate()
   }, [on, s, invalidate])
+  useEffect(() => sendFirst(s.tex), [s])
   useEffect(
     () => () => {
       s.tex.dispose()

@@ -827,7 +827,8 @@ export function HotTub({ v }: P) {
   const shell = v.unavailable ? mat(DIM) : mat(C.walnut)
   return (
     <group>
-      <Box size={[1.86, 0.78, 1.86]} position={[0, 0.39, 0]} color="#2b2d30" radius={0.1} />
+      {/* (well below the water: from afar the two would show through each other, kit/layers.ts) */}
+      <Box size={[1.86, 0.7, 1.86]} position={[0, 0.35, 0]} color="#2b2d30" radius={0.1} />
       {/* cladding of horizontal boards */}
       {[0, 1, 2, 3, 4].map((i) => (
         <group key={i} position={[0, 0.09 + i * 0.148, 0]}>
