@@ -168,11 +168,9 @@ function sandMaterial(color: string, scale: number) {
         `#include <color_fragment>
   {
     vec2 p = vHsWorld.xz;
-    vec2 dx = dFdx( p );
-    vec2 dy = dFdy( p );
-    float px = max( length( dx ), length( dy ) );
+    float px = wtPixel( dFdx( p ), dFdy( p ) );
     diffuseColor.rgb *= 1.0 + 0.3 * ( sfNoise( p * 420.0 ) - 0.5 ) * sfFade( 420.0, px );
-    diffuseColor.rgb *= 0.55 + 0.5 * wtNet( p, dx, dy, wtTime, aqSize );
+    diffuseColor.rgb *= 0.55 + 0.5 * wtNet( p, wtTime, aqSize );
   }`,
       ),
   )
@@ -381,16 +379,20 @@ const bubbles = () =>
     const n = base.attributes.position.count
     const N = 18
     const pos = new Float32Array(N * n * 3)
-    const at = new Float32Array(N * n * 4)
+    const nor = new Float32Array(N * n * 3)
+    const at = new Float32Array(N * n * 3)
     for (let k = 0; k < N; k++)
       for (let i = 0; i < n; i++) {
-        pos.set([base.attributes.position.getX(i), base.attributes.position.getY(i), base.attributes.position.getZ(i)], (k * n + i) * 3)
-        at.set([(k * 0.618) % 1, 0.0022 + 0.0022 * ((k * 0.37) % 1), (k * 2.4) % 6.28, 0.8 + 0.4 * ((k * 0.71) % 1)], (k * n + i) * 4)
+        const p = [base.attributes.position.getX(i), base.attributes.position.getY(i), base.attributes.position.getZ(i)]
+        const r = 0.0022 + 0.0022 * ((k * 0.37) % 1)
+        pos.set(p.map((x) => x * r), (k * n + i) * 3)
+        nor.set(p, (k * n + i) * 3)
+        at.set([(k * 0.618) % 1, (k * 2.4) % 6.28, 0.8 + 0.4 * ((k * 0.71) % 1)], (k * n + i) * 3)
       }
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-    g.setAttribute('normal', new THREE.BufferAttribute(pos, 3))
-    g.setAttribute('aBubble', new THREE.BufferAttribute(at, 4))
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3))
+    g.setAttribute('aBubble', new THREE.BufferAttribute(at, 3))
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.18, 0), 0.25)
     base.dispose()
     return g
@@ -400,11 +402,11 @@ const bubbleMaterial = (() => {
   m.onBeforeCompile = (shader, renderer) => {
     THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(m, shader, renderer)
     shader.uniforms.sfTime = surfaceTime
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float sfTime;\nattribute vec4 aBubble;').replace(
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float sfTime;\nattribute vec3 aBubble;').replace(
       '#include <begin_vertex>',
-      `float up = fract( aBubble.x + sfTime * 0.32 * aBubble.w );
-  vec3 transformed = position * aBubble.y * ( 0.7 + 0.6 * up );
-  transformed += vec3( sin( up * 9.0 + aBubble.z ) * 0.006 * up, up * ${(WATER_TOP - SAND).toFixed(3)}, cos( up * 7.0 + aBubble.z ) * 0.006 * up );`,
+      `float up = fract( aBubble.x + sfTime * 0.32 * aBubble.z );
+  vec3 transformed = position * ( 0.7 + 0.6 * up );
+  transformed += vec3( sin( up * 9.0 + aBubble.y ) * 0.006 * up, up * ${(WATER_TOP - SAND).toFixed(3)}, cos( up * 7.0 + aBubble.y ) * 0.006 * up );`,
     )
   }
   m.customProgramCacheKey = () => 'bubble'

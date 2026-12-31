@@ -158,18 +158,30 @@ export function waterTile() {
 
 /* ---------- what every kind of water shares ---------- */
 
-/** Declarations and functions; p in meters, dx and dy: how it changes from pixel to pixel */
+/** Declarations and functions; p in meters. Whoever reads the tile calls wtPixel first */
 export const WATER_GLSL = /* glsl */ `
 uniform sampler2D wtTile;
 uniform float wtTime;
 const mat2 WT_TURN = mat2( 0.829, 0.559, - 0.559, 0.829 );
+/** How fine the tile may be here, laid out one meter wide */
+float wtFine = 0.0;
+/**
+ * How big a pixel is in the water (m); dx, dy: how the place in it changes from one pixel to the next. It counts for whatever
+ * lies below too: what the eye's ray meets jumps from the floor to a wall, and there the graphics chip by itself would read
+ * the tile much too coarse. At a flat angle the tile is read between the long and the short side of what a pixel sees.
+ */
+float wtPixel( vec2 dx, vec2 dy ) {
+  float a = max( dot( dx, dx ), dot( dy, dy ) );
+  float b = max( min( dot( dx, dx ), dot( dy, dy ) ), 1e-12 );
+  wtFine = ${Math.log2(N).toFixed(1)} + 0.35 * log2( max( a, b ) ) + 0.15 * log2( b );
+  return sqrt( a );
+}
+vec4 wtRead( vec2 p, float k, vec2 move ) { return textureLod( wtTile, p * k + move, wtFine + log2( k ) ); }
 /** How far the water rises per meter along x and z; size: of its waves (1: a pool) */
-vec2 wtSlope( vec2 p, vec2 dx, vec2 dy, float t, float size ) {
-  float k = 1.0 / ( 2.9 * size );
-  float j = 1.0 / ( 1.7 * size );
+vec2 wtSlope( vec2 p, float t, float size ) {
   float s = t / sqrt( size );
-  vec2 a = textureGrad( wtTile, p * k + s * vec2( 0.019, 0.011 ), dx * k, dy * k ).rg - 0.5;
-  vec2 b = textureGrad( wtTile, WT_TURN * p * j - s * vec2( 0.017, 0.031 ), WT_TURN * dx * j, WT_TURN * dy * j ).rg - 0.5;
+  vec2 a = wtRead( p, 1.0 / ( 2.9 * size ), s * vec2( 0.019, 0.011 ) ).rg - 0.5;
+  vec2 b = wtRead( WT_TURN * p, 1.0 / ( 1.7 * size ), s * vec2( - 0.017, - 0.031 ) ).rg - 0.5;
   return ( a + 0.85 * b * WT_TURN ) * ${(2 * SLOPE_MAX).toFixed(1)};
 }
 uniform float hsRain;
@@ -190,12 +202,10 @@ vec2 wtRain( vec2 p, float px ) {
   return 0.34 * sfFade( 28.0, px ) * ( wtRing( p * 3.2, wtTime * 1.3 ) + wtRing( p * 4.3 + 5.3, wtTime * 1.1 ) );
 }
 /** Light that the waves gather on the floor, 1 on average */
-float wtNet( vec2 p, vec2 dx, vec2 dy, float t, float size ) {
-  float k = 1.0 / ( 2.5 * size );
-  float j = 1.0 / ( 3.1 * size );
+float wtNet( vec2 p, float t, float size ) {
   float s = t / sqrt( size );
-  float a = textureGrad( wtTile, p * k + s * vec2( 0.021, - 0.013 ), dx * k, dy * k ).b;
-  float b = textureGrad( wtTile, WT_TURN * p * j - s * vec2( 0.012, 0.019 ), WT_TURN * dx * j, WT_TURN * dy * j ).b;
+  float a = wtRead( p, 1.0 / ( 2.5 * size ), s * vec2( 0.021, - 0.013 ) ).b;
+  float b = wtRead( WT_TURN * p, 1.0 / ( 3.1 * size ), s * vec2( - 0.012, - 0.019 ) ).b;
   return min( a, b ) * ${(NET_MAX * 1.28).toFixed(2)};
 }
 /*
@@ -238,8 +248,14 @@ reflectedLight.directDiffuse = reflectedLight.directDiffuse * ( wtC * wtSky + wt
 reflectedLight.indirectDiffuse *= wtC * wtSky + wtB;
 #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV )
   // The sky as bright as it is above the home, bluer the higher; near the horizon what stands around the water
-  vec3 wtAbove = textureCubeUV( envMap, envMapRotation * vec3( 0.0, 1.0, 0.0 ), 1.0 ).rgb;
   reflectedLight.indirectSpecular = wtMirror * wtAbove * mix( vec3( 0.62, 0.68, 0.74 ), vec3( 0.5, 0.68, 0.95 ), smoothstep( 0.0, 0.7, wtHigh ) );
+#endif`
+
+/** The light of the sky comes from straight above; what the surface mirrors is worked out at the end (LIT) */
+const SKY = /* glsl */ `
+#if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV )
+  vec3 wtAbove = textureCubeUV( envMap, envMapRotation * vec3( 0.0, 1.0, 0.0 ), 1.0 ).rgb;
+  iblIrradiance += PI * wtAbove * envMapIntensity;
 #endif`
 
 type Shader = Parameters<THREE.Material['onBeforeCompile']>[0]
@@ -255,6 +271,7 @@ export function waterMaterial(key: string, uniforms: Record<string, THREE.IUnifo
       .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>${SURFACE_GLSL}${WATER_GLSL}${glsl.varying}${glsl.decl}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${glsl.main}\ndiffuseColor.rgb = vec3( 1.0 );`)
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nwtDirect = reflectedLight.directDiffuse;\nreflectedLight.directDiffuse = vec3( 0.0 );')
+      .replace('#include <lights_fragment_maps>', SKY)
       .replace('#include <aomap_fragment>', LIT)
   }
   m.customProgramCacheKey = () => key
@@ -276,11 +293,10 @@ const FILM_MAIN = /* glsl */ `
   vec3 az = normalize( ( viewMatrix * vec4( 0.0, 0.0, 1.0, 0.0 ) ).xyz );
   vec3 V = normalize( vWtWay );
   V.y = min( V.y, - 0.02 );
-  vec2 dx = dFdx( vWtAt );
-  vec2 dy = dFdy( vWtAt );
-  vec2 s = wtSlope( vWtAt, dx, dy, wtTime, fmLook.x ) * fmLook.y;
+  wtPixel( dFdx( vWtAt ), dFdy( vWtAt ) );
+  vec2 s = wtSlope( vWtAt, wtTime, fmLook.x ) * fmLook.y;
   wtLook1( V, normalize( vec3( - s.x, 1.0, - s.y ) ) );
-  float lit = clamp( ( wtNet( vWtAt, dx, dy, wtTime, fmLook.x ) - 0.9 ) * fmLook.z, 0.0, 1.0 );
+  float lit = clamp( ( wtNet( vWtAt, wtTime, fmLook.x ) - 0.9 ) * fmLook.z, 0.0, 1.0 );
   wtC = mix( fmTint, vec3( 1.0 ), 0.6 * lit );
   wtSun = 1.0;
   wtSky = 1.0;

@@ -107,9 +107,7 @@ const MAIN = /* glsl */ `
   vec3 V = normalize( vWtWay );
   V.y = min( V.y, - 0.02 );
   vec2 p = vWtAt;
-  vec2 dx = dFdx( p );
-  vec2 dy = dFdy( p );
-  float px = max( length( dx ), length( dy ) );
+  float px = wtPixel( dFdx( p ), dFdy( p ) );
   vec3 L = wtSunAt( vWtX, up, vWtZ );
   vec3 Lw = refract( - L, vec3( 0.0, 1.0, 0.0 ), 0.75 );
   float drop = wtSize.w;
@@ -127,7 +125,7 @@ const MAIN = /* glsl */ `
   w = WT_ROUND ? w * min( 1.0, wtSize.x / max( length( w ), 1e-4 ) ) : clamp( w, - wtSize.xy, wtSize.xy );
   {
     float size = wtLook.z;
-    vec2 s = wtSlope( w, dx, dy, wtTime, size ) * wtLook.y;
+    vec2 s = wtSlope( w, wtTime, size ) * wtLook.y;
     float foam = 0.0;
     if ( wtFall.y > 0.0 ) {
       // Rings run away from where the water comes down, inwards and outwards
@@ -236,7 +234,7 @@ const MAIN = /* glsl */ `
     float back = d / - Lw.y;
     vec2 e = h - Lw.xz * back;
     float open = smoothstep( - 0.015 - 0.05 * d, 0.015 + 0.05 * d, wtIn( e + L.xz / L.y * drop ) );
-    float net = mix( 1.0, wtNet( e, dx, dy, wtTime, size ), smoothstep( 0.0, 0.45 * size, d ) * wtLook.w );
+    float net = mix( 1.0, wtNet( e, wtTime, size ), smoothstep( 0.0, 0.45 * size, d ) * wtLook.w );
     float upright = flatPart ? 0.35 : clamp( dot( F, - Lw ) / - Lw.y, 0.0, 1.5 );
     wtSun = open * net * mix( upright, 1.0, lie );
     wtSky = mix( 0.72 - 0.22 * d / wtSize.z, 1.0 - 0.38 * exp( - wtIn( h ) * 2.6 ), lie );
@@ -279,8 +277,8 @@ const MAIN = /* glsl */ `
       totalEmissiveRadiance += wtGlow.rgb * sum * ( 0.75 + 0.25 * net );
     }
     if ( foam > 0.0 || wtFall.z > 0.0 ) {
-      float a = textureGrad( wtTile, w * 1.9 + wtTime * vec2( 0.05, 0.03 ), dx * 1.9, dy * 1.9 ).a;
-      float b = textureGrad( wtTile, WT_TURN * w * 1.3 - wtTime * vec2( 0.04, 0.06 ), WT_TURN * dx * 1.3, WT_TURN * dy * 1.3 ).a;
+      float a = wtRead( w, 1.9, wtTime * vec2( 0.05, 0.03 ) ).a;
+      float b = wtRead( WT_TURN * w, 1.3, wtTime * vec2( - 0.04, - 0.06 ) ).a;
       float much = max( foam, wtFall.z * ( 0.3 + 0.7 * smoothstep( 0.32, 0.72, sfNoise( w * 2.9 + wtTime * 0.35 ) ) ) );
       float f = max( a, b );
       float white = smoothstep( 1.0 - 0.72 * much, 1.16 - 0.5 * much, f ) * smoothstep( 0.02, 0.3, much );
@@ -313,8 +311,11 @@ const MAIN = /* glsl */ `
     wtB *= 1.0 - dry;
     wtMirror *= 1.0 - dry;
     totalEmissiveRadiance *= 1.0 - dry;
-    normal = normalize( mix( normal, vWtX * face.x + vWtZ * face.y, dry ) );
-    roughnessFactor = mix( roughnessFactor, mix( 0.5, 0.25, wet ), dry );
+    // One or the other: a direction in between would mirror the sun, a white dot in every pixel of the line
+    if ( dry > 0.5 ) {
+      normal = normalize( vWtX * face.x + vWtZ * face.y );
+      roughnessFactor = mix( 0.5, 0.25, wet );
+    }
   }
 }`
 

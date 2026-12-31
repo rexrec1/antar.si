@@ -73,11 +73,9 @@ const MAIN = /* glsl */ `
   vec3 V = normalize( vWtWay );
   V.y = min( V.y, - 0.02 );
   vec2 w = vWtAt;
-  vec2 dx = dFdx( w );
-  vec2 dy = dFdy( w );
-  float px = max( length( dx ), length( dy ) );
+  float px = wtPixel( dFdx( w ), dFdy( w ) );
   vec3 Lw = refract( - wtSunAt( ax, up, az ), vec3( 0.0, 1.0, 0.0 ), 0.75 );
-  vec2 s = wtSlope( w, dx, dy, wtTime, 0.75 ) * 0.04 + wtRain( w, px );
+  vec2 s = wtSlope( w, wtTime, 0.75 ) * 0.04 + wtRain( w, px );
   vec3 n = normalize( vec3( - s.x, 1.0, - s.y ) );
   vec3 R = refract( V, normalize( vec3( - 0.6 * s.x, 1.0, - 0.6 * s.y ) ), 0.75 );
   // Where the eye's ray meets the ground: from the depth below it, twice better
@@ -89,7 +87,7 @@ const MAIN = /* glsl */ `
   vec3 c = mix( pdStones( h, px ), vec3( 0.13, 0.125, 0.085 ) * ( 0.8 + 0.4 * sfNoise( h * 5.0 ) ), silt );
   float back = d / - Lw.y;
   // The deeper, the more of the light is scattered on its way
-  wtSun = mix( 1.0, wtNet( h - Lw.xz * back, dx, dy, wtTime, 0.62 ), smoothstep( 0.02, 0.2, d ) * ( 1.0 - 0.75 * smoothstep( 0.25, 0.75, d ) ) );
+  wtSun = mix( 1.0, wtNet( h - Lw.xz * back, wtTime, 0.62 ), smoothstep( 0.02, 0.2, d ) * ( 1.0 - 0.75 * smoothstep( 0.25, 0.75, d ) ) );
   wtSky = 0.95;
   wtLook1( V, n );
   wtC = c * exp( - vec3( 1.15, 0.42, 0.62 ) * ( t + 0.8 * back ) ) * ( 1.0 - wtMirror );

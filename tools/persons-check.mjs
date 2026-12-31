@@ -172,7 +172,7 @@ ok(h?.people.map((q) => `${q.name}=${q.entity}`).join() === 'Mum=person.ana,Eva=
 await press('#resident-3 button[aria-label="Remove"]')
 await p.waitForTimeout(200)
 h = await household()
-v = await until((q) => !q.persons.some((s) => s.slot === 3), 3000)
+v = await until((q) => !q.persons.some((s) => s.slot === 3))
 ok(h.people.length === 3 && h.ignored?.join() === 'person.zala' && !v.persons.some((q) => q.slot === 3), `Someone removed is not added again (${h.people.map((q) => q.name).join()}; removed ${h.ignored})`)
 await press('[data-add-person="person.zala"]')
 await p.waitForTimeout(200)
