@@ -23,8 +23,7 @@ import type { Visual } from './visual'
  * gazebo, fountain, bird bath, slide, trampoline, sandbox, utility pole, outdoor shower (planters and street trees are in
  * plants.tsx), manhole cover, speed bump, traffic cone, garden shed, picnic table (the dog house is with the pet items). Local
  * convention: origin at the center of the base on the floor, front faces +z. Multi-part bodies are one cached merged
- * geometry (vertex colored); water drops are a single InstancedMesh excluded from selection that requests frames only
- * while on (useAmbient).
+ * geometry (vertex colored). Water: kit/basin.ts, kit/flow.tsx; frames are requested only while it runs.
  */
 
 type P = { v: Visual }

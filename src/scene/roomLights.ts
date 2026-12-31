@@ -80,10 +80,11 @@ export const hsContact = {
   hsAoBox: { value: new THREE.Vector4() },
   hsAoOn: { value: 0 },
 }
-/** Weather on what lies under the open sky (scene/outside.ts): snow cover and wetness (0-1), the height at every point below which it stays dry, where that picture lies, how far the lid of the house is lifted */
+/** Weather on what lies under the open sky (scene/outside.ts): snow cover, wetness and falling rain (0-1; that one for water only, kit/water.ts), the height at every point below which it stays dry, where that picture lies, how far the lid of the house is lifted */
 export const hsOutside = {
   hsSnow: { value: 0 },
   hsWet: { value: 0 },
+  hsRain: { value: 0 },
   hsSky: { value: null as THREE.Texture | null },
   hsSkyBox: { value: new THREE.Vector4() },
   hsSkyRise: { value: 0 },
@@ -529,7 +530,7 @@ THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (shader) {
 
 /** Room lights, contact shadows, the weather, the heat map and the seasons are turned off while drawing thumbnails (objects at the origin could fall inside a room). */
 export function withoutRoomLights(fn: () => void) {
-  const off = [hsUniforms.hsCount, hsContact.hsAoOn, hsOutside.hsSnow, hsOutside.hsWet, hsHeat.hsHeatOn, hsGarden.hsLitterOn, hsGarden.hsLawnOn]
+  const off = [hsUniforms.hsCount, hsContact.hsAoOn, hsOutside.hsSnow, hsOutside.hsWet, hsOutside.hsRain, hsHeat.hsHeatOn, hsGarden.hsLitterOn, hsGarden.hsLawnOn]
   const were = off.map((u) => u.value)
   for (const u of off) u.value = 0
   try {

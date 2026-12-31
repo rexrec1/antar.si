@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.0
+
+- **Water that looks like water**: you now look into the pool and see its floor, the steps and the ladder, bent by the waves, with the
+  light of the sun playing over them; at night the lamps in its wall light it. The fountain throws real jets and a curtain of water that
+  foams where it falls and sends out rings. The hot tub bubbles, ponds get deeper away from their shore, and in the rain every drop
+  leaves a ring. While the pump is on, the water is livelier.
+- **Indoors too**: the aquarium and the fishbowl are new, with plants, wood, light on the sand, rising bubbles and fish that beat their
+  tails. The bathtub, the water dispenser, the garden hose, the sprinkler, the garden shower, the well and the bowls of your pets have
+  the new water as well.
+
 ## 0.12.0
 
 - **The garden goes through the year**: trees come into bud, blossom in spring, turn yellow and red in autumn, drop their leaves onto

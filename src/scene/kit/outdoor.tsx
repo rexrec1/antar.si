@@ -31,8 +31,7 @@ import { useWallHeight } from './wallHeight'
  * swing, drying rack, awning; charging station, bicycle, motorcycle, workbench, tool board, metal shelf; stairs,
  * garage door. Local convention: origin at the center of the base on the floor, front faces +z, wall items have their back
  * at -z. Heavily repeated parts (leaves, fence boards, flowers, bulbs, steps) are one cached merged geometry: the selection
- * outline and box are measured from mesh geometry, so InstancedMesh is used only for effects outside the selection (drops,
- * bubbles).
+ * outline and box are measured from mesh geometry. Water: kit/basin.ts, kit/flow.tsx.
  */
 
 type P = { v: Visual }

@@ -44,9 +44,10 @@ export function drawSky(floors: { level: Level; y: number }[]) {
   hsOutside.hsSkyBox.value.set(minX, minZ, 1 / (nx * cell), 1 / (nz * cell))
 }
 
-/** Snow cover and wetness (0-1) of this frame, and how far the floors above the open one are lifted (m) */
-export function setOutside(snow: number, wet: number, rise: number) {
+/** Snow cover, wetness and falling rain (0-1) of this frame, and how far the floors above the open one are lifted (m) */
+export function setOutside(snow: number, wet: number, rain: number, rise: number) {
   hsOutside.hsSnow.value = tex ? snow : 0
   hsOutside.hsWet.value = tex ? wet : 0
+  hsOutside.hsRain.value = tex ? rain : 0
   hsOutside.hsSkyRise.value = rise
 }

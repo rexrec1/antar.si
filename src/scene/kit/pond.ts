@@ -77,7 +77,7 @@ const MAIN = /* glsl */ `
   vec2 dy = dFdy( w );
   float px = max( length( dx ), length( dy ) );
   vec3 Lw = refract( - wtSunAt( ax, up, az ), vec3( 0.0, 1.0, 0.0 ), 0.75 );
-  vec2 s = wtSlope( w, dx, dy, wtTime, 0.75 ) * 0.04;
+  vec2 s = wtSlope( w, dx, dy, wtTime, 0.75 ) * 0.04 + wtRain( w, px );
   vec3 n = normalize( vec3( - s.x, 1.0, - s.y ) );
   vec3 R = refract( V, normalize( vec3( - 0.6 * s.x, 1.0, - 0.6 * s.y ) ), 0.75 );
   // Where the eye's ray meets the ground: from the depth below it, twice better

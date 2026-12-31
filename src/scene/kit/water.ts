@@ -172,6 +172,23 @@ vec2 wtSlope( vec2 p, vec2 dx, vec2 dy, float t, float size ) {
   vec2 b = textureGrad( wtTile, WT_TURN * p * j - s * vec2( 0.017, 0.031 ), WT_TURN * dx * j, WT_TURN * dy * j ).rg - 0.5;
   return ( a + 0.85 * b * WT_TURN ) * ${(2 * SLOPE_MAX).toFixed(1)};
 }
+uniform float hsRain;
+/** Every cell of a grid gets one raindrop after the other, from each of them a ring runs out */
+vec2 wtRing( vec2 q, float t ) {
+  vec2 id = floor( q );
+  t += 9.0 * sfHash( id + 0.5 );
+  float n = floor( t );
+  t -= n;
+  vec2 d = q - id - 0.32 - 0.36 * vec2( sfHash( id + 1.7 * n ), sfHash( id.yx + 3.1 * n + 17.0 ) );
+  float r = length( d );
+  float at = r - 0.32 * t;
+  return d / max( r, 1e-3 ) * sin( at * 55.0 ) * exp( - 420.0 * at * at ) * ( 1.0 - t ) * step( sfHash( id + 2.3 * n + 41.0 ), hsRain );
+}
+/** How far raindrops on water under the open sky tilt it; px: a pixel in meters */
+vec2 wtRain( vec2 p, float px ) {
+  if ( hsRain < 0.01 || vHsWorld.y < textureLod( hsSky, ( vHsWorld.xz - hsSkyBox.xy ) * hsSkyBox.zw, 0.0 ).r + hsSkyRise ) return vec2( 0.0 );
+  return 0.34 * sfFade( 28.0, px ) * ( wtRing( p * 3.2, wtTime * 1.3 ) + wtRing( p * 4.3 + 5.3, wtTime * 1.1 ) );
+}
 /** Light that the waves gather on the floor, 1 on average */
 float wtNet( vec2 p, vec2 dx, vec2 dy, float t, float size ) {
   float k = 1.0 / ( 2.5 * size );

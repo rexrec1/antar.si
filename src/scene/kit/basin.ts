@@ -115,26 +115,17 @@ const MAIN = /* glsl */ `
   float drop = wtSize.w;
   float tw = drop / - V.y;
   vec2 face;
-  float ta = wtOut( p, V.xz, wtSize.xy, face );
-  float tp = wtPost( p, V.xz );
-  if ( min( ta, tp ) < tw ) {
-    // The wall above the water, or the post in the middle
-    if ( tp < ta ) {
-      ta = tp;
-      face = ( p + V.xz * tp ) / wtForm.w;
-    }
-    vec2 h = p + V.xz * ta;
-    float d = - V.y * ta;
-    vec2 o = h + L.xz / L.y * d;
-    wtSun = smoothstep( - 0.01, 0.01, wtIn( o ) );
-    wtSky = 0.75;
-    float wet = smoothstep( drop - 0.035, drop - 0.01, d );
-    wtC = wtBand * mix( 1.0, 0.72, wet );
-    wtMirror = 0.0;
-    normal = normalize( vWtX * face.x + vWtZ * face.y );
-    roughnessFactor = mix( 0.5, 0.25, wet );
-  } else {
-    vec2 w = p + V.xz * tw;
+  vec2 w = p + V.xz * tw;
+  // The line where the wall above the water (or the post) ends: nobody else smooths it
+  float rim = wtIn( w );
+  if ( wtForm.w > 0.0 ) {
+    float r = length( w );
+    rim = min( rim, r - wtForm.w );
+    w *= max( 1.0, wtForm.w / max( r, 1e-4 ) );
+  }
+  float dry = drop > 0.0 ? clamp( 0.5 - rim / max( fwidth( rim ), 1e-5 ), 0.0, 1.0 ) : 0.0;
+  w = WT_ROUND ? w * min( 1.0, wtSize.x / max( length( w ), 1e-4 ) ) : clamp( w, - wtSize.xy, wtSize.xy );
+  {
     float size = wtLook.z;
     vec2 s = wtSlope( w, dx, dy, wtTime, size ) * wtLook.y;
     float foam = 0.0;
@@ -150,15 +141,22 @@ const MAIN = /* glsl */ `
       s += w / max( r, 0.02 ) * g * ring * 0.34 * wtFall.y;
       foam = 0.85 * wtFall.y * exp( - far * far * 520.0 ) * ( 0.35 + 0.65 * smoothstep( 0.25, 0.7, sfNoise( w * 6.3 / size - wtTime * 0.9 ) ) );
     }
+    s += wtRain( w, px );
     vec3 n = normalize( vec3( - s.x, 1.0, - s.y ) );
     // What lies below is bent by the wide waves; the short ones only glitter
     vec3 R = refract( V, normalize( vec3( - 0.6 * s.x, 1.0, - 0.6 * s.y ) ), 0.75 );
     float t = wtSize.z / - R.y;
     vec3 F = vec3( 0.0, 1.0, 0.0 );
     float edge = 1.0;
+    float nose = 1.0;
     float tb = wtOut( w, R.xz, wtSize.xy, face );
     // How much of the pixel lies flat (floor, tops of the steps): their edges are not smoothed by anybody else
-    float lie = clamp( wtIn( w + R.xz * t ) / px + 0.5, 0.0, 1.0 );
+    vec2 low = w + R.xz * t;
+    float far0 = wtIn( low );
+    if ( wtForm.x > 0.0 ) far0 = min( far0, low.x + wtSize.x - 0.34 * wtForm.x );
+    if ( wtForm.z > 0.0 ) far0 = min( far0, wtSize.x - wtForm.z - abs( low.x ) );
+    if ( wtForm.z > 0.0 ) far0 = min( far0, wtSize.y - wtForm.z - abs( low.y ) );
+    float lie = clamp( far0 / max( fwidth( far0 ), 1e-5 ) + 0.5, 0.0, 1.0 );
     if ( tb < t ) {
       t = tb;
       F = vec3( face.x, 0.0, face.y );
@@ -170,19 +168,24 @@ const MAIN = /* glsl */ `
       float e = 0.34 * float( i + 1 ) - wtSize.x;
       float a = down / - R.y;
       float x = w.x + R.x * a;
-      float on = clamp( ( e - x ) / px + 0.5, 0.0, 1.0 );
+      float fx = max( fwidth( x ), 1e-5 );
+      float on = clamp( ( e - x ) / fx + 0.5, 0.0, 1.0 );
+      float b = ( e - w.x ) / min( R.x, - 1e-4 );
+      float y = - R.y * b;
+      float fy = max( fwidth( y ), 1e-5 );
       if ( a < t && x < e ) {
         t = a;
         F = vec3( 0.0, 1.0, 0.0 );
         edge = e - x;
-        lie = on;
+        nose = on;
+        lie = i > 0 ? min( on, clamp( ( x - e + 0.34 ) / fx + 0.5, 0.0, 1.0 ) ) : on;
       }
-      float b = ( e - w.x ) / min( R.x, - 1e-4 );
-      if ( R.x < 0.0 && b > 0.0 && b < t && - R.y * b > down ) {
+      if ( R.x < 0.0 && b > 0.0 && b < t && y > down ) {
         t = b;
         F = vec3( 1.0, 0.0, 0.0 );
         edge = 1.0;
-        lie = on;
+        nose = on;
+        lie = max( on, clamp( 0.5 - ( down + wtForm.y - y ) / fy, 0.0, 1.0 ) );
       }
     }
     if ( wtForm.z > 0.0 ) {
@@ -190,23 +193,25 @@ const MAIN = /* glsl */ `
       vec2 inner = wtSize.xy - wtForm.z;
       float a = 0.42 / - R.y;
       vec2 q = abs( w + R.xz * a ) - inner;
-      if ( max( q.x, q.y ) > 0.0 ) {
+      float over = max( q.x, q.y );
+      nose = clamp( over / max( fwidth( over ), 1e-5 ) + 0.5, 0.0, 1.0 );
+      if ( over > 0.0 ) {
         if ( a < t ) {
           t = a;
           F = vec3( 0.0, 1.0, 0.0 );
-          edge = max( q.x, q.y );
-          lie = 1.0;
+          edge = over;
+          lie = nose;
         }
       } else {
         float b = wtOut( w, R.xz, inner, face );
         if ( b < t && b > a ) {
           t = b;
           F = vec3( face.x, 0.0, face.y );
-          lie = 0.0;
+          lie = nose;
         }
       }
     }
-    tp = wtPost( w, R.xz );
+    float tp = wtPost( w, R.xz );
     if ( tp < t ) {
       t = tp;
       F = vec3( ( w + R.xz * tp ) / wtForm.w, 0.0 ).xzy;
@@ -226,7 +231,7 @@ const MAIN = /* glsl */ `
       c *= 1.0 + ( 0.16 * sfHash( id + 0.5 ) - 0.08 ) * sfFade( 1.0 / wtLook.x, px );
       c *= mix( 0.86, 1.0, sfJoint( min( f.x, f.y ), 0.0035, px ) );
     }
-    c = mix( c, wtBand, max( flatPart ? 0.0 : wtBand1( d, 0.15, px ), wtBand1( edge, 0.045, px ) ) );
+    c = mix( c, wtBand, max( flatPart ? 0.0 : wtBand1( d, 0.15, px ), flatPart ? wtBand1( edge, 0.045, px ) * nose : ( wtForm.x + wtForm.z > 0.0 && nose < 0.5 ? nose * min( 1.0, 0.045 / px ) : 0.0 ) ) );
     // Where the sun's way to this point leads through the surface and the opening
     float back = d / - Lw.y;
     vec2 e = h - Lw.xz * back;
@@ -289,6 +294,27 @@ const MAIN = /* glsl */ `
     normal = normalize( up - vWtX * s.x - vWtZ * s.y );
     // Waves finer than a pixel spread the light they mirror
     roughnessFactor = 0.06 + 0.24 * smoothstep( 0.006, 0.05, px / size ) * wtLook.y * 5.0;
+  }
+  if ( dry > 0.0 ) {
+    // The wall above the water, or the post in the middle
+    float ta = wtOut( p, V.xz, wtSize.xy, face );
+    float tp = wtPost( p, V.xz );
+    if ( tp < ta ) {
+      ta = tp;
+      face = ( p + V.xz * tp ) / wtForm.w;
+    }
+    vec2 h = p + V.xz * ta;
+    float d = min( - V.y * ta, drop );
+    vec2 o = h + L.xz / L.y * d;
+    float wet = smoothstep( drop - 0.035, drop - 0.01, d );
+    wtSun = mix( wtSun, smoothstep( - 0.01, 0.01, wtIn( o ) ), dry );
+    wtSky = mix( wtSky, 0.75, dry );
+    wtC = mix( wtC, wtBand * mix( 1.0, 0.72, wet ), dry );
+    wtB *= 1.0 - dry;
+    wtMirror *= 1.0 - dry;
+    totalEmissiveRadiance *= 1.0 - dry;
+    normal = normalize( mix( normal, vWtX * face.x + vWtZ * face.y, dry ) );
+    roughnessFactor = mix( roughnessFactor, mix( 0.5, 0.25, wet ), dry );
   }
 }`
 
