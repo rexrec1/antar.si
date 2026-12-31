@@ -19,6 +19,7 @@ interface Window {
     framePose: (rooms: import('@/model/types').Room[], pad?: number, y?: number, home?: boolean) => { target: [number, number, number]; position: [number, number, number]; focal: [number, number, number] }
     placement: () => unknown
     perf: () => Promise<Record<string, number>>
+    samples: (agent?: string, touch?: number) => Promise<{ own: boolean; width: number; height: number; samples: number; depth: number; made: number; off: number }>
     setEntity: (e: { entity_id: string; state: string; attributes: Record<string, unknown>; last_changed?: string }) => boolean
     /** The room's walls (model/walls.ts): key (neighbor room id or side), length, state, whether its run is drawn half, and the items that go when it is left out */
     walls: (roomId: string) => Promise<{ key: string; neighbor: string | null; side: string; length: number; state: 'wall' | 'half' | 'open'; open: boolean; half: boolean; items: string[]; at: { x: number; z: number } | null }[]>

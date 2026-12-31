@@ -6,9 +6,9 @@
   the lawn and stand bare in winter. Flower beds, bushes and the lawn change with them, and crickets, frogs, bees and butterflies are
   about only in the warm months. The app goes by the date and by where your home is. If you like one season best, keep it in
   **Settings > Appearance > Garden through the year**.
-- **Trees and the pool no longer flicker**: on some phones and tablets the water of the pool and the ground under the trees still
-  turned pale for an instant, most often while a TV was on in the picture. The home is now drawn in an order in which such an
-  interruption no longer shows.
+- **Trees and the pool no longer flicker**: on some phones and tablets with Android the water of the pool and the ground under the
+  trees still turned pale for an instant, most often while a TV was on in the picture. Their graphics chips lose a part of a picture
+  when they are interrupted while drawing it. The app now keeps the whole picture itself, so nothing in your home can flicker that way.
 
 ## 0.11.0
 

@@ -5,12 +5,14 @@
 // and the picture keeps its resolution while the camera moves. A phone also puts a frame aside in the middle and goes on
 // with it, with one depth left for the four samples of a pixel ("it still flickers at the trees and the pool"): the frame is
 // interrupted here at many places and has to look the same (scene/kit/layers.ts), and nothing may be sent to the graphics
-// chip while it is drawn (scene/sendFirst.ts). In the sample home. Run with the dev server open: `npm run check:flicker`
+// chip while it is drawn (scene/sendFirst.ts). In the sample home. Browsers on Android do not even get there: they draw the
+// home into a picture with samples of its own (scene/ownSamples.ts), and where that does not work the browser smooths the
+// edges as before. Run with the dev server open: `npm run check:flicker`
 import { chromium } from 'playwright'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 
-/** One part alone: `npm run check:flicker -- depth` (or torn, or resolution) */
+/** One part alone: `npm run check:flicker -- depth` (or torn, samples or resolution) */
 const part = (name) => !process.argv[2] || process.argv[2] === name
 
 let failures = 0
@@ -215,14 +217,16 @@ const emptied = () => {
   window.__emptied = count
 }
 
-const device = async ({ width = 360, height = 640, scale = 1.5, store = {} } = {}) => {
-  const ctx = await b.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: true, locale: 'en' })
+/** agent: the name of the browser; home: the sample home; broken: something its graphics chip does not do (code for the page) */
+const device = async ({ width = 360, height = 640, scale = 1.5, store = {}, agent, home = true, broken } = {}) => {
+  const ctx = await b.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: true, locale: 'en', ...(agent ? { userAgent: agent } : {}) })
+  if (broken) await ctx.addInitScript(broken)
   await ctx.addInitScript(buffers)
   await ctx.addInitScript(emptied)
   await ctx.addInitScript((store) => {
     if (localStorage.getItem('homescape-lang')) return
     const street = JSON.stringify({ cars: false, walkers: false, kids: false })
-    for (const [k, v] of Object.entries({ 'homescape-lang': 'en', 'homescape-hint-controls': '1', 'homescape-street': street, 'homescape-people': '0', 'homescape-labels': '0', 'homescape-panel': JSON.stringify({ open: false }), ...store }))
+    for (const [k, v] of Object.entries({ 'homescape-lang': 'en', 'homescape-hint-controls': '1', 'homescape-street': street, 'homescape-people': '0', 'homescape-labels': '0', 'homescape-panel': JSON.stringify({ open: false }), 'homescape-samples': 'browser', ...store }))
       localStorage.setItem(k, v)
   }, store)
   const p = await ctx.newPage()
@@ -231,8 +235,15 @@ const device = async ({ width = 360, height = 640, scale = 1.5, store = {} } = {
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)))
   await p.goto(BASE)
   await p.waitForSelector('body[data-ready="1"]', { timeout: 60_000 })
-  await p.evaluate(() => window.__homescape.loadDemo('american'))
-  await p.waitForTimeout(2500)
+  if (home) await p.evaluate(() => window.__homescape.loadDemo('american'))
+  // The flight to the home is over and the camera stands still
+  await p.evaluate(async () => {
+    const { controls: c } = await window.__homescape.three()
+    for (let still = 0, i = 0; still < 15 && i < 250; i++) {
+      await new Promise((r) => setTimeout(r, 100))
+      still = (await window.__homescape.homeFlight()).stage === 'idle' && !c.active ? still + 1 : 0
+    }
+  })
   return p
 }
 
@@ -395,7 +406,67 @@ if (part('depth')) {
 }
 await p?.context().close()
 
-/* ---------- 2. the resolution while the camera moves ---------- */
+/* ---------- 2. samples of its own, where the browser would lose them ---------- */
+
+if (part('samples')) {
+  const KHTML = 'AppleWebKit/537.36 (KHTML, like Gecko)'
+  const PHONE = `Mozilla/5.0 (Linux; Android 10; K) ${KHTML} Chrome/143.0.0.0 Mobile Safari/537.36`
+  const LINUX = `Mozilla/5.0 (X11; Linux x86_64) ${KHTML} Chrome/143.0.0.0 Safari/537.36`
+  // By the device alone
+  const store = { 'homescape-samples': '', 'homescape-roof-v2': 'off' }
+  const q = await device({ agent: PHONE, home: false, store })
+  const who = [
+    ['a phone', PHONE, 5, true],
+    ['a tablet that asks for the page of a computer', LINUX, 5, true],
+    ['a kiosk browser', `Mozilla/5.0 (Linux; Android 12; SM-T500 Build/SP1A.210812.016; wv) ${KHTML} Version/4.0 Chrome/120.0.0.0 Safari/537.36`, 5, true],
+    ['a computer with Linux', LINUX, 0, false],
+    ['a laptop with a touch screen', `Mozilla/5.0 (Windows NT 10.0; Win64; x64) ${KHTML} Chrome/143.0.0.0 Safari/537.36`, 10, false],
+    ['an iPad', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15', 5, false],
+  ]
+  const wrong = []
+  for (const [name, agent, touch, own] of who) if ((await q.evaluate(([a, t]) => window.__homescape.samples(a, t), [agent, touch])).own !== own) wrong.push(name)
+  ok(!wrong.length, `Devices with Android draw the home into a picture of its own, others leave it to the browser (${who.length} devices${wrong.length ? `, wrong: ${wrong.join(', ')}` : ''})`)
+
+  /** Draws a frame and says where its things went: into a picture with 4 samples and a fine depth, straight onto the canvas, into others (shadows) */
+  const frame = (p) =>
+    p.evaluate(async () => {
+      const { gl, scene, camera } = await window.__homescape.three()
+      const c = gl.getContext()
+      const seen = { own: 0, canvas: 0, others: 0, put: 0 }
+      const names = ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'blitFramebuffer']
+      const was = names.map((f) => c[f])
+      names.forEach((f, i) => {
+        c[f] = (...a) => {
+          const into = c.getParameter(c.DRAW_FRAMEBUFFER_BINDING)
+          if (f === 'blitFramebuffer') seen.put += into ? 0 : 1
+          else seen[!into ? 'canvas' : c.getParameter(c.SAMPLES) === 4 && c.getParameter(c.DEPTH_BITS) >= 24 ? 'own' : 'others']++
+          return was[i].apply(c, a)
+        }
+      })
+      gl.render(scene, camera)
+      names.forEach((f, i) => (c[f] = was[i]))
+      return { ...(await window.__homescape.samples()), ...seen, error: c.getError(), smooth: c.getContextAttributes().antialias, size: [gl.domElement.width, gl.domElement.height] }
+    })
+  const f = await frame(q)
+  ok(f.own > 50 && !f.canvas && f.put === 1 && !f.error, `All things of a frame go into that picture, with 4 samples and a depth of 24 bits, and then it goes onto the canvas (${f.own} things, ${f.canvas} past it, put there ${f.put} time)`)
+  ok(f.off >= 0 && f.off < 0.02, `It is the same picture as without it (${(f.off * 100).toFixed(1)}% differ)`)
+  await q.setViewportSize({ width: 640, height: 360 })
+  await q.waitForTimeout(900)
+  const g = await frame(q)
+  ok(g.width > g.height && g.width === g.size[0] && g.height === g.size[1] && g.own > 50, `It always has the size of the canvas (${f.size.join(' x ')}, turned ${g.width} x ${g.height})`)
+  await q.context().close()
+
+  // A chip that puts nothing onto the canvas: the page notices it with the first picture, and remembers it
+  const r = await device({ agent: PHONE, home: false, store, broken: () => (WebGL2RenderingContext.prototype.blitFramebuffer = function () {}) })
+  const h = await frame(r)
+  await r.reload()
+  await r.waitForSelector('body[data-ready="1"]', { timeout: 60_000 })
+  const again = await frame(r)
+  ok(h.off > 0.3 && [h, again].every((x) => x.smooth && x.canvas > 50 && !x.own) && !again.made, `Where that does not work the browser smooths the edges as before, after a reload right away (${(h.off * 100).toFixed(0)}% differed, ${h.canvas} things straight onto the canvas)`)
+  await r.context().close()
+}
+
+/* ---------- 3. the resolution while the camera moves ---------- */
 
 if (part('resolution')) {
   /** Widths of the canvas while the camera is turned, and at rest afterwards */

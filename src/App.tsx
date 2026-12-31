@@ -602,6 +602,8 @@ export default function App() {
       framePose: (rooms, pad, y, home) => cameraApi.framePose(rooms, pad, y, home),
       project: (x, y, z) => cameraApi.project(x, y, z),
       perf: () => import('@/scene/perf').then((m) => ({ ...m.perf })),
+      // Whether the home is drawn into a picture with samples of its own (scene/ownSamples.ts); with the name of a browser: whether that one would
+      samples: (agent, touch = 5) => import('@/scene/ownSamples').then((m) => ({ own: agent == null ? m.ownSamples.on : m.losesSamples(agent, touch), ...m.samplesDebug })),
       walls: (roomId) =>
         import('@/model/walls').then((m) => {
           const l = activeLevel(useLayout.getState())
