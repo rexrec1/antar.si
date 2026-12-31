@@ -219,7 +219,8 @@ const emptied = () => {
 
 /** agent: the name of the browser; home: the sample home; broken: something its graphics chip does not do (code for the page). As many pixels as on a phone (quality.ts > STEPS) */
 const device = async ({ width = 360, height = 640, scale = 1.5, store = {}, agent, home = true, broken } = {}) => {
-  const ctx = await b.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: true, locale: 'en', ...(agent ? { userAgent: agent } : {}) })
+  // Reduced motion: the camera does not fly to the sample home, and the roof is there or gone at once
+  const ctx = await b.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: true, locale: 'en', reducedMotion: 'reduce', ...(agent ? { userAgent: agent } : {}) })
   if (broken) await ctx.addInitScript(broken)
   await ctx.addInitScript(buffers)
   await ctx.addInitScript(emptied)
@@ -236,7 +237,7 @@ const device = async ({ width = 360, height = 640, scale = 1.5, store = {}, agen
   await p.goto(BASE)
   await p.waitForSelector('body[data-ready="1"]', { timeout: 60_000 })
   if (home) await p.evaluate(() => window.__homescape.loadDemo('american'))
-  // The flight to the home is over and the camera stands still
+  // The camera stands still
   await p.evaluate(async () => {
     const { controls: c } = await window.__homescape.three()
     for (let still = 0, i = 0; still < 15 && i < 250; i++) {
@@ -477,7 +478,7 @@ if (part('samples')) {
 if (part('resolution')) {
   /** Widths of the canvas while the camera is turned, and at rest afterwards */
   const turn = async (store) => {
-    const p = await device({ width: 360, height: 400, scale: 2, store: { 'homescape-roof-v2': 'off', ...store } })
+    const p = await device({ width: 360, height: 400, scale: 2, home: false, store: { 'homescape-roof-v2': 'off', ...store } })
     const widths = await p.evaluate(async () => {
       const { controls: c } = await window.__homescape.three()
       const canvas = document.querySelector('canvas')
