@@ -30,7 +30,8 @@ export const phaseToday = () => phaseAt(forced.now ?? Date.now(), forced.latitud
 function current(): Phase | null {
   if (forced.phase !== undefined) return forced.phase
   const chosen = useLayout.getState().layout?.look?.garden ?? 'auto'
-  return chosen === 'auto' ? phaseToday() : LOOK_OF_SEASON[chosen]
+  // A season this version does not know (a plan from a newer one): by the date
+  return (chosen !== 'auto' && LOOK_OF_SEASON[chosen]) || phaseToday()
 }
 
 export const useGarden = create<{ phase: Phase | null }>()(() => ({ phase: current() }))
