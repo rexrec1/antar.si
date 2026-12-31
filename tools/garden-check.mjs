@@ -325,9 +325,10 @@ const branches = async () => {
   await plant(p, DRY)
   const width = () => p.evaluate(() => Math.max(...[...document.querySelectorAll('canvas')].map((c) => c.width)))
   let full = 0
-  /** Pixels that go dark and bright again while the camera turns by a hair's breadth */
-  const flicker = async () => {
+  /** Five pictures while the camera turns by a hair's breadth. A passing animal keeps the picture going, the falling leaves with it, and those are no flicker: taken again without it */
+  const turn = async (again = 12) => {
     const pics = []
+    let passing = false
     for (let i = 0; i < 5; i++) {
       const a = i * 0.0012
       await turnTo(p, [34 * Math.sin(a), 26, 34 * Math.cos(a), 0, 1.5, 0])
@@ -337,8 +338,13 @@ const branches = async () => {
       for (let k = 0; k < 80 && (await width()) < full; k++) await p.waitForTimeout(100)
       await drawn(p, 120)
       pics.push((await p.screenshot()).toString('base64'))
+      passing ||= Boolean((await p.evaluate(() => window.__homescape.perf())).ambient)
     }
-    return p.evaluate(async (pics) => {
+    return passing && again ? turn(again - 1) : pics
+  }
+  /** Pixels that go dark and bright again in them */
+  const flicker = async () =>
+    p.evaluate(async (pics) => {
       let gray = []
       for (const b64 of pics) {
         const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob())
@@ -354,8 +360,7 @@ const branches = async () => {
         if (s / 3 > 25) n += 1
       }
       return n
-    }, pics)
-  }
+    }, await turn())
   const turned = {}
   for (const phase of ['summer', 'winter', 'autumn']) {
     await garden(p, { phase })
