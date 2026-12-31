@@ -197,6 +197,8 @@ and the tablet shows the dark clock.
 
   If the app does not recognize your calendar, pick it under **Settings > Sounds and messages > Calendar of the waste collection**.
   The reminder is switched off there too.
+- **The garden through the year:** trees blossom in spring, turn yellow and red in autumn, drop their leaves and stand bare in
+  winter, by the date and by where your home is. **Settings > Appearance > Garden through the year** keeps the season you like best.
 - **Festive lights:** in December the house in the picture has lights on its roof, and on New Year's Eve the tablet counts down and
   fireworks go up over it. **Settings > Appearance** has the switch, the color of the lights and a button to try the fireworks.
 - **Music and radio:** press a speaker or a TV, then **Choose what to play**: radio stations, playlists and whatever else

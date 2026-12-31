@@ -167,7 +167,7 @@ function at(p: THREE.Vector3[], y: number) {
   return (i - 1 + (y - p[i - 1].y) / Math.max(1e-6, p[i].y - p[i - 1].y)) / (p.length - 1)
 }
 
-/** Bent bars as one geometry; aWire: radius and how level the branch runs (a steep one holds no snow) */
+/** Bent bars as one geometry; aWire: radius, how level the branch runs (a steep one holds no snow) and a number of its own */
 function bake(bars: Bar[]) {
   const pos: number[] = []
   const nor: number[] = []
@@ -175,8 +175,10 @@ function bake(bars: Bar[]) {
   const wire: number[] = []
   const idx: number[] = []
   const c = new THREE.Color()
+  let own = 0
   for (const { p, r, sides, c: [c0, c1], foot } of bars) {
     const N = p.length - 1
+    own = (own + 0.618034) % 1
     const first = pos.length / 3
     _t.copy(p[1]).sub(p[0]).normalize()
     // One direction across the whole bar: its rings do not twist
@@ -194,7 +196,7 @@ function bake(bars: Bar[]) {
         pos.push(p[i].x + _n.x * rad, p[i].y + _n.y * rad, p[i].z + _n.z * rad)
         nor.push(_n.x, _n.y, _n.z)
         col.push(c.r, c.g, c.b)
-        wire.push(rad, 1 - Math.abs(_t.y))
+        wire.push(rad, 1 - Math.abs(_t.y), own)
       }
     }
     for (let i = 0; i < N; i++)
@@ -208,7 +210,7 @@ function bake(bars: Bar[]) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
-  g.setAttribute('aWire', new THREE.Float32BufferAttribute(wire, 2))
+  g.setAttribute('aWire', new THREE.Float32BufferAttribute(wire, 3))
   g.setIndex(idx)
   return g
 }

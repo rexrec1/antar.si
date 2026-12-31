@@ -64,6 +64,8 @@ automatically from your Home Assistant areas and devices; you shape it further d
   days, or lets the whole day run by like a film.
 - **More to see at a glance**: a heat map of temperature, humidity and CO₂; the bins of tomorrow's waste collection in front of the
   house; lights on the roof in December, and fireworks at midnight on New Year's Eve.
+- **A garden that goes through the year**: blossom in spring, red and yellow leaves in autumn that fall onto the lawn, bare branches
+  in winter, by the date and the place of your home, or always the season you like.
 - **Dashboard**: every room and device as cards you can arrange, hide and pin. Your helpers (guest mode, wake-up time, a
   counter) and automations are there too, ready to be set, switched and run.
 - **Search for everything**: devices, rooms, scenes, automations and helpers, each with its button right in the list.

@@ -63,8 +63,9 @@ await picture('people', { time: '2026-10-27T18:45:00', names: true }, async (s) 
   for (let i = 0; i < 40; i++) await s.step(true)
 })
 
-// Snow in the evening, light in the windows
+// Snow in the evening, light in the windows, bare trees
 await picture('winter', { roof: 'on' }, async (s) => {
+  await s.hook('garden', { phase: 'winter' })
   await s.hook('weatherPreview', 'snow', true)
   await s.set('valve.us_front_sprinkler', 'closed')
   await s.pass(1)

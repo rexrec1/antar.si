@@ -322,7 +322,7 @@ if ( hsSnow + hsWet > 0.004 ) {
       if ( HS_THIN > 0.0 ) lay *= smoothstep( 0.8, 2.4, HS_THIN / px );
     #endif
     #ifdef HS_WIRE
-      lay *= mix( 1.0, 0.72 * smoothstep( 0.0, 0.6, vWire.y ), fine );
+      lay *= mix( 1.0, 0.88 * smoothstep( - 0.1, 0.5, vWire.y ), fine );
     #endif
     float damp = rain * smoothstep( 0.55, 0.95, up ) * ( 1.0 - lay );
     float pool = damp * smoothstep( 0.55, 0.62, 0.65 * a + 0.35 * b ) * step( 0.99, up ) * step( roughnessFactor, 0.97 );

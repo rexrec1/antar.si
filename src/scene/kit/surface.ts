@@ -271,13 +271,14 @@ export const surfacePixel = { value: 1 / 1080 }
 
 /**
  * Twigs (kit/branches.ts): never thinner than a pixel. What they are too wide by that they lose in strength (vWire.x, their
- * alpha), or they would break up into dashes that flicker as soon as the camera moves. aWire: their radius and how level they
- * run; m: the mesh in the world (moves transformed). The finest ones cast no shadow: softened, all of them together would
- * give a bare tree the shadow of a leafy one.
+ * alpha), or they would break up into dashes that flicker as soon as the camera moves. A chip gives twigs of the same strength
+ * the same samples of a pixel, however many of them lie over each other, and a crown far away would be a pale ghost; so there
+ * each has a strength of its own. aWire: their radius, how level they run and that number; m: the mesh in the world (moves
+ * transformed). The finest ones cast no shadow: softened, all of them together would give a bare tree the shadow of a leafy one.
  */
 export const WIRE_GLSL = /* glsl */ `
 #ifdef HS_WIRE
-  attribute vec2 aWire;
+  attribute vec3 aWire;
   uniform float sfPixel;
   varying vec3 vWire;
   #define WIRE( m ) { \
@@ -286,7 +287,8 @@ export const WIRE_GLSL = /* glsl */ `
     float wFar = max( - ( viewMatrix * m * vec4( position, 1.0 ) ).z, 0.0 ); \
     float wDraw = max( wR, 1.25 * sfPixel * wFar / projectionMatrix[ 1 ][ 1 ] ); \
     transformed += normal * ( wDraw - wR ) / wScale; \
-    vWire = vec3( max( wR / wDraw, 0.26 ), aWire.y, 2.0 * wR ); \
+    float wShare = wR / wDraw; \
+    vWire = vec3( max( wShare, 0.26 + 0.46 * aWire.z * aWire.z * ( 1.0 - smoothstep( 0.12, 0.34, wShare ) ) ), aWire.y, 2.0 * wR ); \
   }
   #define WIRE_SHADOW transformed -= normal * aWire.x * step( aWire.x, 0.0055 );
 #endif`

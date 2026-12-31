@@ -369,7 +369,7 @@ const branches = async () => {
   await p.waitForTimeout(1200)
   turned.snow = await flicker()
   ok(turned.winter < turned.summer * 1.2 + 40 && turned.autumn < turned.summer * 1.35 + 40, `Bare branches and fallen leaves flicker no more than a green garden while the camera turns (${turned.summer} pixels in summer, ${turned.winter} in winter, ${turned.autumn} in autumn)`)
-  ok(turned.snow < turned.summer * 1.5 + 60, `Nor do branches with snow on them (${turned.snow})`)
+  ok(turned.snow < turned.summer * 1.35 + 60, `Nor do branches with snow on them (${turned.snow})`)
   await p.context().close()
 }
 
