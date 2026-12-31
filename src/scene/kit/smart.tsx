@@ -12,10 +12,12 @@ import { entitiesOf, isUp, planeG, useLine } from './common'
 import { Airflow, Glow, Mist, MusicNotes, Ripple, Spin, useAmbient, useEased, useLitMaterial } from './effects'
 import { Fire } from './fire'
 import { FloorHeat } from './floorHeat'
+import { clearGlass } from './glass'
 import { C } from './palette'
 import { Ball, Box, Cyl, mat, rng } from './primitives'
 import { glowTexture, keyboardTexture } from './textures'
 import { DONE_LIGHT, type Visual } from './visual'
+import { filmMaterial } from './water'
 
 /*
  * Smart home items: ceiling and table lights, climate devices, media, security, sensors, network devices, small kitchen
@@ -329,6 +331,9 @@ export function AirPurifier({ v }: P) {
   )
 }
 
+const TANK = clearGlass('#d8ecff', 0.16, 0.7)
+const TANK_WATER = clearGlass('#3f93d6', 0.36, 0.66, true)
+
 /**
  * Humidifier (on a desk, ~30 cm): white base, translucent water tank with water inside, mist outlet on top. When on, mist
  * rises from the outlet and a blue LED lights up at the front. Body color Item.body.
@@ -339,8 +344,8 @@ export function Humidifier({ v }: P) {
   return (
     <group>
       <Cyl r={0.1} rTop={0.096} h={0.08} position={[0, 0.04, 0]} color={body} segments={36} />
-      <Cyl r={0.088} h={0.17} position={[0, 0.165, 0]} material={clear('#d8ecff', 0.4)} segments={36} shadow={false} />
-      <Cyl r={0.08} h={0.11} position={[0, 0.136, 0]} material={clear('#6fb6ff', 0.45, 0.15)} segments={30} shadow={false} />
+      <Cyl r={0.088} h={0.17} position={[0, 0.165, 0]} material={TANK} segments={36} shadow={false} />
+      <Cyl r={0.08} h={0.11} position={[0, 0.136, 0]} material={TANK_WATER} segments={30} shadow={false} />
       <Cyl r={0.092} rTop={0.07} h={0.03} position={[0, 0.265, 0]} color={body} segments={36} />
       <Cyl r={0.022} rTop={0.018} h={0.02} position={[0, 0.29, 0]} color={C.offWhite} segments={16} shadow={false} />
       <Cyl r={0.012} h={0.003} position={[0, 0.3, 0]} color="#2a2d38" segments={12} shadow={false} />
@@ -1122,8 +1127,10 @@ function puddle() {
   s.moveTo(pts[0].x, pts[0].y)
   s.splineThru([...pts.slice(1), pts[0]])
   puddleGeo = new THREE.ShapeGeometry(s, 24)
+  puddleGeo.rotateX(-Math.PI / 2)
   return puddleGeo
 }
+const wetFloor = filmMaterial({ tint: '#4f9ff0', size: 0.1, wave: 0.07, net: 0.7, thick: 0.42 })
 
 /**
  * Leak sensor (on the floor, ~2 cm): small white disc with a logo plate and light on top. When wet (on) the light glows
@@ -1139,9 +1146,7 @@ export function LeakSensor({ v }: P) {
       <Cyl r={0.022} h={0.002} position={[0, 0.0185, 0]} color={C.offWhite} segments={24} shadow={false} />
       <Ball r={0.003} position={[0, 0.0185, 0.018]} material={led} shadow={false} />
       {wet && (
-        <mesh position={[0, 0.0015, 0]} rotation-x={-Math.PI / 2} geometry={puddle()} renderOrder={4} userData={{ selectionAid: true }} raycast={noHit}>
-          <meshStandardMaterial color="#5aa8ff" transparent opacity={0.42} roughness={0.05} metalness={0.1} depthWrite={false} />
-        </mesh>
+        <mesh position={[0, 0.0025, 0]} geometry={puddle()} material={wetFloor} renderOrder={4} userData={{ selectionAid: true }} raycast={noHit} />
       )}
       <group scale={0.22}>
         <Ripple active={wet} color="#4f9dff" at={[0, 0.012, 0]} />

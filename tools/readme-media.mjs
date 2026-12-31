@@ -97,7 +97,8 @@ const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleF
 p.on('pageerror', (e) => errors.push(e.message))
 // Without a graphics card the first picture takes its time
 p.setDefaultTimeout(240_000)
-await p.clock.install({ time: new Date('2026-10-27T13:00:00') })
+// In the afternoon: until two o'clock the bins of the sample home wait for the collection, their tag among the names of the rooms
+await p.clock.install({ time: new Date('2026-10-27T15:00:00') })
 // The best picture, whatever this computer would choose for itself
 await p.addInitScript(() => localStorage.setItem('homescape-quality', 'high'))
 await p.goto(BASE)

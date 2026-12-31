@@ -189,6 +189,17 @@ export function glowTexture() {
   })
 }
 
+/** A wet patch on the ground: even in the middle, with a soft ragged edge */
+export function wetTexture() {
+  return alphaTexture('wet', 128, (u, v) => {
+    const x = (u - 0.5) * 2
+    const y = (v - 0.5) * 2
+    const a = Math.atan2(y, x)
+    const edge = 0.76 + 0.07 * Math.sin(a * 3 + 1) + 0.05 * Math.sin(a * 5 + 2.2) + 0.035 * Math.sin(a * 9 + 0.7)
+    return 1 - smooth(edge - 0.26, edge + 0.06, Math.hypot(x, y))
+  })
+}
+
 /** Soft rectangular halo: solid center (TV panel sized), fading toward the edges. For the TV backlight. */
 export function softRectTexture() {
   return alphaTexture('soft-rect', 256, (u, v) => {

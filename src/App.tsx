@@ -52,6 +52,7 @@ import { useDoorbell } from '@/ui/doorbell'
 import PlanHistory from '@/ui/PlanHistory'
 import SyncPrompt from '@/ui/SyncPrompt'
 import UpdateNotice from '@/ui/UpdateNotice'
+import WhatsNew from '@/ui/WhatsNew'
 import { lookForUpdate, startUpdates, useUpdate } from '@/ui/updateState'
 import SearchPalette from '@/ui/SearchPalette'
 import EditToolbar from '@/ui/EditToolbar'
@@ -791,6 +792,7 @@ export default function App() {
       )}
       <SearchPalette />
       <UpdateNotice />
+      <WhatsNew />
       <SyncPrompt />
       <PlanHistory />
       <HomeScreenGuide />

@@ -188,8 +188,12 @@ const frame = () =>
     })
     return out
   })
-// The movie draws a frame every 24 frames: wait so the same frame is not read twice
-const f1 = await frame()
+// The movie draws a frame every 24 frames: wait so the same frame is not read twice. Between two scenes it is dark for a moment
+let f1 = await frame()
+for (let i = 0; i < 20 && !(f1?.lit > 50); i++) {
+  await p.waitForTimeout(200)
+  f1 = await frame()
+}
 await p.waitForTimeout(700)
 const f2 = await frame()
 ok(f1 && f2 && f1.bar.every((v) => v < 8) && f1.lit > 50 && f1.sum !== f2.sum, `A movie plays on the TV: letterbox bars are black, the picture is bright (${f1?.lit} points) and changing`)

@@ -12,6 +12,7 @@ import { closeLog, useLog } from './logState'
 import { usePin } from './pin'
 import { useSaver } from './saverState'
 import { isWall, useTablet } from './tablet'
+import { useUpdate } from './updateState'
 import { useYearEnd } from './yearEndState'
 import { useWaste } from './waste'
 
@@ -46,6 +47,8 @@ export function goHome() {
   if (L.multi) L.setMulti(null)
   if (L.tool !== 'select') L.setTool('select')
   useWaste.setState({ plan: false })
+  // What is new after an update stays until somebody has read it
+  if (useUpdate.getState().news?.after === false) useUpdate.getState().closeNews()
   // Menus and windows close on Esc
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
   if (L.mode === 'edit') L.setMode('view')

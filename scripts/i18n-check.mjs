@@ -1,4 +1,5 @@
-// Collects every translatable text in src/ (string literals passed to t(), tc(), tn() and msg()) and checks each locale file in
+// Collects every translatable text in src/ (string literals passed to t(), tc(), tn() and msg(), and the news of the versions in
+// src/news.json) and checks each locale file in
 // src/i18n/locales/: missing keys, keys no longer used, and placeholders ({name}) that do not match the English text.
 // Also lists t() calls whose first argument is not a literal, so dynamic keys can be reviewed.
 //   node scripts/i18n-check.mjs            check (exit code 1 on missing keys or placeholder mismatches)
@@ -55,6 +56,8 @@ for (const file of files) {
   }
   visit(sf)
 }
+
+for (const { version, news } of JSON.parse(readFileSync(join(SRC, 'news.json'), 'utf8'))) for (const k of news.flat()) keys.set(k, keys.get(k) ?? `src/news.json, version ${version}`)
 
 if (process.argv.includes('--keys')) {
   const out = [...keys].sort(([a], [b]) => a.localeCompare(b)).map(([k, at]) => [k, plural.has(k) ? { at, plural: true } : { at }])

@@ -4,6 +4,7 @@ import type { ItemKind } from '@/model/types'
 import * as A from './appliances'
 import * as Cm from './cameras'
 import { Car } from './car'
+import * as Aq from './aquarium'
 import * as Dc from './decor'
 import * as D from './devices'
 import * as E from './entrance'
@@ -100,7 +101,7 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   mirror: Dc.Mirror,
   soapDispenser: Dc.SoapDispenser,
   shower: F.Shower,
-  fishbowl: Dc.Fishbowl,
+  fishbowl: Aq.Fishbowl,
   keyboard: Dc.Keyboard,
   mouse: Dc.Mouse,
   mousePad: Dc.MousePad,
@@ -109,7 +110,7 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   deskPalm: thirsty(Dc.DeskPalm, 0.5, 0.055),
   pegboard: Dc.Pegboard,
   painting: Dc.Painting,
-  aquarium: Dc.Aquarium,
+  aquarium: Aq.Aquarium,
   ceilingLight: L.CeilingLight,
   trackLight: L.TrackLight,
   tableLamp: L.TableLamp,

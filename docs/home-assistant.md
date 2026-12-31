@@ -42,7 +42,8 @@ Devices & services**, then uninstall it in the Marketplace. Your plan stays.
 
 ### Updates
 
-When a new version is published, Moj dom 3D says so on the screen (to administrators of Home Assistant, on every device):
+When a new version is published, Moj dom 3D says so on the screen, with what is new in it (to administrators of Home Assistant, on
+every device):
 
 - **Update** downloads it, about 20 MB, and loads the app again. Home Assistant is not restarted, and your plan and settings stay.
   Other open devices follow: a wall tablet by itself while nobody uses it, the others say that there is a new version.
@@ -52,6 +53,9 @@ When a new version is published, Moj dom 3D says so on the screen (to administra
 Your choice counts on all devices you use with the same Home Assistant user. In the settings of Moj dom 3D, on the page
 **Home Assistant**, you can look for a new version yourself at any time (**Check for updates**), and install one you skipped or put
 off. With a PIN set, updating and skipping ask for it.
+
+The first time a new version is open, a window says once more what is new. You find it again in the settings, on the page
+**Home Assistant** beside the version (**What's new**), with the versions before it.
 
 The Marketplace offers updates too. They bring the integration itself up to date, and only that needs a restart of Home Assistant;
 afterwards it fetches its version of the app by itself, within a few minutes. You need this only when Moj dom 3D says that a version

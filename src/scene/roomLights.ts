@@ -80,10 +80,11 @@ export const hsContact = {
   hsAoBox: { value: new THREE.Vector4() },
   hsAoOn: { value: 0 },
 }
-/** Weather on what lies under the open sky (scene/outside.ts): snow cover and wetness (0-1), the height at every point below which it stays dry, where that picture lies, how far the lid of the house is lifted */
+/** Weather on what lies under the open sky (scene/outside.ts): snow cover, wetness and falling rain (0-1; that one for water only, kit/water.ts), the height at every point below which it stays dry, where that picture lies, how far the lid of the house is lifted */
 export const hsOutside = {
   hsSnow: { value: 0 },
   hsWet: { value: 0 },
+  hsRain: { value: 0 },
   hsSky: { value: null as THREE.Texture | null },
   hsSkyBox: { value: new THREE.Vector4() },
   hsSkyRise: { value: 0 },
@@ -529,7 +530,7 @@ THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (shader) {
 
 /** Room lights, contact shadows, the weather, the heat map and the seasons are turned off while drawing thumbnails (objects at the origin could fall inside a room). */
 export function withoutRoomLights(fn: () => void) {
-  const off = [hsUniforms.hsCount, hsContact.hsAoOn, hsOutside.hsSnow, hsOutside.hsWet, hsHeat.hsHeatOn, hsGarden.hsLitterOn, hsGarden.hsLawnOn]
+  const off = [hsUniforms.hsCount, hsContact.hsAoOn, hsOutside.hsSnow, hsOutside.hsWet, hsOutside.hsRain, hsHeat.hsHeatOn, hsGarden.hsLitterOn, hsGarden.hsLawnOn]
   const were = off.map((u) => u.value)
   for (const u of off) u.value = 0
   try {
@@ -625,6 +626,8 @@ const BUILT_IN: Partial<Record<ItemKind, { by: 'lamp' | 'work' | 'on'; at: [numb
   carport: { by: 'lamp', at: [0, 2.2, 0], range: 7, power: 4, type: 0, color: '#ffdcae' },
   stairs: { by: 'lamp', at: [0, 1.4, 0.3], range: 3.4, power: 1.1, type: 0, color: '#ffd9a8' },
   smartGarden: { by: 'lamp', at: [0, 0.36, 0.05], range: 1.7, power: 0.9, type: 0, color: '#ffe6f4' },
+  pool: { by: 'lamp', at: [0, 0.35, 0], range: 6, power: 1.1, type: 0, color: '#8fd8ff' },
+  hotTub: { by: 'lamp', at: [0, 1.05, 0], range: 3, power: 0.7, type: 0, color: '#8fd8ff' },
   aquarium: { by: 'lamp', at: [0, 1.15, 0.1], range: 2.4, power: 0.9, type: 0, color: '#bfe6ff' },
   laserProjector: { by: 'on', at: [0, 1.05, 0.3], range: 4.6, power: 1.5, type: 0, color: '#cfdcff' },
   arcade: { by: 'on', at: [0, 1.3, 0.4], range: 2.4, power: 0.8, type: 0, color: '#c59bff' },

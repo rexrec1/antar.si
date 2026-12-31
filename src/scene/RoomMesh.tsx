@@ -24,8 +24,10 @@ import { C } from './kit/palette'
 import { mat, rng } from './kit/primitives'
 import { floorMaterial, floorSlab, outerSeed, PATH, setWhole, type WallEnd } from './kit/surface'
 import { markedFloor } from './kit/textures'
+import { usePond } from './kit/pond'
 import { roadSub, roadTexture, type NetPiece, type RoadTexture } from './kit/roads'
 import { StairwellRail } from './kit/outdoor'
+import { rockGeometry } from './kit/street'
 import { ceilingHoles, railEdges, stairwellsOf, subtractRects, type Stairwell } from '@/model/stairwell'
 
 /*
@@ -398,12 +400,24 @@ const CURB_H = 0.07
 const CURB_FACING: FloorMaterial[] = ['road', 'crosswalk', 'parking', 'grass', 'gravel', 'water']
 const WATER_Y = -0.04
 const curbMat = mat('#eceef4', { roughness: 0.9 })
-const rimMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92 })
-const RIM_STONES = ['#cfc8bb', '#bdb5a6', '#ddd7cc', '#aea795', '#c7c2b8']
+const rimMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 })
+const RIM_STONES = ['#a9a59c', '#97938a', '#bdb7aa', '#8b867c', '#b0a898']
 
-/** Pond edge stones: a flat, irregular stone every ~30 cm along each run (one merged geometry, vertex colors). */
+/** Leaves out the triangles that lie deeper than y altogether: a stone on the shore stands halfway in the water */
+function above(g: THREE.BufferGeometry, y: number) {
+  const { index, attributes } = g
+  if (!index) return
+  const keep: number[] = []
+  for (let i = 0; i < index.count; i += 3) {
+    const t = [index.getX(i), index.getX(i + 1), index.getX(i + 2)]
+    if (t.some((k) => attributes.position.getY(k) > y)) keep.push(...t)
+  }
+  g.setIndex(keep)
+}
+
+/** Pond edge stones: a flat, irregular stone every ~25 cm along each run (one merged geometry, vertex colors). */
 function pondRimGeometry(runs: WallRun[]) {
-  const base = new THREE.IcosahedronGeometry(1, 0)
+  const rocks = [11, 12, 13, 14, 15].map((seed) => rockGeometry(seed, 2))
   const parts: THREE.BufferGeometry[] = []
   const m = new THREE.Matrix4()
   const q = new THREE.Quaternion()
@@ -411,16 +425,16 @@ function pondRimGeometry(runs: WallRun[]) {
   const col = new THREE.Color()
   for (const r of runs) {
     const len = r.a1 - r.a0
-    const n = Math.max(2, Math.ceil(len / 0.24))
+    const n = Math.max(2, Math.ceil(len / 0.23))
     const rnd = rng(Math.round((r.line * 7 + r.a0 * 13) * 100) + 5)
     for (let i = 0; i <= n; i++) {
-      const a = r.a0 + (len * i) / n
-      const inset = r.line - OUT[r.side] * (0.09 + rnd() * 0.04)
-      const rad = 0.1 + rnd() * 0.045
-      const g = base.index ? base.toNonIndexed() : base.clone()
-      g.deleteAttribute('uv')
-      m.compose(new THREE.Vector3(r.horizontal ? a : inset, 0.015, r.horizontal ? inset : a), q.setFromEuler(e.set(rnd() * 0.3, rnd() * 6, rnd() * 0.3)), new THREE.Vector3(rad * (1 + rnd() * 0.3), rad * 0.45, rad))
+      const a = r.a0 + (len * i) / n + (i % n ? (rnd() - 0.5) * 0.06 : 0)
+      const inset = r.line - OUT[r.side] * (0.03 + rnd() * 0.06)
+      const rad = 0.1 + rnd() * rnd() * 0.09
+      const g = rocks[Math.floor(rnd() * rocks.length)].clone()
+      m.compose(new THREE.Vector3(r.horizontal ? a : inset, 0.005, r.horizontal ? inset : a), q.setFromEuler(e.set(rnd() * 0.3, rnd() * 6, rnd() * 0.3)), new THREE.Vector3(rad * (1 + rnd() * 0.4), rad * 0.62, rad))
       g.applyMatrix4(m)
+      above(g, WATER_Y)
       col.set(RIM_STONES[Math.floor(rnd() * RIM_STONES.length)])
       const c = new Float32Array(g.attributes.position.count * 3)
       for (let k = 0; k < c.length; k += 3) c.set([col.r, col.g, col.b], k)
@@ -428,7 +442,7 @@ function pondRimGeometry(runs: WallRun[]) {
       parts.push(g)
     }
   }
-  base.dispose()
+  for (const g of rocks) g.dispose()
   const out = parts.length ? mergeGeometries(parts, false) : new THREE.BufferGeometry()
   for (const g of parts) g.dispose()
   return out
@@ -465,7 +479,7 @@ export function GroundEdging({ runs, floor }: { runs: WallRun[]; floor: FloorMat
   )
 }
 
-/** Keeps the water's ripples moving (kit/surface.ts > water) while a pond is on the active floor */
+/** Keeps the water moving (kit/pond.ts) while a pond is on the active floor */
 function WaterMotion({ still }: { still: boolean }) {
   useAmbient(!still, true)
   return null
@@ -512,35 +526,43 @@ function liftsOf(rects: Rect[]) {
 const slabSide = deeper(new THREE.MeshStandardMaterial({ color: C.concrete, roughness: 0.8 }), DEEPER.side)
 // Under snow the edge of a lawn goes over into the ground: from afar its gray side was a line of flickering dashes
 slabSide.defines = { ...slabSide.defines, HS_BLANKET: '' }
+/** The top of a pond (kit/pond.ts) */
+export function PondTop({ shore }: { shore: string }) {
+  return <primitive object={usePond(shore)} attach="material-1" />
+}
+/** Edge runs as lines, in meters from a corner */
+export const shoreOf = (runs: WallRun[], origin: { x: number; z: number }) =>
+  JSON.stringify(runs.map((r) => (r.horizontal ? [r.a0 - origin.x, r.line - origin.z, r.a1 - origin.x, r.line - origin.z] : [r.line - origin.x, r.a0 - origin.z, r.line - origin.x, r.a1 - origin.z])))
+
 /** Floor slab of a part. lift: how many parts lie under it; full: the whole part when split by a hole */
-function Floor({ rect, full, origin, floor, index, lift, handlers, still, flow, road }: { rect: Rect; full?: Rect; origin: Rect; floor: Room['floor']; index: number; lift: number; handlers: ThreeElements['mesh']; still: boolean; flow?: 'x' | 'z' | null; road?: RoadTexture | null }) {
+function Floor({ rect, full, origin, floor, index, lift, handlers, still, flow, road, shore }: { rect: Rect; full?: Rect; origin: Rect; floor: Room['floor']; index: number; lift: number; handlers: ThreeElements['mesh']; still: boolean; flow?: 'x' | 'z' | null; road?: RoadTexture | null; shore?: string }) {
   // Road, crosswalk and parking: a canvas texture with the markings; on a road it comes from the room's road network canvas
   // (kit/roads.ts), of which the part samples its own region. Every other floor is drawn by a shader (kit/surface.ts)
-  const surface = floorMaterial(floor)
+  const water = floor === 'water'
+  const surface = water ? null : floorMaterial(floor)
   const tex = useMemo(
     () => {
-      if (surface) return null
+      if (surface || water) return null
       if (road) return roadSub(road, rect)
       const whole = markedFloor(floor, (full ?? rect).w, (full ?? rect).d, flow ?? null)
       return whole && full ? subTex(whole, full, rect) : whole
     },
-    [surface, road, floor, rect, full, flow],
+    [surface, water, road, floor, rect, full, flow],
   )
   useEffect(() => () => tex?.dispose(), [tex])
   const { x, z, w, d } = rect
   const ox = x - origin.x
   const oz = z - origin.z
   // By size and place in the room: moving the room does not rebuild it
-  const drawn = !surface
+  const drawn = !surface && !water
   const slab = useMemo(() => floorSlab({ x: ox, z: oz, w, d }, 0, 0, drawn), [ox, oz, w, d, drawn])
   useEffect(() => () => slab.dispose(), [slab])
-  const water = floor === 'water'
   const top = (water ? WATER_Y : 0) + lift * 0.001
   return (
     <>
       <mesh position={[x + w / 2, top - 0.06, z + d / 2]} geometry={slab} receiveShadow renderOrder={ORDER.floor} {...handlers}>
         <primitive object={slabSide} attach="material-0" />
-        {surface ? <primitive object={surface} attach="material-1" /> : <meshStandardMaterial attach="material-1" map={tex} roughness={0.85} defines={PATH} polygonOffset polygonOffsetFactor={DEEPER.floor} polygonOffsetUnits={DEEPER.floor} />}
+        {water ? <PondTop shore={shore ?? '[]'} /> : surface ? <primitive object={surface} attach="material-1" /> : <meshStandardMaterial attach="material-1" map={tex} roughness={0.85} defines={PATH} polygonOffset polygonOffsetFactor={DEEPER.floor} polygonOffsetUnits={DEEPER.floor} />}
       </mesh>
       {water && index === 0 && <WaterMotion still={still} />}
     </>
@@ -631,6 +653,7 @@ export const RoomMesh = memo(function RoomMesh({ room, level: fixed, still: stil
     return JSON.stringify(wallRuns(me, [me, ...quiet]))
   })
   const edgeRuns = useMemo(() => JSON.parse(edgeSig) as WallRun[], [edgeSig])
+  const shore = useMemo(() => (room.floor === 'water' ? shoreOf(edgeRuns, rects[0]) : undefined), [room.floor, edgeRuns, rects])
   // Traffic direction of every road and crosswalk part (from neighboring road parts; parts of the same room count too)
   const flowSig = useLayout((s) => {
     if (!ROADWAY.includes(room.floor)) return ''
@@ -737,8 +760,8 @@ export const RoomMesh = memo(function RoomMesh({ room, level: fixed, still: stil
       {rects.map((r, i) => {
         const pieces = wells.length && !road ? subtractRects(r, wells.map((w) => w.r)) : null
         if (!pieces || (pieces.length === 1 && pieces[0].w === r.w && pieces[0].d === r.d))
-          return <Floor key={i} rect={road?.rects[i] ?? r} origin={rects[0]} floor={room.floor} index={i} lift={lifts[i]} handlers={handlers} still={still} flow={flows[i]} road={road} />
-        return pieces.map((p, k) => <Floor key={`${i}-${k}`} rect={p} full={r} origin={rects[0]} floor={room.floor} index={i} lift={lifts[i]} handlers={handlers} still={still} flow={flows[i]} road={null} />)
+          return <Floor key={i} rect={road?.rects[i] ?? r} origin={rects[0]} floor={room.floor} index={i} lift={lifts[i]} handlers={handlers} still={still} flow={flows[i]} road={road} shore={shore} />
+        return pieces.map((p, k) => <Floor key={`${i}-${k}`} rect={p} full={r} origin={rects[0]} floor={room.floor} index={i} lift={lifts[i]} handlers={handlers} still={still} flow={flows[i]} road={null} shore={shore} />)
       })}
       {/* Stairwell railing (except the arrival end and edges along a wall) */}
       {wells

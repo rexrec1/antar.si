@@ -83,8 +83,8 @@ automatically from your Home Assistant areas and devices; you shape it further d
   Türkçe, हिन्दी, 日本語, 한국어, 中文. The language of Home Assistant or of the device is used automatically.
 - **Fully local**: Moj dom 3D is static files served by your Home Assistant and runs in your browser. No cloud, no account, no
   tracking, and it never sees your password. Once installed it works on your home network even without internet.
-- **Updates in the app**: a new version announces itself. Install it with one press, without restarting Home Assistant, put it
-  off until tomorrow, or skip it until the next one.
+- **Updates in the app**: a new version announces itself and says what is new in it. Install it with one press, without
+  restarting Home Assistant, put it off until tomorrow, or skip it until the next one.
 - **Your plan is safe**: it is stored in Home Assistant under your user and included in your backups. Moj dom 3D never
   overwrites data it cannot read, keeps a copy before replacing a plan, and can restore any of them from **Plan history**.
   See [where your data lives](docs/home-assistant.md#where-your-data-lives).

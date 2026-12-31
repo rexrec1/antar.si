@@ -57,7 +57,7 @@ The palette (`palette.ts`) is natural and slightly cool: walls `#f2efe9` with a 
 
 State colors in the scene: cooling `#7cc7ff`, heating `#ffa36b`, alarm `#e2564b`, status light on `#2fbf71`.
 
-**Finishes** are computed in the shader from positions in meters (`kit/surface.ts`), sharp from up close and calm from afar: wood grain, fabric weave with a soft edge, painted wall, stone, tiles, parquet, herringbone, grass, water, roof tiles, facade cladding. Steel reflects a studio environment; nothing is mirror-like.
+**Finishes** are computed in the shader from positions in meters (`kit/surface.ts`), sharp from up close and calm from afar: wood grain, fabric weave with a soft edge, painted wall, stone, tiles, parquet, herringbone, grass, roof tiles, facade cladding. Steel reflects a studio environment; nothing is mirror-like.
 
 ## 3. Typography
 
@@ -170,7 +170,7 @@ A graphite gradient with a cool light in one corner, nearly black at night. The 
 - **Kitchen and appliances:** sage or cream fronts, a pale stone worktop, steel and black glass; drums turn, ovens glow, hobs show their hot zones, hoods draw the steam.
 - **Devices** look like products of today: white or anthracite bodies, one small status light, a readable display where the real one has it (temperature, remaining time, percentage). They are recognizable by their silhouette in a thumbnail of 66 px.
 - **Screens:** a TV that is on plays a film (letterboxed, five short scenes); paused, it freezes with a pause sign. Monitors show a desktop. Off, dark glass.
-- **Plants and garden:** leaves with a slight stir, grass that breaks into tufts from up close, water with moving caustics, trees in two greens, flowers as the strongest color outside.
+- **Plants and garden:** leaves with a slight stir, grass that breaks into tufts from up close, water one looks into: the light that plays on its floor, steps bent by the waves, the sky on top, foam where it falls, trees in two greens, flowers as the strongest color outside.
 - **The garden goes through the year:** fine bare branches in winter, a haze of buds, pink and white blossom, fresh green, ocher, gold and red in October, then leaves on the lawn. The colors are those of a real garden, a little muted; only a few leaves are in the air at a time. The lawn is freshest in May and dull in winter.
 - **Vehicles:** modern shapes with dark glass, light strips front and back; a translucent ghost while the car is away.
 - **Roof:** tiled, metal or flat; gutters, ridge caps, a chimney for a fireplace, solar panels that shimmer while they produce.

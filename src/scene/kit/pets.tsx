@@ -6,6 +6,7 @@ import { PetBody } from '../PetBody'
 import { restState } from '../petAnim'
 import { petKey, usePetLive } from '../petLive'
 import { petLook, type Species } from '../petModel'
+import { basinPlane, useBasin } from './basin'
 import { entitiesOf } from './common'
 import { Glow, Spin, useLitMaterial } from './effects'
 import { C } from './palette'
@@ -100,14 +101,22 @@ export function DogBed({ v }: P) {
 }
 
 const steel = () => mat('#cdd1da', { metalness: 0.55, roughness: 0.3 })
-const water = () => mat('#9fd0dc', { roughness: 0.06, opacity: 0.75 })
+
+/** Profile of a bowl: up its outside, over the rim, down to its floor */
+const BOWL: [number, number][] = [[0.062, 0.006], [0.0705, 0.03], [0.0785, 0.053], [0.08, 0.0555], [0.0785, 0.0572], [0.0755, 0.0555], [0.072, 0.045], [0.066, 0.024], [0.06, 0.019], [0, 0.018]]
+
+/** The water in a bowl */
+function BowlWater() {
+  const m = useBasin({ half: [0.0735, 0], deep: 0.03, wall: '#c4cad2', take: [17, 4, 2.6], body: '#8fbcc8', still: 0.45, moved: 0.45, size: 0.07 }, false)
+  return <mesh position={[0, 0.0495, 0]} geometry={basinPlane([0.0735, 0])} material={m} receiveShadow />
+}
 
 /** Single bowl: stainless steel with a colored base ring; food or water inside. */
 function Bowl({ x, kind, ring, s = 1 }: { x: number; kind: 'food' | 'water'; ring: string; s?: number }) {
   return (
     <group position={[x, 0, 0]} scale={s}>
       <Cyl r={0.075} rTop={0.085} h={0.012} position={[0, 0.006, 0]} color={ring} segments={28} />
-      <Cyl r={0.065} rTop={0.08} h={0.05} position={[0, 0.031, 0]} material={steel()} segments={28} />
+      <Shape g={lathe('pet-bowl', BOWL, 36)} material={steel()} />
       {kind === 'food' ? (
         <>
           <Ball r={0.062} position={[0, 0.048, 0]} scale={[1, 0.22, 1]} color="#b98048" detail={2} shadow={false} />
@@ -116,7 +125,7 @@ function Bowl({ x, kind, ring, s = 1 }: { x: number; kind: 'food' | 'water'; rin
           ))}
         </>
       ) : (
-        <Cyl r={0.068} h={0.006} position={[0, 0.046, 0]} material={water()} segments={28} shadow={false} />
+        <BowlWater />
       )}
     </group>
   )

@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { deviceClass, domainOf, num } from '@/ha/derive'
 import { isWarm } from '@/model/seasons'
 import { AID, atWork, bodyOf, entitiesOf, keep, planeG, reading, TAU, tint, useBreath, useEase } from './common'
+import { basinPlane, useBasin } from './basin'
 import { Mist, Spin, useAmbient, useLitMaterial } from './effects'
 import { Fire } from './fire'
 import { usePhase } from './garden'
@@ -229,6 +230,7 @@ export function Well({ v }: P) {
   const level = 0.12 + 0.5 * Math.min(1, Math.max(0, (pct ?? 60) / 100))
   const stone = mat(bodyOf(v, '#a39d92'), { finish: 'stone', roughness: 0.95 })
   const water = useRef<THREE.Mesh>(null)
+  const deep = useBasin({ half: [0.437, 0], deep: 2.4, wall: '#7d786d', take: [1.1, 0.5, 0.45], body: '#12363c', still: 0.35, moved: 1.1, size: 0.3, falls: 0.1 }, on)
   const bucket = useRef<THREE.Group>(null)
   const rope = useRef<THREE.Group>(null)
   useEase(level, (y) => void (water.current && (water.current.position.y = y)), 1.5)
@@ -245,7 +247,7 @@ export function Well({ v }: P) {
       {[0.17, 0.34, 0.51].map((y) => (
         <Shape key={y} g={ring(0.6, 0.006, 48, 6)} position-y={y} rotation-x={Math.PI / 2} color="#7c766c" shadow={false} />
       ))}
-      <mesh ref={water} geometry={keep('well-water', () => new THREE.CircleGeometry(0.435, 40))} material={mat('#2f6b86', { roughness: 0.06 })} rotation-x={-Math.PI / 2} position-y={level} />
+      <mesh ref={water} geometry={basinPlane([0.437, 0])} material={deep} position-y={level} receiveShadow />
       {[-0.53, 0.53].map((x) => (
         <Box key={x} size={[0.09, 1.2, 0.09]} position={[x, 1.3, 0]} color={wood} />
       ))}

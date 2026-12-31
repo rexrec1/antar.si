@@ -351,11 +351,12 @@ export function Weather({ ground: bottom }: { ground: number }) {
     const before = seen()
     L.cloud = step(L.cloud, f.cloud, dt * 0.6)
     L.fog = step(L.fog, f.fog, dt * 0.6)
+    L.rain = step(L.rain, f.rain, dt * 0.6)
     // Snow cover builds up over 90 s and melts over 2 min; wetness comes in 20 s and dries in 1 min
     L.snow = Math.max(0, Math.min(1, L.snow + (f.snow > 0 ? (dt / 90) * f.snow : -dt / 120)))
     L.wet = Math.max(0, Math.min(1, L.wet + (f.rain > 0 ? (dt / 20) * f.rain : -dt / 60)))
     const plain = useLayout.getState().mode === 'edit' || useView.getState().plan
-    setOutside(plain ? 0 : L.snow, plain ? 0 : L.wet, lidRise())
+    setOutside(plain ? 0 : L.snow, plain ? 0 : L.wet, plain || lite ? 0 : L.rain, lidRise())
     // Lightning: two or three short flashes; the thunder a little later
     const now = state.clock.elapsedTime
     const fl = flash.current

@@ -14,6 +14,8 @@ export const weatherLight = {
   flash: 0,
   /** Light of a firework over the home (red, green, blue; scene/Fireworks.tsx): it shines on roofs and ground for a moment */
   flare: [0, 0, 0] as [number, number, number],
+  /** Rain that is falling (0-1): rings on open water */
+  rain: 0,
   /** Snow cover outdoors (0-1; builds up while it snows, melts when it stops) */
   snow: 0,
   /** Wetness (0-1; the ground darkens in the rain and dries when it stops) */

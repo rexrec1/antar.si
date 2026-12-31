@@ -16,7 +16,8 @@ import { BOOK_COLORS, C, shadeOf } from './palette'
 import { bladeLeaves, leafCloud, Leaves } from './foliage'
 import { Ball, Box, Cyl, mat, rng } from './primitives'
 import { rugTexture } from './textures'
-import { Vessel } from './vessel'
+import { ovalPlane, Vessel } from './vessel'
+import { filmMaterial } from './water'
 import { contactOpen, DONE_LIGHT, gainOf, type Visual, working } from './visual'
 
 /*
@@ -1219,10 +1220,11 @@ export function Sink() {
 
 /** Sanitary ware: glossy white */
 const ceramic = mat('#f8f7f4', { roughness: 0.16 })
-const bathWater = mat('#a9cfd8', { roughness: 0.06, opacity: 0.72 })
 
 /** Freestanding bathtub: an oval shell with a thin rim, filled, a slim black tap at its end. */
 export function Bathtub() {
+  const water = useMemo(() => filmMaterial({ tint: '#9fd4dd', size: 0.32, wave: 0.045, net: 0.5, thick: 0.34 }), [])
+  useEffect(() => () => water.dispose(), [water])
   return (
     <group>
       <Vessel
@@ -1244,7 +1246,7 @@ export function Bathtub() {
         ]}
         material={ceramic}
       />
-      <Vessel w={1.52} d={0.67} n={2.7} rings={[[0.02, 0.44], [0.02, 0.445]]} material={bathWater} shadow={false} />
+      <mesh geometry={ovalPlane(1.49, 0.64, 2.7)} position-y={0.445} material={water} renderOrder={3} />
       {/* overflow and tap */}
       <Cyl r={0.022} h={0.01} position={[0.735, 0.47, 0]} rotation={[0, 0, Math.PI / 2 - 0.15]} color={C.steel} segments={20} shadow={false} />
       <Cyl r={0.016} h={0.86} position={[-0.6, 0.43, -0.34]} color={C.ink} segments={16} />

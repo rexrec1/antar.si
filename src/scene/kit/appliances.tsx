@@ -1,9 +1,12 @@
 import { useEased, Glow, Spin, useLitMaterial } from './effects'
 import { OvenPanel, steelPanel } from './furniture'
+import { clearGlass } from './glass'
 import { C } from './palette'
 import { Ball, Box, Cyl, mat, ring, Shape } from './primitives'
 import { pane } from './surface'
+import { ovalPlane } from './vessel'
 import { contactOpen, DONE_LIGHT, working, type Visual } from './visual'
+import { filmMaterial } from './water'
 
 /*
  * Major appliances: washer, dryer, dishwasher, oven, water dispenser.
@@ -189,8 +192,9 @@ export function Oven({ v }: P) {
   )
 }
 
-const BOTTLE = pane('#8fc3e8', 0.28)
-const WATER = pane('#4f9fd8', 0.4)
+const BOTTLE = clearGlass('#a5d0ec', 0.14, 0.72)
+const WATER = clearGlass('#3a8fcb', 0.32, 0.6, true)
+const WATER_TOP = filmMaterial({ tint: '#9fd0ee', size: 0.09, wave: 0.05, net: 0.5, thick: 0.3 })
 
 /**
  * Water dispenser: 34 × 36 cm body, tap nook at the front (red hot tap, blue cold tap, drip tray).
@@ -240,6 +244,7 @@ export function WaterDispenser({ v }: P) {
           <Cyl r={0.135} rTop={0.135} h={0.36} position={[0, 0.27, 0]} material={BOTTLE} segments={36} shadow={false} />
           <Cyl r={0.04} rTop={0.135} h={0.06} position={[0, 0.06, 0]} material={BOTTLE} segments={36} shadow={false} />
           <Cyl r={0.124} h={0.25} position={[0, 0.215, 0]} material={WATER} segments={36} shadow={false} />
+          <mesh position-y={0.342} geometry={ovalPlane(0.248, 0.248)} material={WATER_TOP} renderOrder={3} />
           {[0.18, 0.34].map((y) => (
             <Cyl key={y} r={0.138} h={0.012} position={[0, y, 0]} material={BOTTLE} segments={36} shadow={false} />
           ))}
