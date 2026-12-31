@@ -19,6 +19,7 @@ interface Window {
     framePose: (rooms: import('@/model/types').Room[], pad?: number, y?: number, home?: boolean) => { target: [number, number, number]; position: [number, number, number]; focal: [number, number, number] }
     placement: () => unknown
     perf: () => Promise<Record<string, number>>
+    samples: (agent?: string, touch?: number) => Promise<{ own: boolean; width: number; height: number; samples: number; depth: number; made: number; off: number }>
     setEntity: (e: { entity_id: string; state: string; attributes: Record<string, unknown>; last_changed?: string }) => boolean
     /** The room's walls (model/walls.ts): key (neighbor room id or side), length, state, whether its run is drawn half, and the items that go when it is left out */
     walls: (roomId: string) => Promise<{ key: string; neighbor: string | null; side: string; length: number; state: 'wall' | 'half' | 'open'; open: boolean; half: boolean; items: string[]; at: { x: number; z: number } | null }[]>
@@ -53,6 +54,12 @@ interface Window {
     fireworks: (seconds?: number | null, clock?: { step?: number | null; until?: number }) => Promise<{ on: boolean; t: number; bursts: number; year: string; brightest: number; up: { x: number; y: number }[] }>
     /** Test: as if midnight of New Year's Eve were so many seconds away (ui/yearEnd.ts) */
     midnightIn: (seconds: number) => void
+    /** Test: the garden through the year (scene/useGarden.ts): a look (null: none, what automated browsers see), a date (ms) and a latitude to go by, {} as everybody sees it */
+    garden: (to?: {
+      phase?: import('@/model/seasons').Phase | null
+      now?: number
+      latitude?: number
+    }) => Promise<{ phase: import('@/model/seasons').Phase | null; trees: number; litter: boolean; air: number }>
     /** Test: the house log (ui/logState.ts): opens, closes or plays it, or goes to a moment (hours of the day that is shown); returns the day, the moment, how many devices are known and what happened (newest first) */
     houseLog: (what?: 'open' | 'close' | 'play' | 'pause' | 'now' | number) => {
       open: boolean

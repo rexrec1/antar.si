@@ -2,9 +2,12 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { deviceClass, domainOf, num } from '@/ha/derive'
+import { isWarm } from '@/model/seasons'
 import { AID, atWork, bodyOf, entitiesOf, keep, planeG, reading, TAU, tint, useBreath, useEase } from './common'
 import { Mist, Spin, useAmbient, useLitMaterial } from './effects'
 import { Fire } from './fire'
+import { usePhase } from './garden'
+import { DEEPER, deeper } from './layers'
 import { C } from './palette'
 import { Ball, Box, Cyl, lathe, mat, ring, rng, Shape, shape, tube } from './primitives'
 import { pane } from './surface'
@@ -177,9 +180,10 @@ function PaintedPanel({ i, position }: { i: number; position: V3 }) {
   )
 }
 
-/** Bee hives: Item.variant 'house' (default, a wooden bee house with painted front boards) or 'box' (stacked hive boxes). Bees fly by day. */
+/** Bee hives: Item.variant 'house' (default, a wooden bee house with painted front boards) or 'box' (stacked hive boxes). Bees fly by day in the warm part of the year. */
 export function Beehive({ v }: P) {
-  const bees = <Bees active={!v.night} />
+  const warm = isWarm(usePhase())
+  const bees = <Bees active={!v.night && warm} />
   if (v.opts.variant === 'box') {
     const body = bodyOf(v, '#f1e3c2')
     return (
@@ -494,6 +498,8 @@ export function Tractor({ v }: P) {
   )
 }
 
+const WINDSHIELD = deeper(new THREE.MeshStandardMaterial({ color: '#26333a', roughness: 0.55 }), DEEPER.picture)
+
 /** Motorhome (Item.variant 'camper', default) or caravan (a trailer): lit windows while something on board is on; away with its tracker. */
 export function Caravan({ v }: P) {
   const trailer = v.opts.variant === 'trailer'
@@ -527,7 +533,7 @@ export function Caravan({ v }: P) {
         <Box size={[0.08, 0.07, 1.1]} position={[0, 0.5, 2.6]} color="#4b5056" />
         <Cyl r={0.03} h={0.46} position={[0.14, 0.25, 2.85]} color="#4b5056" segments={14} />
         <Cyl r={0.08} h={0.05} position={[0.14, 0.08, 2.85]} rotation-z={Math.PI / 2} material={TIRE} segments={20} />
-        <Box size={[0.7, 0.05, 0.6]} position={[0, 2.54, -0.4]} color="#d9dcdf" radius={0.02} />
+        <Box size={[0.7, 0.08, 0.6]} position={[0, 2.59, -0.4]} color="#d9dcdf" radius={0.02} />
       </group>
     )
   return (
@@ -540,7 +546,7 @@ export function Caravan({ v }: P) {
         </group>
       ))}
       {/* windshield and side windows of the cab */}
-      <Box size={[1.9, 0.78, 0.02]} position={[0, 1.46, 2.245]} rotation-x={-0.67} color="#26333a" radius={0.02} shadow={false} />
+      <Box size={[1.9, 0.78, 0.02]} position={[0, 1.46, 2.245]} rotation-x={-0.67} material={WINDSHIELD} radius={0.02} shadow={false} />
       {side(1.082, 1.72, 0.55, 0.42, 1.38)}
       {side(-1.082, 1.72, 0.55, 0.42, 1.38)}
       {side(1.082, 0.35, 0.9, 0.52, 1.78)}
@@ -556,8 +562,9 @@ export function Caravan({ v }: P) {
         <Box key={x} size={[0.3, 0.14, 0.03]} position={[x, 0.82, 3.03]} material={mat('#e9f1f5', { roughness: 0.1 })} radius={0.02} shadow={false} />
       ))}
       <Box size={[0.9, 0.1, 0.02]} position={[0, 0.78, 3.045]} color="#26282c" radius={0.01} shadow={false} />
-      <Box size={[0.75, 0.06, 0.7]} position={[0, 2.82, -0.2]} color="#d9dcdf" radius={0.02} />
-      <Box size={[1.4, 0.03, 1.0]} position={[0, 2.8, -1.8]} material={mat('#1b2747', { roughness: 0.16, metalness: 0.35 })} />
+      {/* roof window and solar panel (the roof is at 2.83) */}
+      <Box size={[0.75, 0.08, 0.7]} position={[0, 2.87, -0.2]} color="#d9dcdf" radius={0.02} />
+      <Box size={[1.4, 0.03, 1.0]} position={[0, 2.89, -1.8]} material={mat('#1b2747', { roughness: 0.16, metalness: 0.35 })} />
     </group>
   )
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { DEEPER, deeper } from './kit/layers'
 import { patched, SURFACE_GLSL } from './kit/surface'
 
 /*
@@ -25,7 +26,7 @@ export function setGround(at: { x: number; z: number; r: number }, studio: boole
 
 export function groundMaterial() {
   // Dithered: the pool of light fades over a hundred meters in a few steps of gray
-  const m = new THREE.MeshStandardMaterial({ roughness: 1, dithering: true })
+  const m = deeper(new THREE.MeshStandardMaterial({ roughness: 1, dithering: true }), DEEPER.ground)
   // Its snow comes with its color (EditLayer.tsx > tintGround)
   m.defines = { ...m.defines, HS_DRY: '' }
   patched(m, 'ground', (f) =>

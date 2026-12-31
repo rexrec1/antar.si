@@ -948,8 +948,8 @@ export function insideHouse(level: Level, x: number, z: number) {
   return level.rooms.some((r) => solid(r) && rectsOf(r).some((p) => x >= p.x && x <= p.x + p.w && z >= p.z && z <= p.z + p.d))
 }
 
-/** Choice of visitor: at night only the neighbor's cat; by day birds, cat, dog, butterflies (with a flower bed), squirrel (with a tree). */
-export function pickVisitor(level: Level, night: boolean, rnd: () => number): VisitorKind {
+/** Choice of visitor: at night only the neighbor's cat; by day birds, cat, dog, butterflies (with a flower bed, in the warm part of the year), squirrel (with a tree). */
+export function pickVisitor(level: Level, night: boolean, rnd: () => number, warm = true): VisitorKind {
   if (night) return 'cat'
   const box = houseBox(level)
   const outside = (it: Item) => !insideHouse(level, it.x, it.z) && (!box || it.x < box.minX - 0.3 || it.x > box.maxX + 0.3 || it.z < box.minZ - 0.3 || it.z > box.maxZ + 0.3)
@@ -958,7 +958,7 @@ export function pickVisitor(level: Level, night: boolean, rnd: () => number): Vi
     ['cat', 2],
     ['dog', 1.6],
   ]
-  if (level.items.some((i) => i.kind === 'flowerBed' && outside(i))) opts.push(['butterflies', 2.2])
+  if (warm && level.items.some((i) => i.kind === 'flowerBed' && outside(i))) opts.push(['butterflies', 2.2])
   if (level.items.some((i) => i.kind === 'tree' && outside(i))) opts.push(['squirrel', 1.8])
   const total = opts.reduce((a, o) => a + o[1], 0)
   let r = rnd() * total

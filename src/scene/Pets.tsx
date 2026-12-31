@@ -40,6 +40,7 @@ import {
   type VisitorPlan,
   type VisitorView,
 } from '@/model/pets'
+import { isWarm } from '@/model/seasons'
 import type { Item, Level } from '@/model/types'
 import { useQuick } from '@/ui/quickState'
 import { clickSlop, pointerKind, useView } from './camera'
@@ -57,6 +58,8 @@ import { petsDebug } from './petsDebug'
 import { birdParts, butterflyParts, CAT_LOOKS, DOG_LOOKS, FRAME, petLook, petMaterial, squirrelParts, type BirdKind, type PetLook } from './petModel'
 import { rng } from './kit/primitives'
 import { nameTagMaterial, placeNameTag } from './nameTag'
+import { sendNext } from './sendFirst'
+import { useGarden } from './useGarden'
 
 /*
  * Pets and animals passing by outside. Cats and dogs in the home move on their own like NPCs and can be interacted with.
@@ -144,7 +147,7 @@ function bubbleTexture(text: string, hearts: boolean, sleep = false) {
       g.fillText('♥', x0 + bw - 30, y0 + bh / 2 + 2)
     }
   }
-  t = new THREE.CanvasTexture(cv)
+  t = sendNext(new THREE.CanvasTexture(cv))
   t.colorSpace = THREE.SRGBColorSpace
   bubbleCache.set(key, t)
   return t
@@ -1157,7 +1160,7 @@ function Visitors({ level, night }: { level: Level; night: boolean }) {
         v.set(x, 0.2, z).project(camera)
         return v.z < 1 && Math.abs(v.x + 0.15) < 0.62 && v.y > -0.62 && v.y < 0.7
       }
-      const p = planVisitor(kind ?? pickVisitor(lv, nightRef.current, rnd), lv, { view, seen, side }, rnd)
+      const p = planVisitor(kind ?? pickVisitor(lv, nightRef.current, rnd, isWarm(useGarden.getState().phase)), lv, { view, seen, side }, rnd)
       if (!p) return false
       setPlan({ plan: p, speed, id: Date.now() })
       petsDebug.visitorsSeen += 1

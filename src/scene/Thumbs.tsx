@@ -9,6 +9,7 @@ import type { FloorMaterial, ItemKind, Rect } from '@/model/types'
 import { C } from './kit/palette'
 import { Box } from './kit/primitives'
 import { KIT } from './kit/registry'
+import { SeasonsCtx } from './kit/garden'
 import { floorMaterial, floorSlab } from './kit/surface'
 import { markedFloor } from './kit/textures'
 import { OFF_VISUAL, type Visual } from './kit/visual'
@@ -61,11 +62,7 @@ function Slab({ floor, rect }: { floor: FloorMaterial; rect: Rect }) {
   return (
     <mesh position={[rect.x + rect.w / 2, -0.06, rect.z + rect.d / 2]} geometry={slab}>
       <meshStandardMaterial attach="material-0" color={C.white} />
-      <meshStandardMaterial attach="material-1" color={C.white} />
-      {surface ? <primitive object={surface} attach="material-2" /> : <meshStandardMaterial attach="material-2" map={tex} roughness={0.85} />}
-      <meshStandardMaterial attach="material-3" color={C.white} />
-      <meshStandardMaterial attach="material-4" color={C.white} />
-      <meshStandardMaterial attach="material-5" color={C.white} />
+      {surface ? <primitive object={surface} attach="material-1" /> : <meshStandardMaterial attach="material-1" map={tex} roughness={0.85} />}
     </mesh>
   )
 }
@@ -198,7 +195,9 @@ export default function ThumbnailFactory() {
       >
         <hemisphereLight args={['#ffffff', '#c6cbea', 1.4]} />
         <directionalLight position={[3, 5, 4]} intensity={2.2} />
-        <Capture />
+        <SeasonsCtx value={false}>
+          <Capture />
+        </SeasonsCtx>
       </Canvas>
     </div>
   )

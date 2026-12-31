@@ -40,9 +40,11 @@ import { AMBIENT_FPS, ambientActive, ambientCount, markShadows, slowAmbientActiv
 import { perf } from './perf'
 import { AlarmFlash } from './AlarmFlash'
 import { makeEnvironment } from './environment'
+import { drawOwnSamples, noOwnSamples, ownSamples } from './ownSamples'
 import { FestiveClock } from './Festive'
 import { Fireworks } from './Fireworks'
 import { FpsControls } from './FpsControls'
+import { Garden } from './Garden'
 import { ACTIVE_LEVEL, useFps } from './fps'
 import { People } from './People'
 import { Pets } from './Pets'
@@ -784,6 +786,7 @@ function Contents() {
       <RoomLightSync night={night} real={real} />
       <ContactSync />
       <FestiveClock />
+      <Garden />
       <AlarmFlash />
       <People />
       <Pets />
@@ -941,6 +944,8 @@ export default function Scene() {
     <Canvas
       // Lite mode changes the shadow setting, so the canvas is rebuilt (materials are recompiled).
       key={`${lite ? 'lite' : 'full'} ${round}`}
+      // Smooth edges by the browser, or by the picture the home is drawn into (ownSamples.ts)
+      gl={{ antialias: !ownSamples.on }}
       frameloop={resting ? 'never' : 'demand'}
       shadows={lite ? false : 'percentage'}
       // What is drawn right now, or the canvas would change it at once when it renders again (Resolution)
@@ -953,6 +958,11 @@ export default function Scene() {
         gl.toneMappingExposure = 1
         setEvents({ filter: onlyShown })
         watchGraphics(gl.domElement, back)
+        if (ownSamples.on)
+          drawOwnSamples(gl, () => {
+            noOwnSamples()
+            setRound((n) => n + 1)
+          })
       }}
     >
       <ClockKeeper />

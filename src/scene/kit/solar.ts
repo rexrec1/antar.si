@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { DEEPER, deeper } from './layers'
 import { surfaceTime } from './surface'
 import { pixelTexture, rgb01 } from './textures'
 
@@ -58,7 +59,7 @@ export function panelGeometry(w = PANEL_W, l = PANEL_L) {
  */
 export function newSolarMaterial(producing: boolean) {
   const map = cellTexture()
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.3, metalness: 0.15, envMapIntensity: 0.8 })
+  const m = deeper(new THREE.MeshStandardMaterial({ map, roughness: 0.3, metalness: 0.15, envMapIntensity: 0.8 }), DEEPER.picture)
   m.defines = { ...m.defines, HS_BLANKET: '' }
   if (producing) {
     m.emissive.set('#5b8cff')

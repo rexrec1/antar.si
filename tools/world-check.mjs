@@ -772,6 +772,26 @@ let L = await level()
   await v.waitForTimeout(500)
   const reopened = (await v.evaluate(() => document.querySelector('#side-panel').dataset.open)) === '1'
   ok(over === 0 && h1 < h0 - 150 && closed && reopened, `In portrait on a tablet the top bar fits (overflowing ${over}), the card at the bottom shrinks with the handle (${Math.round(h0)} -> ${Math.round(h1)} px), it closes and opens with the "Panel" button`)
+
+  // Phones: the bar was wider than a folded one or one with large text, "More" with the settings in it was cut off
+  const bars = []
+  for (const w of [430, 375, 360, 344, 320]) {
+    await v.setViewportSize({ width: w, height: 740 })
+    await v.waitForTimeout(300)
+    bars.push(
+      await v.evaluate(() => {
+        const box = (el) => el.getBoundingClientRect()
+        const off = [...document.querySelectorAll('header *')].filter((el) => box(el).width && (box(el).right > innerWidth + 1 || box(el).left < -1)).length
+        return { w: innerWidth, off, more: box(document.querySelector('#more-menu')).width, walk: box(document.querySelector('#fps-toggle')).width > 0 }
+      }),
+    )
+  }
+  await v.tap('#more-menu')
+  await v.tap('#fps-toggle-mobile')
+  const walks = Boolean(await v.waitForSelector('#fps-hud', { timeout: 20_000 }).catch(() => null))
+  await v.locator('#fps-hud').getByRole('button', { name: 'Exit' }).tap()
+  const back = Boolean(await v.waitForSelector('#fps-hud', { state: 'detached', timeout: 20_000 }).then(() => true).catch(() => null))
+  ok(bars.every((r) => r.off === 0 && r.more >= 40) && walks && back, `On phones from 430 to 320 px wide the top bar fits too (${bars.map((r) => `${r.w}: ${r.off} cut off${r.walk ? '' : ', the walk in the menu'}`).join('; ')}), the walk starts from the menu (${walks})`)
   await ctx2.close()
 
   // The storage of an app opened from the home screen is separate from the browser: with no connection (demo) the connection dialog opens on the first

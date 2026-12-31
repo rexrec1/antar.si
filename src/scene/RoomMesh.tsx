@@ -19,6 +19,7 @@ import { markShadows } from './frame'
 import { useAmbient, WholeCtx } from './kit/effects'
 import { asUnit, BatchCtx, type Unit } from './kit/batch'
 import { RailLights } from './kit/festive'
+import { DEEPER, deeper, EARLY, ORDER } from './kit/layers'
 import { C } from './kit/palette'
 import { mat, rng } from './kit/primitives'
 import { floorMaterial, floorSlab, outerSeed, PATH, setWhole, type WallEnd } from './kit/surface'
@@ -194,7 +195,7 @@ function Wall({ run, interior, plan, innerFull, shut, fps, roomId, picked, accen
   const parts = useMemo(() => pieces(a0 - ext0, a1 + ext1, openings), [a0, a1, ext0, ext1, openings])
   // The outer face of an exterior wall is the facade; at a corner of the house it is cut to fit the next wall (kit/surface.ts)
   const looks = useMemo(
-    () => parts.map((p) => (interior ? {} : { seed: outerSeed(side, accent, p.a0 <= a0 - ext0 ? cut0 : 0, p.a1 >= a1 + ext1 ? cut1 : 0) })),
+    () => parts.map((p): { early: boolean; seed?: number } => (interior ? EARLY : { ...EARLY, seed: outerSeed(side, accent, p.a0 <= a0 - ext0 ? cut0 : 0, p.a1 >= a1 + ext1 ? cut1 : 0) })),
     [parts, interior, side, accent, a0, a1, ext0, ext1, cut0, cut1],
   )
   const invalidate = useThree((s) => s.invalidate)
@@ -508,7 +509,7 @@ function liftsOf(rects: Rect[]) {
 }
 
 /** The sides of a slab: seen edge on they count as lying deeper, or single pixels of them come through the floor next to them */
-const slabSide = new THREE.MeshStandardMaterial({ color: C.concrete, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 })
+const slabSide = deeper(new THREE.MeshStandardMaterial({ color: C.concrete, roughness: 0.8 }), DEEPER.side)
 // Under snow the edge of a lawn goes over into the ground: from afar its gray side was a line of flickering dashes
 slabSide.defines = { ...slabSide.defines, HS_BLANKET: '' }
 /** Floor slab of a part. lift: how many parts lie under it; full: the whole part when split by a hole */
@@ -535,16 +536,11 @@ function Floor({ rect, full, origin, floor, index, lift, handlers, still, flow, 
   useEffect(() => () => slab.dispose(), [slab])
   const water = floor === 'water'
   const top = (water ? WATER_Y : 0) + lift * 0.001
-  const side = slabSide
   return (
     <>
-      <mesh position={[x + w / 2, top - 0.06, z + d / 2]} geometry={slab} receiveShadow {...handlers}>
-        <primitive object={side} attach="material-0" />
-        <primitive object={side} attach="material-1" />
-        {surface ? <primitive object={surface} attach="material-2" /> : <meshStandardMaterial attach="material-2" map={tex} roughness={0.85} defines={PATH} />}
-        <primitive object={side} attach="material-3" />
-        <primitive object={side} attach="material-4" />
-        <primitive object={side} attach="material-5" />
+      <mesh position={[x + w / 2, top - 0.06, z + d / 2]} geometry={slab} receiveShadow renderOrder={ORDER.floor} {...handlers}>
+        <primitive object={slabSide} attach="material-0" />
+        {surface ? <primitive object={surface} attach="material-1" /> : <meshStandardMaterial attach="material-1" map={tex} roughness={0.85} defines={PATH} polygonOffset polygonOffsetFactor={DEEPER.floor} polygonOffsetUnits={DEEPER.floor} />}
       </mesh>
       {water && index === 0 && <WaterMotion still={still} />}
     </>
@@ -776,7 +772,7 @@ export const RoomMesh = memo(function RoomMesh({ room, level: fixed, still: stil
               <mesh
                 key={`b${r.side}${r.line.toFixed(3)}${r.a0.toFixed(3)}${start.cut}${end.cut}`}
                 ref={batch?.add}
-                userData={{ seed: outerSeed(r.side, false, start.cut, end.cut, stacked) }}
+                userData={{ ...EARLY, seed: outerSeed(r.side, false, start.cut, end.cut, stacked) }}
                 geometry={unitBox}
                 material={mat(C.wall)}
                 position={r.horizontal ? [mid, -band / 2 + 0.005, r.line] : [r.line, -band / 2 + 0.005, mid]}

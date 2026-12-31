@@ -1,7 +1,8 @@
 import { createContext } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { END_GLSL, FACADE_PARS, facadeUniforms, FINISH, FINISH_GLSL, LEAF_GLSL, SHEEN_GLSL, SURFACE_GLSL, surfaceTime, WALL_GLSL, wallCap } from './surface'
+import { asWire, END_GLSL, FACADE_PARS, facadeUniforms, FINISH, FINISH_GLSL, LEAF_GLSL, SHEEN_GLSL, SURFACE_GLSL, surfacePixel, surfaceTime, WALL_GLSL, wallCap, WIRE_GLSL } from './surface'
+import { ORDER } from './layers'
 import { markShape, THIN_GLSL } from './thin'
 
 /*
@@ -193,11 +194,18 @@ const VERT_POSITION = /* glsl */ `
 #endif
 #ifdef BATCH_LEAF
   LEAF_SWAY( ( instanceMatrix * vec4( position, 1.0 ) ).xyz )
+#endif
+#ifdef HS_WIRE
+  #ifdef BATCH_DEPTH
+    WIRE_SHADOW
+  #else
+    WIRE( instanceMatrix )
+  #endif
 #endif`
 
 const patchVertex = (v: string) =>
   v
-    .replace('#include <common>', `#include <common>${LEAF_GLSL}${VERT_PARS}`)
+    .replace('#include <common>', `#include <common>${LEAF_GLSL}${WIRE_GLSL}${VERT_PARS}`)
     .replace('#include <beginnormal_vertex>', VERT_NORMAL)
     .replace('#include <begin_vertex>', VERT_POSITION)
     .replace('#include <project_vertex>', `#include <project_vertex>\n#ifndef BATCH_DEPTH${END_GLSL}#endif`)
@@ -220,23 +228,27 @@ interface Look {
   /** Colors per vertex (leaves); they stir when leaf is set */
   vertexColors: boolean
   leaf: boolean
+  /** Twigs: never thinner than a pixel (surface.ts > WIRE_GLSL) */
+  wire: boolean
 }
-const lookKey = (l: Look) => `${l.flat ? 1 : 0}${l.side}${l.shadowSide ?? '-'}${l.vertexColors ? 1 : 0}${l.leaf ? 1 : 0}`
+const lookKey = (l: Look) => `${l.flat ? 1 : 0}${l.side}${l.shadowSide ?? '-'}${l.vertexColors ? 1 : 0}${l.leaf ? 1 : 0}${l.wire ? 1 : 0}`
 
 /** Standard material reading size, roughness and metalness from the instance; the room lights are added by the prototype hook (scene/roomLights.ts) */
 function batchMaterial(cyl: boolean, look: Look) {
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: look.flat, shadowSide: look.shadowSide, side: look.side, vertexColors: look.vertexColors })
   if (cyl) m.defines = { ...m.defines, BATCH_CYL: '' }
   if (look.leaf) m.defines = { ...m.defines, BATCH_LEAF: '', HS_LEAF: '' }
+  if (look.wire) asWire(m)
   m.onBeforeCompile = (shader, renderer) => {
     THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(m, shader, renderer)
     shader.uniforms.sfCap = wallCap
     shader.uniforms.sfTime = surfaceTime
+    shader.uniforms.sfPixel = surfacePixel
     Object.assign(shader.uniforms, facadeUniforms)
     shader.vertexShader = patchVertex(shader.vertexShader)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>${FRAG_PARS}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>${FINISH_GLSL}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>${FINISH_GLSL}\n${look.wire ? 'diffuseColor.a = vWire.x;' : ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( vSurf.x + sfRough, 0.04, 1.0 );')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
       .replace('#include <opaque_fragment>', `${SHEEN_GLSL}#include <opaque_fragment>`)
@@ -244,9 +256,9 @@ function batchMaterial(cyl: boolean, look: Look) {
   m.customProgramCacheKey = () => 'batch'
   return m
 }
-function batchDepthMaterial(cyl: boolean) {
+function batchDepthMaterial(cyl: boolean, wire: boolean) {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })
-  m.defines = { ...m.defines, BATCH_DEPTH: '', ...(cyl ? { BATCH_CYL: '' } : {}) }
+  m.defines = { ...m.defines, BATCH_DEPTH: '', ...(cyl ? { BATCH_CYL: '' } : {}), ...(wire ? { HS_WIRE: '' } : {}) }
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = patchVertex(shader.vertexShader)
   }
@@ -291,13 +303,15 @@ class BatchGroup {
   private cast: boolean
   private receive: boolean
   private look: Look
+  private order: number
 
-  constructor(root: THREE.Group, shape: string, cast: boolean, receive: boolean, look: Look) {
+  constructor(root: THREE.Group, shape: string, cast: boolean, receive: boolean, look: Look, order: number) {
     this.root = root
     this.shape = shape
     this.cast = cast
     this.receive = receive
     this.look = look
+    this.order = order
     this.shown = new Uint8Array(64)
     this.mesh = this.build(64)
   }
@@ -316,13 +330,14 @@ class BatchGroup {
       cap,
     )
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3)
-    m.customDepthMaterial = shared(`depth${cyl}`, () => batchDepthMaterial(cyl))
+    m.customDepthMaterial = shared(`depth${cyl}${this.look.wire}`, () => batchDepthMaterial(cyl, this.look.wire))
     m.castShadow = this.cast
     m.receiveShadow = this.receive
     m.frustumCulled = false
     m.matrixAutoUpdate = false
     m.raycast = noRay
     m.count = 0
+    m.renderOrder = this.order
     m.name = `batch-${this.shape}`
     m.userData.selectionAid = true
     this.root.add(m)
@@ -471,11 +486,12 @@ export class Batch {
       mesh.layers.set(0)
       return
     }
-    const look: Look = { flat: mat.flatShading, side: mat.side, shadowSide: mat.shadowSide, vertexColors: mat.vertexColors, leaf: mat.userData.finish === FINISH.leaf }
-    const key = `${unit.shape}|${e.cast ? 1 : 0}${e.receive ? 1 : 0}${lookKey(look)}`
+    const look: Look = { flat: mat.flatShading, side: mat.side, shadowSide: mat.shadowSide, vertexColors: mat.vertexColors, leaf: mat.userData.finish === FINISH.leaf, wire: mat.defines?.HS_WIRE != null }
+    const order = mesh.userData.early ? ORDER.early : ORDER.batch
+    const key = `${unit.shape}|${e.cast ? 1 : 0}${e.receive ? 1 : 0}${lookKey(look)}${order}`
     let g = this.groups.get(key)
     if (!g) {
-      g = new BatchGroup(this.root, unit.shape, e.cast, e.receive, look)
+      g = new BatchGroup(this.root, unit.shape, e.cast, e.receive, look, order)
       this.groups.set(key, g)
     }
     g.add(e, unit, mat)

@@ -7,6 +7,7 @@ import { batteryFlow } from '@/model/energy'
 import { WALL_H } from '@/model/geometry'
 import { markShadows } from '../frame'
 import { KEPT } from '../graphicsLoss'
+import { sendNext } from '../sendFirst'
 import { entitiesOf, isUp, planeG, useLine } from './common'
 import { Airflow, Glow, Mist, MusicNotes, Ripple, Spin, useAmbient, useEased, useLitMaterial } from './effects'
 import { Fire } from './fire'
@@ -89,7 +90,7 @@ function textTexture(key: string, w: number, h: number, draw: (g: CanvasRenderin
   c.width = w
   c.height = h
   draw(c.getContext('2d', KEPT)!)
-  t = new THREE.CanvasTexture(c)
+  t = sendNext(new THREE.CanvasTexture(c))
   t.colorSpace = THREE.SRGBColorSpace
   t.anisotropy = 4
   texts.set(key, t)

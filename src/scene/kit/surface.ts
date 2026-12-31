@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { FloorMaterial, Rect } from '@/model/types'
+import { DEEPER, deeper } from './layers'
 
 /*
  * Procedural surfaces: floors, and the finishes of the batched primitives (wood grain, fabric, painted wall, stone;
@@ -265,6 +266,45 @@ export const LEAF_GLSL = /* glsl */ `
 #endif
 #define LEAF_SWAY( w ) { vUp = aUp; vec3 lw = w; float amp = 0.012 * smoothstep( 0.3, 2.6, position.y ); transformed.x += amp * sin( sfTime * 1.7 + lw.x * 2.1 + lw.y * 1.3 ); transformed.z += amp * sin( sfTime * 1.3 + lw.z * 2.3 + lw.y ); }`
 
+/** One pixel as a part of the picture's height (BatchLayer.tsx, before every frame) */
+export const surfacePixel = { value: 1 / 1080 }
+
+/**
+ * Twigs (kit/branches.ts): never thinner than a pixel. What they are too wide by that they lose in strength (vWire.x, their
+ * alpha), or they would break up into dashes that flicker as soon as the camera moves. A chip gives twigs of the same strength
+ * the same samples of a pixel, however many of them lie over each other, and a crown far away would be a pale ghost; so there
+ * each has a strength of its own. aWire: their radius, how level they run and that number; m: the mesh in the world (moves
+ * transformed). The finest ones cast no shadow: softened, all of them together would give a bare tree the shadow of a leafy one.
+ */
+export const WIRE_GLSL = /* glsl */ `
+#ifdef HS_WIRE
+  attribute vec3 aWire;
+  uniform float sfPixel;
+  varying vec3 vWire;
+  #define WIRE( m ) { \
+    float wScale = length( m[ 0 ].xyz ); \
+    float wR = aWire.x * wScale; \
+    float wFar = max( - ( viewMatrix * m * vec4( position, 1.0 ) ).z, 0.0 ); \
+    float wDraw = max( wR, 1.25 * sfPixel * wFar / projectionMatrix[ 1 ][ 1 ] ); \
+    transformed += normal * ( wDraw - wR ) / wScale; \
+    float wShare = wR / wDraw; \
+    vWire = vec3( max( wShare, 0.26 + 0.46 * aWire.z * aWire.z * ( 1.0 - smoothstep( 0.12, 0.34, wShare ) ) ), aWire.y, 2.0 * wR ); \
+  }
+  #define WIRE_SHADOW transformed -= normal * aWire.x * step( aWire.x, 0.0055 );
+#endif`
+
+/** Alpha says how much of a pixel a twig covers; what is written into the picture stays opaque */
+export function asWire<M extends THREE.Material>(m: M) {
+  m.defines = { ...m.defines, HS_WIRE: '' }
+  m.alphaToCoverage = true
+  m.blending = THREE.CustomBlending
+  m.blendSrc = THREE.OneFactor
+  m.blendDst = THREE.ZeroFactor
+  m.blendSrcAlpha = THREE.ZeroFactor
+  m.blendDstAlpha = THREE.OneFactor
+  return m
+}
+
 /** The soft rim of fabric seen at a flat angle; before three's opaque_fragment */
 export const SHEEN_GLSL = /* glsl */ `
   outgoingLight += sfSheen * 0.45 * totalDiffuse * pow( 1.0 - saturate( dot( normal, geometryViewDir ) ), 3.0 );
@@ -462,10 +502,11 @@ export function roofMaterial(style: 'tile' | 'metal' | 'concrete', color: string
 /** Color of the cut wall tops (they draw the plan's lines); Lights eases it from day to night */
 export const wallCap = { value: new THREE.Color('#ffffff') }
 
-/** Time of moving surfaces (water, leaves), seconds */
+/** Time of moving surfaces (water, leaves), seconds. It starts again now and then: the numbers of a tablet that runs for weeks get too coarse to move anything smoothly */
 export const surfaceTime = { value: 0 }
+const ROUND = 4 * 3600
 export function advanceSurface(dt: number) {
-  surfaceTime.value += dt
+  surfaceTime.value = (surfaceTime.value + dt) % ROUND
 }
 
 /* ---------- floors ---------- */
@@ -582,7 +623,8 @@ const PATTERN_GLSL: Record<Pattern, string> = {
     float a = sfNoise( p * 0.35 + 2.0 ) * 0.6 + sfNoise( p * 1.4 ) * 0.4;
     float b = sfNoise( p * 9.0 );
     float d = sfNoise( p * vec2( 95.0, 60.0 ) );
-    c = mix( colA, colB, a * 0.65 + b * 0.35 );
+    // By the time of the year (scene/Garden.tsx)
+    c = mix( mix( colA, hsLawnA, hsLawnOn ), mix( colB, hsLawnB, hsLawnOn ), a * 0.65 + b * 0.35 );
     c *= 1.0 + 0.55 * ( d - 0.5 ) * sfFade( 80.0, px ) + 0.16 * ( b - 0.5 );
     r = 1.0;
     n = ( vec2( sfNoise( p * 70.0 ), sfNoise( p * 70.0 + 19.0 ) ) - 0.5 ) * 0.9 * sfFade( 70.0, px );`,
@@ -715,6 +757,7 @@ export function floorMaterial(floor: FloorMaterial): THREE.MeshStandardMaterial 
     const made = new THREE.MeshStandardMaterial({ color: '#ffffff' })
     if (floor === 'water') made.defines = { ...made.defines, HS_DRY: '' }
     else if (PATHS.includes(floor)) made.defines = PATH
+    else if (floor === 'grass') made.defines = { ...made.defines, HS_LAWN: '' }
     const uniforms = { colA: { value: new THREE.Color(look.a) }, colB: { value: new THREE.Color(look.b) }, colC: { value: new THREE.Color(look.c ?? look.a) }, sfTime: surfaceTime }
     made.onBeforeCompile = (shader, renderer) => {
       THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(made, shader, renderer)
@@ -722,7 +765,7 @@ export function floorMaterial(floor: FloorMaterial): THREE.MeshStandardMaterial 
       patchFloor(shader, look.pattern)
     }
     made.customProgramCacheKey = () => `floor-${look.pattern}`
-    m = made
+    m = deeper(made, DEEPER.floor)
     floors.set(floor, m)
   }
   return m
@@ -731,6 +774,7 @@ export function floorMaterial(floor: FloorMaterial): THREE.MeshStandardMaterial 
 /**
  * Slab of a floor part; the top face's uv are meters from the origin (the room's corner), so parts continue each other's
  * pattern and it moves with the room. drawn: its top is a picture (road markings), which covers it once: uv 0 to 1.
+ * Two materials: the sides (0) and the top (1).
  */
 const LAP = 0.0006
 export function floorSlab(rect: Rect, ox: number, oz: number, drawn = false, thick = 0.12) {
@@ -745,5 +789,10 @@ export function floorSlab(rect: Rect, ox: number, oz: number, drawn = false, thi
     pos.setZ(i, pos.getZ(i) + Math.sign(pos.getZ(i)) * LAP)
     if (!drawn) uv.setXY(i, pos.getX(i) + rect.x + rect.w / 2 - ox, pos.getZ(i) + rect.z + rect.d / 2 - oz)
   }
+  const faces = [...g.index!.array]
+  g.setIndex([...faces.slice(0, 12), ...faces.slice(18), ...faces.slice(12, 18)])
+  g.clearGroups()
+  g.addGroup(0, 30, 0)
+  g.addGroup(30, 6, 1)
   return g
 }

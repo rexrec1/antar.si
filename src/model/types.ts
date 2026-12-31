@@ -553,6 +553,8 @@ export interface HouseLook {
   /** Strings of lights: missing or 'auto' in the festive season (model/festive.ts), always, never; and the color of their bulbs (missing: warm) */
   festive?: 'auto' | 'on' | 'off'
   festiveColor?: 'warm' | 'cold' | 'color'
+  /** The garden: missing or 'auto' by the time of the year (model/seasons.ts), or always the same season */
+  garden?: 'auto' | 'spring' | 'summer' | 'autumn' | 'winter'
 }
 
 /** Gender of a household member: picks their look (hair, clothes) in scene/humanLook.ts > residentLooks, together with their age */

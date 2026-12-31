@@ -9,6 +9,7 @@ import { makeRig, propMaterial, propParts, type PropName } from './humanModel'
 import { humanShape } from './humanShape'
 import { blanketShape } from './humanBlanket'
 import { mat } from './kit/primitives'
+import { sendFirst } from './sendFirst'
 
 /*
  * A person: one mesh bent by its bones (humanModel.ts), with a lighter shape while they are small in the picture
@@ -80,7 +81,8 @@ export const Human = memo(function Human({ look, register }: { look: Look; regis
     })
     return () => register(null)
   }, [register, rig, scale])
-  useEffect(() => () => void rig.mesh.skeleton.dispose(), [rig])
+  useEffect(() => () => rig.skeleton.dispose(), [rig])
+  useEffect(() => sendFirst((gl) => void (root.current?.visible && rig.mesh.visible && rig.skeleton.send(gl))), [rig])
 
   // The shape: the light one at once, the full one when the person is large enough in the picture
   const near = useRef(false)

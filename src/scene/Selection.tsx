@@ -13,6 +13,7 @@ import { cameraApi, cameraKey } from './camera'
 import type { Item } from '@/model/types'
 import { C } from './kit/palette'
 import { perf } from './perf'
+import { useGarden } from './useGarden'
 
 /*
  * Selection display: the collision box and the outline of the selected object must be clearly visible.
@@ -63,10 +64,27 @@ const hullGeos = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>()
 function hullGeometry(g: THREE.BufferGeometry) {
   let h = hullGeos.get(g)
   if (!h) {
-    h = toCreasedNormals(g, Math.PI)
+    h = toCreasedNormals(g.hasAttribute('aWire') ? thick(g) : g, Math.PI)
     hullGeos.set(g, h)
   }
   return h
+}
+/** Without the twigs of a bare tree (radius in m: kit/branches.ts > aWire): with a line around each of them the crown would be one blot */
+const TWIG = 0.014
+function thick(g: THREE.BufferGeometry) {
+  const wire = g.getAttribute('aWire')
+  const index = g.getIndex()
+  const n = index ? index.count : wire.count
+  const kept: number[] = []
+  for (let i = 0; i < n; i += 3) {
+    const abc = [i, i + 1, i + 2].map((k) => (index ? index.getX(k) : k))
+    if (abc.every((v) => wire.getX(v) > TWIG)) kept.push(...abc)
+  }
+  const out = new THREE.BufferGeometry()
+  out.setAttribute('position', g.getAttribute('position'))
+  out.setAttribute('normal', g.getAttribute('normal'))
+  out.setIndex(kept)
+  return out
 }
 
 /** Outline thickness per unit of depth (shared by all shells; updated from the camera every frame). */
@@ -220,11 +238,12 @@ export function ItemSelection({ item, mode, bad, target, frame }: { item: Item; 
   } | null>(null)
   const measure = useRef(false)
 
-  // When the item changes (size, kind, color) measure again in the next frame: meshes are built and matrices up to date by then.
+  const phase = useGarden((s) => s.phase)
+  // When the item changes (size, kind, color, a tree with the season) measure again in the next frame: meshes are built and matrices up to date by then.
   useEffect(() => {
     measure.current = true
     invalidate()
-  }, [show, mode, item, invalidate])
+  }, [show, mode, item, phase, invalidate])
   useFrame(() => {
     if (!measure.current) return
     measure.current = false

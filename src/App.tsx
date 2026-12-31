@@ -602,6 +602,8 @@ export default function App() {
       framePose: (rooms, pad, y, home) => cameraApi.framePose(rooms, pad, y, home),
       project: (x, y, z) => cameraApi.project(x, y, z),
       perf: () => import('@/scene/perf').then((m) => ({ ...m.perf })),
+      // Whether the home is drawn into a picture with samples of its own (scene/ownSamples.ts); with the name of a browser: whether that one would
+      samples: (agent, touch = 5) => import('@/scene/ownSamples').then((m) => ({ own: agent == null ? m.ownSamples.on : m.losesSamples(agent, touch), ...m.samplesDebug })),
       walls: (roomId) =>
         import('@/model/walls').then((m) => {
           const l = activeLevel(useLayout.getState())
@@ -673,6 +675,13 @@ export default function App() {
         if (look) useLayout.getState().setLook(look)
         const { festiveDebug } = await import('@/scene/Festive')
         return { ...useSeason.getState(), ...festiveDebug }
+      },
+      // The garden as it is drawn; with something it is switched to it first: a time of the year (null: none), a date and a latitude to go by, or as everybody sees it
+      garden: async (to) => {
+        const { forceGarden, useGarden } = await import('@/scene/useGarden')
+        if (to !== undefined) forceGarden(to)
+        const { gardenDebug } = await import('@/scene/Garden')
+        return { ...gardenDebug, phase: useGarden.getState().phase }
       },
       fakeLive: (areas) => import('@/dev/fakeLive').then((m) => m.fakeLive(areas)),
       doorTraffic: () => import('@/scene/doorTraffic').then((m) => Object.keys(m.useDoorTraffic.getState().open)),

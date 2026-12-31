@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.12.0
+
+- **The garden goes through the year**: trees come into bud, blossom in spring, turn yellow and red in autumn, drop their leaves onto
+  the lawn and stand bare in winter. Flower beds, bushes and the lawn change with them, and crickets, frogs, bees and butterflies are
+  about only in the warm months. The app goes by the date and by where your home is. If you like one season best, keep it in
+  **Settings > Appearance > Garden through the year**.
+- **Trees and the pool no longer flicker**: on some phones and tablets with Android the water of the pool and the ground under the
+  trees still turned pale for an instant, most often while a TV was on in the picture. Their graphics chips lose a part of a picture
+  when they are interrupted while drawing it. The app now keeps the whole picture itself, so nothing in your home can flicker that way.
+- **Narrow phones**: on phones with a narrow screen or large text the three dots at the top right, with the settings behind them, are no
+  longer cut off.
+
 ## 0.11.0
 
 - **No more flicker on phones and tablets**: the doormat, the soil under the trees, the water in the pool and lines on the house

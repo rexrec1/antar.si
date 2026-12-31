@@ -3,6 +3,7 @@ import { useContext, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useAmbient, useLitMaterial } from './effects'
 import { DryCtx, withDry } from './foliage'
+import { DEEPER } from './layers'
 import { C } from './palette'
 import { Ball, Box, Cyl, mat, rng } from './primitives'
 import { useScreen } from './screens'
@@ -102,7 +103,7 @@ export function Painting({ v }: P) {
       <Box size={[0.8, 0.6, 0.03]} position={[0, 1.55, -0.01]} color={v.opts.body ?? C.ink} />
       <mesh position={[0, 1.55, 0.0065]}>
         <planeGeometry args={[0.72, 0.52]} />
-        <meshStandardMaterial map={tex} roughness={0.9} />
+        <meshStandardMaterial map={tex} roughness={0.9} polygonOffset polygonOffsetFactor={DEEPER.picture} polygonOffsetUnits={DEEPER.picture} />
       </mesh>
     </group>
   )

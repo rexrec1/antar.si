@@ -8,6 +8,8 @@ import { BatchLayer } from '@/scene/BatchLayer'
 import { makeEnvironment } from '@/scene/environment'
 import { KIT } from '@/scene/kit/registry'
 import { OFF_VISUAL, type ItemOpts, type Visual } from '@/scene/kit/visual'
+import type { Phase } from '@/model/seasons'
+import { forceGarden } from '@/scene/useGarden'
 import '@/scene/roomLights'
 import '@/scene/shadows'
 import '@/scene/tone'
@@ -17,7 +19,8 @@ import '@/scene/tone'
  * size, in the light of the main scene. For checking looks and types and taking screenshots; the rest of the app is not
  * loaded. Query: #models?group=light (one group), ?kinds=camera,tv (these kinds), ?variants (every type of each kind),
  * ?on (switched on), ?state=heating, ?domain=climate, ?attrs={"hvac_action":"cooling"}, ?open (door contacts open), ?night, ?cols=6, ?page=1 (when there are more than fit), ?real (true
- * size instead of the same size), ?turn=180 (degrees, to see the back), ?body=f2f2f2 and ?top=... (colors), ?len=2 (size).
+ * size instead of the same size), ?turn=180 (degrees, to see the back), ?body=f2f2f2 and ?top=... (colors), ?len=2 (size),
+ * ?season=winter|buds|bloom|spring|summer|late|autumn|fall (what grows outside at that time of the year).
  */
 
 const q = new URLSearchParams(location.hash.split('?')[1] ?? '')
@@ -26,6 +29,7 @@ const COLS = Number(q.get('cols') ?? 7)
 const ROWS = Number(q.get('rows') ?? 4)
 const PAGE = Number(q.get('page') ?? 0)
 const GAP = 1.32
+if (q.has('season')) forceGarden({ phase: q.get('season') as Phase })
 const GAP_Z = 1.95
 
 interface Cell {
