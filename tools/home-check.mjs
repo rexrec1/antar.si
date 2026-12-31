@@ -1731,6 +1731,13 @@ await p.evaluate(() => window.__homescape.select(null))
   // Back to the default household (no Layout.household), so the checks below count two people as before
   await p.evaluate(() => window.__homescape.getState().layout.setHousehold(null))
   await p.click('button[title^="People:"]')
+  // The demo pulses any motion sensor at random, also the three this test put into the rooms above, and motion counts for three
+  // minutes after it stops: two of them are a third person. All of them are unavailable until the check of the computers is done
+  const quietSensors = await p.evaluate(() => {
+    const out = window.__homescape.entityIds().map((id) => window.__homescape.entity(id)).filter((e) => e.entity_id.startsWith('binary_sensor.') && ['motion', 'occupancy', 'presence', 'vibration'].includes(e.attributes.device_class))
+    for (const e of out) window.__homescape.setEntity({ ...e, state: 'unavailable' })
+    return out
+  })
   // Light: someone goes to the room of a light that is turned on and leaves when it is turned off (even without a motion sensor)
   await p.evaluate(() => window.__homescape.setEntity({ entity_id: 'alarm_control_panel.house_alarm', state: 'disarmed', attributes: { friendly_name: 'Home Alarm', supported_features: 14 } }))
   const lr = await p.evaluate(() => {
@@ -1768,13 +1775,6 @@ await p.evaluate(() => window.__homescape.select(null))
     s.deleteRoom(room)
   }, lr)
   // When a computer is on (Ping) someone sits at it; a second computer on the same desk is not a second person; they get up when it turns off
-  // The demo pulses any motion sensor at random, also the three this test put into the rooms above, and motion counts for three
-  // minutes after it stops: two of them are a third person for the whole check. All of them are unavailable in this block
-  const quietSensors = await p.evaluate(() => {
-    const out = window.__homescape.entityIds().map((id) => window.__homescape.entity(id)).filter((e) => e.entity_id.startsWith('binary_sensor.') && ['motion', 'occupancy', 'presence', 'vibration'].includes(e.attributes.device_class))
-    for (const e of out) window.__homescape.setEntity({ ...e, state: 'unavailable' })
-    return out
-  })
   const pc = await p.evaluate(() => {
     const s = window.__homescape.getState().layout
     const ping = (id, name) => window.__homescape.setEntity({ entity_id: id, state: 'on', attributes: { friendly_name: name, device_class: 'connectivity' } })
