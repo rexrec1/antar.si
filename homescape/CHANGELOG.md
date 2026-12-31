@@ -9,6 +9,8 @@
 - **Trees and the pool no longer flicker**: on some phones and tablets with Android the water of the pool and the ground under the
   trees still turned pale for an instant, most often while a TV was on in the picture. Their graphics chips lose a part of a picture
   when they are interrupted while drawing it. The app now keeps the whole picture itself, so nothing in your home can flicker that way.
+- **Narrow phones**: on phones with a narrow screen or large text the three dots at the top right, with the settings behind them, are no
+  longer cut off.
 
 ## 0.11.0
 

@@ -127,6 +127,7 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
   const labels = useView((s) => s.labels)
   const heat = useHeatKind()
   const log = useLog((s) => s.open)
+  const fps = useView((s) => s.fps)
   const view = useLayout((s) => s.mode === 'view')
   // The People panel and the room names live in the tool column, which narrow screens do not have: here the panel opens as a sheet (ui/MapControls.tsx)
   const floorPlan = useFloorPlanActive((s) => s.workspace !== null)
@@ -237,6 +238,23 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
             <Tag size={16} className={labels ? 'text-brand' : 'text-ink-3'} />
             {labels ? t('Hide room names') : t('Show room names')}
           </button>
+          <button
+            type="button"
+            id="fps-toggle-mobile"
+            className={`${row} min-[350px]:hidden`}
+            aria-pressed={fps}
+            onClick={() => {
+              setOpen(false)
+              if (!fps) {
+                useLayout.getState().setMode('view')
+                useView.getState().setDashboard(false)
+              }
+              useView.getState().setFps(!fps)
+            }}
+          >
+            <PersonStanding size={16} className={fps ? 'text-brand' : 'text-ink-3'} />
+            {fps ? t('Exit walk') : t('First-person walk')}
+          </button>
           {/* On phones the fullscreen button lives here: the top bar has no room for it under 640 px */}
           {!isStandalone() && (
             <button
@@ -332,7 +350,8 @@ export default function TopBar({ onConnect }: { onConnect: () => void }) {
   // The Dashboard and the floor plan surfaces scroll under the header: they bring their own background (index.css)
   return (
     // Three glass pills float over the home: homes and floors, the tabs, the tools. On phones the logo and the names are hidden
-    // so they fit; below 1024 px (portrait tablets too) sound, theme and settings move into the "More" menu
+    // so they fit; below 1024 px (portrait tablets too) sound, theme and settings move into the "More" menu, below 350 px
+    // (a folded phone, a phone with large text) the walk too, or "More" itself would be cut off
     <header className="pointer-events-none relative z-40 flex h-16 items-center gap-1.5 px-2 sm:gap-2.5 sm:px-4">
       <div className="glass pointer-events-auto flex h-12 items-center gap-0.5 rounded-full pl-1 pr-1">
         <div className="hidden size-10 place-items-center rounded-full bg-ink text-surface sm:grid" title="Moj dom 3D">
@@ -358,7 +377,7 @@ export default function TopBar({ onConnect }: { onConnect: () => void }) {
             aria-label={label}
             title={label}
             onClick={() => pick(id)}
-            className={`reach flex touch-manipulation items-center gap-2 rounded-full px-3 text-[13.5px] font-semibold transition-colors sm:px-4 ${tab === id ? 'bg-ink text-surface' : 'text-ink-2 hover:text-ink'}`}
+            className={`reach flex touch-manipulation items-center gap-2 rounded-full px-3 text-[13.5px] font-semibold transition-colors max-[374px]:px-2 sm:px-4 ${tab === id ? 'bg-ink text-surface' : 'text-ink-2 hover:text-ink'}`}
           >
             <Icon size={17} />
             {/* Between phone and laptop widths only the active tab is labelled (longer languages fit the bar) */}
@@ -384,7 +403,7 @@ export default function TopBar({ onConnect }: { onConnect: () => void }) {
             useView.getState().setFps(on)
           }}
           aria-pressed={fps}
-          className={fps ? 'reach flex h-10 shrink-0 touch-manipulation items-center gap-1.5 whitespace-nowrap rounded-full bg-brand px-3 text-[13px] font-semibold text-on-brand' : `${ghost} grid`}
+          className={`max-[350px]:hidden ${fps ? 'reach flex h-10 shrink-0 touch-manipulation items-center gap-1.5 whitespace-nowrap rounded-full bg-brand px-3 text-[13px] font-semibold text-on-brand' : `${ghost} grid`}`}
           title={fps ? t('Exit first-person walk (Esc)') : t('First-person walk: explore the home through the eyes of a person and control devices')}
         >
           <PersonStanding size={18} />

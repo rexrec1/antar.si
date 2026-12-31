@@ -1193,7 +1193,7 @@ for (const result of results) {
 // A text that is the same as in English in every language was never translated; the i18n check counts it as present
 const { readFileSync: readLocale, readdirSync } = await import('node:fs')
 const locales = readdirSync('src/i18n/locales').map((name) => JSON.parse(readLocale(`src/i18n/locales/${name}`, 'utf8')))
-const NAMES = new Set(['Home Assistant', 'SUV'])
+const NAMES = new Set(['Home Assistant', 'SUV', 'CO₂', '{amount} ppm'])
 const untranslated = Object.keys(locales[0]).filter((key) => !NAMES.has(key) && locales.every((locale) => locale[key] === key))
 report(!untranslated.length, `every text is translated ${untranslated.slice(0, 5).join(' | ')}`)
 
