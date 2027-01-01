@@ -9,6 +9,7 @@ import { cameraIdOf } from '@/model/cameras'
 import { exteriorSide } from '@/model/geometry'
 import type { LogEntry } from '@/model/houseLog'
 import { useLayout } from '@/model/layoutStore'
+import { callerLeaves, callerThere, useCaller } from '@/scene/callerState'
 import { addFeed } from '@/scene/cameraFeed'
 
 /*
@@ -189,6 +190,7 @@ async function look(camera: string): Promise<HTMLImageElement | HTMLCanvasElemen
   const source = sourceOf(camera)
   if (isVirtual(e, source)) {
     const item = useLayout.getState().layout?.levels.flatMap((l) => l.items).find((i) => cameraIdOf(i) === camera)
+    await callerThere()
     return item ? seenIn3d(item.id) : null
   }
   const url = e && !cameraDown(e) ? stillUrl(source, e, Date.now()) : null
@@ -299,8 +301,10 @@ export function startVisitors() {
     }),
   )
   return useHa.subscribe((s, p) => {
-    if (s.live === p.live || s.source !== p.source || ![...waiting.values()].some(isFresh)) return
-    if (waysIn().some((id) => s.live[id] !== p.live[id] && OPEN.includes(s.live[id]?.state ?? '') && p.live[id] && !OPEN.includes(p.live[id].state))) metVisitor()
+    if (s.live === p.live || s.source !== p.source || !(useCaller.getState().ring || [...waiting.values()].some(isFresh))) return
+    if (!waysIn().some((id) => s.live[id] !== p.live[id] && OPEN.includes(s.live[id]?.state ?? '') && p.live[id] && !OPEN.includes(p.live[id].state))) return
+    metVisitor()
+    callerLeaves(true)
   })
 }
 

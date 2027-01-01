@@ -18,6 +18,7 @@ import { useLocalDevices } from '@/model/localDevices'
 import { floorPlanDebug, floorPlanWorkspaceActive, useFloorPlanActive } from '@/model/floorPlanActive'
 import { isApartment } from '@/model/apartment'
 import { usePlacement } from '@/model/placement'
+import { callerDebug, callerLeaves } from '@/scene/callerState'
 import { cameraApi, toggleRoof, useView } from '@/scene/camera'
 import { useAuto } from '@/scene/quality'
 import { useSeason } from '@/scene/useFestive'
@@ -711,6 +712,10 @@ export default function App() {
       // As if nobody had touched the screen for so many minutes (ui/idle.ts)
       idle: (minutes) => idleFor(minutes),
       machines: (minutes = 0) => machinesLater(minutes),
+      caller: (leaves = false) => {
+        if (leaves) callerLeaves(false)
+        return { ...callerDebug }
+      },
       visitors: (older = 0) => {
         if (older) ageVisitors(older)
         const { list, open } = useVisitors.getState()

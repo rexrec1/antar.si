@@ -11,13 +11,15 @@ import { cameraIdOf, seenOf } from '@/model/cameras'
 import { DOORBELL } from '@/model/generate'
 import { useLayout } from '@/model/layoutStore'
 import type { Item, Layout } from '@/model/types'
+import { callAtDoor } from '@/scene/callerState'
 import { useCameras } from './cameraState'
 import { keepVisitor } from './visitors'
 
 /*
  * Someone rings: the live picture of the doorbell's camera opens by itself, with the lock of the door next to it
- * (ui/CameraViewer.tsx), and a few pictures of it are kept for whoever is out (ui/visitors.ts). A ring is an event entity that changes, or a button-like sensor that turns on: whatever is bound to
- * a doorbell or a chime in the plan, and entities of Home Assistant that are doorbells by their class or name.
+ * (ui/CameraViewer.tsx), a few pictures of it are kept for whoever is out (ui/visitors.ts), and somebody stands at the door
+ * of the 3D home (scene/Caller.tsx). A ring is an event entity that changes, or a button-like sensor that turns on: whatever
+ * is bound to a doorbell or a chime in the plan, and entities of Home Assistant that are doorbells by their class or name.
  */
 
 const KEYS = { on: 'homescape-doorbell-popup', keep: 'homescape-doorbell-pictures' }
@@ -83,7 +85,7 @@ export function useDoorbell() {
       useHa.subscribe((s, p) => {
         // Not on the first states of a connection
         const { on, keep } = useDoorbellSetting.getState()
-        if (s.live === p.live || s.source !== p.source || !(on || keep)) return
+        if (s.live === p.live || s.source !== p.source) return
         const layout = useLayout.getState().layout
         let items: Item[] | null = null
         for (const b of RING_DOMAINS.flatMap((d) => ofDomain(s.live, d))) {
@@ -95,7 +97,8 @@ export function useDoorbell() {
           items ??= allItems(layout)
           if (!isRing(id, s.live, items)) continue
           if (d !== 'binary_sensor' && Date.now() - Date.parse(b.state) > FRESH_MS) continue
-          const camera = ringCamera(id, s.live, s.registry, layout)
+          callAtDoor(id)
+          const camera = on || keep ? ringCamera(id, s.live, s.registry, layout) : null
           if (!camera) continue
           if (keep) void keepVisitor(id, Date.parse((d === 'binary_sensor' ? b.last_changed : b.state) ?? '') || Date.now(), camera)
           if (on) useCameras.setState({ key: camera, view: 'single', from: null, ring: { at: Date.now(), name: friendlyName(s.live[camera]), entityId: id } })

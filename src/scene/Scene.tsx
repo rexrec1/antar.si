@@ -19,6 +19,7 @@ import { useHouseLook } from '@/ui/useHouseLook'
 import { SunClock, useSunlight } from '@/ui/useSunlight'
 import { cameraApi, FOV, useView } from './camera'
 import { addWhole } from './cameraFeed'
+import { Caller } from './Caller'
 import { CameraFeeds } from './CameraFeeds'
 import { CameraRig } from './CameraRig'
 import { Ground, RoomHandles } from './EditLayer'
@@ -824,6 +825,7 @@ function Contents() {
       <People />
       <Pets />
       <StreetLife />
+      <Caller />
       <WasteBins />
       <SoundScape />
       <Ground y={groundY} at={bounds} />

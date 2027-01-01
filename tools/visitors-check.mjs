@@ -97,6 +97,8 @@ const text = async (p, sel) => (await p.locator(sel).first().innerText()).replac
 const visitors = (p, older) => p.evaluate((o) => window.__homescape.visitors(o), older)
 const list = async (p) => (await visitors(p)).list
 const shots = (v) => v?.shots.length ?? 0
+/** Who stands at the door of the 3D home */
+const caller = (p) => p.evaluate(() => window.__homescape.caller())
 
 /** What a rings' store on the device holds */
 const stored = (p) =>
@@ -206,6 +208,9 @@ const parts = {
     const kept = await until(p, async () => ((await stored(p))?.[0]?.shots === 3 ? stored(p) : null))
     ok(kept?.length === 1, `and lie in the storage of this device (${JSON.stringify(kept)})`)
     ok((await calls(p)) === 0, 'Home Assistant was only asked for the picture: no service was called')
+    const who = await until(p, async () => ((await caller(p)).there ? caller(p) : null), 15_000)
+    const turned = who && Math.cos(who.rot - Math.atan2(2.2 - who.x, 4.1 - who.z))
+    ok(who && who.z > 4.5 && who.z < 5.4 && Math.abs(who.x - 2.2) < 0.6 && turned > 0.95, `In the 3D home somebody stands at the bell, outside and facing it (${JSON.stringify(who && [who.x.toFixed(2), who.z.toFixed(2)])})`)
 
     await unseen(p)
     await gone(p, '#camera-viewer')
@@ -234,6 +239,7 @@ const parts = {
     // While the day is played the picture shows at the door
     await p.click('#log-panel [data-log-entry="visits"]')
     ok(await seen(p, '[data-log-tag] img'), 'A press on the line goes there, and the tag at the door shows the picture')
+    ok(await until(p, async () => (await caller(p)).there, 15_000), 'and whoever rang stands there again')
     await p.screenshot({ path: 'shots/visitors-tag.png' })
     await p.evaluate(() => window.__homescape.houseLog('close'))
 
@@ -242,6 +248,10 @@ const parts = {
     await later(p, 30)
     await ring(p)
     await until(p, async () => (await list(p)).length === 2)
+    const waits = await until(p, async () => ((await caller(p)).there ? caller(p) : null), 15_000)
+    await p.evaluate(() => window.__homescape.caller(true))
+    const off = await until(p, async () => ((await caller(p)).z > waits.z + 2 ? caller(p) : null), 20_000)
+    ok(waits && off?.leaving, `Nobody opens: they turn around and walk off (${waits?.z.toFixed(1)} m to ${off?.z.toFixed(1)} m)`)
     await unseen(p)
     await p.click('#log-toggle')
     ok(await until(p, async () => (await p.locator('#log-panel [data-visitor]').count()) === 2), 'A ring that Home Assistant did not keep stands in the log too')
@@ -307,8 +317,11 @@ const parts = {
     await ring(p)
     await until(p, async () => (await list(p)).length === 4)
     await unseen(p)
+    const there = await until(p, async () => ((await caller(p)).there ? caller(p) : null), 15_000)
     await contact(p, 'on')
     ok(await until(p, async () => (await list(p))[0].seen), 'The door opens after the ring: whoever rang was met')
+    const inside = await until(p, async () => (!(await caller(p)).there ? caller(p) : null))
+    ok(there && inside && Math.hypot(inside.x - there.x, inside.z - there.z) < 0.2, 'whoever stood at the door of the 3D home goes in')
     await contact(p, 'off')
     await later(p, 30)
     // Met: the lock

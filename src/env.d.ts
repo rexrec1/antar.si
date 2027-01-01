@@ -100,6 +100,8 @@ interface Window {
     /** The runs of the washing machine, dryer, dishwasher... by item id, as if this many more minutes had passed (ui/machines.ts) */
     machines: (minutes?: number) => Record<string, import('@/model/machines').Cycle>
     /** Who rang (ui/visitors.ts): what is kept of each, and which is open; older: as if all of them had come so much earlier (ms) */
+    /** Who stands at the door after a ring (scene/Caller.tsx); leaves: nobody opened, they walk off */
+    caller: (leaves?: boolean) => typeof import('@/scene/callerState').callerDebug
     visitors: (older?: number) => {
       open: { id: string; shot: number } | null
       list: (Omit<import('@/ui/visitors').Visit, 'thumb' | 'shots'> & { thumb: number; shots: { at: number; size: number; type: string }[] })[]
