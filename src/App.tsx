@@ -625,6 +625,12 @@ export default function App() {
       // Unbound items switched on here (model/localDevices.ts)
       localDevices: () => useLocalDevices.getState().on,
       lighting: () => import('@/scene/sun').then((m) => ({ ...m.lightDebug })),
+      // The light that follows the sun; true: as everybody sees it, false: plain day and night (what automated browsers see)
+      sunlight: async (on) => {
+        const { showSunlight, useSunlight } = await import('@/ui/useSunlight')
+        if (on !== undefined) showSunlight(on)
+        return { ...useSunlight.getState() }
+      },
       people: () => import('@/scene/People').then((m) => JSON.parse(JSON.stringify(m.peopleDebug))),
       nameTags: () => import('@/scene/nameTag').then((m) => m.nameTagBoxes()),
       bins: () => import('@/scene/bins').then((m) => ({ ...m.binsDebug })),

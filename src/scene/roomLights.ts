@@ -876,13 +876,14 @@ function outdoorRegion(level: Level, cx: number, cz: number, range: number, open
 /**
  * Room light list from the plan's lamps that are on (the HS_MAX brightest). With sky (walk mode, daytime) windows and open
  * exterior doors give daylight. street: how far below the level its street is drawn (m; a flat, model/apartment.ts): lamps
- * standing on the street (onStreet) shine from down there, on the street only, with their height range lowered too.
+ * standing on the street (onStreet) shine from down there, on the street only, with their height range lowered too. dusk: how
+ * much of their strength at night the lamps have, between day (0) and night (1).
  */
-export function computeRoomLights(level: Level, entities: Record<string, HassEntity>, night: boolean, sky?: SkyLight, street = 0, local: Record<string, true> = {}): RoomLight[] {
+export function computeRoomLights(level: Level, entities: Record<string, HassEntity>, night: boolean, sky?: SkyLight, street = 0, local: Record<string, true> = {}, dusk = night ? 1 : 0): RoomLight[] {
   // drop: how far below the level the light is (m)
   const out: (RoomLight & { power: number; drop?: number })[] = []
   const dropOf = (it: Item) => (street && onStreet(level.rooms, it) ? street : 0)
-  const f = night ? 1 : sky ? FPS_DAY_FACTOR : DAY_FACTOR
+  const f = THREE.MathUtils.lerp(sky ? FPS_DAY_FACTOR : DAY_FACTOR, 1, dusk)
   const place = (it: Item, at: [number, number, number]): [number, number, number] => {
     const c = Math.cos(it.rot)
     const s = Math.sin(it.rot)
@@ -1096,7 +1097,7 @@ export function computeRoomLights(level: Level, entities: Record<string, HassEnt
     : []
   const own = out.sort((a, b) => b.power - a.power).slice(0, HS_MAX - alarm.length)
   // Daylight after the lamps, before door spill
-  const day = (sky && !night && sky.level > 0.01 ? daylightLights(level, entities, sky) : []).sort((a, b) => b.power - a.power).slice(0, HS_MAX - alarm.length - own.length)
+  const day = (sky && sky.level > 0.01 ? daylightLights(level, entities, sky) : []).sort((a, b) => b.power - a.power).slice(0, HS_MAX - alarm.length - own.length)
   const through = [...spills.values()].sort((a, b) => b.power - a.power).slice(0, HS_MAX - alarm.length - own.length - day.length)
   // Out of the windows last, into the free slots
   const glow = night && !street ? windowGlow(level, entities, own).sort((a, b) => b.power - a.power).slice(0, Math.min(MAX_GLOW, HS_MAX - alarm.length - own.length - through.length)) : []
@@ -1123,10 +1124,10 @@ export function computeRoomLights(level: Level, entities: Record<string, HassEnt
  * floor. One light per lit room (all its lamps together: nobody looks at them from close by), what stands outdoors, and the
  * glow of the windows on the ground. dy: how far the floor is above the open one (m); street: as in computeRoomLights.
  */
-export function floorLights(level: Level, entities: Record<string, HassEntity>, dy: number, street: number, local?: Record<string, true>): RoomLight[] {
+export function floorLights(level: Level, entities: Record<string, HassEntity>, dy: number, street: number, local?: Record<string, true>, dusk?: number): RoomLight[] {
   const rooms = new Map<string, { light: RoomLight; sum: number }>()
   const out: RoomLight[] = []
-  for (const l of computeRoomLights(level, entities, true, undefined, street, local)) {
+  for (const l of computeRoomLights(level, entities, true, undefined, street, local, dusk)) {
     // Light through an inner door cannot be told apart from out there
     if (l.portal) continue
     const light: RoomLight = { ...l, key: `${level.id}/${l.key}`, pos: [l.pos[0], l.pos[1] + dy, l.pos[2]], y: l.y && [l.y[0] + dy, l.y[1] + dy] }

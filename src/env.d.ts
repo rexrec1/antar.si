@@ -25,8 +25,10 @@ interface Window {
     walls: (roomId: string) => Promise<{ key: string; neighbor: string | null; side: string; length: number; state: 'wall' | 'half' | 'open'; open: boolean; half: boolean; items: string[]; at: { x: number; z: number } | null }[]>
     localDevices: () => Record<string, true>
     roomLights: () => Promise<{ pos: number[]; range: number; type: number; color: string; rects: { x: number; z: number; w: number; d: number }[] }[]>
-    /** Sun and ambient light (scene/Scene.tsx > Lights): direction to the sun, intensities, walk and indoor mix */
-    lighting: () => Promise<{ sunDir: number[]; sunI: number; hemiI: number; fps: number; indoor: number }>
+    /** Sun and ambient light (scene/Scene.tsx > Lights): direction to the sun, colors, intensities, how dark it is, walk and indoor mix */
+    lighting: () => Promise<typeof import('@/scene/sun').lightDebug>
+    /** The light that follows the sun (ui/useSunlight.ts); on: as everybody sees it, false: plain day and night, what automated browsers see */
+    sunlight: (on?: boolean) => Promise<{ pos: { azimuth: number; elevation: number } | null; part: string }>
     /** Plan of the people at home (mode, count, rooms with motion, spots) and their current positions (scene/People.tsx) */
     people: () => Promise<unknown>
     /** The name tags on the screen (x, y in the middle of the lower edge, in shares of the screen's height) */

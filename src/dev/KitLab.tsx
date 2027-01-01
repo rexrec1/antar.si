@@ -122,7 +122,7 @@ function Studio() {
   const get = useThree((s) => s.get)
   useEffect(() => {
     const { gl, scene } = get()
-    const env = makeEnvironment(gl, NIGHT)
+    const env = makeEnvironment(gl, NIGHT ? 'night' : 'day')
     scene.environment = env.texture
     scene.environmentIntensity = NIGHT ? 0.6 : 0.3
     return () => {

@@ -454,6 +454,10 @@ body[data-glass='0'] .pop-in {
  * their own columns.
  */
 @layer components {
+  /* While an update is offered in the same place, a short message goes above it, over the top bar: both can be read */
+  body:has(#update-notice) .toast-host {
+    top: 8px;
+  }
   /* A button drawn a little lower than a fingertip (44 px) inside a pill: its touch area reaches to the pill's edge */
   .reach {
     position: relative;

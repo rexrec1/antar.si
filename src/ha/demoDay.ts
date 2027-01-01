@@ -1,3 +1,4 @@
+import { placeOf, sunAt } from '@/scene/sun'
 import { deviceClass, domainOf, friendlyName } from './derive'
 import type { Entities, HassEntity } from './types'
 
@@ -46,13 +47,12 @@ const USES: [Use, RegExp][] = [
 ]
 const roomUse = (e: HassEntity): Use | null => USES.find(([, re]) => re.test(e.entity_id))?.[0] ?? null
 
-/** Sunrise and sunset (minutes after midnight), roughly as in the middle of Europe */
+/** Sunrise and sunset (minutes after midnight) in the middle of Europe, as the light of the 3D home knows them (scene/sun.ts) */
 function sunTimes(day: number): Span {
-  const d = new Date(day)
-  const n = (day - new Date(d.getFullYear(), 0, 1).getTime()) / 86_400_000
-  const light = 12.2 + 3.5 * Math.sin((2 * Math.PI * (n - 80)) / 365)
-  const noon = (12 + (d.getTimezoneOffset() < new Date(d.getFullYear(), 0, 1).getTimezoneOffset() ? 1 : 0)) * 60 + 5
-  return [noon - light * 30, noon + light * 30]
+  const place = placeOf(undefined, day)
+  const at = (m: number) => sunAt(day + m * MIN, place).elevation > -0.833
+  const light = Array.from({ length: 1440 }, (_, m) => m).filter(at)
+  return light.length ? [light[0], light[light.length - 1] + 1] : [720, 721]
 }
 
 /** What the family does on a day: everything else follows from it */

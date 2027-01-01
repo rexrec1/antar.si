@@ -1,7 +1,7 @@
-import { CloudSun, Code, Download, EllipsisVertical, Eye, History, House, LayoutDashboard, Maximize, Minimize, Moon, Pencil, PersonStanding, Search, Settings, Sun, SunMoon, Tag, Thermometer, Users, Wifi } from 'lucide-react'
+import { CloudSun, Code, Download, EllipsisVertical, Eye, History, House, LayoutDashboard, Maximize, Minimize, Pencil, PersonStanding, Search, Settings, Tag, Thermometer, Users, Wifi } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useHa } from '@/ha/store'
-import { useLayout, type Theme } from '@/model/layoutStore'
+import { useLayout } from '@/model/layoutStore'
 import { useView } from '@/scene/camera'
 import { useSound } from '@/audio/engine'
 import { fullscreenButton, isStandalone, useFullscreen } from './fullscreen'
@@ -18,14 +18,9 @@ import { openSiteIntro } from './siteIntroState'
 import { enterEdit } from './editMode'
 import { usePeoplePanel } from './peoplePanelState'
 import { useSettings } from './settingsState'
+import { DaylightButton, DaylightControls, useDaylight } from './DaylightControls'
 import { toggleHeat, useHeatKind } from './useHeat'
 import { useFloorPlanActive } from '@/model/floorPlanActive'
-
-const THEMES: { id: Theme; label: string; Icon: typeof Sun }[] = [
-  { id: 'auto', label: t('Automatic (follows the sun)'), Icon: SunMoon },
-  { id: 'day', label: t('Day'), Icon: Sun },
-  { id: 'night', label: t('Night'), Icon: Moon },
-]
 
 /** Icon button of the header: no frame of its own, the pill around the group is the frame */
 export const ghost = 'reach size-10 shrink-0 touch-manipulation place-items-center rounded-full text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink'
@@ -104,7 +99,9 @@ function SiteLinks() {
 function MoreMenu({ onConnect }: { onConnect: () => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  const theme = useLayout((s) => s.theme)
+  // The time of day (on wide screens a button of the top bar)
+  const [light, setLight] = useState(false)
+  const daylight = useDaylight()
   const sound = useSound((s) => s.on)
   const { live, dot, text } = useConnection()
   // Weather picker (on wide screens it is in the "Weather" tile at the top)
@@ -116,12 +113,12 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
       if (ref.current && !ref.current.contains(e.target as Node)) {
         setOpen(false)
         setSky(false)
+        setLight(false)
       }
     }
     window.addEventListener('pointerdown', onDown, true)
     return () => window.removeEventListener('pointerdown', onDown, true)
   }, [open])
-  const next = THEMES[(THEMES.findIndex((th) => th.id === theme) + 1) % THEMES.length]
   const row = 'flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-[13px] text-ink hover:bg-surface-2'
   const fullscreen = useFullscreen()
   const labels = useView((s) => s.labels)
@@ -166,10 +163,15 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
             </span>
             {sound ? t('Sound: on') : t('Sound: off')}
           </button>
-          <button type="button" className={row} onClick={() => useLayout.getState().setTheme(next.id)}>
-            <SunMoon size={16} className="text-ink-3" />
-            {t('Theme: {name}', { name: THEMES.find((th) => th.id === theme)!.label })}
+          <button type="button" id="daylight-menu" className={row} aria-expanded={light} onClick={() => setLight((v) => !v)}>
+            <daylight.Icon size={16} className="text-ink-3" />
+            {t('Time of day: {name}', { name: daylight.name })}
           </button>
+          {light && (
+            <div className="px-1 pb-1">
+              <DaylightControls id="daylight-parts-mobile" />
+            </div>
+          )}
           <button type="button" id="weather-menu" className={row} aria-expanded={sky} onClick={() => setSky((v) => !v)}>
             <CloudSun size={16} className={weather.preview ? 'text-brand' : 'text-ink-3'} />
             {weather.preview
@@ -331,11 +333,6 @@ function FullscreenButton() {
 export default function TopBar({ onConnect }: { onConnect: () => void }) {
   const mode = useLayout((s) => s.mode)
   const setMode = useLayout((s) => s.setMode)
-  const theme = useLayout((s) => s.theme)
-  const setTheme = useLayout((s) => s.setTheme)
-  const next = THEMES[(THEMES.findIndex((th) => th.id === theme) + 1) % THEMES.length]
-  const current = THEMES.find((th) => th.id === theme)!
-  const Current = current.Icon
   const dashboard = useView((s) => s.dashboard)
   const fps = useView((s) => s.fps)
   // Tabs: View, Dashboard (control panel; opens in view mode), Edit
@@ -410,9 +407,7 @@ export default function TopBar({ onConnect }: { onConnect: () => void }) {
           {fps && <span className="hidden sm:inline">{t('Exit walk')}</span>}
         </button>
         <SoundButton />
-        <button type="button" onClick={() => setTheme(next.id)} className={`${ghost} hidden lg:grid`} title={t('Theme: {name}. Click for: {next}', { name: current.label, next: next.label })}>
-          <Current size={18} />
-        </button>
+        <DaylightButton className={`${ghost} hidden lg:grid`} />
         {SITE && <LanguageButton />}
         <SettingsButton />
         {SITE ? (
