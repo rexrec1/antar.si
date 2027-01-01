@@ -2,7 +2,7 @@ import { deviceClass, domainOf, isRunning, num, saysFinished } from '@/ha/derive
 import type { Entities, HassEntity } from '@/ha/types'
 import { troubleOf } from './attention'
 import { bindingsOf } from './bindings'
-import { type Seen, seenOf } from './cameras'
+import { RINGING, type Seen, seenOf } from './cameras'
 import { isLightKind } from './catalog'
 import { machineOf, REST } from './machines'
 import type { PastDay, PastRow } from './pastDay'
@@ -123,7 +123,8 @@ export function logOf({ day, entities, place, rings }: LogInput): LogEntry[] {
     } else if (rings(id) || ((d === 'binary_sensor' || d === 'event') && seenOf(e))) {
       const what = rings(id) ? 'rang' : seenOf(e)!
       // The state of an event or a button is the moment it happened
-      if (d !== 'binary_sensor') for (const when of new Set(rows.map((r) => Date.parse(r.s)))) add('visits', what, { from: when, to: null }, { brief: true }, 0)
+      if (d === 'sensor') spans('visits', what, (r) => RINGING.test(r.s), 0, { until: null, brief: true })
+      else if (d !== 'binary_sensor') for (const when of new Set(rows.map((r) => Date.parse(r.s)))) add('visits', what, { from: when, to: null }, { brief: true }, 0)
       else if (what === 'rang') spans('visits', what, on, 0, { until: null, brief: true })
       else spans('visits', what, on, 3 * MIN)
     } else if (d === 'binary_sensor' && troubleOf({ ...e, state: 'on' })?.level === 'danger') {

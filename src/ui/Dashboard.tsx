@@ -73,6 +73,7 @@ import { clockText, dayText, useClock } from './useClock'
 import { useWasteHint, WasteHint, WasteList } from './WasteChip'
 import { useWaste } from './waste'
 import { useCameraList } from './useCameraList'
+import { VisitorStrip } from './VisitorStrip'
 import { useHelpers, useScenes } from './useHelpers'
 import { flowsOf, fmt, itemsOf, useEnergyNow, useHomeAlarm, useHomeLists, useItemOf } from './useHome'
 import { wantsSlider } from './Values'
@@ -818,6 +819,7 @@ function Side() {
               {t('All cameras')}
             </button>
           )}
+          <VisitorStrip />
         </SideCard>
       ),
     })

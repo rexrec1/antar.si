@@ -82,21 +82,44 @@ interface Box {
   up: number
   lift: number
   at: number
+  /** Behind the tag of the house log */
+  under: boolean
 }
 const boxes = new Map<THREE.Sprite, Box>()
 /** Height of the pill in its picture (draw: 52 of 64) and a small gap */
 const STEP = 0.86
 const v = new THREE.Vector3()
 
-/** A tag of the label layer (LabelProjector.tsx), which lies over the picture and would cover a name: its lower edge and size like in Box */
-let above: { x: number; y: number; w: number; h: number } | null = null
-/** What the names have to go above: the middle of its lower edge and its size on the screen (px); null: nothing */
-export function keepAbove(tag: { x: number; bottom: number; w: number; h: number } | null, size: { width: number; height: number }) {
-  const was = above
-  const { width, height } = size
-  above = tag && { x: (tag.x - width / 2) / height, y: 0.5 - tag.bottom / height, w: tag.w / height, h: tag.h / height }
-  // One more picture, in which the names have gone up or come back down
-  if (!was !== !above || (was && above && Math.hypot(was.x - above.x, was.y - above.y) > 0.5 / height)) kick()
+interface Place {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+/** A tag of the label layer (LabelProjector.tsx): the middle of its lower edge and its size on the screen (px) */
+export interface Label {
+  x: number
+  bottom: number
+  w: number
+  h: number
+}
+/*
+ * The label layer lies over the picture and would cover a name. The names go above the tag of the bins; the one of the house
+ * log can have a picture in it and is too high for that: names behind it are not shown.
+ */
+let above: Place | null = null
+let front: Place | null = null
+const placeOf = (tag: Label | null, width: number, height: number): Place | null => tag && { x: (tag.x - width / 2) / height, y: 0.5 - tag.bottom / height, w: tag.w / height, h: tag.h / height }
+const differ = (a: Place | null, b: Place | null, by: number) => !a !== !b || Boolean(a && b && (Math.hypot(a.x - b.x, a.y - b.y) > by || Math.abs(a.h - b.h) > by))
+
+/** What the names have to go above, and what they make way for (null: nothing) */
+export function keepClear(bins: Label | null, log: Label | null, size: { width: number; height: number }) {
+  const [a, f] = [placeOf(bins, size.width, size.height), placeOf(log, size.width, size.height)]
+  const again = differ(above, a, 0.5 / size.height) || differ(front, f, 0.5 / size.height)
+  above = a
+  front = f
+  // One more picture, in which the names have moved
+  if (again) kick()
 }
 
 /** How far a tag moves up so that it does not lie on another one (two people on a sofa): the lower of two keeps its place, the other one goes above it */
@@ -157,11 +180,18 @@ export function placeNameTag(sprite: THREE.Sprite, mat: THREE.SpriteMaterial, na
   const now = performance.now()
   let b = boxes.get(sprite)
   const fresh = !b || now - b.at > 1000
-  if (!b) boxes.set(sprite, (b = { x: 0, y: 0, w: 0, h: 0, up: 0, lift: 0, at: 0 }))
+  if (!b) boxes.set(sprite, (b = { x: 0, y: 0, w: 0, h: 0, up: 0, lift: 0, at: 0, under: false }))
   b.x = ((v.x / 2) * size.width) / Math.max(1, size.height)
   b.y = v.y / 2
   b.w = share * tag.aspect
   b.h = share
+  // It needs a little more room to come back than it has to have, so it does not flicker at the edge
+  const m = b.under ? 8 / size.height : 0
+  b.under = Boolean(front && Math.abs(front.x - b.x) < (front.w + b.w) / 2 + m && b.y < front.y + front.h + m && b.y + b.h * STEP > front.y - m)
+  if (b.under) {
+    sprite.visible = false
+    return 0
+  }
   b.up = clearance(sprite, b)
   // It slides, also when the camera turns and another one comes in front
   const d = b.up - b.lift

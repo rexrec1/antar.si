@@ -7,6 +7,7 @@ import { LOG_KINDS, type LogEntry } from '@/model/houseLog'
 import { useLayout } from '@/model/layoutStore'
 import { itemName } from './Bindings'
 import { mainButton, panel } from './cardStyles'
+import { tick } from './haptics'
 import { FILTER_ICON, FILTER_NAME, LOG_TINT, logClock, logDay, logFact, logIcon, logRoom, logTitle, logUntil } from './logText'
 import { closeLog, dayAfter, DAYS_BACK, goTo, type LogFilter, midnight, retryLog, showDay, useLog } from './logState'
 import { PersonAvatar } from './PersonAvatar'
@@ -14,14 +15,15 @@ import { useClock } from './useClock'
 import { useWhereabouts } from './useHousehold'
 import { listOf, useLogList, useLogScope } from './useLogView'
 import { useWheelScrollX } from './useWheelScrollX'
+import { openVisitor, useVisits, type Visit, visitOf } from './visitors'
 
 /*
  * What happened at home on a day (ui/logState.ts): the newest first, by kind, by day, of the whole home or of the thing or
  * room that is selected in it. A press on a line takes the 3D home there: its floor, its room, that moment.
  */
 
-/** nth: the place of the person in the household, which gives them their color */
-const Row = memo(function Row({ x, now, today, ahead, photo, nth }: { x: LogEntry; now: boolean; today: boolean; ahead: boolean; photo: string | null; nth: number }) {
+/** nth: the place of the person in the household, which gives them their color; visit: who rang, when there is a picture */
+const Row = memo(function Row({ x, now, today, ahead, photo, nth, visit }: { x: LogEntry; now: boolean; today: boolean; ahead: boolean; photo: string | null; nth: number; visit?: Visit }) {
   const ref = useRef<HTMLButtonElement>(null)
   // The line of the moment that is shown stays in sight while the day runs by
   useEffect(() => {
@@ -29,7 +31,7 @@ const Row = memo(function Row({ x, now, today, ahead, photo, nth }: { x: LogEntr
   }, [now])
   const more = [logFact(x), logUntil(x, today), logRoom(x)].filter(Boolean).join(' · ')
   return (
-    <li>
+    <li className="flex items-center gap-1">
       <button
         ref={ref}
         type="button"
@@ -37,7 +39,7 @@ const Row = memo(function Row({ x, now, today, ahead, photo, nth }: { x: LogEntr
         data-what={x.what}
         aria-current={now || undefined}
         onClick={() => goTo(x)}
-        className={`flex min-h-14 w-full touch-manipulation items-center gap-3 rounded-2xl px-2 py-1.5 text-left transition-[background-color,opacity] ${now ? 'bg-surface-2' : 'hover:bg-surface-2'} ${ahead ? 'opacity-45' : ''}`}
+        className={`flex min-h-14 min-w-0 flex-1 touch-manipulation items-center gap-3 rounded-2xl px-2 py-1.5 text-left transition-[background-color,opacity] ${now ? 'bg-surface-2' : 'hover:bg-surface-2'} ${ahead ? 'opacity-45' : ''}`}
       >
         <span className="w-[4.1em] shrink-0 text-right text-[13px] font-semibold tabular-nums text-ink-2">{logClock(x.at)}</span>
         {x.kind === 'people' ? (
@@ -52,6 +54,18 @@ const Row = memo(function Row({ x, now, today, ahead, photo, nth }: { x: LogEntr
           <span className={`block truncate text-[12.5px] ${x.danger ? 'font-semibold text-miss' : 'text-ink-2'}`}>{more}</span>
         </span>
       </button>
+      {visit && (
+        <button
+          type="button"
+          data-visitor={visit.id}
+          onClick={() => (tick(), openVisitor(visit.id))}
+          title={t('Show the picture')}
+          aria-label={t('Show the picture')}
+          className={`mr-1 h-12 w-[68px] shrink-0 touch-manipulation overflow-hidden rounded-xl ring-1 ring-line transition-opacity ${ahead ? 'opacity-45' : ''}`}
+        >
+          <img src={visit.thumb} alt="" draggable={false} className="size-full object-cover" />
+        </button>
+      )}
     </li>
   )
 })
@@ -114,6 +128,7 @@ export default function LogPanel() {
   const list = useLogList()
   const scope = useLogScope()
   const people = useWhereabouts(true)
+  const visits = useVisits()
   const today = midnight(useClock().getTime())
   // The line of the shown moment: the last one that has happened by then
   const here = useShownTime((s) => (s.at == null ? null : (list.find((x) => x.at <= s.at!)?.key ?? '')))
@@ -144,7 +159,7 @@ export default function LogPanel() {
       <ul id="log-list" data-status={status} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3">
         {list.map((x, i) => {
           const nth = x.kind === 'people' ? people.findIndex((w) => w.person.entity === x.ids[0]) : -1
-          return <Row key={x.key} x={x} now={i === at} today={day === today} ahead={here != null && (at < 0 || i < at)} photo={people[nth]?.photo ?? null} nth={nth} />
+          return <Row key={x.key} x={x} now={i === at} today={day === today} ahead={here != null && (at < 0 || i < at)} photo={people[nth]?.photo ?? null} nth={nth} visit={visitOf(x, visits)} />
         })}
         {!list.length && status === 'loading' && [0, 1, 2, 3].map((i) => <li key={i} className="mx-2 my-2 h-12 animate-pulse rounded-2xl bg-surface-2" aria-hidden />)}
         {!list.length && status === 'ready' && (

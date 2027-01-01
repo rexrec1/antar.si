@@ -1,5 +1,5 @@
 import { t } from '@/i18n'
-import { CATALOG, doorWidth, HINGED_DOOR, TREE_DEF_H, isSlidingDoor, isWallOpening, SLIDING_DOOR, WALL_OPENING, sizeOf, WINDOW_BOTTOM, windowSize } from './catalog'
+import { CATALOG, doorWidth, HINGED_DOOR, TREE_DEF_H, isSlidingDoor, isWallOpening, ON_FACADE, SLIDING_DOOR, WALL_OPENING, sizeOf, WINDOW_BOTTOM, windowSize } from './catalog'
 import { apertureOf, behindWall, inRoom, isAperture, isOutdoor, rectsOf, roomAt, wallRuns, wallSnap, WALL_H, WALL_IN, WALL_T, type WallRun } from './geometry'
 import { sectionalArm } from './sofa'
 import { wallSides } from './stairs'
@@ -359,9 +359,9 @@ export function checkItem(level: Level, cand: Cand, ignoreId?: string, onWall = 
   // A camera can be mounted on a tree, a fence or a gate (model/cameraMount.ts), outside any room
   const attachedCamera = resolveCameraAnchor(cand, level.items)
   let room = roomAt(level.rooms, cand.x, cand.z)
-  // A wall light may hang on the outside of a house wall with no garden in front: it belongs to the room behind the wall
-  if (!room && cand.kind === 'wallLight' && onWall) {
-    const w = wallSnap(level.rooms, cand.x, cand.z, CATALOG.wallLight.size[1], 0.05, sizeOf(cand.kind, cand.len)[0], false, false, wallTop(cand), [], true)
+  // A wall light or a doorbell may hang on the outside of a house wall with no garden in front: it belongs to the room behind the wall
+  if (!room && ON_FACADE.includes(cand.kind) && onWall) {
+    const w = wallSnap(level.rooms, cand.x, cand.z, CATALOG[cand.kind].size[1], 0.05, sizeOf(cand.kind, cand.len)[0], false, false, wallTop(cand), [], true)
     const turn = w ? Math.abs(Math.atan2(Math.sin(w.rot - cand.rot), Math.cos(w.rot - cand.rot))) : 1
     if (w && turn < 0.01 && Math.hypot(w.x - cand.x, w.z - cand.z) < 0.03) {
       const b = behindWall(cand)

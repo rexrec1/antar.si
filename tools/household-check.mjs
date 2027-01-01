@@ -5,6 +5,7 @@
 import { chromium } from 'playwright'
 import { daytime } from './daytime.mjs'
 import { roofOff } from './roof-off.mjs'
+import { untilPage } from './until.mjs'
 import { mkdirSync } from 'node:fs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
@@ -249,7 +250,7 @@ const pick = async (sel, text) => {
   // Nobody can be seen under the closed roof, so no name lies on it; whoever is in the garden keeps theirs
   await p.click('#roof-toggle')
   await p.keyboard.press('KeyF')
-  await p.waitForFunction(async () => (await window.__homescape.roof()).lid === 1, null, { timeout: 60_000 }).catch(() => {})
+  await untilPage(p, async () => (await window.__homescape.roof()).lid === 1).catch(() => {})
   await p.waitForTimeout(1500)
   const under = await p.evaluate(async () => {
     const h = window.__homescape

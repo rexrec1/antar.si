@@ -12,3 +12,7 @@ export const seg = (on: boolean) =>
 export const wideButton = 'flex min-h-12 touch-manipulation items-center justify-center gap-2 rounded-2xl bg-surface-2 px-4 text-[13.5px] font-semibold text-ink-2 transition-colors hover:text-ink'
 /** Wide main button */
 export const mainButton = 'flex min-h-12 touch-manipulation items-center justify-center gap-2 rounded-2xl bg-brand px-4 text-[13.5px] font-semibold text-on-brand transition-colors hover:bg-brand-600'
+
+/** A round button over the picture of a camera */
+export const overPicture =
+  'grid size-11 shrink-0 touch-manipulation place-items-center rounded-full bg-[#171b28]/55 text-white ring-1 ring-white/20 backdrop-blur-md transition-colors hover:bg-[#171b28]/80 active:bg-white/30'

@@ -58,7 +58,7 @@ export function LitWindows({ levelId }: { levelId: string }) {
   useFrame((state, dt) => {
     const mesh = ref.current
     if (!mesh) return
-    const shown = roofView.lid * Math.max(0, perf.skyBlend)
+    const shown = roofView.lid * Math.sqrt(Math.max(0, perf.skyBlend))
     mesh.visible = shown > 0.01
     if (!mesh.visible) return
     ;(mesh.material as THREE.MeshBasicMaterial).opacity = shown * 0.62

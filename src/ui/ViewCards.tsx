@@ -47,6 +47,7 @@ import { useGroupSize, useHeatingSummary } from './useGroups'
 import { useHelpers, useScenes } from './useHelpers'
 import { fmt, itemsOf, useBound, useItemOf, useRoomStats, type RoomStats } from './useHome'
 import { useWheelScrollX } from './useWheelScrollX'
+import { VisitorStrip } from './VisitorStrip'
 import { WasteHint } from './WasteChip'
 
 /*
@@ -137,6 +138,7 @@ export function ItemView({ item, room }: { item: Item; room?: Room }) {
           </p>
         )}
         {(item.kind === 'aquarium' || item.kind === 'fishbowl') && <AquariumFeed item={item} />}
+        {['doorbell', 'chime', 'intercom'].includes(item.kind) && <VisitorStrip item={item} />}
         <BindingSummary item={item} />
         {hasHistory(entity) && !isReading(entity) && <PastOf key={entity.entity_id} e={entity} />}
         {groupSize > 1 && (

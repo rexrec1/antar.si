@@ -178,8 +178,15 @@ const chip = (text) =>
     const r = all.map((b) => b.getBoundingClientRect()).sort((a, c) => c.top - a.top)[0]
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
   }, text)
-/** The theme button in the top bar (Automatic, Day, Night in turn) */
-const themeButton = () => p.locator('button[title^="Theme: "]').first()
+/** The time of day: its button in the top bar, then the part of the day in the card that opens */
+const daypart = async (part, t) => {
+  await moveTo(await center(p.locator('#daylight-open')), t)
+  await click()
+  await hold(0.3)
+  await moveTo(await center(p.locator(`#daylight-card [data-daypart="${part}"]`)), 0.45)
+  await click()
+  await p.keyboard.press('Escape')
+}
 const tab = (label) => p.locator(`button[role="tab"][aria-label="${label}"]`)
 const bar = (text) => p.locator(`nav[aria-label="Build bar"] button:has-text("${text}")`).first()
 
@@ -211,9 +218,8 @@ await moveTo(await center(tab('View')), 0.8)
 await click()
 await hold(0.4)
 
-// 3. Night falls (theme button), the living room is dark: one click after another lights it up
-await moveTo(await center(themeButton()), 0.9)
-await click()
+// 3. Night falls (time of day), the living room is dark: one click after another lights it up
+await daypart('night', 0.9)
 await hold(1.2)
 await clickLight('light.us_living_floor_lamp', ['us-g-floorLamp-1'], [-3.55, 1.35, 9.4], 0.8)
 await hold(0.5)
@@ -258,8 +264,7 @@ await click()
 await hold(0.9)
 
 // 7. Day again (Automatic: the sun is up at 13:00), back down to the living room as at the start: the video loops
-await moveTo(await center(themeButton()), 0.8)
-await click()
+await daypart('auto', 0.8)
 await H('focusRoom', LIVING)
 await hold(1.2)
 await moveTo({ x: 1190, y: 700 }, 0.9)

@@ -42,12 +42,16 @@ import { whenText } from './whenText'
 const DRIFT = 26
 const drift = (minute: number) => ({ x: Math.round(Math.sin(minute * 0.7) * DRIFT), y: Math.round(Math.cos(minute * 0.43) * DRIFT * 0.6) })
 
-function Line({ Icon, tint, text, sub }: { Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>; tint?: string; text: string; sub?: string }) {
+function Line({ Icon, tint, text, sub, picture }: { Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>; tint?: string; text: string; sub?: string; picture?: string }) {
   return (
     <span className="flex min-w-0 items-center gap-3">
-      <span className={`grid size-10 shrink-0 place-items-center rounded-full ${tint ? 'tinted' : 'bg-white/8 text-white/80'}`} style={tint ? ({ '--tint': tint } as React.CSSProperties) : undefined}>
-        <Icon size={19} strokeWidth={2.1} />
-      </span>
+      {picture ? (
+        <img src={picture} alt="" draggable={false} className="h-14 w-[75px] shrink-0 rounded-xl object-cover" />
+      ) : (
+        <span className={`grid size-10 shrink-0 place-items-center rounded-full ${tint ? 'tinted' : 'bg-white/8 text-white/80'}`} style={tint ? ({ '--tint': tint } as React.CSSProperties) : undefined}>
+          <Icon size={19} strokeWidth={2.1} />
+        </span>
+      )}
       <span className="min-w-0 leading-tight">
         <span className="line-clamp-2 text-[17px] font-semibold text-white/95">{text}</span>
         {sub && <span className="block truncate text-[14px] text-white/55 first-letter:uppercase">{sub}</span>}
@@ -70,9 +74,9 @@ function useLines(now: Date) {
   // Collections show as a reminder, the evening before
   const others = useMemo(() => (waste.length ? besideWaste(events) : events), [events, waste])
   const next = upcoming(others, now.getTime())[0]
-  const out: { key: string; Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>; tint?: string; text: string; sub?: string }[] = []
+  const out: { key: string; Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>; tint?: string; text: string; sub?: string; picture?: string }[] = []
   const pick = (level: string[], n: number) => alerts.filter((x) => level.includes(x.level)).slice(0, n)
-  for (const a of [...pick(['danger', 'warn'], 2), ...pick(['note'], 2)]) out.push({ key: a.id, Icon: alertIcon(a), tint: a.level === 'danger' ? 'var(--miss)' : a.level === 'warn' ? 'var(--warn)' : 'var(--ok)', text: alertName(a), sub: [alertText(a), a.room?.name].filter(Boolean).join(' · ') })
+  for (const a of [...pick(['danger', 'warn'], 2), ...pick(['note'], 2)]) out.push({ key: a.id, Icon: alertIcon(a), tint: a.level === 'danger' ? 'var(--miss)' : a.level === 'warn' ? 'var(--warn)' : 'var(--ok)', text: alertName(a), sub: [alertText(a), a.room?.name].filter(Boolean).join(' · '), picture: a.picture })
   for (const x of timers.filter((x) => isAwaited(x.e)).slice(0, 2)) out.push({ key: x.e.entity_id, Icon: Timer, tint: 'var(--brand)', text: spanText(x.left), sub: friendlyName(x.e) })
   if (notices[0]) out.push({ key: notices[0].id, Icon: BellRing, tint: 'var(--brand)', text: notices[0].text, sub: notices[0].title })
   if (next) out.push({ key: next.id, Icon: CalendarDays, text: next.title, sub: whenText(next, now.getTime()) })
@@ -138,7 +142,7 @@ function ClockFace() {
       {!w.entity && indoor != null && <p className="text-[18px] text-white/70">{t('Inside {temperature}', { temperature: `${formatNumber(indoor, 1)}°` })}</p>}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-x-8 gap-y-5">
         {lines.slice(0, 6).map((l) => (
-          <Line key={l.key} Icon={l.Icon} tint={l.tint} text={l.text} sub={l.sub} />
+          <Line key={l.key} Icon={l.Icon} tint={l.tint} text={l.text} sub={l.sub} picture={l.picture} />
         ))}
       </div>
     </div>
@@ -215,7 +219,7 @@ function PhotoFace({ onEmpty }: { onEmpty: (later: boolean) => void }) {
           <SmallClock now={now} sky={w.entity && w.temperature != null ? { icon: w.sky, temperature: w.temperature } : null} night={night} className="text-white" />
           <div className="grid max-w-[min(380px,80vw)] gap-3.5">
             {lines.slice(0, 3).map((l) => (
-              <Line key={l.key} Icon={l.Icon} tint={l.tint} text={l.text} sub={l.sub} />
+              <Line key={l.key} Icon={l.Icon} tint={l.tint} text={l.text} sub={l.sub} picture={l.picture} />
             ))}
           </div>
         </div>

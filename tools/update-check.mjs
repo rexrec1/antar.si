@@ -107,6 +107,16 @@ ok(/99\.1\.0 is available/.test(said) && /You have version 99\.0\.0/.test(said) 
 const small = await A.$$eval('#update-notice button', (list) => list.map((x) => x.getBoundingClientRect().height).filter((h) => h < 44).length)
 ok((await A.locator('#update-notice button').count()) === 3 && small === 0, 'Update, remind me tomorrow, skip this version: three buttons for a finger')
 ok(/What's new\s+Title of 99\.1\.0\s+What 99\.1\.0 brings\./.test(said) && !/Title of 99\.[02]/.test(said) && asked.filter((u) => u.includes('/app/news/en.json')).length === 1, 'It says what is new in that version, and only in that one')
+/** A short message (here: the plan could not be stored) while the notice is up: where the two stand */
+const message = async (p) => {
+  await p.evaluate(() => window.dispatchEvent(new Event('homescape:storage-failed')))
+  return until(p, () => p.evaluate(() => {
+    const [t, n] = ['[data-toast]', '#update-notice'].map((sel) => document.querySelector(sel)?.getBoundingClientRect())
+    return t && n ? { free: t.top >= n.bottom || t.bottom <= n.top, seen: t.top >= 0 && t.bottom <= innerHeight, at: [t.top, t.bottom, n.top, n.bottom].map(Math.round) } : null
+  }))
+}
+let apart = await message(A)
+ok(apart?.free && apart.seen, `A short message does not cover it (${apart?.at})`)
 await A.evaluate(() => window.__homescape.setMode('edit'))
 const editing = await shown(A)
 await A.evaluate(() => window.__homescape.setMode('view'))
@@ -259,6 +269,8 @@ const wide = await D.$$eval('#update-notice button', (list) => list.filter((x) =
 ok(/Voda kot prava/.test(said) && box.y + box.height <= 844, 'What is new, in Slovenian')
 ok(/Na voljo je različica 99\.1\.0/.test(said) && /Preskoči to različico/.test(said) && box.x >= 0 && box.x + box.width <= 390 && wide === 0, 'On a phone, in Slovenian: everything fits')
 await D.screenshot({ path: 'shots/update-phone.png' })
+apart = await message(D)
+ok(apart?.free && apart.seen, `Nor does it on a phone, where it takes three lines (${apart?.at})`)
 await D.setViewportSize({ width: 844, height: 390 })
 await D.waitForTimeout(500)
 const low = await D.$$eval('#update-notice button', (list) => list.every((x) => x.getBoundingClientRect().bottom <= innerHeight - 8))

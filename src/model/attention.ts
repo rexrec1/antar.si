@@ -3,7 +3,7 @@ import { ofClass, ofDomain } from '@/ha/states'
 import type { Entities, HassEntity } from '@/ha/types'
 import { bindingsOf } from './bindings'
 import { CATALOG } from './catalog'
-import { isOutdoor, ownsItem } from './geometry'
+import { isOutdoor, roomOf } from './geometry'
 import { PLANT_KINDS, thirstOf } from './plants'
 import type { Item, ItemKind, Level, Room } from './types'
 
@@ -13,7 +13,7 @@ import type { Item, ItemKind, Level, Room } from './types'
  * that wants water, a robot that is stuck, devices that do not answer. Shown by ui/Attention.tsx and on the clock.
  */
 
-export type AlertKind = 'leak' | 'smoke' | 'gas' | 'co' | 'safety' | 'tamper' | 'jammed' | 'stuck' | 'problem' | 'battery' | 'heating' | 'cooling' | 'open' | 'thirsty' | 'update' | 'offline' | 'done' | 'waste'
+export type AlertKind = 'leak' | 'smoke' | 'gas' | 'co' | 'safety' | 'tamper' | 'jammed' | 'stuck' | 'problem' | 'battery' | 'heating' | 'cooling' | 'open' | 'thirsty' | 'update' | 'offline' | 'done' | 'waste' | 'visitor'
 /** danger: act now; warn: soon; note: nothing is wrong, but something waits for you; info: good to know (not counted on the chip) */
 export type AlertLevel = 'danger' | 'warn' | 'note' | 'info'
 
@@ -29,6 +29,10 @@ export interface HomeAlert {
   level3d?: Level
   /** When it began, if not with the state of the entity */
   at?: number
+  /** Who rang while nobody was there: the newest of them (ui/visitors.ts), a small picture, and how many there were */
+  visit?: string
+  picture?: string
+  count?: number
 }
 
 /** A battery under this wants a new one or a charge (%) */
@@ -78,11 +82,10 @@ function planOf(levels: Level[]) {
   const climates = new Map<string, string[]>()
   const plants: Item[] = []
   for (const level3d of levels) {
-    const roomOf = (it: Item) => level3d.rooms.find((r) => ownsItem(r, it, level3d.rooms))
     for (const item of level3d.items) {
       const ids = bindingsOf(item)
       if (!ids.length) continue
-      const room = roomOf(item)
+      const room = roomOf(level3d.rooms, item)
       for (const id of ids) if (!places.has(id)) places.set(id, { item, level3d, room })
       const climate = ids.filter((id) => domainOf(id) === 'climate')
       if (climate.length && room) climates.set(room.id, [...climate, ...(climates.get(room.id) ?? [])])

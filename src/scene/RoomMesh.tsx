@@ -22,7 +22,7 @@ import { RailLights } from './kit/festive'
 import { DEEPER, deeper, EARLY, ORDER } from './kit/layers'
 import { C } from './kit/palette'
 import { mat, rng } from './kit/primitives'
-import { floorMaterial, floorSlab, outerSeed, PATH, setWhole, type WallEnd } from './kit/surface'
+import { floorMaterial, floorSlab, innerSeed, outerSeed, PATH, setWhole, type WallEnd } from './kit/surface'
 import { markedFloor } from './kit/textures'
 import { usePond } from './kit/pond'
 import { roadSub, roadTexture, type NetPiece, type RoadTexture } from './kit/roads'
@@ -43,7 +43,7 @@ unitBox.userData.unit = { shape: 'box', dim: [0.5, 0.5, 0.5, 0] } satisfies Unit
  * One room's half of a wall between two rooms, along x with the other half behind it (-z). It has no face there: nobody sees
  * it, and its upper edge showed as a dotted light line along the middle of the wall top. Its two ends are a little smaller
  * than its cross section: walls overlap where they meet, and an end as large as the wall showed as a thin line on the wall
- * next to it, whose face lies in the same plane. (The ends of outer walls lie deeper instead: kit/surface.ts > END_GLSL.)
+ * next to it, whose face lies in the same plane. Like the ends of outer walls they lie deeper too (kit/surface.ts > END_GLSL).
  */
 const wallHalfBox = (() => {
   const g = new THREE.BoxGeometry(1, 1, 1)
@@ -195,9 +195,15 @@ function Wall({ run, interior, plan, innerFull, shut, fps, roomId, picked, accen
   const fixed = interior ? line - OUT[side] * ((WALL_IN - SEAM) / 2) : line
   const [{ ext: ext0, cut: cut0 }, { ext: ext1, cut: cut1 }] = run.ends ?? PLAIN
   const parts = useMemo(() => pieces(a0 - ext0, a1 + ext1, openings), [a0, a1, ext0, ext1, openings])
-  // The outer face of an exterior wall is the facade; at a corner of the house it is cut to fit the next wall (kit/surface.ts)
+  // The outer face of an exterior wall is the facade; at a corner of the house it is cut to fit the next wall. Ends beside an
+  // opening are not drawn: nobody sees them, but seen from the side they shone through as a thin line (kit/surface.ts)
   const looks = useMemo(
-    () => parts.map((p): { early: boolean; seed?: number } => (interior ? EARLY : { ...EARLY, seed: outerSeed(side, accent, p.a0 <= a0 - ext0 ? cut0 : 0, p.a1 >= a1 + ext1 ? cut1 : 0) })),
+    () =>
+      parts.map((p) => {
+        const [start, end] = [p.a0 > a0 - ext0, p.a1 < a1 + ext1]
+        const turned = side === 'front' || side === 'left'
+        return { ...EARLY, seed: interior ? innerSeed(turned ? end : start, turned ? start : end) : outerSeed(side, accent, start ? 3 : cut0, end ? 3 : cut1) }
+      }),
     [parts, interior, side, accent, a0, a1, ext0, ext1, cut0, cut1],
   )
   const invalidate = useThree((s) => s.invalidate)

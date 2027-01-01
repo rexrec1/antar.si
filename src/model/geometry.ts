@@ -1,4 +1,4 @@
-import { CATALOG, doorWidth, garageDoorWidth, isSlidingDoor, isWallOpening, OPENING_DOOR_H, SLIDING_DOOR, sizeOf, WALL_OPENING, WINDOW_BOTTOM, windowSize } from './catalog'
+import { CATALOG, doorWidth, garageDoorWidth, isSlidingDoor, isWallOpening, ON_FACADE, OPENING_DOOR_H, SLIDING_DOOR, sizeOf, WALL_OPENING, WINDOW_BOTTOM, windowSize } from './catalog'
 import type { Item, Level, Rect, Room, RoomType } from './types'
 
 /*
@@ -516,21 +516,24 @@ export function ceilingFit(rooms: Room[], x: number, z: number) {
 
 
 /**
- * A point just behind a wall light, inside the room whose wall it hangs on. A light on the outside of a house wall stands
- * outside every room; it belongs to that room (rules.ts > checkItem), moves with it and goes when it is deleted.
+ * A point just behind a wall light or a doorbell, inside the room whose wall it hangs on. On the outside of a house wall it
+ * stands outside every room; it belongs to that room (rules.ts > checkItem), moves with it and goes when it is deleted.
  */
-export function behindWall(it: { x: number; z: number; rot: number }) {
-  const back = WALL_IN + CATALOG.wallLight.size[1] / 2 + 0.06
+export function behindWall(it: { kind: Item['kind']; x: number; z: number; rot: number }) {
+  const back = WALL_IN + CATALOG[it.kind].size[1] / 2 + 0.06
   return { x: it.x - Math.sin(it.rot) * back, z: it.z - Math.cos(it.rot) * back }
 }
 
-/** Whether an item is in the room: inside it, or a light on the outside of its wall (behindWall). */
+/** Whether an item is in the room: inside it, or on the outside of its wall (behindWall). */
 export function ownsItem(room: Room, it: Item, rooms: Room[]) {
   if (inRoom(room, it.x, it.z)) return true
-  if (it.kind !== 'wallLight' || roomAt(rooms, it.x, it.z)) return false
+  if (!ON_FACADE.includes(it.kind) || roomAt(rooms, it.x, it.z)) return false
   const b = behindWall(it)
   return inRoom(room, b.x, b.z)
 }
+/** The room an item belongs to */
+export const roomOf = (rooms: Room[], it: Item) => rooms.find((r) => ownsItem(r, it, rooms))
+
 /**
  * Items deleted together with a room or room part: those inside the area (not belonging to a remaining room) and doors
  * from a neighbor room that open into this area. area: the removed rectangles; keep: the rooms left after deleting.
@@ -539,8 +542,8 @@ export function areaContents(items: Item[], area: Rect[], keep: Room[]): Item[] 
   const inArea = (x: number, z: number) => area.some((r) => inRect(r, x, z)) && !roomAt(keep, x, z)
   return items.filter((it) => {
     if (inArea(it.x, it.z)) return true
-    // A light on the outside of a house wall (outside every room) goes with the room behind the wall
-    if (it.kind === 'wallLight' && !roomAt(keep, it.x, it.z)) {
+    // What hangs on the outside of a house wall (outside every room) goes with the room behind the wall
+    if (ON_FACADE.includes(it.kind) && !roomAt(keep, it.x, it.z)) {
       const b = behindWall(it)
       return inArea(b.x, b.z)
     }

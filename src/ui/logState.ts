@@ -10,7 +10,7 @@ import { weatherEntity } from '@/ha/weather'
 import { troubleOf } from '@/model/attention'
 import { bindingsOf } from '@/model/bindings'
 import { seenOf } from '@/model/cameras'
-import { ownsItem } from '@/model/geometry'
+import { roomOf } from '@/model/geometry'
 import { rolesOf } from '@/model/generate'
 import { type LogEntry, type LogKind, logOf, type LogPlace, MAIN_KINDS } from '@/model/houseLog'
 import { activeHomeId, useLayout } from '@/model/layoutStore'
@@ -23,6 +23,7 @@ import { isRing } from './doorbell'
 import { useQuick } from './quickState'
 import { useSaver } from './saverState'
 import { usePanel } from './panelState'
+import { visitOf, visitsHere } from './visitors'
 
 /*
  * The house log: what happened at home on a day (ui/LogPanel.tsx) and a slider that takes the 3D home back to any moment
@@ -92,7 +93,7 @@ function rankOf(e: HassEntity, bound: boolean, machine: boolean, inRoom: boolean
   if (d === 'light') return bound || inRoom ? 1 : null
   if (d === 'sensor') {
     if (num(e.state) != null) return dc === 'power' ? (machine ? 2 : null) : AIR.includes(dc) && (bound || inRoom) ? 3 : null
-    return machine ? 2 : null
+    return ring() ? 0 : machine ? 2 : null
   }
   return bound && SHOWN.includes(d) ? 1 : null
 }
@@ -123,7 +124,7 @@ function placer(levels: Level[], registry: HaRegistry | null): (id: string) => L
   const things = new Map<string, LogPlace>()
   const areas = new Map<string, LogPlace>()
   for (const level of levels) {
-    for (const item of level.items) for (const id of bindingsOf(item)) if (!things.has(id)) things.set(id, { item, level, room: level.rooms.find((r) => ownsItem(r, item, level.rooms)) })
+    for (const item of level.items) for (const id of bindingsOf(item)) if (!things.has(id)) things.set(id, { item, level, room: roomOf(level.rooms, item) })
     for (const room of level.rooms) if (room.areaId && !areas.has(room.areaId)) areas.set(room.areaId, { level, room })
   }
   return (id) => things.get(id) ?? areas.get(registry?.entityArea[id] ?? '') ?? {}
@@ -133,7 +134,13 @@ function entriesOf(day: PastDay): LogEntry[] {
   const { live: entities, registry } = useHa.getState()
   const levels = useLayout.getState().layout?.levels ?? []
   const items = levels.flatMap((l) => l.items)
-  return logOf({ day, entities, place: placer(levels, registry), rings: (id) => isRing(id, entities, items) })
+  const place = placer(levels, registry)
+  const entries = logOf({ day, entities, place, rings: (id) => isRing(id, entities, items) })
+  // Whoever was seen at the door stands in the list, also when Home Assistant does not keep the bell
+  const visits = visitsHere().filter((v) => v.at > day.start && v.at < day.end && !entries.some((x) => visitOf(x, [v])))
+  if (!visits.length) return entries
+  const more = visits.map((v): LogEntry => ({ key: `visit|${v.id}`, at: v.at, until: null, brief: true, kind: 'visits', what: 'rang', ids: [v.bell], ...place(v.bell) }))
+  return [...entries, ...more].sort((a, b) => b.at - a.at)
 }
 
 /* ---------- a day ---------- */

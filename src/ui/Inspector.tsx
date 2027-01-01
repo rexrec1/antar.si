@@ -7,7 +7,7 @@ import { BEAM, BODY_COLORS, CATALOG, CONSOLE_LEN, consoleModel, GARAGE_DOOR, gar
 import { partsOf } from '@/model/deviceParts'
 import { extraFor, kindFor, modelName, rolesOf } from '@/model/generate'
 import { joins } from '@/model/recognize'
-import { doorSides, isOutdoor, rectsOf, openingMaxWidth, openingWallRun, roomArea, roomAt, WALL_IN, wallLengthAt, wallSnap, type Side } from '@/model/geometry'
+import { doorSides, isOutdoor, rectsOf, openingMaxWidth, openingWallRun, roomArea, roomAt, roomOf, WALL_IN, wallLengthAt, wallSnap, type Side } from '@/model/geometry'
 import { groupMates } from '@/model/groups'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
@@ -1922,7 +1922,7 @@ export default function Inspector() {
   if (log && mode === 'view') content = <LogPanel />
   else if (selection?.type === 'item') {
     const item = level?.items.find((i) => i.id === selection.id)
-    const room = item && level ? roomAt(level.rooms, item.x, item.z) : undefined
+    const room = item && level ? roomOf(level.rooms, item) : undefined
     content = item ? mode === 'edit' ? <ItemEdit item={item} room={room} /> : <ItemView item={item} room={room} /> : null
   } else if (selection?.type === 'room') {
     const room = level?.rooms.find((r) => r.id === selection.id)

@@ -10,7 +10,7 @@ import { useHa } from '@/ha/store'
 import type { Entities, HassEntity } from '@/ha/types'
 import { bindingsOf } from '@/model/bindings'
 import { CATALOG, GROUP_LABEL } from '@/model/catalog'
-import { inRoom } from '@/model/geometry'
+import { roomOf } from '@/model/geometry'
 import { levelName, useLayout } from '@/model/layoutStore'
 import type { Item, Level, Room } from '@/model/types'
 import { t } from '@/i18n'
@@ -98,7 +98,7 @@ export default function SearchPalette() {
       for (const item of level.items) {
         const ids = bindingsOf(item)
         const text = [itemName(item, item.entityId ? entities[item.entityId] : undefined), CATALOG[item.kind].label, GROUP_LABEL[CATALOG[item.kind].group], ...ids, ...ids.map((id) => friendlyName(entities[id]))].join(' ')
-        if (fold(text).includes(q)) out.push({ type: 'item', item, level, room: level.rooms.find((r) => inRoom(r, item.x, item.z)) })
+        if (fold(text).includes(q)) out.push({ type: 'item', item, level, room: roomOf(level.rooms, item) })
       }
     }
     const areas = new Map((registry?.areas ?? []).map((a) => [a.area_id, a.name]))

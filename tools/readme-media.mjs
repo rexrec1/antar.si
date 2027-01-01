@@ -1,11 +1,12 @@
 // Pictures of the sample home in docs/screenshots: overview.png (the Home Assistant app page shows it too,
-// homescape/README.md), night.png, dashboard.png, cameras.png, clock.png, people.png and winter.png (README.md) and
-// social-preview.png (what a link to the demo page shows: og.png, vite.config.ts). Run with a dev server that was just
-// started and has no HA_URL (automated browsers use the sample data anyway): `npm run media`; `npm run media -- night
-// clock` takes only these. The README video comes from `npm run promo:x` (tools/promo-x.mjs).
+// homescape/README.md), night.png, evening.png, winter.png, people.png, dashboard.png, cameras.png, visitors.png and
+// clock.png (README.md) and social-preview.png (what a link to the demo page shows: og.png, vite.config.ts). Run with a dev
+// server that was just started and has no HA_URL (automated browsers use the sample data anyway): `npm run media`;
+// `npm run media -- night clock` takes only these. The README video comes from `npm run promo:x` (tools/promo-x.mjs).
 import { chromium } from 'playwright'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { errors, openStage } from './stage.mjs'
+import { untilPage } from './until.mjs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
 const DIR = 'docs/screenshots'
@@ -72,6 +73,15 @@ await picture('winter', { roof: 'on' }, async (s) => {
   await s.look([-9.5, 9.5, 29, 1.6, 2.2, 4])
 })
 
+// A low sun in autumn: warm light on the house, long shadows over the lawn
+await picture('evening', { time: '2026-10-27T16:40:00', theme: 'auto', roof: 'on' }, async (s) => {
+  await s.hook('garden', { phase: 'autumn' })
+  // Too early for it
+  await s.plan('deleteItemAnywhere', 'us-g-snowman-1')
+  await s.sun(4, 245)
+  await s.look([-15, 8.5, 27, 1.2, 2.2, 4])
+})
+
 // What a link to the project shows: the name beside the open house
 await picture('social-preview', { width: 1280, height: 640, scale: 2 }, async (s) => {
   await s.quiet()
@@ -87,7 +97,7 @@ await picture('social-preview', { width: 1280, height: 640, scale: 2 }, async (s
 
 /* ---------- with the interface, as it is ---------- */
 
-if (only.length && !only.some((name) => ['overview', 'night', 'dashboard', 'cameras', 'clock'].includes(name))) {
+if (only.length && !only.some((name) => ['overview', 'night', 'dashboard', 'cameras', 'visitors', 'clock'].includes(name))) {
   await b.close()
   if (errors.length) console.log(`Page errors: ${errors.join(' | ')}`)
   process.exit()
@@ -126,7 +136,7 @@ if (wanted('overview')) {
 
 if (wanted('night')) {
   // The open house: without its roof the lamps show what they light; no room names over it
-  const lid = (to) => p.waitForFunction(async (x) => (await window.__homescape.roof()).lid === x, to, { timeout: 120_000 })
+  const lid = (to) => untilPage(p, async (x) => (await window.__homescape.roof()).lid === x, to, { timeout: 120_000 })
   await theme('night')
   await p.click('#roof-toggle')
   await p.click('#labels-toggle')
@@ -163,6 +173,27 @@ if (wanted('cameras')) {
   await shot('cameras')
   await p.keyboard.press('Escape')
   await p.waitForSelector('#camera-grid', { state: 'detached' })
+}
+
+if (wanted('visitors')) {
+  // Somebody rang: their picture in the house log and at the door of the home as it was then. In a small window a slow
+  // computer has them at the door in time for it
+  await p.setViewportSize({ width: 420, height: 236 })
+  await untilPage(p, async () => !(await import('/src/scene/humanShape.ts')).shapesPending(), null, { timeout: 240_000 })
+  await drawn()
+  await p.evaluate(() => window.__homescape.setEntity({ entity_id: 'event.us_doorbell_press', state: new Date().toISOString(), attributes: { friendly_name: 'Doorbell Press', event_type: 'ring', event_types: ['ring'] } }))
+  await untilPage(p, async () => (await window.__homescape.visitors()).list[0]?.shots.length > 0, null, { timeout: 120_000 })
+  await p.waitForSelector('#camera-viewer')
+  await p.keyboard.press('Escape')
+  await p.waitForSelector('#camera-viewer', { state: 'detached' })
+  await p.setViewportSize({ width: 1600, height: 900 })
+  await p.click('#log-toggle')
+  await p.click('#log-panel [data-log-entry="visits"]')
+  await p.waitForSelector('[data-log-tag] img')
+  await p.waitForTimeout(5000)
+  await drawn()
+  await shot('visitors')
+  await p.click('#log-panel-close')
 }
 
 if (wanted('clock')) {

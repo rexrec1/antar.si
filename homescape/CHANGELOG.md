@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.14.0
+
+- **The light of the morning and the evening**: until now the home knew only day and night. Now it stands in the light of the sun
+  outside your windows: after sunrise and before sunset the sun comes in low and golden from where it really is, one side of the house
+  glows, and the shadows reach far over the ground. After it has set comes the blue hour, in which lamps and windows already shine, and
+  then the night. Behind clouds the evening goes pale.
+- **The time of day you like**: the button with the sun and the moon at the top (on a phone in the menu with three dots) and
+  **Settings > Appearance > Time of day** keep a morning, a day, an evening or a night. **Automatic** follows the sun again.
+- **See who was at the door**: when someone rings, the app takes three pictures with the camera of your doorbell and keeps them for ten
+  days, on that device only. They stand in the house log, in the card of the doorbell and below the cameras on the Dashboard; a press
+  opens them large, to be saved or deleted. If nobody opened the door, a chip and the clock of a wall tablet show who was there, until
+  someone looks. The app has to be open for it. **Settings > Sounds and messages > Keep pictures of who rings** switches it off.
+- **Somebody at the door of the 3D home**: while someone rings, a visitor stands there too, and goes in when the door is opened.
+- **More doorbells are understood**: those that say "visitor" or "ding" instead of "doorbell", like the ones of Reolink, August and
+  Dahua. And a doorbell can hang outside on the wall beside the front door, also where no garden or porch is drawn in front of it.
+- **Short messages no longer cover the notice of an update**, like the tip a device shows when the app is opened there for the first
+  time.
+- **No more thin lines on the walls** above doors and windows, seen on a walk through the home.
+
 ## 0.13.1
 
 - **The reminder above the bins** in front of the house can be read again: the names of the rooms lay on top of it, and on a phone it

@@ -10,9 +10,11 @@ import { useView } from '@/scene/camera'
 import { itemName } from './Bindings'
 import { chipClass } from './chip'
 import { tick } from './haptics'
+import { logClock } from './logText'
 import { emptied, machineName } from './machines'
 import { Popover } from './Popover'
 import { useAttention, useLater } from './useAttention'
+import { openVisitor, seenVisitors } from './visitors'
 import { binNames, binsOut, useWaste, wasteClock } from './waste'
 import { dayName } from './whenText'
 
@@ -41,6 +43,7 @@ const ICON: Record<AlertKind, LucideIcon> = {
   offline: CloudOff,
   done: WashingMachine,
   waste: Trash2,
+  visitor: BellRing,
 }
 
 const minutes = (a: HomeAlert) => Math.max(1, Math.round((Date.now() - sinceOf(a.entity)) / 60_000))
@@ -91,6 +94,8 @@ export function alertText(a: HomeAlert): string {
       return t('Does not answer')
     case 'done':
       return finishedText(a.at)
+    case 'visitor':
+      return [relativeTime(new Date(a.at ?? 0).toISOString()), logClock(a.at ?? 0)].join(' · ')
     case 'waste': {
       const { next } = useWaste.getState()
       return next ? t('{day}: {bins}', { day: dayName(next.day, wasteClock()), bins: binNames(next) }) : ''
@@ -102,6 +107,7 @@ export function alertText(a: HomeAlert): string {
 export function alertName(a: HomeAlert): string {
   if (a.kind === 'done' && a.item) return machineName(a.item, useHa.getState().entities)
   if (a.kind === 'waste') return t('Put the bins out')
+  if (a.kind === 'visitor') return (a.count ?? 1) > 1 ? tn(a.count!, 'Someone rang {count} time', 'Someone rang {count} times') : t('Someone rang')
   // A battery, a leak or a problem is the sensor's own; a door, a plant or a robot is the thing itself
   const own = a.item && !['battery', 'update', 'problem', 'offline'].includes(a.kind) && !['leak', 'smoke', 'gas', 'co'].includes(a.kind)
   return own && a.item ? itemName(a.item, a.entity) : friendlyName(a.entity)
@@ -111,6 +117,7 @@ const TINT = { danger: 'var(--miss)', warn: 'var(--warn)', note: 'var(--ok)', in
 const FILL = { danger: 'bg-miss-50', warn: 'bg-warn-50', note: 'bg-ok-50', info: 'bg-surface-2' }
 
 function show(a: HomeAlert) {
+  if (a.visit) return openVisitor(a.visit)
   if (!a.item || !a.level3d) return
   const L = useLayout.getState()
   if (L.levelId !== a.level3d.id) L.setLevel(a.level3d.id)
@@ -126,7 +133,7 @@ export function AlertRow({ a, onShow, filled }: { a: HomeAlert; onShow?: () => v
     <div data-alert={a.id} data-alert-level={a.level} className={`flex items-center gap-1 rounded-2xl ${filled ? FILL[a.level] : 'hover:bg-surface-2'}`}>
       <button
         type="button"
-        disabled={!a.item}
+        disabled={!a.item && !a.visit}
         onClick={() => {
           tick()
           onShow?.()
@@ -134,9 +141,13 @@ export function AlertRow({ a, onShow, filled }: { a: HomeAlert; onShow?: () => v
         }}
         className="flex min-h-13 min-w-0 flex-1 touch-manipulation items-center gap-3 px-2 text-left"
       >
-        <span className="tinted grid size-9 shrink-0 place-items-center rounded-full" style={{ '--tint': TINT[a.level] } as React.CSSProperties}>
-          <Icon size={18} />
-        </span>
+        {a.picture ? (
+          <img src={a.picture} alt="" draggable={false} className="size-11 shrink-0 rounded-xl object-cover" />
+        ) : (
+          <span className="tinted grid size-9 shrink-0 place-items-center rounded-full" style={{ '--tint': TINT[a.level] } as React.CSSProperties}>
+            <Icon size={18} />
+          </span>
+        )}
         <span className="min-w-0 leading-tight">
           <span className="block truncate text-[13.5px] font-semibold">{alertName(a)}</span>
           <span className="block truncate text-[12px] text-ink-2 first-letter:uppercase">{[alertText(a), where].filter(Boolean).join(' · ')}</span>
@@ -166,7 +177,19 @@ export function AlertRow({ a, onShow, filled }: { a: HomeAlert; onShow?: () => v
           <Check size={20} strokeWidth={2.4} />
         </button>
       )}
-      {a.level !== 'danger' && a.kind !== 'done' && a.kind !== 'waste' && (
+      {a.kind === 'visitor' && (
+        <button
+          type="button"
+          data-visitors-seen
+          onClick={() => (tick(), seenVisitors())}
+          className="grid size-11 shrink-0 touch-manipulation place-items-center rounded-full text-ok"
+          title={t('Seen')}
+          aria-label={t('Seen')}
+        >
+          <Check size={20} strokeWidth={2.4} />
+        </button>
+      )}
+      {a.level !== 'danger' && a.kind !== 'done' && a.kind !== 'waste' && a.kind !== 'visitor' && (
         <button
           type="button"
           onClick={() => (tick(), later(a.id))}
@@ -264,9 +287,13 @@ export function AttentionChip() {
         }}
         className={`${chipClass} ${danger ? 'ring-2 ring-miss' : ''}`}
       >
-        <span className="tinted grid size-9 shrink-0 place-items-center rounded-full" style={{ '--tint': tint } as React.CSSProperties}>
-          <Icon size={18} strokeWidth={2.2} />
-        </span>
+        {only?.picture ? (
+          <img src={only.picture} alt="" draggable={false} className="size-9 shrink-0 rounded-full object-cover" />
+        ) : (
+          <span className="tinted grid size-9 shrink-0 place-items-center rounded-full" style={{ '--tint': tint } as React.CSSProperties}>
+            <Icon size={18} strokeWidth={2.2} />
+          </span>
+        )}
         <span className="sr-only">{t('Needs a look')} </span>
         <span className="max-w-44 truncate text-[15px] font-semibold tabular-nums">{danger ? alertText(danger) : only ? alertName(only) : count}</span>
       </button>

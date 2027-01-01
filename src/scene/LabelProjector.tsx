@@ -13,7 +13,7 @@ import { useView } from './camera'
 import { houseClosed } from './enterRoom'
 import { DEFAULT_Y } from './kit/registry'
 import { labelEntries, labelSize } from './labels'
-import { keepAbove } from './nameTag'
+import { keepClear } from './nameTag'
 
 /** The closed house: with several floors the names of the open one's rooms would stand on another floor's windows; while its exterior is being chosen they are in the way */
 const underRoof = (layout: Layout | null) =>
@@ -138,6 +138,7 @@ export function LabelProjector() {
     const tags: Tag[] = []
     const first: Tag[] = []
     let bins: Tag | null = null
+    let log: Tag | null = null
     for (const [id, el] of labelEntries()) {
       if (!anchorFor(id, v)) {
         if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'
@@ -158,12 +159,12 @@ export function LabelProjector() {
       if (off) continue
       if (id.startsWith('room-')) tags.push({ el, x, y, ...labelSize(el), rank: rankOf(id) + (el.dataset.first ? 1e6 : 0) })
       // What just happens in the house log, and the bins that have to be put out
-      else if (id === 'log-event') first.push({ el, x, y, ...labelSize(el), rank: 0 })
+      else if (id === 'log-event') first.push((log = { el, x, y, ...labelSize(el), rank: 0 }))
       else if (id === 'waste-bins') first.push((bins = { el, x, y, ...labelSize(el), rank: 0 }))
     }
     settle(tags, first)
-    // The names of people and pets are part of the picture below. The lower half of this label is empty (PinLayer.tsx > BinsTag)
-    keepAbove(bins && { x: bins.x, bottom: bins.y, w: bins.w, h: bins.h / 2 }, size)
+    // The names of people and pets are part of the picture below. The lower half of the label of the bins is empty (PinLayer.tsx > BinsTag)
+    keepClear(bins && { x: bins.x, bottom: bins.y, w: bins.w, h: bins.h / 2 }, log && { x: log.x, bottom: log.y + log.h / 2, w: log.w, h: log.h }, size)
   })
   return null
 }

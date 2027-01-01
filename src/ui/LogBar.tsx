@@ -136,7 +136,7 @@ function Track() {
       </div>
       <div className="relative h-4 text-[11.5px] tabular-nums text-ink-3" aria-hidden>
         {[0, 6, 12, 18, 24].map((h) => (
-          <span key={h} className={`absolute ${h === 0 ? '' : h === 24 ? '-translate-x-full' : '-translate-x-1/2'}`} style={{ left: `${(h / 24) * 100}%` }}>
+          <span key={h} className={`absolute whitespace-nowrap ${h === 0 ? '' : h === 24 ? '-translate-x-full' : '-translate-x-1/2'}`} style={{ left: `${(h / 24) * 100}%` }}>
             {new Date(2000, 0, 1, h).toLocaleTimeString(currentLang(), { hour: 'numeric', minute: '2-digit' })}
           </span>
         ))}

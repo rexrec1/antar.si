@@ -11,9 +11,10 @@ import { usePlacement } from '@/model/placement'
 import { magnetEdge, overlapsRoom } from '@/model/rules'
 import type { Rect, Room } from '@/model/types'
 import { cameraApi, cameraKey, clickSlop, pointerKind, useView } from './camera'
-import { groundMaterial, setGround } from './ground'
+import { backdropMaterial, groundMaterial, setGround } from './ground'
 import { ORDER } from './kit/layers'
 import { MEADOW, usePhase } from './kit/garden'
+import { shownLook } from './daylight'
 import { C } from './kit/palette'
 import { mat } from './kit/primitives'
 import { weatherLight } from './weatherState'
@@ -84,22 +85,27 @@ function draftProblem(r: Rect, tool: 'room' | 'part', rooms: Room[]): string | n
   return null
 }
 
-/** Ground color by weather: turns white under snow, darker when wet in the rain (scene/Weather.tsx > weatherLight) */
+/**
+ * Ground color by the time of day (daylight.ts > shownLook, written by Scene.tsx > Lights just before) and the weather: turns
+ * white under snow, darker when wet in the rain (scene/Weather.tsx > weatherLight)
+ */
 const SNOW_GROUND = new THREE.Color('#f1f4f8')
+const NIGHT_GROUND = new THREE.Color(C.groundNight)
 let groundKey = ''
-function tintGround(m: THREE.MeshStandardMaterial, base: string) {
+function tintGround(m: THREE.MeshStandardMaterial, day: string) {
   const { snow, wet } = weatherLight
-  const key = `${m.uuid},${base},${snow.toFixed(3)},${wet.toFixed(3)}`
+  const { dark, soil } = shownLook
+  const key = `${m.uuid},${day},${dark.toFixed(3)},${soil.r.toFixed(3)},${soil.b.toFixed(3)},${snow.toFixed(3)},${wet.toFixed(3)}`
   if (key === groundKey) return
   groundKey = key
-  m.color.set(base).lerp(SNOW_GROUND, snow * 0.9).multiplyScalar(1 - 0.14 * wet * (1 - snow))
+  m.color.set(day).lerp(NIGHT_GROUND, dark).multiply(soil).lerp(SNOW_GROUND, snow * 0.9).multiplyScalar(1 - 0.14 * wet * (1 - snow))
 }
 
 /**
  * y: height of the ground plane (on an upper floor it drops to the ground floor level so the lower floors show); at: center
  * of the home and the radius covering it (the pool of light around it, scene/ground.ts).
  */
-export function Ground({ night, y = 0, at }: { night: boolean; y?: number; at: { x: number; z: number; r: number } }) {
+export function Ground({ y = 0, at }: { y?: number; at: { x: number; z: number; r: number } }) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const drawing = useRef(false)
   const rooms = () => activeLevel(useLayout.getState())?.rooms ?? []
@@ -157,9 +163,10 @@ export function Ground({ night, y = 0, at }: { night: boolean; y?: number; at: {
   const draftRect = draft ? rectOf(draft) : null
   const draftBad = draftRect && tool !== 'area' ? Boolean(draftProblem(draftRect, tool, rooms())) : false
   const ground = useMemo(() => groundMaterial(), [])
+  const backdrop = useMemo(() => backdropMaterial(), [])
   useEffect(() => () => ground.dispose(), [ground])
   const phase = usePhase()
-  const base = night ? C.groundNight : fps ? MEADOW[phase ?? 'summer'] : C.ground
+  const base = fps ? MEADOW[phase ?? 'summer'] : C.ground
   useFrame(() => tintGround(ground, base))
   const edit = useLayout((s) => s.mode === 'edit')
   const invalidate = useThree((s) => s.invalidate)
@@ -192,6 +199,9 @@ export function Ground({ night, y = 0, at }: { night: boolean; y?: number; at: {
         <planeGeometry args={[1200, 1200]} />
         {/* In walk mode a grassy world shows through the windows */}
         <primitive object={ground} attach="material" />
+      </mesh>
+      <mesh renderOrder={ORDER.sky} material={backdrop} frustumCulled={false} raycast={() => null}>
+        <sphereGeometry args={[1, 32, 16]} />
       </mesh>
       {draftRect && (
         <mesh
