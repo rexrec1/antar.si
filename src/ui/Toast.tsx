@@ -13,7 +13,7 @@ export default function Toast() {
   if (!notice) return null
   // Above every window (the live camera, dialogs)
   return createPortal(
-    <div className="toast-host pointer-events-none fixed inset-x-0 top-20 z-[90] flex justify-center px-4">
+    <div className="toast-host pointer-events-none fixed inset-x-0 z-[90] flex justify-center px-4">
       <p data-toast className="glass pointer-events-auto rounded-xl px-4 py-2.5 text-[13px] font-medium" role="status">
         {notice}
       </p>

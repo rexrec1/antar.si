@@ -232,6 +232,13 @@ const _w = new THREE.Vector3()
 /** Depth a shadow has to be behind what throws it, as a share of the depth the shadow camera covers */
 const SHADOW_BIAS = -0.0004
 
+/** Where a low sun stands; null in even light, which the heat map has at any hour: its colors say how warm a room is */
+function useLowSun() {
+  const pos = useSunlight((s) => s.pos)
+  const heat = useView((s) => s.heat !== null)
+  return heat ? null : pos
+}
+
 /**
  * Real sun in walk mode: HA sun.sun (by the clock without it), by the plan orientation (Layout.up), or the chosen morning or
  * evening. With the day theme selected after sunset, an afternoon sun. null outside walk mode (the bird's eye view keeps a
@@ -298,7 +305,7 @@ function Lights({ night, shadows, real }: { night: boolean; shadows: boolean; re
   const invalidate = useThree((s) => s.invalidate)
   const bounds = useHomeCircle()
   const indoor = useFps((s) => s.indoor)
-  const low = useSunlight((s) => s.pos)
+  const low = useLowSun()
   const up = useLayout((s) => s.layout?.up ?? 0)
   const look = shownLook
   const aim = useMemo(() => new Look(), [])
@@ -639,7 +646,7 @@ function RoomLightSync({ night, real }: { night: boolean; real: RealSun | null }
   // Unbound items switched on here (model/localDevices.ts)
   const local = useLocalDevices((s) => s.on)
   // Lamps show early in the evening, long before it is dark
-  const low = useSunlight((s) => s.pos)
+  const low = useLowSun()
   const dusk = Math.sqrt(darkness(low, night))
   const invalidate = useThree((s) => s.invalidate)
   useEffect(() => {

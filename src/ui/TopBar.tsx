@@ -164,12 +164,12 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
             {sound ? t('Sound: on') : t('Sound: off')}
           </button>
           <button type="button" id="daylight-menu" className={row} aria-expanded={light} onClick={() => setLight((v) => !v)}>
-            <daylight.Icon size={16} className="text-ink-3" />
+            <daylight.Icon size={16} className="shrink-0 text-ink-3" />
             {t('Time of day: {name}', { name: daylight.name })}
           </button>
           {light && (
             <div className="px-1 pb-1">
-              <DaylightControls id="daylight-parts-mobile" />
+              <DaylightControls id="daylight-parts-mobile" narrow />
             </div>
           )}
           <button type="button" id="weather-menu" className={row} aria-expanded={sky} onClick={() => setSky((v) => !v)}>

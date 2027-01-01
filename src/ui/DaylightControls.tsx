@@ -23,9 +23,9 @@ export function useDaylight(): { name: string; Icon: LucideIcon } {
 
 /**
  * Which light the home stands in (ui/useSunlight.ts): the one of the sun outside, or always the same. In the settings, under
- * the button of the top bar and in the "More" menu. The interface is dark when it is night there.
+ * the button of the top bar and in the "More" menu (narrow: two in a row). The interface is dark when it is night there.
  */
-export function DaylightControls({ id }: { id: string }) {
+export function DaylightControls({ id, narrow = false }: { id: string; narrow?: boolean }) {
   const choice = useDayChoice()
   const part = useSunlight((s) => s.part)
   const pick = (to: DayChoice) => {
@@ -34,13 +34,13 @@ export function DaylightControls({ id }: { id: string }) {
   }
   const look = (on: boolean) => (on ? 'bg-ink text-surface' : 'bg-surface-2 text-ink-2 hover:text-ink')
   return (
-    <div id={id} role="group" aria-label={t('Time of day')} className="grid grid-cols-4 gap-1.5">
+    <div id={id} role="group" aria-label={t('Time of day')} className={`grid gap-1.5 ${narrow ? 'grid-cols-2' : 'grid-cols-4'}`}>
       <button
         type="button"
         data-daypart="auto"
         aria-pressed={choice === 'auto'}
         onClick={() => pick('auto')}
-        className={`col-span-4 flex h-11 min-w-0 touch-manipulation items-center justify-center gap-2 rounded-2xl px-3 text-[13px] font-semibold transition-colors ${look(choice === 'auto')}`}
+        className={`col-span-full flex h-11 min-w-0 touch-manipulation items-center justify-center gap-2 rounded-2xl px-3 text-[13px] font-semibold transition-colors ${look(choice === 'auto')}`}
       >
         <SunMoon size={16} className="shrink-0" />
         <span className="truncate">{choice === 'auto' ? t('Automatic: {name}', { name: nameOf(part) }) : t('Automatic')}</span>
@@ -52,7 +52,7 @@ export function DaylightControls({ id }: { id: string }) {
           data-daypart={p}
           aria-pressed={choice === p}
           onClick={() => pick(p)}
-          className={`flex h-14 min-w-0 touch-manipulation flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[12.5px] font-semibold transition-colors ${look(choice === p)}`}
+          className={`flex min-w-0 touch-manipulation items-center justify-center rounded-2xl text-[12.5px] font-semibold transition-colors ${narrow ? 'h-11 gap-1.5 px-2' : 'h-14 flex-col gap-1 px-1'} ${look(choice === p)}`}
         >
           <Icon size={17} className="shrink-0" />
           <span className="max-w-full truncate">{t(name)}</span>
