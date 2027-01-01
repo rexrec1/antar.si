@@ -23,6 +23,7 @@ import { isRing } from './doorbell'
 import { useQuick } from './quickState'
 import { useSaver } from './saverState'
 import { usePanel } from './panelState'
+import { visitOf, visitsHere } from './visitors'
 
 /*
  * The house log: what happened at home on a day (ui/LogPanel.tsx) and a slider that takes the 3D home back to any moment
@@ -133,7 +134,13 @@ function entriesOf(day: PastDay): LogEntry[] {
   const { live: entities, registry } = useHa.getState()
   const levels = useLayout.getState().layout?.levels ?? []
   const items = levels.flatMap((l) => l.items)
-  return logOf({ day, entities, place: placer(levels, registry), rings: (id) => isRing(id, entities, items) })
+  const place = placer(levels, registry)
+  const entries = logOf({ day, entities, place, rings: (id) => isRing(id, entities, items) })
+  // Whoever was seen at the door stands in the list, also when Home Assistant does not keep the bell
+  const visits = visitsHere().filter((v) => v.at > day.start && v.at < day.end && !entries.some((x) => visitOf(x, [v])))
+  if (!visits.length) return entries
+  const more = visits.map((v): LogEntry => ({ key: `visit|${v.id}`, at: v.at, until: null, brief: true, kind: 'visits', what: 'rang', ids: [v.bell], ...place(v.bell) }))
+  return [...entries, ...more].sort((a, b) => b.at - a.at)
 }
 
 /* ---------- a day ---------- */

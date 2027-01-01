@@ -1,4 +1,4 @@
-import { AppWindow, Bell, BellRing, CalendarDays, CalendarPlus, Check, ChevronDown, CircleArrowUp, Clock, Code, Download, Eye, House, Images, Languages, LayoutDashboard, Lock, LockOpen, MoonStar, Package, Palette, PartyPopper, Radar, RefreshCw, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Trash2, TreeDeciduous, Users, Vibrate, WashingMachine, Wifi, X, type LucideIcon } from 'lucide-react'
+import { AppWindow, Bell, BellRing, CalendarDays, CalendarPlus, Check, ChevronDown, CircleArrowUp, Clock, Code, Download, Eye, History, House, Images, Languages, LayoutDashboard, Lock, LockOpen, MoonStar, Package, Palette, PartyPopper, Radar, RefreshCw, RotateCcw, Ruler, Smartphone, Sparkles, Sun, SunMoon, Tablet, Tag, Timer, Trash2, TreeDeciduous, Users, Vibrate, WashingMachine, Wifi, X, type LucideIcon } from 'lucide-react'
 import { createElement, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
@@ -36,6 +36,7 @@ import { UpdateProgress } from './UpdateNotice'
 import { NewsList } from './WhatsNew'
 import { updateBlocked, useUpdate } from './updateState'
 import { useWheelScrollX } from './useWheelScrollX'
+import { forgetVisitors, useVisits } from './visitors'
 import { pickWasteCalendar, planWaste, useWaste } from './waste'
 
 /*
@@ -379,14 +380,36 @@ function WasteRow() {
   )
 }
 
+/** All pictures of who rang at once, with a second press */
+function ForgetVisitors({ ids, count }: { ids: string[]; count: number }) {
+  const [asked, setAsked] = useState(false)
+  return (
+    <div className="flex justify-end pb-3">
+      <button type="button" id="settings-visitors-delete" onClick={() => (tick(), asked ? forgetVisitors(ids) : setAsked(true))} className={`flex h-11 touch-manipulation items-center gap-2 rounded-xl bg-surface-2 px-4 text-[13px] font-semibold ${asked ? 'text-miss' : 'text-ink-2 hover:text-ink'}`}>
+        <Trash2 size={16} />
+        {asked ? t('Delete?') : t('Delete all pictures ({count})', { count })}
+      </button>
+    </div>
+  )
+}
+
 function SoundPage() {
   const ring = useDoorbellSetting()
+  const visits = useVisits()
   const s = useTablet()
   return (
     <div className={list}>
       <Row Icon={BellRing} title={t('Show who is at the door')} hint={t('When someone rings, the live picture of the doorbell opens by itself.')}>
-        <Switch id="settings-doorbell" on={ring.on} label={t('Show who is at the door')} onChange={() => ring.set(!ring.on)} />
+        <Switch id="settings-doorbell" on={ring.on} label={t('Show who is at the door')} onChange={() => ring.set('on', !ring.on)} />
       </Row>
+      <Row
+        Icon={History}
+        title={t('Keep pictures of who rings')}
+        hint={t('While the app is open, it takes a few pictures with the camera at the door. They stay on this device for ten days, in the house log.')}
+      >
+        <Switch id="settings-visitors" on={ring.keep} label={t('Keep pictures of who rings')} onChange={() => ring.set('keep', !ring.keep)} />
+      </Row>
+      {visits.length > 0 && <ForgetVisitors ids={visits.map((v) => v.id)} count={visits.reduce((n, v) => n + v.shots.length, 0)} />}
       <Row Icon={Bell} title={t('Messages of Home Assistant')} hint={t('New messages appear at the top of the screen and stay in the list until you dismiss them.')}>
         <Switch id="settings-notices" on={s.notices} label={t('Messages of Home Assistant')} onChange={() => s.set({ notices: !s.notices })} />
       </Row>

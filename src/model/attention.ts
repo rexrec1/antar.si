@@ -13,7 +13,7 @@ import type { Item, ItemKind, Level, Room } from './types'
  * that wants water, a robot that is stuck, devices that do not answer. Shown by ui/Attention.tsx and on the clock.
  */
 
-export type AlertKind = 'leak' | 'smoke' | 'gas' | 'co' | 'safety' | 'tamper' | 'jammed' | 'stuck' | 'problem' | 'battery' | 'heating' | 'cooling' | 'open' | 'thirsty' | 'update' | 'offline' | 'done' | 'waste'
+export type AlertKind = 'leak' | 'smoke' | 'gas' | 'co' | 'safety' | 'tamper' | 'jammed' | 'stuck' | 'problem' | 'battery' | 'heating' | 'cooling' | 'open' | 'thirsty' | 'update' | 'offline' | 'done' | 'waste' | 'visitor'
 /** danger: act now; warn: soon; note: nothing is wrong, but something waits for you; info: good to know (not counted on the chip) */
 export type AlertLevel = 'danger' | 'warn' | 'note' | 'info'
 
@@ -29,6 +29,10 @@ export interface HomeAlert {
   level3d?: Level
   /** When it began, if not with the state of the entity */
   at?: number
+  /** Who rang while nobody was there: the newest of them (ui/visitors.ts), a small picture, and how many there were */
+  visit?: string
+  picture?: string
+  count?: number
 }
 
 /** A battery under this wants a new one or a charge (%) */

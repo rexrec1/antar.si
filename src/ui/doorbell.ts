@@ -12,31 +12,34 @@ import { DOORBELL } from '@/model/generate'
 import { useLayout } from '@/model/layoutStore'
 import type { Item, Layout } from '@/model/types'
 import { useCameras } from './cameraState'
+import { keepVisitor } from './visitors'
 
 /*
  * Someone rings: the live picture of the doorbell's camera opens by itself, with the lock of the door next to it
- * (ui/CameraViewer.tsx). A ring is an event entity that changes, or a button-like sensor that turns on: whatever is bound to
+ * (ui/CameraViewer.tsx), and a few pictures of it are kept for whoever is out (ui/visitors.ts). A ring is an event entity that changes, or a button-like sensor that turns on: whatever is bound to
  * a doorbell or a chime in the plan, and entities of Home Assistant that are doorbells by their class or name.
  */
 
-const KEY = 'homescape-doorbell-popup'
-const read = () => {
+const KEYS = { on: 'homescape-doorbell-popup', keep: 'homescape-doorbell-pictures' }
+type Choice = keyof typeof KEYS
+const read = (what: Choice) => {
   try {
-    return localStorage.getItem(KEY) !== '0'
+    return localStorage.getItem(KEYS[what]) !== '0'
   } catch {
     return true
   }
 }
-/** Whether the picture opens by itself (remembered on this device) */
-export const useDoorbellSetting = create<{ on: boolean; set: (on: boolean) => void }>((set) => ({
-  on: read(),
-  set: (on) => {
+/** Whether the live picture opens by itself, and whether pictures of who rings are kept (remembered on this device) */
+export const useDoorbellSetting = create<Record<Choice, boolean> & { set: (what: Choice, to: boolean) => void }>((set) => ({
+  on: read('on'),
+  keep: read('keep'),
+  set: (what, to) => {
     try {
-      localStorage.setItem(KEY, on ? '1' : '0')
+      localStorage.setItem(KEYS[what], to ? '1' : '0')
     } catch {
       /* storage unavailable: valid for this session only */
     }
-    set({ on })
+    set({ [what]: to })
   },
 }))
 
@@ -79,7 +82,8 @@ export function useDoorbell() {
     () =>
       useHa.subscribe((s, p) => {
         // Not on the first states of a connection
-        if (s.live === p.live || s.source !== p.source || !useDoorbellSetting.getState().on) return
+        const { on, keep } = useDoorbellSetting.getState()
+        if (s.live === p.live || s.source !== p.source || !(on || keep)) return
         const layout = useLayout.getState().layout
         let items: Item[] | null = null
         for (const b of RING_DOMAINS.flatMap((d) => ofDomain(s.live, d))) {
@@ -93,8 +97,8 @@ export function useDoorbell() {
           if (d !== 'binary_sensor' && Date.now() - Date.parse(b.state) > FRESH_MS) continue
           const camera = ringCamera(id, s.live, s.registry, layout)
           if (!camera) continue
-          const name = friendlyName(s.live[camera])
-          useCameras.setState({ key: camera, view: 'single', from: null, ring: { at: Date.now(), name, entityId: id } })
+          if (keep) void keepVisitor(id, Date.parse((d === 'binary_sensor' ? b.last_changed : b.state) ?? '') || Date.now(), camera)
+          if (on) useCameras.setState({ key: camera, view: 'single', from: null, ring: { at: Date.now(), name: friendlyName(s.live[camera]), entityId: id } })
           return
         }
       }),

@@ -72,6 +72,7 @@ import { multiCounts, removeMulti, removeRoom, removeWalls } from '@/ui/removal'
 import { usePlacementInput } from '@/ui/usePlacementInput'
 import { machinesLater, startMachines } from '@/ui/machines'
 import { NewYear } from '@/ui/NewYear'
+import { ageVisitors, startVisitors, useVisitors } from '@/ui/visitors'
 import { startWaste, useWaste, wasteAt } from '@/ui/waste'
 import { midnightIn, startShow, startYearEnd, stopShow, yearNow } from '@/ui/yearEnd'
 import { useYearEnd } from '@/ui/yearEndState'
@@ -83,6 +84,7 @@ import { wallKey, wallRuns } from '@/model/geometry'
 const Scene = lazy(() => import('@/scene/Scene'))
 const cameraWindow = () => import('@/ui/CameraViewer')
 const CameraViewer = lazy(cameraWindow)
+const VisitorViewer = lazy(() => import('@/ui/VisitorViewer'))
 /** In the home screen app the connection dialog opened once by itself (once closed, it does not open again) */
 const STANDALONE_ASKED = 'homescape-standalone-asked'
 function askStandalone() {
@@ -173,8 +175,8 @@ function useShortcuts() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (isField(e.target)) return
-      // An open camera window has its own keys (ui/CameraViewer.tsx); the small floating one leaves them to the home
-      if (['single', 'grid'].includes(useCameras.getState().view ?? '')) return
+      // An open camera window has its own keys (ui/CameraViewer.tsx, ui/VisitorViewer.tsx); the small floating one leaves them to the home
+      if (['single', 'grid'].includes(useCameras.getState().view ?? '') || useVisitors.getState().open) return
       // In first-person walk FpsControls handles the keys (WASD walks, Esc exits)
       if (useView.getState().fps) return
       // The 2D floor plan workspace has its own keys (ui/FloorPlanWorkspace.tsx); the hidden 3D editor must not undo, delete or move anything
@@ -529,6 +531,7 @@ export default function App() {
   useTimerBell()
   const log = useLog((s) => s.open)
   const camera = useCameras((c) => c.view !== null)
+  const visitor = useVisitors((s) => s.open !== null)
   // The camera window is loaded ahead of time: a ring at the door must not wait for it, nor fail while the network is weak
   useEffect(() => {
     const timer = setTimeout(() => void cameraWindow().catch(() => {}), 6000)
@@ -542,6 +545,7 @@ export default function App() {
   useEffect(() => startMachines(), [])
   useEffect(() => startYearEnd(), [])
   useEffect(() => startWaste(), [])
+  useEffect(() => startVisitors(), [])
 
   // The frosted glass costs a small graphics chip more than the scene saves: only the best picture has it, lite mode none (index.css)
   const lite = useView((s) => s.lite)
@@ -707,6 +711,11 @@ export default function App() {
       // As if nobody had touched the screen for so many minutes (ui/idle.ts)
       idle: (minutes) => idleFor(minutes),
       machines: (minutes = 0) => machinesLater(minutes),
+      visitors: (older = 0) => {
+        if (older) ageVisitors(older)
+        const { list, open } = useVisitors.getState()
+        return { open, list: list.map((v) => ({ ...v, thumb: v.thumb.length, shots: v.shots.map((s) => ({ at: s.at, size: s.blob.size, type: s.blob.type })) })) }
+      },
       pick: (x, y, z, dx, dy, dz) => import('@/dev/sceneProbe').then((m) => m.pick(x, y, z, dx, dy, dz)),
       itemObject: (id) => import('@/dev/sceneProbe').then((m) => m.itemObject(id)),
       three: () => import('@/dev/sceneProbe').then((m) => m.three()),
@@ -794,6 +803,11 @@ export default function App() {
       {camera && (
         <Suspense fallback={null}>
           <CameraViewer />
+        </Suspense>
+      )}
+      {visitor && (
+        <Suspense fallback={null}>
+          <VisitorViewer />
         </Suspense>
       )}
       <SearchPalette />

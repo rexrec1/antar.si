@@ -99,6 +99,11 @@ interface Window {
     idle: (minutes: number) => void
     /** The runs of the washing machine, dryer, dishwasher... by item id, as if this many more minutes had passed (ui/machines.ts) */
     machines: (minutes?: number) => Record<string, import('@/model/machines').Cycle>
+    /** Who rang (ui/visitors.ts): what is kept of each, and which is open; older: as if all of them had come so much earlier (ms) */
+    visitors: (older?: number) => {
+      open: { id: string; shot: number } | null
+      list: (Omit<import('@/ui/visitors').Visit, 'thumb' | 'shots'> & { thumb: number; shots: { at: number; size: number; type: string }[] })[]
+    }
     /** Ray in the scene: height, distance and item of the first visible hit (dev/sceneProbe.ts) */
     pick: (x: number, y: number, z: number, dx: number, dy: number, dz: number) => Promise<{ y: number; distance: number; itemId: string | null; color: string | null } | null>
     /** The renderer, camera and controls of the 3D scene (dev/sceneProbe.ts); only for looking at them */

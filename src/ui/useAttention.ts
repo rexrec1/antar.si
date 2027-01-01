@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { keep, sameRecords } from '@/ha/states'
+import { keep, sameList, sameRecords } from '@/ha/states'
 import { useHa } from '@/ha/store'
 import type { Entities, HaRegistry } from '@/ha/types'
 import { alertStates, attentionOf, byWeight, type HomeAlert } from '@/model/attention'
@@ -12,12 +12,13 @@ import type { WasteDay } from '@/model/waste'
 import { useMachines } from './machines'
 import { useTablet } from './tablet'
 import { useClock } from './useClock'
+import { missedOf, useVisits, type Visit } from './visitors'
 import { useWaste } from './waste'
 
 /*
  * The alerts of the home for the interface (model/attention.ts), without the ones put off on this device: "Remind me
  * tomorrow" hides an alert for a day, unless its cause goes away and comes back (then it is a new one). Machines that have
- * finished and wait to be emptied (ui/machines.ts) stand among them.
+ * finished and wait to be emptied (ui/machines.ts) stand among them, and whoever rang while nobody went to the door (ui/visitors.ts).
  */
 
 const KEY = 'homescape-alerts-later'
@@ -60,17 +61,23 @@ function finishedMachines(levels: Level[], entities: Entities, done: Record<stri
 }
 
 const alertsOf = keep(
-  (levels: Level[] | undefined, entities: Entities, registry: HaRegistry | null, now: number, until: Record<string, number>, done: Record<string, number> | null, waste: WasteDay | null) => [levels, ...alertStates(entities), boundStates(entities, levels), rolesOf(registry, entities), now, until, done, waste],
-  (levels, entities, registry, now, until, done, waste) => {
+  (levels: Level[] | undefined, entities: Entities, registry: HaRegistry | null, now: number, until: Record<string, number>, done: Record<string, number> | null, waste: WasteDay | null, missed: Visit[]) => [levels, ...alertStates(entities), boundStates(entities, levels), rolesOf(registry, entities), now, until, done, waste, missed],
+  (levels, entities, registry, now, until, done, waste, missed) => {
     if (!levels) return NONE
     const roles = rolesOf(registry, entities)
     const alerts = attentionOf(levels, entities, now, (id) => Boolean(roles.get(id)?.carried)).filter((a) => a.level === 'danger' || !((until[a.id] ?? 0) > now))
     const says = waste && entities[waste.entity]
     if (says) alerts.push({ id: `waste:${waste.key}`, kind: 'waste', level: 'note', entity: says })
-    return done || says ? [...alerts, ...(done ? finishedMachines(levels, entities, done) : [])].sort(byWeight) : alerts
+    const [last] = missed
+    const bell = last && (entities[last.bell] ?? entities[last.camera])
+    if (bell) alerts.push({ id: `visitor:${last.id}`, kind: 'visitor', level: 'note', entity: bell, at: last.at, visit: last.id, picture: last.thumb, count: missed.length })
+    return done || says || bell ? [...alerts, ...(done ? finishedMachines(levels, entities, done) : [])].sort(byWeight) : alerts
   },
   sameRecords,
 )
+
+/** The same list as long as it holds the same visitors */
+const missedNow = keep((visits: Visit[], now: number) => [visits, now], missedOf, sameList)
 
 /** What needs a look: danger first. Dangers cannot be put off. */
 export function useAttention(): HomeAlert[] {
@@ -83,5 +90,7 @@ export function useAttention(): HomeAlert[] {
   const waste = useWaste((s) => (s.due && !s.isOut ? s.next : null))
   // Something becomes "open for too long" without a state change: looked at every minute
   const now = Math.floor(useClock().getTime() / 60_000) * 60_000
-  return useHa((s) => alertsOf(levels, s.live, s.registry, now, until, tellMachines ? done : null, tellWaste ? waste : null))
+  const visits = useVisits()
+  const missed = missedNow(visits, now)
+  return useHa((s) => alertsOf(levels, s.live, s.registry, now, until, tellMachines ? done : null, tellWaste ? waste : null, missed))
 }
