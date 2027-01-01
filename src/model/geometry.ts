@@ -531,6 +531,9 @@ export function ownsItem(room: Room, it: Item, rooms: Room[]) {
   const b = behindWall(it)
   return inRoom(room, b.x, b.z)
 }
+/** The room an item belongs to */
+export const roomOf = (rooms: Room[], it: Item) => rooms.find((r) => ownsItem(r, it, rooms))
+
 /**
  * Items deleted together with a room or room part: those inside the area (not belonging to a remaining room) and doors
  * from a neighbor room that open into this area. area: the removed rectangles; keep: the rooms left after deleting.

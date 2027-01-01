@@ -4,7 +4,7 @@ import { useHa } from '@/ha/store'
 import type { Entities, HaRegistry } from '@/ha/types'
 import { alertStates, attentionOf, byWeight, type HomeAlert } from '@/model/attention'
 import { bindingsOf, boundStates } from '@/model/bindings'
-import { ownsItem } from '@/model/geometry'
+import { roomOf } from '@/model/geometry'
 import { rolesOf } from '@/model/generate'
 import { useLayout } from '@/model/layoutStore'
 import type { Level } from '@/model/types'
@@ -55,7 +55,7 @@ function finishedMachines(levels: Level[], entities: Entities, done: Record<stri
     level3d.items.flatMap((item): HomeAlert[] => {
       const at = done[item.id]
       const entity = at ? bindingsOf(item).map((id) => entities[id]).find(Boolean) : undefined
-      return entity ? [{ id: `done:${item.id}:${at}`, kind: 'done', level: 'note', entity, at, item, level3d, room: level3d.rooms.find((r) => ownsItem(r, item, level3d.rooms)) }] : []
+      return entity ? [{ id: `done:${item.id}:${at}`, kind: 'done', level: 'note', entity, at, item, level3d, room: roomOf(level3d.rooms, item) }] : []
     }),
   )
 }

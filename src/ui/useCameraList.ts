@@ -4,7 +4,7 @@ import { useHa } from '@/ha/store'
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
 import { t } from '@/i18n'
 import { listCameras, type CameraRef } from '@/model/cameras'
-import { roomAt } from '@/model/geometry'
+import { roomOf } from '@/model/geometry'
 import { rolesOf } from '@/model/generate'
 import { useLayout } from '@/model/layoutStore'
 import type { Layout } from '@/model/types'
@@ -30,7 +30,7 @@ const camerasOf = keep(
     return listCameras(layout, entities, [...(registry?.skip ?? []), ...sizes], demo).map((c) => {
       const e = c.entityId ? entities[c.entityId] : undefined
       const area = c.entityId ? registry?.entityArea[c.entityId] : null
-      const room = c.item && c.level ? roomAt(c.level.rooms, c.item.x, c.item.z)?.name : registry?.areas.find((a) => a.area_id === area)?.name
+      const room = c.item && c.level ? roomOf(c.level.rooms, c.item)?.name : registry?.areas.find((a) => a.area_id === area)?.name
       return { ...c, e, name: e ? friendlyName(e) : c.item ? itemName(c.item) : t('Camera'), room: room ?? null }
     })
   },

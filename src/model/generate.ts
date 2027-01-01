@@ -1447,6 +1447,8 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
   // The readings of one plant (soil, light, temperature) belong to one plant
   const pots = potsOf(candidates.filter((e) => domainOf(e.entity_id) === 'plant' || namedKind(e) === undefined), registry.entityDevice)
   const potted = new Map<string, Item>()
+  // Doorbells outside beside the front door, and the room each has in Home Assistant
+  const bells: { item: Item; own: Room }[] = []
 
   for (const e of candidates) {
     const model = registry.entityModel?.[e.entity_id] ?? ''
@@ -1486,9 +1488,10 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
       continue
     }
     // A doorbell hangs beside the front door, whatever room it has in Home Assistant; one behind the house stays there
+    const own = room
     const entrance = kind === 'doorbell' && entry ? floorOf.get(entry.id)! : null
     const bell = entrance && besideFrontDoor(front, entrance)
-    const atFront = bell && (!isOutdoor(room) || roomAt(entrance.rooms, bell.x, bell.z) === room) ? bell : null
+    const atFront = bell && (!isOutdoor(own) || roomAt(entrance.rooms, bell.x, bell.z) === own) ? bell : null
     if (atFront) room = entry!
     const { rooms, items } = floorOf.get(room.id)!
 
@@ -1500,7 +1503,9 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     else if (kind === 'pendant' && types.get(room.id) === 'bathroom') kind = 'ceilingLight'
 
     const here = itemsIn(room)
-    const same = here.find((i) => joins(i, e, kind))
+    // Two doorbells with a camera each stay two: the picture of the second one would be lost
+    const another = (i: Item) => kind === 'doorbell' && device && domainOf(e.entity_id) === 'camera' && bindingsOf(i).some((id) => domainOf(id) === 'camera' && (registry.entityDevice?.[id] ?? device) !== device)
+    const same = [...here, ...bells.flatMap((b) => (b.own === own ? [b.item] : []))].find((i) => joins(i, e, kind) && !another(i))
     if (same) {
       join(same, e)
       continue
@@ -1673,6 +1678,7 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
       it.name = CATALOG.powerStrip.label
     }
     if (pot) potted.set(pot, it)
+    if (atFront) bells.push({ item: it, own })
     items.push(it)
   }
 

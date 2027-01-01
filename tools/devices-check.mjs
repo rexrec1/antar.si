@@ -200,6 +200,8 @@ const hold = async (sel, ms) => {
     ['Desk strip', 'Tapo P304M', 'Living room', [], { 'Channel 1': [[['switch', null, 'outlet']]], 'Channel 2': [[['switch', null, 'outlet']]], 'Channel 3': [[['switch', null, 'outlet']]] }],
     ['Yard camera', 'Reolink Duo Floodlight', 'Garden', [['siren', 'Siren']], { 'Lens 0': [[['camera', 'Clear'], ['camera', 'Fluent'], ['binary_sensor', 'Person', 'occupancy']]], 'Lens 1': [[['camera', 'Clear'], ['camera', 'Fluent'], ['binary_sensor', 'Person', 'occupancy']]] }],
     ['Main entry', 'D340P', 'Hallway', [['camera', 'Clear'], ['camera', 'Fluent'], ['binary_sensor', 'Motion', 'motion'], ['binary_sensor', 'Person', 'occupancy'], ['binary_sensor', 'Visitor']], {}],
+    ['Doorbell button', 'Aqara D1', 'Hallway', [['event', null, 'doorbell', '2026-01-01T10:00:00+00:00']], {}],
+    ['Back doorbell', 'D340P', 'Hallway', [['camera', 'Clear'], ['binary_sensor', 'Visitor']], {}],
     ['Compressor', 'Shelly Plug S', 'Garage', [['switch', null, 'outlet'], ['sensor', 'Power', 'power', '0']], {}, 'aa:01'],
     ['shellyplug-s-77', 'FRITZ!Box Tracked device', null, [['device_tracker', null, undefined, 'home']], {}, 'aa:01'],
     ['Big door', 'Shelly 1', 'Garage', [['cover', null, 'door', 'closed']], {}],
@@ -259,9 +261,11 @@ const hold = async (sel, ms) => {
   )
   const bell = of('camera.hallway_main_entry_clear')
   ok(bell?.kind === 'doorbell' && bell.bound.includes('binary_sensor.hallway_main_entry_visitor'), `A camera with a sensor for visitors is a doorbell, whatever it is called (${bell?.kind}: ${bell?.bound.join(', ')})`)
+  const bells = got.filter((i) => i.kind === 'doorbell').map((i) => i.bound[0])
+  ok(bell?.bound.includes('event.hallway_doorbell_button') && bells.length === 2, `A button beside it belongs to it, a second one with a camera is one of its own (${bells.join(', ')})`)
   const where = await p.evaluate(() => {
     const { rooms, items } = window.__homescape.getState().layout.layout.levels[0]
-    const it = items.find((i) => i.kind === 'doorbell')
+    const it = items.find((i) => i.entityId === 'camera.hallway_main_entry_clear')
     const inside = rooms.filter((r) => !['garden', 'terrace', 'balcony'].includes(r.type)).some((r) => [r, ...(r.parts ?? [])].some((q) => it.x > q.x && it.x < q.x + q.w && it.z > q.z && it.z < q.z + q.d))
     return { inside, door: Math.min(...items.filter((i) => i.kind === 'door').map((d) => Math.hypot(d.x - it.x, d.z - it.z))) }
   })

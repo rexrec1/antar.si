@@ -10,7 +10,7 @@ import { weatherEntity } from '@/ha/weather'
 import { troubleOf } from '@/model/attention'
 import { bindingsOf } from '@/model/bindings'
 import { seenOf } from '@/model/cameras'
-import { ownsItem } from '@/model/geometry'
+import { roomOf } from '@/model/geometry'
 import { rolesOf } from '@/model/generate'
 import { type LogEntry, type LogKind, logOf, type LogPlace, MAIN_KINDS } from '@/model/houseLog'
 import { activeHomeId, useLayout } from '@/model/layoutStore'
@@ -124,7 +124,7 @@ function placer(levels: Level[], registry: HaRegistry | null): (id: string) => L
   const things = new Map<string, LogPlace>()
   const areas = new Map<string, LogPlace>()
   for (const level of levels) {
-    for (const item of level.items) for (const id of bindingsOf(item)) if (!things.has(id)) things.set(id, { item, level, room: level.rooms.find((r) => ownsItem(r, item, level.rooms)) })
+    for (const item of level.items) for (const id of bindingsOf(item)) if (!things.has(id)) things.set(id, { item, level, room: roomOf(level.rooms, item) })
     for (const room of level.rooms) if (room.areaId && !areas.has(room.areaId)) areas.set(room.areaId, { level, room })
   }
   return (id) => things.get(id) ?? areas.get(registry?.entityArea[id] ?? '') ?? {}
