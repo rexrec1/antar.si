@@ -1,3 +1,4 @@
 # The Marketplace of Home Assistant and HACS download the whole repository as an archive to install custom_components/homescape.
-# The promo video is more than half of it and is no part of any build that starts from an archive.
+# The promo video and the pictures of the README are two thirds of it and no part of any build that starts from an archive.
 docs/media/promo* export-ignore
+docs/screenshots export-ignore

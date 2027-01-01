@@ -59,8 +59,9 @@ function siteMeta(): Plugin {
       }
     },
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: 'og.png', source: readFileSync('docs/screenshots/social-preview.png') })
-      for (const video of ['promo.mp4', 'promo-sl.mp4']) if (existsSync(`docs/media/${video}`)) this.emitFile({ type: 'asset', fileName: video, source: readFileSync(`docs/media/${video}`) })
+      // An archive of the repository comes without them (.gitattributes)
+      const files = { 'og.png': 'docs/screenshots/social-preview.png', 'promo.mp4': 'docs/media/promo.mp4', 'promo-sl.mp4': 'docs/media/promo-sl.mp4' }
+      for (const [fileName, from] of Object.entries(files)) if (existsSync(from)) this.emitFile({ type: 'asset', fileName, source: readFileSync(from) })
     },
   }
 }

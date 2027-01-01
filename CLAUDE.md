@@ -288,7 +288,7 @@ src/
                         american.ts + demoHomes.ts (American sample home)
 ```
 
-Other folders: `tools/` (`shot.mjs`, the regression suites `*-check.mjs`, `perf-check.mjs`, `stage.mjs`: the sample home on a clock that stands still, for the video and the pictures, `sfx/` sound generation), `public/` (icons, manifest, `sounds/`), `custom_components/homescape/` (the integration; `hacs.json` tells the Marketplace and HACS about it, `.gitattributes` keeps the promo video out of the archive they download), `homescape/` (the Home Assistant app; `repository.yaml` makes the repository an app repository), `docs/home-assistant.md` (user guide for running inside HA), `scripts/copy-app.mjs`.
+Other folders: `tools/` (`shot.mjs`, the regression suites `*-check.mjs`, `perf-check.mjs`, `stage.mjs`: the sample home on a clock that stands still, for the video and the pictures, `sfx/` sound generation), `public/` (icons, manifest, `sounds/`), `custom_components/homescape/` (the integration; `hacs.json` tells the Marketplace and HACS about it, `.gitattributes` keeps the promo video and the pictures of the README out of the archive they download), `homescape/` (the Home Assistant app; `repository.yaml` makes the repository an app repository), `docs/home-assistant.md` (user guide for running inside HA), `scripts/copy-app.mjs`.
 
 ### Connection (the most important part)
 
