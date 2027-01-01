@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.14.0",
+    "news": [
+      ["Morning and evening light", "The home stands in the light of the sun outside: golden with long shadows in the morning and the evening, blue after sunset."],
+      ["See who was at the door", "When someone rings, the app keeps pictures of your doorbell's camera. You find them in the house log and on the clock."],
+      ["The time of day you like", "The button with the sun and the moon keeps a morning, a day, an evening or a night. Automatic follows the sun again."]
+    ]
+  },
+  {
     "version": "0.13.1",
     "news": [["The reminder above the bins", "The names of the rooms no longer cover it, on a phone it is large enough to read, and a press on it opens the list."]]
   },

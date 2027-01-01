@@ -7,6 +7,8 @@ The single source of truth for visual and interface decisions. In code: UI token
 **The house itself is the control panel.** A modern isometric dollhouse, like an architect's model that came alive: every item carries the state of its real device. Neutral glass floats over the scene; the scene always plays the lead, and color belongs to the devices.
 
 - **Day:** a bright studio in warm daylight, soft shadows, real materials (oak, linen, painted wall, stone, brushed steel) in calm natural tones. Lamps that are on still show, faintly.
+- **Morning and evening:** the sun comes in low and golden from where it stands outside, one side of the house glows, the other lies in cool shade, and the shadows reach far over the ground. The studio around the home takes the color of the sky: warm towards the sun, cooler away from it. Everything keeps its own color, never an orange filter over the picture; behind clouds the evening goes pale.
+- **Blue hour:** after sunset the sky keeps a last violet and blue light, lamps and lit windows already show, outlines stay readable.
 - **Night:** a graphite blue ground, moonlight, and lamps that light their rooms with real light that falls through doors and windows onto the ground outside. Night is the product's strongest moment; give it care.
 - **From outside** the house looks like one: a white facade, wood at the entrance, dark window frames, an anthracite tiled roof with gutters. The roof lifts like a dollhouse lid as soon as you come closer or press it.
 - **Walls** read like a sketch: camera-facing exterior walls are cut low, far ones stay full height; interior walls are full height and can be lowered. Cut edges are dark, so the plan reads at a glance.
@@ -73,7 +75,7 @@ Scripts outside the bundled subsets (for example Cyrillic in the UI font, Devana
 ## 4. Layout
 
 ```
-┌ (home · floor) ───────── ( View | Dashboard | Edit ) ───────── (search · walk · sound · theme · settings · connection) ┐
+┌ (home · floor) ───────── ( View | Dashboard | Edit ) ───────── (search · walk · sound · light · settings · connection) ┐
 │ (2) (29) (22.5°) (21° Clear) (1 open) (56) (4 kW) ...      chips, one scrolling row        ┌ tools ┐ ┌── Card 380 ──┐ │
 │ Edit: tool palette                                                                         │  pill │ │ clock, alerts│ │
 │                                                                                            └───────┘ │ rooms, or the│ │
@@ -107,7 +109,7 @@ Scripts outside the bundled subsets (for example Cyrillic in the UI font, Devana
 
 ### Top bar, chips and tools
 
-- **Top bar:** three pills. Left: a black house badge, the home switcher, the floor switcher with the number of floors. Middle: View · Dashboard · Edit. Right: search, fullscreen, walk, sound, theme, settings and the connection (a filled brand blue circle while connected, with a label when it is not).
+- **Top bar:** three pills. Left: a black house badge, the home switcher, the floor switcher with the number of floors. Middle: View · Dashboard · Edit. Right: search, fullscreen, walk, sound, time of day, settings and the connection (a filled brand blue circle while connected, with a label when it is not).
 - **Chips** (View): one row of round pills under the bar, each an icon disc and a value: what needs a look (amber or red, only when there is something), timers, the next waste collection with a dot in the color of each bin, lights on, temperature, weather, open doors, running devices, power, security, people, cameras, to-do lists, calendar. A press opens the list behind the chip with the switches in it. No captions: the icon and the value have to be enough, the full name is in the tooltip.
 - **Tool column:** a vertical pill beside the card: card open / closed, whole home, plan view, roof, people, then rotate or pan, zoom, turn, room names, inner walls, help. The tool in use has a brand blue tint.
 - **Room bar:** a black "Whole home" pill, then a round icon, name and temperature for every room.
@@ -133,6 +135,8 @@ Scripts outside the bundled subsets (for example Cyrillic in the UI font, Devana
 ### Cameras
 
 A dark theater over the dimmed home: the live picture edge to edge with rounded corners, a red "Live" dot, name and room at the top, round glass buttons below (sound, picture, full screen, small window), pan and tilt as a small pad, the door lock and the light of the same device beside it, the other cameras as a strip of small pictures. The grid shows all of them. The small window floats over the home and can be dragged. A camera without a picture says in one sentence why, on the same dark surface.
+
+Who rang is shown in the same dark theater: the time and the door at the top, the moments of the ring as a row of times, the others who rang as a strip of small pictures. In the log, in alerts and on the clock the picture of a visitor stands where the icon would be, always with the words beside it.
 
 ### Dashboard
 

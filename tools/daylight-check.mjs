@@ -131,7 +131,7 @@ const parts = {
     await p.evaluate(() => window.__homescape.setEntity({ entity_id: 'sun.sun', state: 'above_horizon', attributes: { friendly_name: 'Sun', elevation: -3, azimuth: 250 } }))
     await p.waitForTimeout(150)
     await rest(p)
-    ok(!(await dark(p)) && (await sunlight(p)).pos.elevation > -0.8, 'The light never contradicts Home Assistant about sunrise and sunset')
+    ok(!(await dark(p)) && (await sunlight(p)).pos.elevation > -0.833, 'The light never contradicts Home Assistant about sunrise and sunset')
     await p.context().close()
   },
 

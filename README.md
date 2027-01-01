@@ -39,14 +39,15 @@ automatically from your Home Assistant areas and devices; you shape it further d
 
 - **Live 3D home**: lights, climate, covers, media players, fans, vacuums, locks, alarms, sensors and more, each with its
   own 3D look and movement. Real materials, soft shadows, lamps that light their rooms and shine out of the windows at
-  night. Day and night follow the sun; when your weather entity says snow, it settles on the trees and the roof.
+  night. The light follows the sun outside: golden with long shadows in the morning and the evening, a blue hour, then the night.
+  When your weather entity says snow, it settles on the trees and the roof.
 - **293 kinds of things**, from light bulbs, blinds and heat pumps to a robot mower, a litter box and a pizza oven. They
   show what their entities say: readings on displays, open doors and lids, turning drums, a charging car, a thirsty plant.
 - **Recognizes your devices**: names in 15 languages, one device is one item however many entities it has, and everything
   gets a sensible place.
 - **Live cameras**: tap a camera in the 3D home and its video opens (WebRTC, HLS, MJPEG or pictures, whatever the camera
   offers), with sound, zoom, pan and tilt, all cameras side by side, or a small window beside the home. When someone
-  rings, the picture opens by itself with the door's lock next to it.
+  rings, the picture opens by itself with the door's lock next to it, and a few pictures are kept: you see later who was there.
 - **People by themselves**: Home Assistant's people are in the house with their names and photos: women, men and teenagers,
   each with a look of their own. They come in through the front door, leave through it, and go where your motion, occupancy,
   presence and room sensors find someone.
@@ -60,8 +61,8 @@ automatically from your Home Assistant areas and devices; you shape it further d
 - **What the home wants to tell you**: a window open while heating, water where it should not be, empty batteries, a stuck
   robot; Home Assistant's messages; timers with a bell; calendars and to-do lists; the forecast; the history of every
   sensor; where power comes from and goes; Assist in the search.
-- **House log**: who came and who left, which doors opened, who rang. A slider takes the 3D home back to any moment of the last ten
-  days, or lets the whole day run by like a film.
+- **House log**: who came and who left, which doors opened, who rang, with their picture. A slider takes the 3D home back to any
+  moment of the last ten days, or lets the whole day run by like a film.
 - **More to see at a glance**: a heat map of temperature, humidity and CO₂; the bins of tomorrow's waste collection in front of the
   house; lights on the roof in December, and fireworks at midnight on New Year's Eve.
 - **A garden that goes through the year**: blossom in spring, red and yellow leaves in autumn that fall onto the lawn, bare branches

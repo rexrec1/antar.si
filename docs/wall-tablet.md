@@ -164,6 +164,12 @@ and the tablet shows the dark clock.
 - **Search** (the magnifier): a few letters find a device, a room, a scene, an automation or a helper, with its button in the
   list; also devices that have no place in the plan yet.
 - **Cameras:** a press on a camera shows its live picture; it can be made small and stay beside the home.
+- **Who was at the door:** when somebody rings, the live picture opens, and the tablet keeps three pictures of the camera there, even
+  if that window is switched off. If nobody opens the door, it says so afterwards: a chip and a line on the clock with the face of
+  whoever rang, until someone looks. The pictures stand in the house log, in the card of the doorbell and below the cameras on the
+  Dashboard, for ten days and on this tablet only; a press opens them large, to be saved or deleted. It works with a doorbell that
+  has a camera (or a camera beside it), and only while Moj dom 3D is open. **Settings > Sounds and messages > Keep pictures of who
+  rings** switches it off and deletes them.
 - **Heat map:** the thermometer in the column of buttons (on a phone in the menu with three dots) colors every room by its temperature:
   blue is cold, orange warm, white comfortable, gray has no sensor. Below it stand the coldest and the warmest room, and the
   buttons for humidity and, where something measures it, CO₂.
@@ -197,6 +203,9 @@ and the tablet shows the dark clock.
 
   If the app does not recognize your calendar, pick it under **Settings > Sounds and messages > Calendar of the waste collection**.
   The reminder is switched off there too.
+- **Morning and evening light:** the home stands in the light of the sun outside: golden with long shadows after sunrise and before
+  sunset, blue when it gets dark. The sun in the top bar (on a phone in the menu with three dots) and **Settings > Appearance > Time
+  of day** keep a morning, a day, an evening or a night that you like; **Automatic** follows the sun again.
 - **The garden through the year:** trees blossom in spring, turn yellow and red in autumn, drop their leaves and stand bare in
   winter, by the date and by where your home is. **Settings > Appearance > Garden through the year** keeps the season you like best.
 - **Festive lights:** in December the house in the picture has lights on its roof, and on New Year's Eve the tablet counts down and
