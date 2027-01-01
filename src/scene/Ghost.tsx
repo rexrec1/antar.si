@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { t } from '@/i18n'
-import { CATALOG, sizeOf } from '@/model/catalog'
+import { CATALOG, ON_FACADE, sizeOf } from '@/model/catalog'
 import { ceilingFit, isAperture, rectBounds, roomAt, snap, wallRuns, wallSnap } from '@/model/geometry'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { dropFloors, isStreetRoom, streetFloors } from '@/model/apartment'
@@ -114,8 +114,8 @@ function ItemGhost({ kind, extra }: { kind: ItemKind; extra?: Partial<Item> }) {
       // Kitchen cabinets and appliances stick to a wall only close to it; elsewhere they stand free (an island)
       // A TV may end up on the wall: it does not hang on a half wall either
       const top = wallTop({ kind, variant: kind === 'tv' ? 'wall' : extra?.variant, mount: extra?.mount, y: extra?.y, len2: extra?.len2 })
-      // A wall light also hangs on the outside of a house wall
-      const w = wallSnap(level.rooms, x, z, meta.size[1], FREESTANDING.includes(kind) ? FREE_SNAP : 1, sizeOf(kind, extra?.len)[0], isAperture(kind), extra?.mount === 'wall', top, stairsWallRuns(level.items), kind === 'wallLight')
+      // A wall light or a doorbell also hangs on the outside of a house wall
+      const w = wallSnap(level.rooms, x, z, meta.size[1], FREESTANDING.includes(kind) ? FREE_SNAP : 1, sizeOf(kind, extra?.len)[0], isAperture(kind), extra?.mount === 'wall', top, stairsWallRuns(level.items), ON_FACADE.includes(kind))
       if (w) ({ x, z, rot } = w)
       else onWall = false
     }

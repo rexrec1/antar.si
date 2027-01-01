@@ -13,7 +13,7 @@ import { t } from '@/i18n'
 import { isBound, itemLightIds } from '@/model/bindings'
 import { cameraIdOf, opensCamera } from '@/model/cameras'
 import { localDomain, toggleLocal } from '@/model/localDevices'
-import { CATALOG, isLightKind, sizeOf, SOLAR_LIGHT } from '@/model/catalog'
+import { CATALOG, isLightKind, ON_FACADE, sizeOf, SOLAR_LIGHT } from '@/model/catalog'
 import { backOnWall, doorSides, HALF_WALL_H, isAperture, isOutdoor, openingOnHalfWall, roomAt, snap, WALL_H, wallSnap } from '@/model/geometry'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
@@ -282,7 +282,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
     const mounted = isWallMounted(item.kind, item.variant, item.mount)
     if (STACKABLE.includes(item.kind) && !mounted) ny = surfaceAt(level.items, x, z, item.id)?.y ?? shelfAt(level.items, x, z, item.kind, item.id)
     if (snapsToWall(item.kind, item.mount) && (ny == null || mounted)) {
-      const w = wallSnap(level.rooms, x, z, meta.size[1], FREESTANDING.includes(item.kind) ? FREE_SNAP : 0.6, sizeOf(item.kind, item.len)[0], isAperture(item.kind), item.mount === 'wall', wallTop(item), stairsWallRuns(level.items), item.kind === 'wallLight')
+      const w = wallSnap(level.rooms, x, z, meta.size[1], FREESTANDING.includes(item.kind) ? FREE_SNAP : 0.6, sizeOf(item.kind, item.len)[0], isAperture(item.kind), item.mount === 'wall', wallTop(item), stairsWallRuns(level.items), ON_FACADE.includes(item.kind))
       if (w) ({ x, z, rot } = w)
       else onWall = false
     }

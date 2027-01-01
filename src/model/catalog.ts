@@ -1719,6 +1719,9 @@ export const consoleModel = (variant?: string) => ({ brand: variant?.startsWith(
 /** Beam angle of a downlight (degrees, full cone): limits of the card slider and the default (Item.beam). */
 export const BEAM = { min: 20, max: 150, def: 90 }
 
+/** What also hangs on the outside of a house wall with no garden or porch in front of it (geometry.ts > behindWall) */
+export const ON_FACADE: ItemKind[] = ['wallLight', 'doorbell']
+
 /** What is a light of the home: counted, switched off with all others, part of the moods and groups, as bright in 3D as in Home Assistant. A new lamp belongs here. */
 export const LIGHT_KINDS: ItemKind[] = [
   'pendant', 'floorLamp', 'deskLamp', 'wallLight', 'ledStrip', 'mirrorLight', 'downlight', 'ceilingStrip', 'ceilingLight', 'trackLight', 'tableLamp', 'gardenLight', 'stringLights', 'streetLamp', 'utilityLight',

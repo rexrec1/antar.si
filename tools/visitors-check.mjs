@@ -151,7 +151,7 @@ const live = async (p) => {
       },
       'recorder/statistics_during_period': () => ({}),
     }
-    await H.fakeHome({ entities: Object.fromEntries(list.map((x) => [x.entity_id, x])), devices: { 'camera.front_door': 'd1', 'event.front_door_ding': 'd1' }, answers, camera: { types: [], webrtc: false } })
+    await H.fakeHome({ entities: Object.fromEntries(list.map((x) => [x.entity_id, x])), devices: { 'camera.front_door': 'd1', 'event.front_door_ding': 'd1', 'binary_sensor.vto_button_pressed': 'd1' }, answers, camera: { types: [], webrtc: false } })
     await H.fakeLive([])
     H.getState().layout.setLayout({
       version: 1,
@@ -356,6 +356,35 @@ const parts = {
     await p.evaluate(() => window.__homescape.select(null))
     await p.click('header button:has-text("Dashboard")')
     ok(await seen(p, '[data-card="side:cameras"] [data-visitors], [data-visitors]'), 'and the Dashboard below the cameras')
+    await p.context().close()
+  },
+
+  /* ---------- doorbells that do not say "doorbell" ---------- */
+  async words() {
+    const p = await open()
+    await live(p)
+    /** Whether somebody is at the door when this turns on (becomes `to`) */
+    const press = async (id, friendly_name, more = {}, [from, to] = ['off', 'on'], ms = 4000) => {
+      const before = (await list(p)).length
+      await becomes(p, id, from, { friendly_name, ...more })
+      await p.waitForTimeout(250)
+      await becomes(p, id, to, { friendly_name, ...more })
+      const v = await until(p, async () => ((await list(p)).length > before ? (await list(p))[0] : null), ms)
+      await becomes(p, id, from, { friendly_name, ...more })
+      await unseen(p)
+      // The next one is another visitor
+      await later(p, 30)
+      return v?.bell === id
+    }
+    ok(await press('binary_sensor.entrance_visitor', 'Entrance Visitor'), 'The visitor of a Reolink doorbell rings')
+    ok(await press('binary_sensor.vhod_obiskovalec', 'Vhod Obiskovalec'), 'in the language of the home too')
+    ok(await press('binary_sensor.porch_ding', 'Porch Ding', { device_class: 'occupancy' }), 'The ding of August and Yale rings, though its class says that somebody is there')
+    ok(await press('binary_sensor.vto_button_pressed', 'VTO Button Pressed', { device_class: 'sound' }), 'So does the button of a door station that is one device with its camera')
+    ok(!(await press('binary_sensor.wall_button_pressed', 'Wall Button Pressed', {}, ['off', 'on'], 1500)), 'A button on the wall does not')
+    ok(!(await press('binary_sensor.entrance_person', 'Entrance Person', { device_class: 'occupancy' }, ['off', 'on'], 1500)), 'nor somebody who walks by')
+    ok(!(await press('sensor.phone_state', 'Phone state', {}, ['idle', 'ringing'], 1500)), 'A phone that rings is no visitor')
+    await p.evaluate(() => window.__homescape.getState().layout.bind('chime', 'sensor.station_call_state'))
+    ok(await press('sensor.station_call_state', 'Station Call state', {}, ['idle', 'ringing']), 'The call state of a door station rings where it is bound to the chime')
     await p.context().close()
   },
 

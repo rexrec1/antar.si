@@ -529,24 +529,34 @@ ok(Lend.rooms.length === L0.rooms.length && !Lend.items.some((i) => STREET.inclu
     const chk = w && R.checkItem(lv(), { kind: 'wallLight', variant: 'traditional', x: w.x, z: w.z, rot: w.rot })
     const painting = w && R.checkItem(lv(), { kind: 'painting', x: w.x, z: w.z, rot: w.rot })
     const id = w ? s.addItem('wallLight', w.x, w.z, w.rot, null, undefined, { variant: 'traditional' }) : null
+    // A doorbell beside it
+    const b = G.wallSnap(lv().rooms, 503.2, 14.3, 0.04, 0.6, 0.06, false, false, R.wallTop({ kind: 'doorbell' }), [], true)
+    const rings = b && R.checkItem(lv(), { kind: 'doorbell', x: b.x, z: b.z, rot: b.rot })
+    const bell = b ? s.addItem('doorbell', b.x, b.z, b.rot) : null
+    const bellAt = () => lv().items.find((it) => it.id === bell)
+    const bellWas = bellAt() && bellAt().x
     const at = () => lv().items.find((it) => it.id === id)
     const placed = at() && { x: at().x, z: at().z }
     s.moveRoom(room, 3, 0)
     const moved = at() && { x: at().x, z: at().z }
+    const bellMoved = bellAt() && bellAt().x - bellWas
     const { rotateRoom } = await import('/src/ui/rotateRoom.ts')
     rotateRoom(room, 1)
     const turned = at() && { x: at().x, z: at().z, rot: at().rot }
     const inside = turned && G.ownsItem(lv().rooms.find((x) => x.id === room), at(), lv().rooms)
+    const bellInside = bellAt() && G.ownsItem(lv().rooms.find((x) => x.id === room), bellAt(), lv().rooms)
     s.deleteRoom(room)
     const left = Boolean(at())
+    const bellLeft = Boolean(bellAt())
     s.setMode('view')
-    return { w, chk, painting, placed, moved, turned, inside, left }
+    return { w, chk, painting, placed, moved, turned, inside, left, bell: { b, rings, moved: bellMoved, inside: bellInside, left: bellLeft } }
   })
   ok(r.w && r.w.z > 14 && Math.abs(r.w.rot) < 0.01, `A wall light snaps to the outer face of a house wall with no garden in front (${JSON.stringify(r.w)})`)
   ok(r.chk?.ok && r.painting && !r.painting.ok, `It can hang there; a painting cannot (light ${JSON.stringify(r.chk)}, painting ${JSON.stringify(r.painting)})`)
   ok(r.placed && r.moved && Math.abs(r.moved.x - r.placed.x - 3) < 0.001 && Math.abs(r.moved.z - r.placed.z) < 0.001, `It moves with its room (${JSON.stringify(r.placed)} -> ${JSON.stringify(r.moved)})`)
   ok(r.turned && r.inside, `It turns with its room and still belongs to it (${JSON.stringify(r.turned)})`)
   ok(!r.left, 'It goes when its room is deleted')
+  ok(r.bell.b?.z > 14 && r.bell.rings?.ok && Math.abs(r.bell.moved - 3) < 0.001 && r.bell.inside && !r.bell.left, `A doorbell hangs there too, and goes wherever its room does (${JSON.stringify(r.bell)})`)
 }
 
 // --- Camera on a fence (PR #14): placed on its support, follows it, back onto a wall from its card, goes with the fence ---

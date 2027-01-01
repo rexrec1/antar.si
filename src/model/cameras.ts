@@ -1,4 +1,4 @@
-import { friendlyName } from '@/ha/derive'
+import { domainOf, friendlyName } from '@/ha/derive'
 import { idName } from '@/ha/names'
 import { ofDomain } from '@/ha/states'
 import type { Entities, HassEntity } from '@/ha/types'
@@ -51,6 +51,24 @@ export function seenOf(e: HassEntity): Seen | null {
   }
   return found
 }
+
+/*
+ * Somebody at the button, in the words of integrations that do not say "doorbell": the visitor of Reolink and ONVIF, the
+ * ding of August and Yale, by key or at the end of the name.
+ */
+const VISITOR_KEY = /^(visitor|ding|ringing)$/
+const VISITOR =
+  /(^|\s)(visitor|ding|ringing|besucher|visitante|visiteur|visitatore|bezoeker|gosc|ziyaretci|obiskovalec)( detect(ion|ed))?$|(посетитель|आगंतुक|来訪者|訪問者|방문자|访客)$/
+/** The button of a door station by Dahua: only where a camera is on the same device, a wall switch can be called so too */
+const PRESSED = /(^|\s)(button|doorbell) pressed$/
+/** Whether a sensor tells of somebody at the button; its class does not ("occupancy", "sound") */
+export function saysVisitor(e: HassEntity, withCamera: boolean) {
+  if (domainOf(e.entity_id) !== 'binary_sensor') return false
+  const name = plainName(friendlyName(e))
+  return VISITOR_KEY.test(keyName(e.entity_id)) || VISITOR.test(name) || (withCamera && PRESSED.test(name))
+}
+/** What a door station with a word for it says while somebody rings (the call state of Hikvision) */
+export const RINGING = /^(ringing|ring|calling|incoming[ _]call)$/i
 
 export interface CameraRef {
   /** Stable key: the entity id, else the item id */

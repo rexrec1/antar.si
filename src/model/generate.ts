@@ -4,8 +4,8 @@ import type { Entities, HaArea, HaFloor, HaRegistry, HassEntity } from '@/ha/typ
 import { keyName } from '@/ha/words'
 import { lower, t } from '@/i18n'
 import { bindingsOf, isSocketEntity, TV_BACKLIGHT, withBinding } from './bindings'
-import { CATALOG, CONSOLE_LEN, garageDoorWidth, isWallOpening, OPENING_FULL_H, STANDARD_DOOR_WALL_MIN, STRIP_SIZES, stripWidth } from './catalog'
-import { APERTURE_INSET, doorSides, frontDoor, inRoom, isAperture, isOutdoor, rectBounds, shiftRoom, WALL_IN, wallRuns, type Side, type WallRun } from './geometry'
+import { CATALOG, CONSOLE_LEN, doorWidth, garageDoorWidth, isWallOpening, OPENING_FULL_H, STANDARD_DOOR_WALL_MIN, STRIP_SIZES, stripWidth } from './catalog'
+import { APERTURE_INSET, besideDoor, doorSides, frontDoor, inRoom, isAperture, isOutdoor, rectBounds, roomAt, shiftRoom, WALL_IN, wallRuns, type Side, type WallRun } from './geometry'
 import { deviceRoles, partsOf } from './deviceParts'
 import { connectRooms, doorAt, doorOn, foldName, keywords as kw, nameText, plainName, ROOM_WORDS, sharedWalls, thingText } from './doors'
 import { isHomeStore, powerRole } from './energy'
@@ -317,6 +317,22 @@ function houseSlot(room: Room, rooms: Room[], items: Item[], kind: ItemKind) {
         if (!isWallMounted(kind) && items.some((i) => i.kind === 'garageDoor' && Math.hypot(i.x - p.x, i.z - p.z) < garageDoorWidth(i) / 2 + CATALOG[kind].size[0] / 2 + 0.7)) continue
         if (checkItem(level, { kind, ...p }).ok) return p
       }
+    }
+  return null
+}
+
+/** Free place for a doorbell: outside, on the wall beside the front door */
+function besideFrontDoor(door: Item, { rooms, items }: { rooms: Room[]; items: Item[] }) {
+  const way = frontDoor([door], rooms)
+  if (!way) return null
+  const level = { id: 'gen', name: '', rooms, items }
+  const rot = (way.side > 0 ? door.rot + Math.PI : door.rot) % (2 * Math.PI)
+  const at = besideDoor(door, -way.side, WALL_IN + CATALOG.doorbell.size[1] / 2 + 0.01)
+  for (const gap of [0.25, 0.5, 0.75, 1])
+    for (const side of [1, -1]) {
+      const a = side * (doorWidth(door) / 2 + gap)
+      const p = { x: at.x + Math.cos(rot) * a, z: at.z - Math.sin(rot) * a, rot }
+      if (checkItem(level, { kind: 'doorbell', ...p }).ok) return p
     }
   return null
 }
@@ -1469,6 +1485,11 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
       unplaced.push(e.entity_id)
       continue
     }
+    // A doorbell hangs beside the front door, whatever room it has in Home Assistant; one behind the house stays there
+    const entrance = kind === 'doorbell' && entry ? floorOf.get(entry.id)! : null
+    const bell = entrance && besideFrontDoor(front, entrance)
+    const atFront = bell && (!isOutdoor(room) || roomAt(entrance.rooms, bell.x, bell.z) === room) ? bell : null
+    if (atFront) room = entry!
     const { rooms, items } = floorOf.get(room.id)!
 
     if (kind === 'plant' && isOutdoor(room)) kind = room.type === 'garden' ? 'flowerBed' : 'planter'
@@ -1591,6 +1612,8 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
     } else if (hp) {
       p = hp.p
       y = hp.y
+    } else if (atFront) {
+      p = atFront
     } else if (kind === 'rangeHood' && cooker) {
       p = { x: cooker.x, z: cooker.z, rot: cooker.rot }
     } else if (CEILING.includes(kind)) {

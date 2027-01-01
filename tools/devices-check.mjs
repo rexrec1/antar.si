@@ -199,6 +199,7 @@ const hold = async (sel, ms) => {
     ['Kitchen relay', 'Shelly 2PM Gen3', 'Kitchen', [['sensor', 'Uptime', 'duration', '5', 'diagnostic']], { 'Output 0': [[['switch'], ['sensor', 'Power', 'power', '12']]], 'Output 1': [[['switch'], ['sensor', 'Power', 'power', '30']]] }],
     ['Desk strip', 'Tapo P304M', 'Living room', [], { 'Channel 1': [[['switch', null, 'outlet']]], 'Channel 2': [[['switch', null, 'outlet']]], 'Channel 3': [[['switch', null, 'outlet']]] }],
     ['Yard camera', 'Reolink Duo Floodlight', 'Garden', [['siren', 'Siren']], { 'Lens 0': [[['camera', 'Clear'], ['camera', 'Fluent'], ['binary_sensor', 'Person', 'occupancy']]], 'Lens 1': [[['camera', 'Clear'], ['camera', 'Fluent'], ['binary_sensor', 'Person', 'occupancy']]] }],
+    ['Main entry', 'D340P', 'Hallway', [['camera', 'Clear'], ['camera', 'Fluent'], ['binary_sensor', 'Motion', 'motion'], ['binary_sensor', 'Person', 'occupancy'], ['binary_sensor', 'Visitor']], {}],
     ['Compressor', 'Shelly Plug S', 'Garage', [['switch', null, 'outlet'], ['sensor', 'Power', 'power', '0']], {}, 'aa:01'],
     ['shellyplug-s-77', 'FRITZ!Box Tracked device', null, [['device_tracker', null, undefined, 'home']], {}, 'aa:01'],
     ['Big door', 'Shelly 1', 'Garage', [['cover', null, 'door', 'closed']], {}],
@@ -256,6 +257,15 @@ const hold = async (sel, ms) => {
     same(lenses.map((i) => i.name).sort(), ['Yard camera 1', 'Yard camera 2']) && lenses.every((i, k) => i.bound.some((id) => id.endsWith('_person') && id.includes(i.bound[0].match(/lens_\d/)[0])) && lenses.findIndex((x) => x.bound[0] === i.bound[0]) === k),
     `A camera with two lenses is two cameras, each with what it sees (${lenses.map((i) => `${i.name}: ${i.bound.join(', ')}`).join(' | ')})`,
   )
+  const bell = of('camera.hallway_main_entry_clear')
+  ok(bell?.kind === 'doorbell' && bell.bound.includes('binary_sensor.hallway_main_entry_visitor'), `A camera with a sensor for visitors is a doorbell, whatever it is called (${bell?.kind}: ${bell?.bound.join(', ')})`)
+  const where = await p.evaluate(() => {
+    const { rooms, items } = window.__homescape.getState().layout.layout.levels[0]
+    const it = items.find((i) => i.kind === 'doorbell')
+    const inside = rooms.filter((r) => !['garden', 'terrace', 'balcony'].includes(r.type)).some((r) => [r, ...(r.parts ?? [])].some((q) => it.x > q.x && it.x < q.x + q.w && it.z > q.z && it.z < q.z + q.d))
+    return { inside, door: Math.min(...items.filter((i) => i.kind === 'door').map((d) => Math.hypot(d.x - it.x, d.z - it.z))) }
+  })
+  ok(!where.inside && where.door < 1.3, `It hangs outside beside the front door, though Home Assistant has it in the hall (${where.inside ? 'inside' : 'outside'}, ${where.door.toFixed(2)} m from a door)`)
   const kinds = { 'switch.garage_compressor': 'plug', 'cover.garage_big_door': 'garageDoor', 'light.pool_ceiling_light': 'ceilingLight', 'sensor.laundry_room_laundry_room_thermometer_temperature': 'tempSensor', 'climate.boiler_room_heating': 'heatPump', 'climate.living_room_room_1': 'radiator' }
   const is = Object.fromEntries(Object.keys(kinds).map((id) => [id, of(id)?.kind ?? null]))
   ok(same(is, kinds), `The area in front of an id and the name of a room do not make a device something else (${Object.entries(is).map(([id, kind]) => `${id}: ${kind}`).join(', ')})`)

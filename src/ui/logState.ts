@@ -93,7 +93,7 @@ function rankOf(e: HassEntity, bound: boolean, machine: boolean, inRoom: boolean
   if (d === 'light') return bound || inRoom ? 1 : null
   if (d === 'sensor') {
     if (num(e.state) != null) return dc === 'power' ? (machine ? 2 : null) : AIR.includes(dc) && (bound || inRoom) ? 3 : null
-    return machine ? 2 : null
+    return ring() ? 0 : machine ? 2 : null
   }
   return bound && SHOWN.includes(d) ? 1 : null
 }

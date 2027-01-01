@@ -168,8 +168,9 @@ and the tablet shows the dark clock.
   if that window is switched off. If nobody opens the door, it says so afterwards: a chip and a line on the clock with the face of
   whoever rang, until someone looks. The pictures stand in the house log, in the card of the doorbell and below the cameras on the
   Dashboard, for ten days and on this tablet only; a press opens them large, to be saved or deleted. It works with a doorbell that
-  has a camera (or a camera beside it), and only while Moj dom 3D is open. **Settings > Sounds and messages > Keep pictures of who
-  rings** switches it off and deletes them.
+  has a camera (or a camera beside it), and only while Moj dom 3D is open. If nothing happens when yours rings, bind its button to
+  the doorbell of the plan in **Edit**. **Settings > Sounds and messages > Keep pictures of who rings** switches it off and deletes
+  them.
 - **Heat map:** the thermometer in the column of buttons (on a phone in the menu with three dots) colors every room by its temperature:
   blue is cold, orange warm, white comfortable, gray has no sensor. Below it stand the coldest and the warmest room, and the
   buttons for humidity and, where something measures it, CO₂.

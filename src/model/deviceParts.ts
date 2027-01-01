@@ -4,6 +4,7 @@ import { countOf } from '@/ha/states'
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
 import { keyName } from '@/ha/words'
 import { TV_BACKLIGHT } from './bindings'
+import { saysVisitor } from './cameras'
 import { plainName, thingText } from './doors'
 import { isSoil } from './plants'
 import { machineOf } from './recognize'
@@ -254,7 +255,8 @@ const RULES: ((d: Device) => Found | null)[] = [
     const rank = (e: HassEntity) => (POOR_STREAM.test(text(e)) ? 2 : BEST_STREAM.test(text(e)) ? 0 : 1)
     const best = new Map<string, HassEntity>()
     for (const e of [...cams].sort((a, b) => rank(a) - rank(b))) if (!best.has(stem(e))) best.set(stem(e), e)
-    const ring = d.all.some((e) => isA(e, 'event', 'doorbell') || /doorbell|turklingel|zvonec|sonnette|timbre|campanello/.test(text(e)))
+    const bell = /doorbell|turklingel|zvonec|sonnette|timbre|campanello/
+    const ring = bell.test(d.model) || d.all.some((e) => isA(e, 'event', 'doorbell') || saysVisitor(e, true) || bell.test(text(e)))
     const lamps = domain(d, 'light').filter((e) => !STATUS_LIGHT.test(text(e)))
     return {
       whole: true,
@@ -262,7 +264,7 @@ const RULES: ((d: Device) => Found | null)[] = [
         ...[...best].map(([name, e], i) => ({ e, ...(best.size > 1 || name !== friendlyName(e) ? { name } : {}), ...(ring && i === 0 && d.kind(e) === 'camera' ? { kind: 'doorbell' as const } : {}) })),
         ...lamps.map((e) => ({ e, ...(d.kind(e) === 'pendant' ? { kind: 'floodlight' as const } : {}) })),
       ],
-      parts: [['event', 'doorbell'], ['binary_sensor', /person|human|oseb|mensch|humain|visitor|ringing/, best.size], ['binary_sensor', 'motion', best.size], ['sensor', 'battery'], ['lock'], ['siren']],
+      parts: [['event', 'doorbell'], ['binary_sensor', (e) => saysVisitor(e, true)], ['binary_sensor', /person|human|oseb|mensch|humain/, best.size], ['binary_sensor', 'motion', best.size], ['sensor', 'battery'], ['lock'], ['siren']],
       own: (e) => isA(e, 'media_player') || isA(e, 'cover'),
     }
   },

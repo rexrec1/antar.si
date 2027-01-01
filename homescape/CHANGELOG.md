@@ -13,6 +13,8 @@
   opens them large, to be saved or deleted. If nobody opened the door, a chip and the clock of a wall tablet show who was there, until
   someone looks. The app has to be open for it. **Settings > Sounds and messages > Keep pictures of who rings** switches it off.
 - **Somebody at the door of the 3D home**: while someone rings, a visitor stands there too, and goes in when the door is opened.
+- **More doorbells are understood**: those that say "visitor" or "ding" instead of "doorbell", like the ones of Reolink, August and
+  Dahua. And a doorbell can hang outside on the wall beside the front door, also where no garden or porch is drawn in front of it.
 - **Short messages no longer cover the notice of an update**, like the tip a device shows when the app is opened there for the first
   time.
 - **No more thin lines on the walls** above doors and windows, seen on a walk through the home.
