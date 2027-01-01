@@ -516,6 +516,11 @@ const parts = {
     p.setDefaultTimeout(60_000)
     await p.evaluate(() => window.__homescape.loadDemo('american'))
     await p.waitForTimeout(1500)
+    // The demo opens a door every now and then: at the front somebody would have met them before the picture is taken
+    await p.evaluate(() => {
+      const H = window.__homescape
+      for (const id of ['binary_sensor.us_front_door', 'binary_sensor.us_front_gate']) H.setEntity({ ...H.entity(id), state: 'unavailable' })
+    })
     await p.evaluate(() => window.__homescape.setEntity({ entity_id: 'event.us_doorbell_press', state: new Date().toISOString(), attributes: { friendly_name: 'Doorbell Press', event_type: 'ring', event_types: ['ring'] } }))
     const v = await until(p, async () => (await list(p))[0], 40_000)
     ok(v?.demo && v.shots[0].size > 10_000, `In the sample home the picture is the 3D home from the door (${v ? Math.round(v.shots[0].size / 1024) : 0} KB)`)
