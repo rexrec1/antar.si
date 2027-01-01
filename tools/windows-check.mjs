@@ -5,6 +5,7 @@
 // running first. Run: npm run check:windows   Screenshots: shots/windows-*.png
 import { chromium } from 'playwright'
 import { roofOff } from './roof-off.mjs'
+import { untilPage } from './until.mjs'
 import { mkdirSync } from 'node:fs'
 
 const BASE = process.env.HOMESCAPE_URL ?? 'http://localhost:5190/'
@@ -99,7 +100,7 @@ await p.screenshot({ path: 'shots/windows-before.png' })
   await settle()
   const edit = await shown()
   await p.evaluate(() => (window.__homescape.setMode('view'), window.__homescape.focusRoom('living')))
-  await p.waitForFunction(async () => (await window.__homescape.roof()).lid === 0 && !(await window.__homescape.itemObject('p-front')).parts['on-wall'].visible, null, { timeout: 20_000 }).catch(() => {})
+  await untilPage(p, async () => (await window.__homescape.roof()).lid === 0 && !(await window.__homescape.itemObject('p-front')).parts['on-wall'].visible, null, { timeout: 20_000 }).catch(() => {})
   const view = await shown()
   ok(edit.every(Boolean) && !view[0] && view[1], `A picture on the wall that is cut away is hidden, the one on the back wall stays (in Edit ${edit.join(', ')}, in View ${view.join(', ')})`)
   await p.evaluate(() => {

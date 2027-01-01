@@ -46,10 +46,10 @@ const KEYS: Key[] = [
   NIGHT,
   { at: -6, sun: '#a9b6e0', sunI: 0.42, hemiSky: '#8f9fd2', hemiGround: '#343749', hemi: 0.5, bg: '#2f3855', glow: [1.35, 1.05, 1.08], cool: [0.9, 0.94, 1], soil: [1, 1, 1.04], env: 0.62, mix: [0, 0, 0.6, 0.4], dark: 0.86 },
   { at: -3, sun: '#c99cb0', sunI: 0.3, hemiSky: '#aaa8d4', hemiGround: '#67606f', hemi: 0.62, bg: '#72708f', glow: [1.5, 1.08, 0.96], cool: [0.84, 0.92, 1.1], soil: [1.05, 0.99, 1], env: 0.6, mix: [0, 0.12, 0.88, 0], dark: 0.58 },
-  { at: -0.8, sun: '#ff7f58', sunI: 1.6, hemiSky: '#d3b6c8', hemiGround: '#a98f92', hemi: 0.7, bg: '#c0928f', glow: [1.24, 0.98, 0.78], cool: [0.84, 0.94, 1.14], soil: [1.1, 0.97, 0.9], env: 0.54, mix: [0, 0.5, 0.5, 0], dark: 0.28 },
-  { at: 1.5, sun: '#ff9c58', sunI: 3.5, hemiSky: '#ecd2cc', hemiGround: '#cba78c', hemi: 0.68, bg: '#e0b391', glow: [1.12, 0.96, 0.76], cool: [0.9, 0.98, 1.14], soil: [1.13, 0.98, 0.83], env: 0.45, mix: [0, 0.9, 0.1, 0], dark: 0.1 },
-  { at: 5, sun: '#ffbe74', sunI: 3.9, hemiSky: '#f5e6d6', hemiGround: '#dcbf9f', hemi: 0.62, bg: '#e6cba9', glow: [1.07, 0.98, 0.82], cool: [0.93, 0.99, 1.1], soil: [1.1, 0.99, 0.85], env: 0.38, mix: [0.15, 0.85, 0, 0], dark: 0.02 },
-  { at: 9, sun: '#ffdaa8', sunI: 3.1, hemiSky: '#f9f1e6', hemiGround: '#e6d2ba', hemi: 0.46, bg: '#e7dccb', glow: [1.03, 0.99, 0.92], cool: [0.97, 1, 1.05], soil: [1.04, 0.99, 0.93], env: 0.32, mix: [0.6, 0.4, 0, 0], dark: 0 },
+  { at: -0.8, sun: '#ff7f58', sunI: 1.85, hemiSky: '#d3b6c8', hemiGround: '#a98f92', hemi: 0.57, bg: '#c0928f', glow: [1.24, 0.98, 0.78], cool: [0.84, 0.94, 1.14], soil: [1.23, 1.09, 1.01], env: 0.42, mix: [0, 0.5, 0.5, 0], dark: 0.28 },
+  { at: 1.5, sun: '#ff9c58', sunI: 4.4, hemiSky: '#ecd2cc', hemiGround: '#cba78c', hemi: 0.48, bg: '#e0b391', glow: [1.12, 0.96, 0.76], cool: [0.9, 0.98, 1.14], soil: [1.36, 1.18, 1], env: 0.27, mix: [0, 0.9, 0.1, 0], dark: 0.1 },
+  { at: 5, sun: '#ffbe74', sunI: 4.9, hemiSky: '#f5e6d6', hemiGround: '#dcbf9f', hemi: 0.43, bg: '#e6cba9', glow: [1.07, 0.98, 0.82], cool: [0.93, 0.99, 1.1], soil: [1.32, 1.19, 1.02], env: 0.23, mix: [0.15, 0.85, 0, 0], dark: 0.02 },
+  { at: 9, sun: '#ffdaa8', sunI: 3.55, hemiSky: '#f9f1e6', hemiGround: '#e6d2ba', hemi: 0.38, bg: '#e7dccb', glow: [1.03, 0.99, 0.92], cool: [0.97, 1, 1.05], soil: [1.16, 1.11, 1.04], env: 0.24, mix: [0.6, 0.4, 0, 0], dark: 0 },
   DAY,
 ]
 
@@ -162,13 +162,14 @@ export function lookFor(out: Look, sun: SunPos | null, night: boolean, up = 0, c
   for (const l of [a, b]) l.dir.copy(BY_DAY)
   out.copy(a.lerp(b, t))
   if (cloud > 0 && sun) {
-    // The same brightness without the colors of the low sun
+    // The same brightness without the colors of the low sun, more of it from the whole sky and less from the sun itself
     grey.set(DAY).dir.copy(BY_DAY)
     b.set(NIGHT).dir.copy(BY_DAY)
     grey.lerp(b, out.dark)
     const { sunI, hemi, env, dark } = out
+    const even = cloud * smooth(-3, 1.5, h) * (1 - smooth(5, FULL, h))
     out.lerp(grey, MUTED * cloud)
-    Object.assign(out, { sunI, hemi, env, dark })
+    Object.assign(out, { sunI: sunI * (1 - 0.3 * even), hemi: hemi * (1 + 0.4 * even), env: env * (1 + 0.5 * even), dark })
   }
   if (!sun) out.dir.copy(night ? BY_NIGHT : BY_DAY)
   else {

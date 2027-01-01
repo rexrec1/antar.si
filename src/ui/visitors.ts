@@ -4,9 +4,10 @@ import { hasDemoExtras } from '@/ha/demoSource'
 import { deviceClass, domainOf, friendlyName } from '@/ha/derive'
 import { keep } from '@/ha/states'
 import { sourceOf, useHa } from '@/ha/store'
+import { doorsFor } from '@/model/atDoor'
 import { bindingsOf } from '@/model/bindings'
 import { cameraIdOf } from '@/model/cameras'
-import { exteriorSide } from '@/model/geometry'
+import { isFrontDoor } from '@/model/generate'
 import type { LogEntry } from '@/model/houseLog'
 import { useLayout } from '@/model/layoutStore'
 import { callerLeaves, callerThere, useCaller } from '@/scene/callerState'
@@ -167,6 +168,8 @@ function smaller(from: HTMLImageElement | HTMLCanvasElement, size: number): HTML
   return c
 }
 
+/** So long may a slow device need until it has drawn the picture (ms) */
+const DRAWN = 20_000
 /** What a simulated camera sees in the 3D home (scene/CameraFeeds.tsx); null: it hangs on a floor that is not drawn */
 function seenIn3d(itemId: string): Promise<HTMLCanvasElement | null> {
   return new Promise((resolve) => {
@@ -178,7 +181,7 @@ function seenIn3d(itemId: string): Promise<HTMLCanvasElement | null> {
       off()
       resolve(c)
     }
-    const timer = window.setTimeout(() => end(null), 6000)
+    const timer = window.setTimeout(() => end(null), DRAWN)
     const off = addFeed({ itemId, canvas, onFrame: (ok) => end(ok ? canvas : null) })
   })
 }
@@ -208,7 +211,7 @@ async function look(camera: string): Promise<HTMLImageElement | HTMLCanvasElemen
 /* ---------- somebody rings ---------- */
 
 /** Rings of the last minutes, and when they were heard here */
-const waiting = new Map<string, { at: number; camera: string; heard: number }>()
+const waiting = new Map<string, { at: number; bell: string; camera: string; heard: number }>()
 /** Somebody has met these visitors; these were deleted */
 const met = new Set<string>()
 const gone = new Set<string>()
@@ -222,7 +225,7 @@ export async function keepVisitor(bell: string, at: number, camera: string) {
   }
   const id = `${camera}|${at}`
   const heard = Date.now()
-  waiting.set(id, { at, camera, heard })
+  waiting.set(id, { at, bell, camera, heard })
   const name = friendlyName(useHa.getState().live[camera])
   const demo = inDemo()
   let last = ''
@@ -248,22 +251,22 @@ export async function keepVisitor(bell: string, at: number, camera: string) {
   }
 }
 
-/** Somebody went to the door, or touched the live picture that had opened: whoever rang just now was met */
-export function metVisitor() {
+/** Somebody went to the door (`opened`: of this bell), or touched the live picture that had opened: whoever rang just now was met */
+export function metVisitor(opened: (bell: string) => boolean = () => true) {
   for (const [id, w] of waiting) {
-    if (!isFresh(w)) continue
+    if (!isFresh(w) || !opened(w.bell)) continue
     met.add(id)
     if (useVisitors.getState().list.some((v) => v.id === id && !v.seen)) change(id, { seen: true })
   }
 }
 
 const OPEN = ['on', 'open', 'opening', 'unlocked', 'unlocking']
-const WAYS = ['gate', 'drivewayGate', 'barrier']
-/** What tells that somebody opened a way into the home: contacts, locks and drives of its outer doors and gates */
-function waysIn(): string[] {
+/** What tells that somebody opened for whoever rang at this bell: contacts, locks and drives of the doors there, of whatever is called the front door, and of the gates */
+function waysIn(bell: string): string[] {
   const { live } = useHa.getState()
-  return (useLayout.getState().layout?.levels ?? [])
-    .flatMap((l) => l.items.filter((i) => WAYS.includes(i.kind) || (i.kind === 'door' && exteriorSide(i, l.rooms) !== 0)))
+  const { layout } = useLayout.getState()
+  const called = (layout?.levels ?? []).flatMap((l) => l.items.filter((i) => i.kind === 'door' && [i.name, ...bindingsOf(i).map((id) => friendlyName(live[id]))].some((n) => n && isFrontDoor(n))))
+  return [...new Set([...doorsFor(layout, bell), ...called])]
     .flatMap(bindingsOf)
     .filter((id) => ['lock', 'cover'].includes(domainOf(id)) || (domainOf(id) === 'binary_sensor' && ['door', 'opening', 'garage_door'].includes(deviceClass(live[id]) ?? '')))
 }
@@ -301,10 +304,11 @@ export function startVisitors() {
     }),
   )
   return useHa.subscribe((s, p) => {
-    if (s.live === p.live || s.source !== p.source || !(useCaller.getState().ring || [...waiting.values()].some(isFresh))) return
-    if (!waysIn().some((id) => s.live[id] !== p.live[id] && OPEN.includes(s.live[id]?.state ?? '') && p.live[id] && !OPEN.includes(p.live[id].state))) return
-    metVisitor()
-    callerLeaves(true)
+    const { ring } = useCaller.getState()
+    if (s.live === p.live || s.source !== p.source || !(ring || [...waiting.values()].some(isFresh))) return
+    const opened = (bell: string) => waysIn(bell).some((id) => s.live[id] !== p.live[id] && OPEN.includes(s.live[id]?.state ?? '') && p.live[id] && !OPEN.includes(p.live[id].state))
+    metVisitor(opened)
+    if (ring && opened(ring.bell)) callerLeaves(true)
   })
 }
 

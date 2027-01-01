@@ -11,7 +11,7 @@ import { usePlacement } from '@/model/placement'
 import { magnetEdge, overlapsRoom } from '@/model/rules'
 import type { Rect, Room } from '@/model/types'
 import { cameraApi, cameraKey, clickSlop, pointerKind, useView } from './camera'
-import { groundMaterial, setGround } from './ground'
+import { backdropMaterial, groundMaterial, setGround } from './ground'
 import { ORDER } from './kit/layers'
 import { MEADOW, usePhase } from './kit/garden'
 import { shownLook } from './daylight'
@@ -163,6 +163,7 @@ export function Ground({ y = 0, at }: { y?: number; at: { x: number; z: number; 
   const draftRect = draft ? rectOf(draft) : null
   const draftBad = draftRect && tool !== 'area' ? Boolean(draftProblem(draftRect, tool, rooms())) : false
   const ground = useMemo(() => groundMaterial(), [])
+  const backdrop = useMemo(() => backdropMaterial(), [])
   useEffect(() => () => ground.dispose(), [ground])
   const phase = usePhase()
   const base = fps ? MEADOW[phase ?? 'summer'] : C.ground
@@ -198,6 +199,9 @@ export function Ground({ y = 0, at }: { y?: number; at: { x: number; z: number; 
         <planeGeometry args={[1200, 1200]} />
         {/* In walk mode a grassy world shows through the windows */}
         <primitive object={ground} attach="material" />
+      </mesh>
+      <mesh renderOrder={ORDER.sky} material={backdrop} frustumCulled={false} raycast={() => null}>
+        <sphereGeometry args={[1, 32, 16]} />
       </mesh>
       {draftRect && (
         <mesh

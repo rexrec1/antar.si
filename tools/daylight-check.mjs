@@ -161,6 +161,33 @@ const parts = {
     await sunAt(p, 4, 120)
     const [west3, east3] = await colors(p, spots)
     ok(shade(west3, east3), `In the morning it falls to the other side (${Math.round(bright(west3))}, ${Math.round(bright(east3))})`)
+    // The home's own cameras see the horizon: there the ground goes over into the sky, towards the sun and away from it
+    const edge = await p.evaluate(async () => {
+      const { gl, scene, camera } = await window.__homescape.three()
+      const { rooms } = window.__homescape.getState().layout.layout.levels[0]
+      const eye = camera.clone()
+      const [w, h] = [gl.domElement.width, gl.domElement.height]
+      const ctx = gl.getContext()
+      const steps = [0, 1, 2, 3].map((n) => {
+        const way = (n * Math.PI) / 2
+        // From beside the home, away from it, as high as a doorbell
+        const at = [Math.sin(way), Math.cos(way)]
+        const far = Math.max(...rooms.flatMap((r) => [Math.abs(r.x), Math.abs(r.x + r.w), Math.abs(r.z), Math.abs(r.z + r.d)])) + 2
+        eye.position.set(at[0] * far, 1.4, at[1] * far)
+        eye.lookAt(at[0] * 2 * far, 1.4, at[1] * 2 * far)
+        eye.updateMatrixWorld()
+        gl.render(scene, eye)
+        const row = (y) => {
+          const px = new Uint8Array(40 * 2 * 4)
+          ctx.readPixels(w / 2 - 20, Math.round(h / 2) + y, 40, 2, ctx.RGBA, ctx.UNSIGNED_BYTE, px)
+          return [0, 1, 2].map((c) => px.filter((_, i) => i % 4 === c).reduce((x, v) => x + v, 0) / 80)
+        }
+        const [sky, ground] = [row(5), row(-7)]
+        return { step: Math.max(...sky.map((v, c) => Math.abs(v - ground[c]))), sky }
+      })
+      return { step: Math.max(...steps.map((x) => x.step)), differ: Math.max(...[0, 1, 2].map((c) => Math.max(...steps.map((x) => x.sky[c])) - Math.min(...steps.map((x) => x.sky[c])))) }
+    })
+    ok(edge.step < 3 && edge.differ > 10, `There is no edge at the horizon (${edge.step.toFixed(1)} of 255), on no side, though the sky has another color on each (${edge.differ.toFixed(0)})`)
     await p.evaluate(() => window.__homescape.weatherPreview('cloudy', true))
     const grey = await rest(p)
     await p.evaluate(() => window.__homescape.weatherPreview(null))

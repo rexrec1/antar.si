@@ -1,6 +1,6 @@
 import { isApartment } from './apartment'
 import { bindingsOf } from './bindings'
-import { besideDoor, frontDoor, isOutdoor, roomAt } from './geometry'
+import { besideDoor, exteriorSide, frontDoor, isOutdoor, roomAt } from './geometry'
 import { personGrid, route } from './people'
 import { isFree, nearestFree } from './pets'
 import type { Item, Layout, Level } from './types'
@@ -29,6 +29,9 @@ const AT_DOOR = 0.75
 /** How far whoever was not let in walks before they are out of sight (m) */
 export const WALKS_OFF = 3.4
 
+/** From the ground up: the front door is rarely on the upper floor */
+const fromGround = (layout: Layout) => [...layout.levels].sort((a, b) => Math.abs(a.elevation ?? 0) - Math.abs(b.elevation ?? 0))
+
 /** Free floor at a point, else next to it on the same ground; outside the plan nothing is in the way */
 function roomFor(level: Level, p: { x: number; z: number }) {
   const room = level.rooms.indexOf(roomAt(level.rooms, p.x, p.z)!)
@@ -54,13 +57,40 @@ export function callerSpot(layout: Layout | null | undefined, bell: string): Cal
   )
   const own = outside.find(({ item }) => bindingsOf(item).includes(bell)) ?? outside[0]
   if (own) return own.spot
-  for (const level of [...layout.levels].sort((a, b) => Math.abs(a.elevation ?? 0) - Math.abs(b.elevation ?? 0))) {
+  for (const level of fromGround(layout)) {
     const way = frontDoor(level.items, level.rooms)
     if (!way) continue
     const rot = way.door.rot + (way.side > 0 ? 0 : Math.PI)
     return { levelId: level.id, ...roomFor(level, besideDoor(way.door, -way.side, AT_DOOR)), rot, out: rot + Math.PI, reach: 1.2 }
   }
   return null
+}
+
+const GATES = ['gate', 'drivewayGate', 'barrier']
+/** An outer door so near to a bell is the one it hangs beside (m) */
+const BESIDE = 3.5
+
+/**
+ * What is opened for whoever rings at this bell: the door beside it, the front door and the gates. Somebody who goes out
+ * to the terrace behind the house has not met them.
+ */
+export function doorsFor(layout: Layout | null | undefined, bell: string): Item[] {
+  if (!layout) return []
+  const levels = fromGround(layout)
+  const doors = new Set(levels.flatMap((l) => l.items.filter((i) => GATES.includes(i.kind))))
+  for (const l of levels) {
+    const front = frontDoor(l.items, l.rooms, isApartment(layout))
+    if (!front) continue
+    doors.add(front.door)
+    break
+  }
+  for (const l of levels)
+    for (const b of l.items.filter((i) => i.kind === 'doorbell' && bindingsOf(i).includes(bell))) {
+      const way = (i: Item) => Math.hypot(i.x - b.x, i.z - b.z)
+      const near = l.items.filter((i) => i.kind === 'door' && way(i) < BESIDE && exteriorSide(i, l.rooms) !== 0).sort((x, y) => way(x) - way(y))[0]
+      if (near) doors.add(near)
+    }
+  return [...doors]
 }
 
 /** The way they walk off: straight away from the house, around whatever stands there */

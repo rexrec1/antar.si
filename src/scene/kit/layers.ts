@@ -17,7 +17,7 @@ import type * as THREE from 'three'
  *
  * Test: npm run check:flicker -- torn
  */
-export const ORDER = { ground: -6, floor: -5, early: -4, batch: -3 }
+export const ORDER = { sky: -7, ground: -6, floor: -5, early: -4, batch: -3 }
 
 /** userData of parts that something else stands on or hangs on (the soil under a tree, a wall): drawn before the others */
 export const EARLY = { early: true }

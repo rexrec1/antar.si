@@ -128,6 +128,7 @@ const live = async (p) => {
       e('event.front_door_ding', new Date(Date.now() - 2 * 3600_000).toISOString(), { friendly_name: 'Doorbell', device_class: 'doorbell', event_type: 'ring' }),
       e('binary_sensor.front_door', 'off', { friendly_name: 'Front door', device_class: 'door' }),
       e('lock.front_door', 'locked', { friendly_name: 'Front door lock' }),
+      e('binary_sensor.back_door', 'off', { friendly_name: 'Back door', device_class: 'door' }),
       e('light.hall', 'off', { friendly_name: 'Hall light', supported_color_modes: ['onoff'] }),
     ]
     // The recorder: the rings that came (window.__keeps: whether it writes the bell down), and one in the morning without a picture
@@ -166,6 +167,8 @@ const live = async (p) => {
             { id: 'bell', kind: 'doorbell', x: 2.2, z: 4.1, rot: 0, entityId: 'camera.front_door', extras: ['event.front_door_ding'] },
             { id: 'chime', kind: 'chime', x: 3.4, z: 0.1, rot: 0, entityId: 'event.front_door_ding' },
             { id: 'door', kind: 'door', x: 1.2, z: 3.79, rot: Math.PI, entityId: 'lock.front_door', extras: ['binary_sensor.front_door'] },
+            // To the back of the house, for nobody who rings
+            { id: 'back', kind: 'door', x: 4, z: 0.21, rot: 0, entityId: 'binary_sensor.back_door' },
             { id: 'lamp', kind: 'pendant', x: 2.5, z: 2, rot: 0, entityId: 'light.hall' },
           ],
         },
@@ -239,7 +242,8 @@ const parts = {
     // While the day is played the picture shows at the door
     await p.click('#log-panel [data-log-entry="visits"]')
     ok(await seen(p, '[data-log-tag] img'), 'A press on the line goes there, and the tag at the door shows the picture')
-    ok(await until(p, async () => (await caller(p)).there, 15_000), 'and whoever rang stands there again')
+    const again = await until(p, async () => ((await caller(p)).there ? caller(p) : null), 15_000)
+    ok(again && again.look === who?.look, 'and whoever rang stands there again, the same person')
     await p.screenshot({ path: 'shots/visitors-tag.png' })
     await p.evaluate(() => window.__homescape.houseLog('close'))
 
@@ -318,6 +322,9 @@ const parts = {
     await until(p, async () => (await list(p)).length === 4)
     await unseen(p)
     const there = await until(p, async () => ((await caller(p)).there ? caller(p) : null), 15_000)
+    await becomes(p, 'binary_sensor.back_door', 'on', { friendly_name: 'Back door', device_class: 'door' })
+    await p.waitForTimeout(600)
+    ok(!(await list(p))[0].seen && (await caller(p)).there, 'Somebody goes out at the back of the house: whoever rang still waits at the front')
     await contact(p, 'on')
     ok(await until(p, async () => (await list(p))[0].seen), 'The door opens after the ring: whoever rang was met')
     const inside = await until(p, async () => (!(await caller(p)).there ? caller(p) : null))
@@ -399,6 +406,8 @@ const parts = {
     await p.screenshot({ path: 'shots/visitors-settings.png' })
     await p.click('#settings-visitors')
     await p.click('#settings-close')
+    // The last one's pictures are still to come
+    await until(p, async () => shots((await list(p))[0]) === 3, 20_000)
     const before = p.door.asked
     await ring(p)
     await p.waitForTimeout(1500)
@@ -481,7 +490,23 @@ const parts = {
     await p.evaluate(() => window.__homescape.setEntity({ entity_id: 'event.us_doorbell_press', state: new Date().toISOString(), attributes: { friendly_name: 'Doorbell Press', event_type: 'ring', event_types: ['ring'] } }))
     const v = await until(p, async () => (await list(p))[0], 40_000)
     ok(v?.demo && v.shots[0].size > 10_000, `In the sample home the picture is the 3D home from the door (${v ? Math.round(v.shots[0].size / 1024) : 0} KB)`)
+    ok((await caller(p)).there, 'taken when whoever rang stands there')
     ok(p.door.asked === 0 && !(await stored(p)).length, 'no camera is asked and nothing is stored')
+    // Their picture in the tag at the door is large: no name of the family looks out from behind it
+    await p.keyboard.press('Escape')
+    await p.click('#log-toggle')
+    await p.click('#log-panel [data-log-entry="visits"]')
+    await seen(p, '[data-log-tag] img')
+    await p.waitForTimeout(1500)
+    const names = await p.evaluate(async () => {
+      const box = document.querySelector('[data-log-tag]').getBoundingClientRect()
+      // Shares of the height of the screen, from its center
+      return (await window.__homescape.nameTags()).map((n) => {
+        const [x, low, w, h] = [innerWidth / 2 + n.x * innerHeight, innerHeight / 2 - n.y * innerHeight, n.w * innerHeight, n.h * innerHeight]
+        return Math.min(x + w / 2, box.right) - Math.max(x - w / 2, box.left) > 1 && Math.min(low, box.bottom) - Math.max(low - h, box.top) > 1
+      })
+    })
+    ok(!names.some(Boolean), `The tag at the door lies over none of the names (${names.length} in the picture)`)
     await p.context().close()
   },
 }

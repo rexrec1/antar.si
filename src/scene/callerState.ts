@@ -12,11 +12,11 @@ import { useView } from './camera'
 
 /** Whoever rings waits about so long (ms) */
 export const WAITS = 40_000
-/** Until the shape of their body is there, a tablet needs a moment (ms) */
-const DRESSED = 4000
+/** Until the shape of their body is there, a slow tablet needs a while (ms); without them the picture shows nobody */
+const DRESSED = 20_000
 
 interface CallerState {
-  /** When somebody rang, and what */
+  /** When somebody rang (by the clock of Home Assistant), and what */
   ring: { at: number; bell: string } | null
   /** Somebody opened the door for them: they do not walk away again */
   met: boolean
@@ -25,8 +25,8 @@ export const useCaller = create<CallerState>(() => ({ ring: null, met: false }))
 
 let timer = 0
 /** Somebody rings at this bell, just now */
-export function callAtDoor(bell: string) {
-  useCaller.setState({ ring: { at: Date.now(), bell }, met: false })
+export function callAtDoor(bell: string, at: number) {
+  useCaller.setState({ ring: { at, bell }, met: false })
   window.clearTimeout(timer)
   timer = window.setTimeout(() => callerLeaves(false), WAITS)
 }
@@ -36,7 +36,7 @@ export function callerLeaves(met: boolean) {
 }
 
 /** For the checks, and for whoever waits for them: where somebody stands now */
-export const callerDebug: { there: boolean; x: number; z: number; rot: number; leaving: boolean } = { there: false, x: 0, z: 0, rot: 0, leaving: false }
+export const callerDebug: { there: boolean; x: number; z: number; rot: number; look: number; leaving: boolean } = { there: false, x: 0, z: 0, rot: 0, look: 0, leaving: false }
 
 /** Somebody is expected at the door and can be seen there: resolves when they stand there (or cannot be had in time) */
 export async function callerThere() {

@@ -37,7 +37,8 @@ const SHOW = 0.3
 
 /** Grown-ups: a doorbell looks over the heads of the others */
 const GUESTS = PASSERS.filter((l) => l.kind === 'woman' || l.kind === 'man')
-const lookOf = (key: string) => [...key].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) % GUESTS.length
+/** Who of them rang at a time: the same one in the pictures a simulated camera takes and at that moment of the house log (whose time can differ by a few ms) */
+const lookOf = (at: number) => [...String(Math.round(at / 10_000))].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) % GUESTS.length
 
 export function Caller() {
   const layout = useLayout((s) => s.layout)
@@ -54,10 +55,10 @@ export function Caller() {
     if (past) {
       const x = rings.find((r) => r.key === then)
       const spot = x && callerSpot(layout, x.ids[0])
-      return spot ? { key: x.key, look: lookOf(x.key), spot, still: true } : null
+      return spot ? { key: x.key, look: lookOf(x.at), spot, still: true } : null
     }
     const spot = ring && callerSpot(layout, ring.bell)
-    return spot ? { key: `${ring.bell}|${ring.at}`, look: lookOf(`${ring.at}`), spot, still: false } : null
+    return spot ? { key: `${ring.bell}|${ring.at}`, look: lookOf(ring.at), spot, still: false } : null
   }, [shown, people, past, then, rings, ring, layout])
 
   // Whoever is there stays in the scene until they are gone
@@ -156,7 +157,7 @@ function Visitor({ who, leaving, onGone }: { who: Who; leaving: boolean; onGone:
       blink: (t + who.look) % 3.7 < 0.13,
       seed: who.look * 1.7,
     })
-    Object.assign(callerDebug, { there: ready && m.show >= 1 && !leaving, x: m.x, z: m.z, rot: m.rot, leaving })
+    Object.assign(callerDebug, { there: ready && m.show >= 1 && !leaving, x: m.x, z: m.z, rot: m.rot, look: who.look, leaving })
     if (moving) {
       markShadows(1)
       state.invalidate()

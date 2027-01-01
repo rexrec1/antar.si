@@ -1072,6 +1072,8 @@ function join(item: Item, e: HassEntity) {
 /** The front door, by the name of its lock or contact */
 const FRONT_DOOR =
   /front.?door|main door|entrance|haustur|haustuer|eingang|wohnungstur|puerta (principal|de entrada)|porte d.entree|portone|porta d.ingresso|voordeur|drzwi (wejsciowe|frontowe)|porta (da frente|principal|de entrada)|vhodn[aei] vrat|ulazna vrata|входн|giris kapi|dis kapi|(मुख्य|सामने का) दरवाज|玄関|현관|入户门|大门|前门/
+/** Whether something is called the front door, in any of the 15 languages */
+export const isFrontDoor = (name: string) => FRONT_DOOR.test(nameText(name))
 
 const DOOR_WORDS = kw(/^(kapi|kilit|sensor|sensoru|door|lock|contact|smart|tur|tuer|schloss|turschloss|kontakt|puerta|cerradura|porte|serrure|porta|serratura|deur|slot|drzwi|zamek|fechadura|vrata|kljucavnica|senzor|дверь|замок|датчик|)$/)
 /** Whether two names mean the same door: they share a word that is not just "door" or "lock" */

@@ -97,10 +97,12 @@ export function useDoorbell() {
           items ??= allItems(layout)
           if (!isRing(id, s.live, items)) continue
           if (d !== 'binary_sensor' && Date.now() - Date.parse(b.state) > FRESH_MS) continue
-          callAtDoor(id)
+          // By the clock of Home Assistant, like in the house log
+          const at = Date.parse((d === 'binary_sensor' ? b.last_changed : b.state) ?? '') || Date.now()
+          callAtDoor(id, at)
           const camera = on || keep ? ringCamera(id, s.live, s.registry, layout) : null
           if (!camera) continue
-          if (keep) void keepVisitor(id, Date.parse((d === 'binary_sensor' ? b.last_changed : b.state) ?? '') || Date.now(), camera)
+          if (keep) void keepVisitor(id, at, camera)
           if (on) useCameras.setState({ key: camera, view: 'single', from: null, ring: { at: Date.now(), name: friendlyName(s.live[camera]), entityId: id } })
           return
         }

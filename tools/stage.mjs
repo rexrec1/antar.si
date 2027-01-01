@@ -3,8 +3,8 @@
 // README (tools/readme-media.mjs). Needs a dev server that was just started, without HA_URL.
 //
 // openStage(browser, options) opens the page and gives back what one can do there: s.look([x, y, z, to x, y, z]) places the
-// camera, s.step() draws one frame, s.pass(s) and s.wait(s) let time go by, s.set and s.call change the devices, s.tap and
-// s.press touch the interface.
+// camera, s.step() draws one frame, s.pass(s) and s.wait(s) let time go by, s.sun(elevation, azimuth) moves the sun, s.set and
+// s.call change the devices, s.tap and s.press touch the interface.
 
 export const errors = []
 
@@ -27,11 +27,22 @@ export async function openStage(
       const [raf, stop] = [window.requestAnimationFrame.bind(window), window.cancelAnimationFrame.bind(window)]
       window.requestAnimationFrame = (f) => (own ? (waiting.set(--n, f), n) : raf(f))
       window.cancelAnimationFrame = (id) => (id < 0 ? waiting.delete(id) : stop(id))
-      // Frames nobody will see are worked out but not painted
+      // Frames nobody will see are worked out but not painted. Small pictures of their own are: what the home mirrors of a
+      // light that has changed is made once (scene/environment.ts) and would stay empty
+      const web = WebGL2RenderingContext.prototype
+      const { bindFramebuffer, viewport } = web
+      web.bindFramebuffer = function (to, buffer) {
+        if (to !== this.READ_FRAMEBUFFER) this.__into = buffer
+        bindFramebuffer.call(this, to, buffer)
+      }
+      web.viewport = function (x, y, w, h) {
+        this.__size = w * h
+        viewport.call(this, x, y, w, h)
+      }
       for (const name of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
-        const draw = WebGL2RenderingContext.prototype[name]
-        WebGL2RenderingContext.prototype[name] = function (...a) {
-          if (!window.__dry) draw.apply(this, a)
+        const draw = web[name]
+        web[name] = function (...a) {
+          if (!window.__dry || (this.__into && this.__size < 4e5)) draw.apply(this, a)
         }
       }
       window.__own = () => (own = true)
@@ -139,6 +150,12 @@ ${css}`,
       const e = window.__homescape.entity(id)
       window.__homescape.setEntity({ ...e, state, attributes: { ...e.attributes, ...attributes }, last_changed: new Date().toISOString() })
     }, [id, state, attributes ?? {}])
+  /** The sun stands there (degrees); needs the theme 'auto' */
+  s.sun = async (elevation, azimuth) => {
+    await hook('sunlight', true)
+    await hook('setEntity', { entity_id: 'sun.sun', state: elevation > -0.833 ? 'above_horizon' : 'below_horizon', attributes: { friendly_name: 'Sun', elevation, azimuth } })
+    await s.pass(1)
+  }
   /** Nobody moved for an hour: people stay where they are, whatever the sensors of the sample home do by themselves */
   s.quiet = () =>
     p.evaluate(() => {
