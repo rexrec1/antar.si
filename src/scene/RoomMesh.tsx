@@ -2,20 +2,21 @@ import { useFrame, useThree, type ThreeElements, type ThreeEvent } from '@react-
 import { memo, useContext, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { HALF_WALL_H, inRoom, isOutdoor, rectBounds, rectsOf, runOpenings, shiftRoom, snap, WALL_CUT_H, WALL_H, WALL_IN, WALL_INNER_H, WALL_T, wallKey, wallRuns, type Opening, type Side, type WallRun } from '@/model/geometry'
+import { HALF_WALL_H, inRoom, isOutdoor, rectBounds, rectsOf, runOpenings, WALL_CUT_H, WALL_H, WALL_IN, WALL_INNER_H, WALL_T, wallKey, wallRuns, type Opening, type Side, type WallRun } from '@/model/geometry'
 import { useHa } from '@/ha/store'
 import { t } from '@/i18n'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
-import { magnetRoom, overlapsRoom } from '@/model/rules'
 import type { FloorMaterial, Layout, Level, Rect, Room } from '@/model/types'
 import { isApartment, isStreetRoom } from '@/model/apartment'
 import { accentRooms } from '@/model/houseLook'
-import { cameraApi, cameraKey, DRAG_PX, roofView, useView } from './camera'
+import { cameraApi, cameraKey, clickSlop, DRAG_PX, pointerKind, roofView, useView } from './camera'
+import { isFinger } from './carry'
 import { closedHouse, enterRoom, houseClosed, pointAtHouse } from './enterRoom'
 import { addWhole } from './cameraFeed'
 import type { Strand } from './festiveLights'
 import { markShadows } from './frame'
+import { moveRoomTo } from './moving'
 import { useAmbient, WholeCtx } from './kit/effects'
 import { asUnit, BatchCtx, type Unit } from './kit/batch'
 import { RailLights } from './kit/festive'
@@ -158,7 +159,7 @@ const pickWall = (e: ThreeEvent<MouseEvent>, roomId: string, key: string) => {
   const s = useLayout.getState()
   if (s.tool === 'select') e.stopPropagation()
   if (houseClosed()) return enterRoom(e)
-  if (s.mode !== 'edit' || s.tool !== 'select' || e.delta > DRAG_PX || cameraKey() || usePlacement.getState().target) return
+  if (s.mode !== 'edit' || s.tool !== 'select' || e.delta > clickSlop(pointerKind.last) || cameraKey() || usePlacement.getState().target) return
   s.select({ type: 'wall', id: roomId, wall: key })
 }
 const pickedWallMat = mat(C.brandLight)
@@ -702,6 +703,8 @@ export const RoomMesh = memo(function RoomMesh({ room, level: fixed, still: stil
   const onDown = (e: ThreeEvent<PointerEvent>) => {
     const s = useLayout.getState()
     if (s.mode !== 'edit' || s.tool !== 'select' || e.button !== 0 || cameraKey() || usePlacement.getState().target) return
+    // A finger on the floor turns the camera; it moves a selected room by its grip (carry.ts)
+    if (isFinger(e.nativeEvent)) return
     if (!(s.selection?.type === 'room' && s.selection.id === room.id) || !e.ray.intersectPlane(plane.set(UP, drop), hit)) return
     e.stopPropagation()
     const b = rectBounds(rectsOf(room))
@@ -717,22 +720,9 @@ export const RoomMesh = memo(function RoomMesh({ room, level: fixed, still: stil
       d.started = true
       useLayout.getState().checkpoint()
     }
-    const level = activeLevel(useLayout.getState())
-    const cur = level?.rooms.find((r) => r.id === room.id)
-    if (!level || !cur) return
-    // The room's bounding box snaps to neighbors; all parts shift by the same amount.
-    const b = rectBounds(rectsOf(cur))
-    const box = { x: d.bx + snap(hit.x - d.x, 0.25), z: d.bz + snap(hit.z - d.z, 0.25), w: b.maxX - b.minX, d: b.maxZ - b.minZ }
-    const cand = magnetRoom(box, level.rooms, cur.id)
-    const dx = cand.x - b.minX
-    const dz = cand.z - b.minZ
-    if (!dx && !dz) return
-    if (overlapsRoom(rectsOf(shiftRoom(cur, dx, dz)), level.rooms, cur.id)) {
-      if (!d.blocked) useHa.setState({ notice: t('Rooms cannot overlap.') })
-      d.blocked = true
-      return
-    }
-    useLayout.getState().moveRoom(cur.id, dx, dz)
+    if (moveRoomTo(room.id, { x: d.bx, z: d.bz }, hit.x - d.x, hit.z - d.z) || d.blocked) return
+    useHa.setState({ notice: t('Rooms cannot overlap.') })
+    d.blocked = true
   }
   const onUp = (e: ThreeEvent<PointerEvent>) => {
     if (!drag.current) return
@@ -749,7 +739,7 @@ export const RoomMesh = memo(function RoomMesh({ room, level: fixed, still: stil
     onPointerUp: onUp,
     onClick: (e) => {
       const s = useLayout.getState()
-      if (s.tool !== 'select' || e.delta > DRAG_PX || cameraKey() || usePlacement.getState().target) return
+      if (s.tool !== 'select' || e.delta > clickSlop(pointerKind.last) || cameraKey() || usePlacement.getState().target) return
       e.stopPropagation()
       s.select({ type: 'room', id: room.id })
     },

@@ -8,7 +8,6 @@ import { useShownTime } from '@/ha/shownTime'
 import { useHa } from '@/ha/store'
 import { t, tn } from '@/i18n'
 import { groupFamily, HEATING, heatingSummary } from '@/model/groups'
-import { moveWithContents } from '@/model/containers'
 import { rotateRoom } from '@/ui/rotateRoom'
 import type { Item } from '@/model/types'
 import { AlarmBanner } from '@/ui/AlarmBanner'
@@ -78,7 +77,10 @@ import { startWaste, useWaste, wasteAt } from '@/ui/waste'
 import { midnightIn, startShow, startYearEnd, stopShow, yearNow } from '@/ui/yearEnd'
 import { useYearEnd } from '@/ui/yearEndState'
 import { showYear } from '@/model/festive'
-import { mountY, nudgeAlongWall, setMountY } from '@/ui/mount'
+import { mountY, setMountY } from '@/ui/mount'
+import { nudge } from '@/ui/nudge'
+import { turnItem } from '@/ui/turnItem'
+import { useCoarse } from '@/ui/useWide'
 import { isWallMounted } from '@/model/rules'
 import { wallKey, wallRuns } from '@/model/geometry'
 
@@ -265,19 +267,9 @@ function useShortcuts() {
         e.preventDefault()
         const dx = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
         const dz = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
-        const sel = s.selection
-        if (s.mode === 'edit' && sel?.type === 'item') {
-          const item = activeLevel(s)?.items.find((i) => i.id === sel.id)
-          const step = e.shiftKey ? 0.25 : 0.05
-          // A wall-mounted item stays on its wall: ←/→ along the wall, ↑/↓ height (ui/mount.ts, goes through the rules)
-          if (item && isWallMounted(item.kind, item.variant, item.mount)) {
-            if (dz) setMountY(item, mountY(item) - dz * step)
-            else nudgeAlongWall(item, dx * step)
-          } else if (item) s.updateItem(item.id, { x: item.x + dx * step, z: item.z + dz * step })
-        } else if (s.mode === 'edit' && sel?.type === 'room') {
-          s.checkpoint()
-          s.moveRoom(sel.id, dx * 0.25, dz * 0.25)
-        } else cameraApi.pan(dx * 1.5, -dz * 1.5)
+        // What is selected in edit mode goes a small step (ui/nudge.ts), else the camera
+        if (s.mode === 'edit' && (s.selection?.type === 'item' || s.selection?.type === 'room')) nudge(dx, dz, e.shiftKey)
+        else cameraApi.pan(dx * 1.5, -dz * 1.5)
         return
       }
 
@@ -311,11 +303,7 @@ function useShortcuts() {
       if (!item) return
       if (e.key === 'Delete' || e.key === 'Backspace') s.deleteItem(id)
       // When a cabinet turns, its contents turn with it (model/containers.ts)
-      if (e.key.toLowerCase() === 'r' && !mod) {
-        const lv = activeLevel(s)
-        const moves = lv ? moveWithContents(lv.items, id, { rot: item.rot + (e.shiftKey ? -1 : 1) * (Math.PI / 2) }) : []
-        moves.forEach((m, i) => s.updateItem(m.id, m.patch, i === 0))
-      }
+      if (e.key.toLowerCase() === 'r' && !mod) turnItem(id, e.shiftKey ? -90 : 90)
     }
 
     const onKeyUp = (e: KeyboardEvent) => {
@@ -445,6 +433,23 @@ function EmptyHint() {
   )
 }
 
+/** Once, the first time somebody edits with a finger: what moves the camera and what moves things (scene/carry.ts). */
+function useTouchHint() {
+  const edit = useLayout((s) => s.mode === 'edit')
+  const coarse = useCoarse()
+  useEffect(() => {
+    if (!edit || !coarse) return
+    try {
+      if (localStorage.getItem('homescape-hint-touch') === '1') return
+      localStorage.setItem('homescape-hint-touch', '1')
+    } catch {
+      return
+    }
+    const timer = setTimeout(() => useHa.setState({ notice: t('Your finger moves the camera. Tap an item or a room to select it, then move it with the round blue button.') }), 600)
+    return () => clearTimeout(timer)
+  }, [edit, coarse])
+}
+
 /** Once on first start: a short hint that introduces the controls. */
 function useFirstHint() {
   useEffect(() => {
@@ -526,6 +531,7 @@ export default function App() {
   useStartView()
   useShortcuts()
   useFirstHint()
+  useTouchHint()
   usePlacementInput()
   useDoorbell()
   useNoticeFeed(true, tellNotice)

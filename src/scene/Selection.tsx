@@ -9,7 +9,9 @@ import { useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
 import { isWallMounted, localFootprints, mountRange } from '@/model/rules'
 import { checkMount, mountY } from '@/ui/mount'
-import { cameraApi, cameraKey } from './camera'
+import { useCoarse } from '@/ui/useWide'
+import { cameraKey } from './camera'
+import { dropHandle, grabHandle } from './carry'
 import type { Item } from '@/model/types'
 import { C } from './kit/palette'
 import { perf } from './perf'
@@ -132,11 +134,12 @@ const ARROW = new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-0.032,
  * with another item on the wall it turns red and goes back on release. Undo is one step (checkpoint at the start).
  */
 function MountHandle({ item, side, mid, front }: { item: Item; side: number; mid: number; front: number }) {
-  const drag = useRef<{ plane: THREE.Plane; start: number; y0: number } | null>(null)
+  const drag = useRef<{ plane: THREE.Plane; start: number; y0: number; started: boolean } | null>(null)
   const [hot, setHot] = useState(false)
   const [active, setActive] = useState(false)
   const g = useRef<THREE.Group>(null)
   const holder = useRef<THREE.Group>(null)
+  const coarse = useCoarse()
   useCursor(hot || active, 'ns-resize')
   // At least ~28 px on screen so it can be grabbed from afar too (a frame is drawn anyway when the camera moves). As it
   // grows it moves away from the item: the grab area (0.32 m × scale) always stays outside the item's edge, so a small
@@ -153,6 +156,9 @@ function MountHandle({ item, side, mid, front }: { item: Item; side: number; mid
   })
   const color = active ? C.brandDark : C.brand
 
+  // With a finger the height has its own grip below the item (ui/GripBar.tsx)
+  if (coarse) return null
+
   const onDown = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0 || cameraKey()) return
     e.stopPropagation()
@@ -160,10 +166,14 @@ function MountHandle({ item, side, mid, front }: { item: Item; side: number; mid
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, new THREE.Vector3(item.x, 0, item.z))
     if (!e.ray.intersectPlane(plane, _hit)) return
     ;(e.target as unknown as Element).setPointerCapture(e.pointerId)
-    cameraApi.setEnabled(false)
-    useLayout.getState().checkpoint()
-    drag.current = { plane, start: _hit.y, y0: mountY(item) }
+    drag.current = { plane, start: _hit.y, y0: mountY(item), started: false }
     setActive(true)
+    grabHandle(e.nativeEvent, () => {
+      if (drag.current?.started) useLayout.getState().revertCheckpoint()
+      drag.current = null
+      setActive(false)
+      usePlacement.getState().setMoving(null)
+    })
   }
   const onMove = (e: ThreeEvent<PointerEvent>) => {
     const d = drag.current
@@ -175,6 +185,8 @@ function MountHandle({ item, side, mid, front }: { item: Item; side: number; mid
     if (y === mountY(item)) return
     const chk = checkMount(item, y)
     usePlacement.getState().setMoving({ id: item.id, ok: chk.ok, reason: chk.reason })
+    if (!d.started) useLayout.getState().checkpoint()
+    d.started = true
     useLayout.getState().updateItem(item.id, { y }, false)
   }
   const onUp = (e: ThreeEvent<PointerEvent>) => {
@@ -182,7 +194,7 @@ function MountHandle({ item, side, mid, front }: { item: Item; side: number; mid
     drag.current = null
     setActive(false)
     ;(e.target as unknown as Element).releasePointerCapture(e.pointerId)
-    cameraApi.setEnabled(true)
+    dropHandle(e.nativeEvent)
     const m = usePlacement.getState().moving
     if (m?.id === item.id && !m.ok) {
       useLayout.getState().revertCheckpoint()

@@ -6,13 +6,14 @@ import { frontDoor, isOutdoor, labelPoint, rectBounds, roomArea } from '@/model/
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { dropFloors, isApartment } from '@/model/apartment'
 import { presetRects, usePlacement } from '@/model/placement'
+import { footprints, isWallMounted, wallSpan } from '@/model/rules'
 import type { Item, Layout, Level, Room } from '@/model/types'
 import { logTag } from '@/ui/useLogView'
 import { useBinsLive } from './binsLive'
-import { useView } from './camera'
+import { cameraApi, useView } from './camera'
 import { houseClosed } from './enterRoom'
 import { DEFAULT_Y } from './kit/registry'
-import { labelEntries, labelSize } from './labels'
+import { labelEntries, labelSize, pad } from './labels'
 import { keepClear } from './nameTag'
 
 /** The closed house: with several floors the names of the open one's rooms would stand on another floor's windows; while its exterior is being chosen they are in the way */
@@ -93,6 +94,78 @@ function wayIn(level: Level) {
   return door
 }
 
+const within = (p: number, a: number, b: number) => Math.max(a, Math.min(Math.max(a, b), p))
+
+/**
+ * The grip of the selected item (ui/GripBar.tsx) hangs below the item as it is seen, where the hand that moves it does not cover
+ * it, and always within reach: in the part of the screen the panels leave free. Null while the item is out of the picture.
+ */
+function gripAt(camera: THREE.Camera, size: { width: number; height: number }, el: HTMLElement, v: THREE.Vector3) {
+  const s = useLayout.getState()
+  const level = activeLevel(s)
+  const id = s.selection?.type === 'item' ? s.selection.id : null
+  const it = level?.items.find((x) => x.id === id)
+  if (!it) return null
+  const y = (isWallMounted(it.kind, it.variant, it.mount) ? wallSpan(it)[0] : (it.y ?? 0)) - dropFloors(s.layout, level, it) * FLOOR_H
+  let [left, right, low] = [Infinity, -Infinity, -Infinity]
+  for (const b of footprints(it))
+    for (const x of [b.minX, b.maxX])
+      for (const z of [b.minZ, b.maxZ]) {
+        v.set(x, y, z).project(camera)
+        if (v.z > 1) return null
+        const px = (v.x * 0.5 + 0.5) * size.width
+        left = Math.min(left, px)
+        right = Math.max(right, px)
+        low = Math.max(low, (-v.y * 0.5 + 0.5) * size.height)
+      }
+  if (right < 0 || left > size.width || low < 0 || low > size.height * 1.15) return null
+  const { w, h } = labelSize(el)
+  const free = cameraApi.free()
+  const y1 = within(low + 10 + h / 2, free.top + h / 2, free.bottom - h / 2)
+  return { x: within((left + right) / 2, (y1 - h / 2 < free.tools.bottom + 6 ? free.tools.right : free.left) + w / 2 + 6, free.right - w / 2), y: y1 }
+}
+
+/** How far from the middle of a room its name and its grip reach on the screen (px, half the size and half a button) */
+const AROUND = { x: 108, y: 78 }
+/** And how far beside its wall a button stands (px) */
+const BESIDE = 30
+
+/**
+ * The buttons at the sides of the selected room (ui/GripBar.tsx > EdgeGrip), id edge-<part>-<side>: each a little outside its wall, so
+ * the room stays in sight, and clear of the grip in the middle, so a small room can be worked on too. Null where it does not fit.
+ */
+function edgeAt(camera: THREE.Camera, size: { width: number; height: number }, id: string, el: HTMLElement, v: THREE.Vector3) {
+  const s = useLayout.getState()
+  const level = activeLevel(s)
+  const room = s.selection?.type === 'room' ? level?.rooms.find((r) => r.id === s.selection!.id) : undefined
+  const [, n, side] = /^edge-(-?\d+)-(.+)$/.exec(id) ?? []
+  const r = Number(n) < 0 ? room : room?.parts?.[Number(n)]
+  if (!room || !r) return null
+  const y = -dropFloors(s.layout, level, room) * FLOOR_H
+  const at = (x: number, z: number) => {
+    v.set(x, y, z).project(camera)
+    return v.z > 1 ? null : { x: (v.x * 0.5 + 0.5) * size.width, y: (-v.y * 0.5 + 0.5) * size.height }
+  }
+  const c = at(r.x + r.w / 2, r.z + r.d / 2)
+  const m = at(side === 'left' ? r.x : side === 'right' ? r.x + r.w : r.x + r.w / 2, side === 'back' ? r.z : side === 'front' ? r.z + r.d : r.z + r.d / 2)
+  if (!c || !m) return null
+  const far = Math.hypot(m.x - c.x, m.y - c.y) || 1
+  const [dx, dy] = [(m.x - c.x) / far, (m.y - c.y) / far]
+  const d = Math.max(far + BESIDE, Math.min(AROUND.x / Math.max(1e-3, Math.abs(dx)), AROUND.y / Math.max(1e-3, Math.abs(dy))))
+  const turn = `${Math.round((Math.atan2(dy, dx) * 180) / Math.PI)}deg`
+  if (el.dataset.turn !== turn) {
+    el.dataset.turn = turn
+    el.style.setProperty('--turn', turn)
+  }
+  const p = { x: c.x + dx * d, y: c.y + dy * d }
+  const free = cameraApi.free()
+  // A little outside the free part of the screen it comes in, as long as it does not meet the grip
+  const q = { x: within(p.x, free.left + 22, free.right - 22), y: within(p.y, free.top + 22, free.bottom - 22) }
+  const grip = Math.abs(q.x - c.x) < AROUND.x - 2 && Math.abs(q.y - c.y) < AROUND.y - 2
+  const tools = q.x < free.tools.right + 26 && q.y < free.tools.bottom + 26
+  return grip || tools || Math.hypot(p.x - q.x, p.y - q.y) > 60 ? null : q
+}
+
 interface Tag {
   el: HTMLElement
   x: number
@@ -132,14 +205,75 @@ function settle(tags: Tag[], first: Tag[]) {
   }
 }
 
+const [here, there] = [new THREE.Vector3(), new THREE.Vector3()]
+/** Turns the arrows that move what is selected to where a step goes in the picture (ui/NudgePad.tsx) */
+function turnPad(el: HTMLElement, camera: THREE.Camera, size: { width: number; height: number }) {
+  const s = useLayout.getState()
+  const level = activeLevel(s)
+  const { type, id } = s.selection ?? { type: null, id: null }
+  const item = type === 'item' ? level?.items.find((i) => i.id === id) : undefined
+  const room = type === 'room' ? level?.rooms.find((r) => r.id === id) : undefined
+  if (!item && !room) return
+  const at = item ?? labelPoint(room!)
+  const wall = item && isWallMounted(item.kind, item.variant, item.mount)
+  const y = -dropFloors(s.layout, level, (item ?? room)!) * FLOOR_H
+  // Angle on the screen of a step along (x, z)
+  const angle = (x: number, z: number) => {
+    here.set(at.x, y, at.z).project(camera)
+    there.set(at.x + x * 0.3, y, at.z + z * 0.3).project(camera)
+    return Math.round((Math.atan2(-(there.y - here.y) * size.height, (there.x - here.x) * size.width) * 180) / Math.PI)
+  }
+  const across = wall ? angle(Math.cos(item.rot), -Math.sin(item.rot)) : angle(1, 0)
+  // On a wall the other two go up and down
+  const along = wall ? 90 : angle(0, 1)
+  const key = `${across} ${along}`
+  if (el.dataset.turn === key) return
+  el.dataset.turn = key
+  el.style.setProperty('--across', `${across}deg`)
+  el.style.setProperty('--along', `${along}deg`)
+}
+
+/** Leaves unchanged labels alone: needless style writes strain the browser */
+function put(el: HTMLElement, at: { x: number; y: number } | null, off = !at) {
+  if (at) {
+    const tf = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0) translate(-50%, -50%)`
+    if (el.dataset.tf !== tf) {
+      el.dataset.tf = tf
+      el.style.transform = tf
+    }
+  }
+  const vis = off ? 'hidden' : 'visible'
+  if (el.style.visibility !== vis) el.style.visibility = vis
+}
+
 export function LabelProjector() {
   const v = useMemo(() => new THREE.Vector3(), [])
   useFrame(({ camera, size }) => {
     const tags: Tag[] = []
     const first: Tag[] = []
+    /** Buttons at the sides of a room that are placed already: no two lie on each other */
+    const sides: { x: number; y: number }[] = []
     let bins: Tag | null = null
     let log: Tag | null = null
     for (const [id, el] of labelEntries()) {
+      if (id === 'selected-grip') {
+        const at = gripAt(camera, size, el, v)
+        put(el, at)
+        // Names make way for it
+        const { w, h } = labelSize(el)
+        if (at && w) first.push({ el, ...at, w, h, rank: 0 })
+        continue
+      }
+      if (id.startsWith('edge-')) {
+        const at = edgeAt(camera, size, id, el, v)
+        const clear = at && sides.every((q) => Math.hypot(q.x - at.x, q.y - at.y) > 46)
+        put(el, clear ? at : null)
+        const { w, h } = labelSize(el)
+        if (!clear || !w) continue
+        sides.push(at)
+        first.push({ el, ...at, w, h, rank: 0 })
+        continue
+      }
       if (!anchorFor(id, v)) {
         if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'
         continue
@@ -148,14 +282,7 @@ export function LabelProjector() {
       const off = v.z > 1 || Math.abs(v.x) > 1.15 || Math.abs(v.y) > 1.15
       const x = (v.x * 0.5 + 0.5) * size.width
       const y = (-v.y * 0.5 + 0.5) * size.height
-      // Leave unchanged labels alone: needless style writes strain the browser.
-      const tf = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`
-      if (el.dataset.tf !== tf) {
-        el.dataset.tf = tf
-        el.style.transform = tf
-      }
-      const vis = off ? 'hidden' : 'visible'
-      if (el.style.visibility !== vis) el.style.visibility = vis
+      put(el, { x, y }, off)
       if (off) continue
       if (id.startsWith('room-')) tags.push({ el, x, y, ...labelSize(el), rank: rankOf(id) + (el.dataset.first ? 1e6 : 0) })
       // What just happens in the house log, and the bins that have to be put out
@@ -163,6 +290,7 @@ export function LabelProjector() {
       else if (id === 'waste-bins') first.push((bins = { el, x, y, ...labelSize(el), rank: 0 }))
     }
     settle(tags, first)
+    if (pad) turnPad(pad, camera, size)
     // The names of people and pets are part of the picture below. The lower half of the label of the bins is empty (PinLayer.tsx > BinsTag)
     keepClear(bins && { x: bins.x, bottom: bins.y, w: bins.w, h: bins.h / 2 }, log && { x: log.x, bottom: log.y + log.h / 2, w: log.w, h: log.h }, size)
   })

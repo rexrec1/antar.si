@@ -42,6 +42,9 @@ interface Prefs {
   sheet: number
 }
 interface PanelState extends Prefs {
+  /** Edit mode on a narrow screen: the whole card of what is selected, instead of the low one (ui/EditPeek.tsx). Until the page closes. */
+  full: boolean
+  setFull: (full: boolean) => void
   setOpen: (open: boolean) => void
   toggle: () => void
   setWidth: (w: number) => void
@@ -87,6 +90,8 @@ export const usePanel = create<PanelState>((set, get) => {
   }
   return {
     ...read(),
+    full: false,
+    setFull: (full) => set({ full }),
     setOpen: (open) => save({ open }),
     toggle: () => save({ open: !get().open }),
     setWidth: (w) => save({ width: clamp(Math.round(w), PANEL_MIN, PANEL_MAX) }),
@@ -104,6 +109,13 @@ export function sheetSpace() {
   const p = usePanel.getState()
   return p.open ? p.sheet : 0
 }
+
+/**
+ * Edit mode: how much of the scene the build bar and, on narrow screens, the card cover at the bottom (px, each from the bottom
+ * edge of the screen to its top), and the tools at the top left (the right and the bottom edge of their box); written by the three
+ * when they change. Labels with buttons stay clear of them (scene/LabelProjector.tsx).
+ */
+export const covered = { build: 0, card: 0, tools: { right: 0, bottom: 0 } }
 
 /** CSS variables: --panel (space on the right; when closed the tool column sits at the edge), --panel-w, --sheet; data-wide for `wide:` */
 export function applyPanelVars() {

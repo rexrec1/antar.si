@@ -1,4 +1,4 @@
-import { Bath, Car, DoorOpen, Keyboard, Lightbulb, PawPrint, Plug, Radar, Search, ShieldCheck, Sofa, SquareDashed, SquarePlus, Thermometer, Trees, Tv, WashingMachine, X } from 'lucide-react'
+import { Bath, Car, ChevronDown, ChevronUp, DoorOpen, Keyboard, Lightbulb, PawPrint, Plug, Radar, Search, ShieldCheck, Sofa, SquareDashed, SquarePlus, Thermometer, Trees, Tv, WashingMachine, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CATALOG, GROUP_LABEL, ITEM_PRESETS, KINDS_BY_GROUP, OPTIONS, type KindGroup } from '@/model/catalog'
 import { activeLevel, useLayout } from '@/model/layoutStore'
@@ -11,7 +11,10 @@ import { formatCardSize, useUnits, type Units } from '@/model/units'
 import { fold } from './fold'
 import { KIND_ICON } from './kindIcons'
 import { useThumbs } from './thumbStore'
+import { covered } from './panelState'
 import { beginCardDrag, holdRow } from './usePlacementInput'
+import { useShort, useWide } from './useWide'
+import { kick } from '@/scene/frame'
 import { useWheelScrollX } from './useWheelScrollX'
 
 const ThumbnailFactory = lazy(() => import('@/scene/Thumbs'))
@@ -161,31 +164,54 @@ export default function BuildBar() {
   ).join(' ')
   useEffect(() => useThumbs.getState().show(cards.split(' ')), [cards])
 
+  // On a phone it leaves while something is selected: the card of that stands in its place (ui/EditPeek.tsx), the home needs the rest
+  const narrow = !useWide()
+  const short = useShort('edit')
+  const selected = useLayout((s) => s.selection !== null)
+  const away = narrow && short && selected
+  /** Only its tabs show, the home has the rest */
+  const [folded, setFolded] = useState(false)
+
   // What stands above the bar (the card, the selection bar) follows its height: --build (px)
   const bar = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     const el = bar.current
     if (!el) return
-    const watch = new ResizeObserver(() => document.body.style.setProperty('--build', `${Math.round(el.offsetHeight)}px`))
+    const measure = () => {
+      document.body.style.setProperty('--build', `${away ? -8 : Math.round(el.offsetHeight)}px`)
+      covered.build = away ? 0 : el.offsetHeight + 12
+      kick()
+    }
+    const watch = new ResizeObserver(measure)
     watch.observe(el)
     return () => {
       watch.disconnect()
       document.body.style.removeProperty('--build')
+      covered.build = 0
     }
-  }, [])
+  }, [away])
 
   return (
-    <nav ref={bar} className="glass pointer-events-auto absolute inset-x-3 bottom-3 z-30 rounded-2xl transition-[right] duration-200 ease-out wide:inset-x-4 wide:bottom-4 wide:low:right-(--panel)" aria-label={t('Build bar')}>
+    <nav
+      ref={bar}
+      data-folded={folded || undefined}
+      aria-hidden={away || undefined}
+      className={`glass makes-way pointer-events-auto absolute inset-x-3 bottom-3 z-30 rounded-2xl transition-[right,translate,opacity,visibility] duration-200 ease-out wide:inset-x-4 wide:bottom-4 wide:low:right-(--panel) ${away ? 'invisible translate-y-[calc(100%+24px)] opacity-0' : ''}`}
+      aria-label={t('Build bar')}
+    >
       <Suspense fallback={null}>
         <ThumbnailFactory />
       </Suspense>
-      <div className="flex items-center gap-1 border-b border-line px-2.5 pt-2">
+      <div className={`flex items-center gap-1 px-2.5 pt-2 ${folded ? '' : 'border-b border-line'}`}>
         <label className="mb-1.5 mr-1 flex h-8 pointer-coarse:h-10 w-40 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface px-2 focus-within:border-brand sm:w-52">
           <Search size={14} className="shrink-0 text-ink-3" />
           <input
             id="build-search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setFolded(false)
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Escape') setQuery('')
             }}
@@ -207,6 +233,7 @@ export default function BuildBar() {
               onClick={() => {
                 setTab(id)
                 setQuery('')
+                setFolded(false)
               }}
               className={`flex shrink-0 items-center gap-1.5 rounded-t-lg border-b-2 px-3 pb-2 pt-1 pointer-coarse:min-h-11 text-[12.5px] font-semibold ${
                 tab === id && !q ? 'border-brand text-brand' : 'border-transparent text-ink-2 hover:text-ink'
@@ -217,8 +244,19 @@ export default function BuildBar() {
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          id="build-fold"
+          onClick={() => setFolded(!folded)}
+          aria-expanded={!folded}
+          title={folded ? t('Show the cards') : t('Hide the cards')}
+          aria-label={folded ? t('Show the cards') : t('Hide the cards')}
+          className="mb-1.5 grid size-8 shrink-0 touch-manipulation place-items-center rounded-full text-ink-2 hover:bg-surface-2 hover:text-ink pointer-coarse:size-11"
+        >
+          {folded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+        </button>
       </div>
-      <div ref={cardsRow} data-wheel-row="cards" className="flex gap-2 overflow-x-auto px-2.5 py-2.5 [scrollbar-width:thin]">
+      <div ref={cardsRow} data-wheel-row="cards" className={`${folded ? 'hidden' : 'flex'} gap-2 overflow-x-auto px-2.5 py-2.5 [scrollbar-width:thin]`}>
         {found ? (
           <>
             {found.rooms.length + found.kinds.length + found.presets.length === 0 && <p className="px-2 py-6 text-[13px] text-ink-3">{t('No items found for "{query}".', { query })}</p>}

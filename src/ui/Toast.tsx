@@ -7,7 +7,8 @@ export default function Toast() {
   const clear = useHa((s) => s.clearNotice)
   useEffect(() => {
     if (!notice) return
-    const t = setTimeout(clear, 4500)
+    // A longer text needs longer to be read
+    const t = setTimeout(clear, Math.max(4500, notice.length * 65))
     return () => clearTimeout(t)
   }, [notice, clear])
   if (!notice) return null

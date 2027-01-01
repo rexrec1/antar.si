@@ -257,6 +257,18 @@ export const emptyLayout = (): Layout => ({ version: 1, levels: [{ id: uid('lvl'
 export const activeLevel = (s: Pick<LayoutState, 'layout' | 'levelId'>): Level | null =>
   s.layout?.levels.find((l) => l.id === s.levelId) ?? s.layout?.levels[0] ?? null
 
+/** What is selected after undo or redo: only what the plan still has (what was just added is gone with its undo) */
+function stillThere(layout: Layout, s: Pick<LayoutState, 'levelId' | 'selection' | 'multi'>): Pick<LayoutState, 'selection' | 'multi'> {
+  const level = activeLevel({ layout, levelId: s.levelId })
+  const room = (id: string) => Boolean(level?.rooms.some((r) => r.id === id))
+  const item = (id: string) => Boolean(level?.items.some((i) => i.id === id))
+  const multi = s.multi && { rooms: s.multi.rooms.filter(room), items: s.multi.items.filter(item) }
+  return {
+    selection: s.selection && (s.selection.type === 'item' ? item : room)(s.selection.id) ? s.selection : null,
+    multi: multi && (multi.rooms.length || multi.items.length) ? multi : null,
+  }
+}
+
 function mapLevel(layout: Layout, levelId: string | null, fn: (l: Level) => Level): Layout {
   const id = levelId ?? layout.levels[0]?.id
   return { ...layout, levels: layout.levels.map((l) => (l.id === id ? fn(l) : l)) }
@@ -386,13 +398,13 @@ export const useLayout = create<LayoutState>()(
           const { past, layout, future } = get()
           const prev = past[past.length - 1]
           if (!prev || !layout) return
-          set({ layout: prev, past: past.slice(0, -1), future: [layout, ...future] })
+          set({ layout: prev, past: past.slice(0, -1), future: [layout, ...future], ...stillThere(prev, get()) })
         },
         redo: () => {
           const { past, layout, future } = get()
           const next = future[0]
           if (!next || !layout) return
-          set({ layout: next, past: [...past, layout], future: future.slice(1) })
+          set({ layout: next, past: [...past, layout], future: future.slice(1), ...stillThere(next, get()) })
         },
 
         addRoom: (r) => {

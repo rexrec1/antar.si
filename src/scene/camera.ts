@@ -6,7 +6,7 @@ import { bounds, homeBounds, isOutdoor, WALL_H } from '@/model/geometry'
 import type { HeatKind } from '@/model/heat'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import type { Layout, RoofStyle, Room } from '@/model/types'
-import { isWide, panelSpace, sheetSpace } from '@/ui/panelState'
+import { covered, isWide, panelSpace, sheetSpace, usePanel } from '@/ui/panelState'
 import { isLite, type Quality, useAuto } from './quality'
 
 /*
@@ -41,6 +41,9 @@ const LOG_PX = 58
 const logOpen = () => document.documentElement.hasAttribute('data-log')
 /** Editing on a phone: shift to the middle of the gap between the top bar (~64) and the build bar (~190), and the total vertical margin */
 const NARROW_EDIT_UP_PX = 64
+/** The build bar of a phone with its margins, and below which height of the screen it leaves while something is selected (ui/useWide.ts) */
+const NARROW_BUILD_PX = 196
+const SHORT_PX = 1000
 const NARROW_EDIT_USED_PX = 260
 
 /** house with sky: from low in front of it, with the sky above (fireworks, ui/yearEnd.ts) */
@@ -316,8 +319,10 @@ function viewport() {
   const h = window.innerHeight
   const edit = useLayout.getState().mode === 'edit'
   const wide = isWide()
-  // On a narrow screen the card of what is selected stands above the build bar, over the scene (px)
-  const card = edit && !wide && useLayout.getState().selection ? sheetSpace() * h : 0
+  // On a narrow screen the whole card of what is selected stands over the scene, on a phone in place of the build bar (px); the
+  // low one it starts with (ui/EditPeek.tsx) takes no more than that bar, so nothing moves when something gets selected
+  const whole = edit && !wide && usePanel.getState().full && useLayout.getState().selection !== null
+  const card = whole ? Math.max(0, usePanel.getState().sheet * h - (h < SHORT_PX ? NARROW_BUILD_PX : 0)) : 0
   // Extra vertical space taken by the UI (px): the framing fits into an area that much shorter.
   const heat = (useView.getState().heat ? HEAT_PX : 0) + (!edit && logOpen() ? LOG_PX : 0)
   const used = !edit ? heat : wide ? BUILD_BAR_EXTRA_PX : Math.min(NARROW_EDIT_USED_PX + card, 0.72 * h)
@@ -417,9 +422,24 @@ function clear(b: ReturnType<typeof bounds>, low: number, high: number) {
   return d
 }
 
+/** camera-controls measures from the middle of two fingers to one of them, and takes 0.95 to the power of an eighth of every pixel */
+const PINCH = -16 / Math.log(0.95)
+/** One finger moves nothing of the camera while it carries something (scene/carry.ts); what it does otherwise */
+let quiet = false
+let oneFinger: CameraControlsImpl['touches']['one'] = 0
+
 export const cameraApi = {
   setEnabled: (on: boolean) => {
     if (controls) controls.enabled = on
+  },
+  /** Two fingers this far apart (px): the home gets larger as much as they move apart, so what is under them stays there. 0: the wheel again */
+  setPinch: (px: number) => {
+    if (controls) controls.dollySpeed = px ? PINCH / Math.max(40, px) : 1
+  },
+  /** The camera keeps still under one finger but goes on following it, so that a second one zooms and pans at once */
+  setQuiet: (on: boolean) => {
+    quiet = on
+    if (controls) controls.touches.one = on ? 0 : oneFinger
   },
   /**
    * Mouse mapping (default: rotate):
@@ -436,7 +456,8 @@ export const cameraApi = {
     const other = base === 'rotate' ? ACTION.SCREEN_PAN : ACTION.ROTATE
     controls.mouseButtons.middle = other
     controls.mouseButtons.right = other
-    controls.touches.one = left === 'none' ? ACTION.NONE : left === 'rotate' ? ACTION.TOUCH_ROTATE : ACTION.TOUCH_SCREEN_PAN
+    oneFinger = left === 'none' ? ACTION.NONE : left === 'rotate' ? ACTION.TOUCH_ROTATE : ACTION.TOUCH_SCREEN_PAN
+    controls.touches.one = quiet ? ACTION.NONE : oneFinger
     // TOUCH_DOLLY_SCREEN_PAN exists at runtime but is missing from the camera-controls 3.1 type definitions.
     // (TOUCH_DOLLY_TRUCK is not used: vertical movement lifts the target off the ground.)
     const dollyPan = ACTION.TOUCH_DOLLY_SCREEN_PAN as unknown as typeof ACTION.TOUCH_DOLLY_ROTATE
@@ -497,6 +518,11 @@ export const cameraApi = {
   },
   /** Distance from the camera to its look-at point (bird's eye view; automatic roof display) */
   distance: () => controls?.distance ?? null,
+  /** Edit mode: the part of the screen the interface leaves to the scene (px) */
+  free: () => {
+    const { w, h, wide } = viewport()
+    return { left: 8, right: w - 8 - (wide ? panelSpace() + TOOLS_PX : 0), top: TOP_BAR_PX, bottom: h - 8 - Math.max(covered.build, wide ? 0 : covered.card), tools: covered.tools }
+  },
   /** When the panel opens, closes or resizes: the framing stays, only the scene's center on screen shifts */
   reoffset: () => {
     if (!controls || useView.getState().fps) return
@@ -523,6 +549,14 @@ export const cameraApi = {
     if (!controls) return
     if (x) void controls.truck(x, 0, true)
     if (z) void controls.forward(z, true)
+  },
+  /** The home moves along under a finger at the edge of the screen: so many px of the picture to the right and up, at once */
+  slide: (right: number, up: number) => {
+    if (!controls) return
+    const wpp = worldPerPx(controls.distance, window.innerHeight)
+    if (right) void controls.truck(right * wpp, 0, false)
+    // The floor is seen at a slant: a step into the picture looks shorter than one across it
+    if (up) void controls.forward((up * wpp) / Math.max(0.35, Math.cos(controls.polarAngle)), false)
   },
 
   /**

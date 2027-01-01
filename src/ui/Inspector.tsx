@@ -11,10 +11,12 @@ import { doorSides, isOutdoor, rectsOf, openingMaxWidth, openingWallRun, roomAre
 import { groupMates } from '@/model/groups'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
-import { maxWidth, PANEL_DEFAULT, panelWidth, usePanel } from './panelState'
+import { covered, maxWidth, PANEL_DEFAULT, panelWidth, usePanel } from './panelState'
+import { ItemPeek, RoomPeek } from './EditPeek'
+import { isCoarse, useCoarse, useWide } from './useWide'
 import { checkItem, isWallMounted, MOUNTABLE, mountRange, overlapsRoom, SURFACE_Y, surfaceAt, wallTop } from '@/model/rules'
 import { stairsWallRuns } from '@/model/stairs'
-import { containerOf, interiorOf, moveWithContents, placeInside, toLocal } from '@/model/containers'
+import { containerOf, interiorOf, placeInside, toLocal } from '@/model/containers'
 import { counterSink, islandParts } from '@/model/counter'
 import { mountCenter, mountY, setMountY, setWallMount } from './mount'
 import type { FloorMaterial, HouseLook, Item, ItemKind, Room, RoomType } from '@/model/types'
@@ -25,6 +27,7 @@ import { FestiveControls } from './FestiveControls'
 import { GardenControls } from './GardenControls'
 import { useHouseLook } from './useHouseLook'
 import { useView } from '@/scene/camera'
+import { kick } from '@/scene/frame'
 import { BindingEditor, itemName } from './Bindings'
 import { CardHeader } from './CardHeader'
 import { body, panel, seg } from './cardStyles'
@@ -32,6 +35,7 @@ import { halfWall, removeRoom, removeRoomPart, removeWalls, restoreWalls, roomCo
 import { roomWalls, type RoomWall } from '@/model/walls'
 import { sashSensorIds, swapSashes } from '@/model/sashes'
 import { rotateRoom } from './rotateRoom'
+import { turnItem } from './turnItem'
 import { regenerateFromHa } from './regenerate'
 import { KIND_ICON } from './kindIcons'
 import { useGroupSize, useHeatingSummary } from './useGroups'
@@ -141,6 +145,7 @@ function WindowPresets({ item }: { item: Item }) {
 
 /** Height of a wall-mounted item: its center above the floor (m). The slider changes Item.y and is checked against the rules (ui/mount.ts). */
 function MountHeight({ item }: { item: Item }) {
+  const coarse = useCoarse()
   // A camera on a tree, a fence or a gate sets its height in its mount settings (CameraMountOptions)
   if (item.kind === 'camera' && (item.mountSurface ?? 'wall') !== 'wall') return null
   if (!isWallMounted(item.kind, item.variant, item.mount)) return null
@@ -164,7 +169,9 @@ function MountHeight({ item }: { item: Item }) {
         onChange={(e) => setMountY(item, base + (Number(e.target.value) - mid), false)}
       />
       <span className="text-[11px] text-ink-3">
-        {t('Drag the item to move it along the wall, raise it with the arrow next to it. Keyboard: ← → along the wall, ↑ ↓ or Page Up / Page Down for the height (with ⇧ in steps of {step}).', { step: formatThickness(0.25, currentUnits()) })}
+        {coarse
+          ? t('The round blue button below the item moves it along the wall, the arrow beside it up and down.')
+          : t('Drag the item to move it along the wall, raise it with the arrow next to it. Keyboard: ← → along the wall, ↑ ↓ or Page Up / Page Down for the height (with ⇧ in steps of {step}).', { step: formatThickness(0.25, currentUnits()) })}
       </span>
     </label>
   )
@@ -1130,16 +1137,10 @@ function UtilityCoverOptions({ item }: { item: Item }) {
 }
 
 function ItemEdit({ item, room }: { item: Item; room?: Room }) {
+  const coarse = useCoarse()
   const { updateItem, deleteItem, duplicateItem, select } = useLayout.getState()
   const entity = useHa((s) => (item.entityId ? s.entities[item.entityId] : undefined))
   const meta = CATALOG[item.kind]
-  // The contents of a cabinet rotate with it (model/containers.ts)
-  const rotate = (deg: number) => {
-    const lv = activeLevel(useLayout.getState())
-    const moves = lv ? moveWithContents(lv.items, item.id, { rot: item.rot + (deg * Math.PI) / 180 }) : []
-    moves.forEach((m, i) => updateItem(m.id, m.patch, i === 0))
-  }
-
   return (
     <div className={panel}>
       <CardHeader eyebrow={`${t('Edit')} · ${meta.label}${room ? ` · ${room.name}` : ''}`} title={itemName(item, entity)} Icon={KIND_ICON[item.kind]} onClose={() => select(null)} />
@@ -1184,7 +1185,7 @@ function ItemEdit({ item, room }: { item: Item; room?: Room }) {
                 <button
                   key={d}
                   type="button"
-                  onClick={() => rotate(d)}
+                  onClick={() => turnItem(item.id, d)}
                   className="flex min-h-10 pointer-coarse:min-h-11 flex-1 items-center justify-center gap-1 rounded-lg bg-surface-2 text-[12.5px] font-semibold text-ink-2 hover:bg-surface hover:text-ink"
                 >
                   {d < 0 ? <RotateCcw size={13} /> : <RotateCw size={13} />}
@@ -1194,7 +1195,7 @@ function ItemEdit({ item, room }: { item: Item; room?: Room }) {
             </div>
 
             <p className="text-[11px] text-ink-3">
-              {t('Tip: drag the item to move it; wall items snap to the nearest wall. The R key rotates by 90°.')}
+              {coarse ? t('Tip: move the item with the round blue button, or hold your finger on it and then drag. Wall items snap to the nearest wall.') : t('Tip: drag the item to move it; wall items snap to the nearest wall. The R key rotates by 90°.')}
             </p>
           </div>
         )}
@@ -1474,6 +1475,7 @@ function WallEdit({ room, wall }: { room: Room; wall: RoomWall }) {
 }
 
 function RoomEdit({ room }: { room: Room }) {
+  const coarse = useCoarse()
   const { updateRoom, select } = useLayout.getState()
   const areas = useHa((s) => s.registry?.areas ?? [])
   return (
@@ -1583,7 +1585,11 @@ function RoomEdit({ room }: { room: Room }) {
             </button>
           ))}
         </div>
-        <p className="text-[11px] text-ink-3">{t('Tip: drag the floor of the room to move it (the items inside come along), resize it with the blue handles on the edges, rotate it by 90° with R.')}</p>
+        <p className="text-[11px] text-ink-3">
+          {coarse
+            ? t('Tip: move the room with the round blue button (the items inside come along), its walls with the arrows around it.')
+            : t('Tip: drag the floor of the room to move it (the items inside come along), resize it with the blue handles on the edges, rotate it by 90° with R.')}
+        </p>
       </div>
       <div className="border-t border-line px-5 py-3">
         <DeleteRoomButton room={room} />
@@ -1671,7 +1677,12 @@ const STEPS: Record<'empty' | 'edit', [string, string][]> = {
   ],
   edit: [
     [t('Place'), t('Drag a card from the bar below into the scene and drop it. Green: it fits; red: the reason it does not is shown. R rotates.')],
-    [t('Edit'), t('Drag an item to move it; rotate, duplicate or delete it with the bubble above it. Select a room to drag it, resize it with the handles.')],
+    [
+      t('Edit'),
+      isCoarse()
+        ? t('Your finger moves the camera. Tap an item or a room to select it, then move it with the round blue button.')
+        : t('Drag an item to move it; rotate, duplicate or delete it with the bubble above it. Select a room to drag it, resize it with the handles.'),
+    ],
     [t('Bind'), t('Select an item and bind as many Home Assistant entities as you like. The first one drives the 3D view; the others, like temperature, humidity or a plug, show on the card.')],
   ],
 }
@@ -1917,16 +1928,40 @@ export default function Inspector() {
   const selection = useLayout((s) => s.selection)
   const mode = useLayout((s) => s.mode)
   const log = useLog((s) => s.open)
+  // Editing on a narrow screen: a low card first, so that the home stays in sight (ui/EditPeek.tsx)
+  const wide = useWide()
+  const full = usePanel((s) => s.full)
+  const editing = mode === 'edit' && !wide && !guide && selection !== null
+  const low = editing && !full
+
+  // How much of the scene it covers (ui/panelState.ts > covered)
+  const aside = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const el = aside.current
+    if (!el || !editing) return
+    const measure = () => {
+      covered.card = Math.max(0, window.innerHeight - el.getBoundingClientRect().top)
+      kick()
+    }
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    el.addEventListener('transitionend', measure)
+    return () => {
+      watch.disconnect()
+      el.removeEventListener('transitionend', measure)
+      covered.card = 0
+    }
+  }, [editing])
 
   let content: React.ReactNode
   if (log && mode === 'view') content = <LogPanel />
   else if (selection?.type === 'item') {
     const item = level?.items.find((i) => i.id === selection.id)
     const room = item && level ? roomOf(level.rooms, item) : undefined
-    content = item ? mode === 'edit' ? <ItemEdit item={item} room={room} /> : <ItemView item={item} room={room} /> : null
+    content = item ? low ? <ItemPeek item={item} /> : mode === 'edit' ? <ItemEdit item={item} room={room} /> : <ItemView item={item} room={room} /> : null
   } else if (selection?.type === 'room') {
     const room = level?.rooms.find((r) => r.id === selection.id)
-    content = room ? mode === 'edit' ? <RoomEdit room={room} /> : <RoomView room={room} /> : null
+    content = room ? low ? <RoomPeek key={room.id} room={room} /> : mode === 'edit' ? <RoomEdit room={room} /> : <RoomView room={room} /> : null
   } else if (selection?.type === 'wall' && mode === 'edit' && level) {
     const room = level.rooms.find((r) => r.id === selection.id)
     const wall = room ? roomWalls(room, level.rooms).find((w) => w.key === selection.wall) : undefined
@@ -1937,25 +1972,28 @@ export default function Inspector() {
   // In the first-person walk only the card of the selected device (F) shows; the overview must not cover the screen
   if (!content && fps) return null
   if (!content) content = mode === 'edit' ? <EditHelp /> : <Overview />
+  // What is selected always has its card there
+  const shown = open || editing
 
   return (
     <>
       <aside
         id="side-panel"
-        data-open={open ? '1' : '0'}
-        aria-hidden={open ? undefined : true}
+        ref={aside}
+        data-open={shown ? '1' : '0'}
+        aria-hidden={shown ? undefined : true}
         className={`pointer-events-none absolute inset-x-3 z-30 flex max-h-(--sheet) flex-col justify-end transition-[translate,opacity,visibility] duration-200 ease-out wide:inset-x-auto wide:right-4 wide:top-4 wide:max-h-none wide:w-(--panel-w) wide:justify-start ${
           guide ? 'bottom-3 wide:bottom-4' : mode === 'edit' ? 'bottom-[calc(var(--build,196px)+20px)] wide:bottom-[calc(var(--build,176px)+28px)] wide:low:bottom-4' : 'bottom-(--bar)'
-        } ${helpOnly ? 'hidden wide:flex' : ''} ${open ? '' : 'invisible translate-y-[calc(100%+80px)] opacity-0 wide:translate-x-[calc(100%+24px)] wide:translate-y-0'}`}
+        } ${helpOnly ? 'hidden wide:flex' : ''} ${mode === 'edit' ? 'makes-way' : ''} ${shown ? '' : 'invisible translate-y-[calc(100%+80px)] opacity-0 wide:translate-x-[calc(100%+24px)] wide:translate-y-0'}`}
       >
-        <SheetGrip />
+        {!(low && selection?.type !== 'wall') && <SheetGrip back={editing ? () => usePanel.getState().setFull(false) : undefined} />}
         <div className="relative flex min-h-0 flex-col">
           <WidthGrip />
           {content}
         </div>
       </aside>
       {/* Button that opens the closed panel on narrow screens (on wide screens it is in the tool column) */}
-      {!open && !helpOnly && (
+      {!shown && !helpOnly && (
         <button
           type="button"
           id="panel-open-sheet"
@@ -2009,8 +2047,8 @@ function WidthGrip() {
   )
 }
 
-/** Grip of the bottom sheet on narrow screens: pull up to grow, down to shrink; a close button next to it */
-function SheetGrip() {
+/** Grip of the bottom sheet on narrow screens: pull up to grow, down to shrink; a button next to it closes it, or goes back to the low card of edit mode */
+function SheetGrip({ back }: { back?: () => void }) {
   const drag = useRef<{ y: number; f: number } | null>(null)
   const end = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!drag.current) return
@@ -2045,10 +2083,10 @@ function SheetGrip() {
       <button
         type="button"
         id="panel-close-sheet"
-        onClick={() => usePanel.getState().setOpen(false)}
+        onClick={back ?? (() => usePanel.getState().setOpen(false))}
         className="glass relative grid size-8 touch-manipulation place-items-center rounded-full text-ink-2 before:absolute before:-inset-1.5"
-        title={t('Close panel')}
-        aria-label={t('Close panel')}
+        title={back ? t('Less') : t('Close panel')}
+        aria-label={back ? t('Less') : t('Close panel')}
       >
         <ChevronDown size={16} />
       </button>

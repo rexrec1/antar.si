@@ -6,6 +6,7 @@ import { CATALOG } from '@/model/catalog'
 import { Copy, FlipHorizontal2, RotateCcw, RotateCw, Trash2 } from 'lucide-react'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
+import { isWallMounted } from '@/model/rules'
 import { itemName, itemStateLabel, quickReadings } from './Bindings'
 import { hasQuick } from './quickState'
 import type { Item, Room } from '@/model/types'
@@ -21,9 +22,13 @@ import { heatText, useHeatKind, useHeatRooms } from './useHeat'
 import { fmt, useRoomStats } from './useHome'
 import { logTag, useHappening } from './useLogView'
 import { tick } from './haptics'
+import { EdgeGrip, GripBar } from './GripBar'
+import { rotateRoom } from './rotateRoom'
+import { turnItem } from './turnItem'
 import { binNames, openWaste, useWaste } from './waste'
 import { binTint } from './WasteChip'
 import { useVisits, visitOf } from './visitors'
+import { useWide } from './useWide'
 
 /**
  * Cycles the opening direction: left-in -> right-in -> right-out -> left-out -> back to the start. A sliding glass door
@@ -69,10 +74,11 @@ const HeatTag = memo(function HeatTag({ room, value, color }: { room: Room; valu
   )
 })
 
-const RoomTag = memo(function RoomTag({ room, temp, humidity, lightsOn, edit }: { room: Room; temp?: number | null; humidity?: number | null; lightsOn?: number; edit: boolean }) {
+const SIDES = ['left', 'right', 'back', 'front'] as const
+
+const RoomTag = memo(function RoomTag({ room, temp, humidity, lightsOn, edit, selected }: { room: Room; temp?: number | null; humidity?: number | null; lightsOn?: number; edit: boolean; selected: boolean }) {
   const units = useUnits()
-  return (
-    <Anchor id={`room-${room.id}`}>
+  const tag = (
       <div data-room-tag={room.id} className="flex items-center gap-2 whitespace-nowrap rounded-full border border-[var(--glass-border)] bg-[var(--surface)] py-1 pl-3 pr-3 shadow-sm backdrop-blur">
         <span className="text-[12px] font-semibold text-ink">{room.name}</span>
         {edit ? (
@@ -87,7 +93,24 @@ const RoomTag = memo(function RoomTag({ room, temp, humidity, lightsOn, edit }: 
           </>
         )}
       </div>
-    </Anchor>
+  )
+  if (!edit || !selected) return <Anchor id={`room-${room.id}`}>{tag}</Anchor>
+  return (
+    <>
+      <Anchor id={`room-${room.id}`}>
+        <div className="flex flex-col items-center gap-1.5">
+          {tag}
+          <GripBar what={{ type: 'room', id: room.id }} onTurn={(dir) => rotateRoom(room.id, dir)} />
+        </div>
+      </Anchor>
+      {[-1, ...(room.parts ?? []).map((_, i) => i)].flatMap((part) =>
+        SIDES.map((edge) => (
+          <Anchor key={`${part}-${edge}`} id={`edge-${part}-${edge}`}>
+            <EdgeGrip what={{ type: 'edge', id: room.id, part, edge }} />
+          </Anchor>
+        )),
+      )}
+    </>
   )
 })
 
@@ -101,57 +124,78 @@ function SelectedTag() {
   const moving = usePlacement((s) => (item && s.moving?.id === item.id ? s.moving : null))
   const entity = useHa((s) => (item?.entityId ? s.entities[item.entityId] : undefined))
   const entities = useHa((s) => (item ? s.entities : null))
+  const wide = useWide()
   if (!item || !entities) return null
   // In view mode an item with a quick pill has no status tag: the pill takes its place (one card above the item; ui/quickState.ts)
   if (!edit && hasQuick(item, entities)) return null
   const readings = quickReadings(item, entities)
   const name = itemName(item, entity)
   const L = useLayout.getState()
-  const act = 'pointer-events-auto grid size-8 touch-manipulation place-items-center rounded-full pointer-coarse:size-11 text-ink-2 hover:bg-surface-2 hover:text-ink'
+  // Nothing to flip on a fixed window or a doorless wall opening
+  const flips = (item.kind === 'door' && item.variant !== 'opening') || (item.kind === 'window' && !item.fixed)
+  const flip = () => L.updateItem(item.id, nextOpening(item))
+  const act = 'pointer-events-auto grid size-8 touch-manipulation place-items-center rounded-full text-ink-2 hover:bg-surface-2 hover:text-ink'
 
-  if (moving && !moving.ok) {
-    return (
+  // On a touch screen the buttons stand below the item, where the hand does not cover it (ui/GripBar.tsx); they have to stay while
+  // a finger moves it. What hangs on a wall faces the room by itself, its height is what one changes
+  const hangs = isWallMounted(item.kind, item.variant, item.mount)
+  const turns = !hangs && item.kind !== 'door'
+  const grip = edit && (
+    <Anchor id="selected-grip">
+      <GripBar what={{ type: 'item', id: item.id }} height={hangs} onFlip={flips ? flip : undefined} onTurn={turns ? (dir) => turnItem(item.id, dir * 90) : undefined} />
+    </Anchor>
+  )
+
+  // The grip stays the same element whatever stands above the item: a finger holds it
+  let tag: React.ReactNode = null
+  if (moving && !moving.ok)
+    tag = (
       <Anchor id="selected-item">
         <div className="whitespace-nowrap rounded-full bg-miss px-3 py-1.5 text-[12px] font-semibold text-on-tint shadow-md">
           {name} · {moving.reason}
         </div>
       </Anchor>
     )
-  }
-
-  return (
-    <Anchor id="selected-item">
-      <div className="flex flex-col items-center gap-1.5">
-        {edit && !moving && (
-          <div className="glass flex items-center gap-0.5 rounded-full p-1" onPointerDown={(e) => e.stopPropagation()}>
-            <button type="button" className={act} title={t('Rotate left (⇧R)')} onClick={() => L.updateItem(item.id, { rot: item.rot - Math.PI / 2 })}>
-              <RotateCcw size={15} />
-            </button>
-            <button type="button" className={act} title={t('Rotate right (R)')} onClick={() => L.updateItem(item.id, { rot: item.rot + Math.PI / 2 })}>
-              <RotateCw size={15} />
-            </button>
-            {/* Nothing to flip on a fixed window or a doorless wall opening */}
-            {((item.kind === 'door' && item.variant !== 'opening') || (item.kind === 'window' && !item.fixed)) && (
-              <button type="button" className={act} title={t('Flip the opening direction')} onClick={() => L.updateItem(item.id, nextOpening(item))}>
-                <FlipHorizontal2 size={15} />
+  // On a narrow screen the card below says what it is (ui/EditPeek.tsx)
+  else if (!edit || wide)
+    tag = (
+      <Anchor id="selected-item">
+        <div className="flex flex-col items-center gap-1.5">
+          {edit && !moving && (
+            <div className="glass flex items-center gap-0.5 rounded-full p-1 pointer-coarse:hidden" onPointerDown={(e) => e.stopPropagation()}>
+              <button type="button" className={act} title={t('Rotate left (⇧R)')} onClick={() => turnItem(item.id, -90)}>
+                <RotateCcw size={15} />
               </button>
-            )}
-            <button type="button" className={act} title={t('Duplicate')} onClick={() => L.duplicateItem(item.id)}>
-              <Copy size={15} />
-            </button>
-            <button type="button" className={`${act} hover:!text-miss`} title={t('Delete (Delete key)')} onClick={() => L.deleteItem(item.id)}>
-              <Trash2 size={15} />
-            </button>
+              <button type="button" className={act} title={t('Rotate right (R)')} onClick={() => turnItem(item.id, 90)}>
+                <RotateCw size={15} />
+              </button>
+              {flips && (
+                <button type="button" className={act} title={t('Flip the opening direction')} onClick={flip}>
+                  <FlipHorizontal2 size={15} />
+                </button>
+              )}
+              <button type="button" className={act} title={t('Duplicate')} onClick={() => L.duplicateItem(item.id)}>
+                <Copy size={15} />
+              </button>
+              <button type="button" className={`${act} hover:!text-miss`} title={t('Delete (Delete key)')} onClick={() => L.deleteItem(item.id)}>
+                <Trash2 size={15} />
+              </button>
+            </div>
+          )}
+          <div data-selected-tag={item.id} className="flex items-center gap-2 whitespace-nowrap rounded-full border border-brand bg-[var(--surface-solid)] py-1 pl-1 pr-3 shadow-md">
+            <span className={`size-5 rounded-full ${entity ? (isActive(entity) ? 'bg-sun' : 'bg-ink-3') : 'bg-line'}`} />
+            <span className="text-[12px] font-semibold text-ink">{name}</span>
+            {entity && <span className="text-[11px] text-ink-2">· {itemStateLabel(item, entity)}</span>}
+            {readings.length > 0 && <span className="text-[11px] tabular-nums text-ink-2">· {readings.join(' · ')}</span>}
           </div>
-        )}
-        <div data-selected-tag={item.id} className="flex items-center gap-2 whitespace-nowrap rounded-full border border-brand bg-[var(--surface-solid)] py-1 pl-1 pr-3 shadow-md">
-          <span className={`size-5 rounded-full ${entity ? (isActive(entity) ? 'bg-sun' : 'bg-ink-3') : 'bg-line'}`} />
-          <span className="text-[12px] font-semibold text-ink">{name}</span>
-          {entity && <span className="text-[11px] text-ink-2">· {itemStateLabel(item, entity)}</span>}
-          {readings.length > 0 && <span className="text-[11px] tabular-nums text-ink-2">· {readings.join(' · ')}</span>}
         </div>
-      </div>
-    </Anchor>
+      </Anchor>
+    )
+  return (
+    <>
+      {tag}
+      {grip}
+    </>
   )
 }
 
@@ -248,6 +292,7 @@ export default function PinLayer() {
   const stats = useRoomStats()
   const level = useLayout((s) => activeLevel(s))
   const edit = useLayout((s) => s.mode === 'edit')
+  const picked = useLayout((s) => (s.selection?.type === 'room' ? s.selection.id : null))
   // While placing, the ghost's tag stands out: room tags fade and the selection tag hides
   const placing = usePlacement((s) => Boolean(s.target))
   // Room names can be turned off for view mode (MapControls > #labels-toggle): from afar they crowd the home
@@ -263,7 +308,7 @@ export default function PinLayer() {
           : (level?.rooms ?? [])
               .filter((r) => edit || (labels && !isStreetSurface(r)))
               .map((r) => (
-                <RoomTag key={r.id} room={r} temp={stats[r.id]?.temp} humidity={stats[r.id]?.humidity} lightsOn={stats[r.id]?.lightsOn} edit={edit} />
+                <RoomTag key={r.id} room={r} temp={stats[r.id]?.temp} humidity={stats[r.id]?.humidity} lightsOn={stats[r.id]?.lightsOn} edit={edit} selected={r.id === picked} />
               ))}
       </div>
       {!placing && <SelectedTag />}

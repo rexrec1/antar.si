@@ -470,6 +470,15 @@ body[data-glass='0'] .pop-in {
   #update-notice {
     anchor-name: --update-notice;
   }
+  /* A finger carries something through the scene (scene/carry.ts): the panels make way for it */
+  .makes-way {
+    transition-property: right, translate, opacity, visibility;
+    transition-duration: 200ms;
+  }
+  [data-carrying] .makes-way {
+    opacity: 0;
+    pointer-events: none;
+  }
   /* A button drawn a little lower than a fingertip (44 px) inside a pill: its touch area reaches to the pill's edge */
   .reach {
     position: relative;

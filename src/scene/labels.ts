@@ -27,4 +27,11 @@ export function labelEntries() {
   return elements
 }
 
+/** The arrows on the card that move what is selected (ui/NudgePad.tsx): they turn with the camera */
+export let pad: HTMLElement | null = null
+export const registerPad = (el: HTMLElement | null) => {
+  pad = el
+  if (el) kick()
+}
+
 export const labelSize = (el: HTMLElement) => sizes.get(el) ?? { w: 0, h: 0 }

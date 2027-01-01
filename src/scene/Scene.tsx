@@ -22,6 +22,7 @@ import { addWhole } from './cameraFeed'
 import { Caller } from './Caller'
 import { CameraFeeds } from './CameraFeeds'
 import { CameraRig } from './CameraRig'
+import { Carrier } from './Carrier'
 import { Ground, RoomHandles } from './EditLayer'
 import { ApartmentFacade } from './Apartment'
 import { dropFloors, isApartment, isStreetRoom, streetFloors } from '@/model/apartment'
@@ -1034,6 +1035,7 @@ export default function Scene() {
       <HomeFlight />
       <QuickAnchor />
       <ButtonMap />
+      <Carrier />
       <LabelProjector />
       <ToolGuard />
       <ReadyFlag />

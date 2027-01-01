@@ -72,15 +72,15 @@ export function CameraRig() {
   useEffect(
     () =>
       usePanel.subscribe((p, q) => {
-        if (p.open !== q.open || p.width !== q.width || p.sheet !== q.sheet) cameraApi.reoffset()
+        if (p.open !== q.open || p.width !== q.width || p.sheet !== q.sheet || p.full !== q.full) cameraApi.reoffset()
       }),
     [],
   )
 
-  // On a narrow screen the card of what is selected opens over the scene in edit mode: the scene makes room above it
+  // On a narrow screen the whole card of what is selected opens over the scene in edit mode: the scene makes room above it
   const card = useLayout((s) => s.mode === 'edit' && s.selection !== null)
   useEffect(() => {
-    if (!isWide()) cameraApi.reoffset()
+    if (!isWide() && usePanel.getState().full) cameraApi.reoffset()
   }, [card])
 
   useEffect(() => {

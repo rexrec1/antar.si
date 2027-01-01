@@ -6,27 +6,28 @@ import * as THREE from 'three'
 import { play } from '@/audio/engine'
 import { domainOf, isActive, isUnavailable, lightColor, lightLevel } from '@/ha/derive'
 import { needsHold } from '@/ha/guard'
-import { isSimulated, useHa } from '@/ha/store'
+import { isSimulated } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { toggle } from '@/ha/actions'
-import { t } from '@/i18n'
 import { isBound, itemLightIds } from '@/model/bindings'
 import { cameraIdOf, opensCamera } from '@/model/cameras'
 import { localDomain, toggleLocal } from '@/model/localDevices'
-import { CATALOG, isLightKind, ON_FACADE, sizeOf, SOLAR_LIGHT } from '@/model/catalog'
-import { backOnWall, doorSides, HALF_WALL_H, isAperture, isOutdoor, openingOnHalfWall, roomAt, snap, WALL_H, wallSnap } from '@/model/geometry'
+import { isLightKind, SOLAR_LIGHT } from '@/model/catalog'
+import { backOnWall, doorSides, HALF_WALL_H, isAperture, isOutdoor, openingOnHalfWall, roomAt, WALL_H } from '@/model/geometry'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
-import { APPLIANCE_STACK, checkItem, FREE_SNAP, FREESTANDING, isWallMounted, snapsToWall, STACKABLE, surfaceAt, wallSpan, wallTop } from '@/model/rules'
-import { wallBehind, type WallBehind } from '@/model/projection'
+import { FREESTANDING, wallSpan } from '@/model/rules'
 import { stairsWallRuns } from '@/model/stairs'
+import { wallBehind, type WallBehind } from '@/model/projection'
 import { counterSink } from '@/model/counter'
-import { carryPatches, containerOf, contentsOf, DRAWER_SLIDE, interiorOf, OPENS, shelfAt, toLocal } from '@/model/containers'
+import { containerOf, contentsOf, DRAWER_SLIDE, OPENS } from '@/model/containers'
 import type { Item } from '@/model/types'
 import { cameraApi, cameraKey, clickSlop, DRAG_PX, isTouchPointer, pointerKind, useView } from './camera'
 import { DEFAULT_Y, KIT } from './kit/registry'
 import { enterRoom, houseClosed, pointAtHouse } from './enterRoom'
+import { isFinger, rest, useCarry } from './carry'
 import { useFps } from './fps'
+import { moveItemTo, settleItem } from './moving'
 import { useMachines } from '@/ui/machines'
 import { useCameras } from '@/ui/cameraState'
 import { useLog } from '@/ui/logState'
@@ -44,6 +45,8 @@ const DRAWER_KINDS: Item['kind'][] = ['dresser', 'drawerUnit', 'nightstand']
 /** Decoration on a wall: it goes with its wall when that is cut away, instead of hanging in the air with its back to the camera */
 const HUNG: Item['kind'][] = ['painting', 'mirror', 'whiteboard', 'pegboard', 'toolWall', 'wallClock']
 const hit = new THREE.Vector3()
+/** How high a finger lifts what it carries (m) */
+const LIFT = 0.07
 
 interface Props {
   item: Item
@@ -98,9 +101,10 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   const Comp = KIT[item.kind]
   // The item's floor (the active floor when not given)
   const lvOf = (s: Parameters<typeof activeLevel>[0]) => (levelId ? s.layout?.levels.find((l) => l.id === levelId) : activeLevel(s))
-  const meta = CATALOG[item.kind]
   const single = useLayout((s) => s.selection?.type === 'item' && s.selection.id === item.id)
   const inMulti = useLayout((s) => Boolean(s.multi?.items.includes(item.id)))
+  // A finger carries it (carry.ts): it is lifted a little off the floor, so one sees that it comes along
+  const carried = useCarry((s) => s.what?.id === item.id)
   const outer = useRef<THREE.Group>(null)
   const inner = useRef<THREE.Group>(null)
   const bad = usePlacement((s) => s.moving?.id === item.id && !s.moving.ok)
@@ -247,7 +251,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
 
   /*
    * In view mode pressing does nothing (the camera pans, a click selects).
-   * In edit mode pressing prepares a drag; the move starts once the pointer travels DRAG_PX.
+   * In edit mode pressing prepares a drag; the move starts once the pointer travels DRAG_PX (the mouse; a finger: carry.ts).
    * While moving the rules are checked (the ring turns red); dropped on an invalid spot, the item goes back.
    */
   const onDown = (e: ThreeEvent<PointerEvent>) => {
@@ -257,6 +261,8 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
     if (s.mode !== 'edit' || s.tool !== 'select' || e.button !== 0 || busy()) return
     if (!e.ray.intersectPlane(plane.set(UP, drop), hit)) return
     e.stopPropagation()
+    // A finger on it turns the camera; what it may move it has to take on purpose (carry.ts)
+    if (isFinger(e.nativeEvent)) return rest(item.id, e.nativeEvent)
     drag.current = { ox: item.x - hit.x, oz: item.z - hit.z, sx: e.nativeEvent.clientX, sy: e.nativeEvent.clientY, started: false, py: -drop }
     ;(e.target as unknown as Element).setPointerCapture(e.pointerId)
     cameraApi.setEnabled(false)
@@ -271,41 +277,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
       useLayout.getState().checkpoint()
       useLayout.getState().select({ type: 'item', id: item.id })
     }
-    const level = activeLevel(useLayout.getState())
-    if (!level) return
-    let x = snap(hit.x + d.ox, 0.05)
-    let z = snap(hit.z + d.oz, 0.05)
-    let rot = item.rot
-    let onWall = true
-    let ny: number | undefined
-    // A wall mounted item keeps its height while moved and always snaps to a wall.
-    const mounted = isWallMounted(item.kind, item.variant, item.mount)
-    if (STACKABLE.includes(item.kind) && !mounted) ny = surfaceAt(level.items, x, z, item.id)?.y ?? shelfAt(level.items, x, z, item.kind, item.id)
-    if (snapsToWall(item.kind, item.mount) && (ny == null || mounted)) {
-      const w = wallSnap(level.rooms, x, z, meta.size[1], FREESTANDING.includes(item.kind) ? FREE_SNAP : 0.6, sizeOf(item.kind, item.len)[0], isAperture(item.kind), item.mount === 'wall', wallTop(item), stairsWallRuns(level.items), ON_FACADE.includes(item.kind))
-      if (w) ({ x, z, rot } = w)
-      else onWall = false
-    }
-    // Appliance stack: after snapping to the wall it climbs onto a machine below it, if there is one.
-    if (APPLIANCE_STACK.includes(item.kind)) ny = surfaceAt(level.items, x, z, item.id, APPLIANCE_STACK)?.y
-    // A TV on a stand climbs onto the unit/table below it after snapping to the wall; a wall mounted TV stays hung above the floor.
-    if ((item.kind === 'tv' || item.kind === 'laserProjector') && !mounted) ny = surfaceAt(level.items, x, z, item.id)?.y
-    if (mounted) ny = item.y
-    // An item inside a cabinet stays in its compartment while dragged inside the cabinet (does not climb on top)
-    const cur = level.items.find((i) => i.id === item.id) ?? item
-    const box = !mounted ? containerOf(level.items, cur) : null
-    if (box) {
-      const { lx, lz } = toLocal(box.box, x, z)
-      const [bw, bd] = sizeOf(box.box.kind, box.box.len)
-      if (Math.abs(lx) < bw / 2 - 0.03 && Math.abs(lz) < bd / 2) ny = cur.y
-    }
-    const chk = checkItem(level, { kind: item.kind, x, z, rot, y: ny, swing: item.swing, len: item.len, len2: item.len2, variant: item.variant, mount: item.mount, walls: item.walls }, item.id, onWall)
-    usePlacement.getState().setMoving({ id: item.id, ok: chk.ok, reason: chk.reason })
-    if (x !== item.x || z !== item.z || rot !== item.rot || ny !== item.y) {
-      // Moving a cabinet carries its contents along (their local positions are kept)
-      if (interiorOf(item)) for (const c of carryPatches(level.items, cur, { x, z, rot })) useLayout.getState().updateItem(c.id, c.patch, false)
-      useLayout.getState().updateItem(item.id, { x, z, rot, y: ny }, false)
-    }
+    moveItemTo(item.id, hit.x + d.ox, hit.z + d.oz)
   }
 
   const onUp = (e: ThreeEvent<PointerEvent>) => {
@@ -314,12 +286,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
     drag.current = null
     ;(e.target as unknown as Element).releasePointerCapture(e.pointerId)
     cameraApi.setEnabled(true)
-    const m = usePlacement.getState().moving
-    if (d.started && m?.id === item.id && !m.ok) {
-      useLayout.getState().revertCheckpoint()
-      useHa.setState({ notice: t('Cannot place it here: {reason}. The item went back to where it was.', { reason: m.reason ?? t('invalid spot') }) })
-    }
-    usePlacement.getState().setMoving(null)
+    if (d.started) settleItem(item.id)
   }
 
   const showLive = (e: ThreeEvent<MouseEvent>) => {
@@ -337,7 +304,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   }
 
   return (
-    <group ref={outer} position={[item.x, -drop, item.z]} rotation-y={item.rot}>
+    <group ref={outer} position={[item.x, (carried ? LIFT : 0) - drop, item.z]} rotation-y={item.rot}>
       <group
         ref={inner}
         position={[0, y, 0]}

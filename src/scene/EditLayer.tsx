@@ -8,15 +8,19 @@ import { rectsOf, snap } from '@/model/geometry'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { dropFloors } from '@/model/apartment'
 import { usePlacement } from '@/model/placement'
+import type { Edge } from '@/model/resize'
 import { magnetEdge, overlapsRoom } from '@/model/rules'
 import type { Rect, Room } from '@/model/types'
-import { cameraApi, cameraKey, clickSlop, pointerKind, useView } from './camera'
+import { cameraKey, clickSlop, pointerKind, useView } from './camera'
+import { dropHandle, grabHandle, isFinger } from './carry'
+import { useCoarse } from '@/ui/useWide'
 import { backdropMaterial, groundMaterial, setGround } from './ground'
 import { ORDER } from './kit/layers'
 import { MEADOW, usePhase } from './kit/garden'
 import { shownLook } from './daylight'
 import { C } from './kit/palette'
 import { mat } from './kit/primitives'
+import { MIN_PART, MIN_ROOM, moveEdgeTo } from './moving'
 import { weatherLight } from './weatherState'
 
 /*
@@ -34,9 +38,6 @@ const plane = new THREE.Plane(UP, 0)
 // Resize handles: at the floor the room is drawn on (lower on a flat's street)
 const edgePlane = new THREE.Plane(UP, 0)
 const hit = new THREE.Vector3()
-const MIN = 1
-/** Minimum part size (smaller than a room, for narrow parts such as a hallway arm) */
-const MIN_PART = 0.5
 const busy = () => Boolean(usePlacement.getState().target) || cameraKey()
 const notice = (msg: string) => useHa.setState({ notice: msg })
 
@@ -80,7 +81,7 @@ function draftProblem(r: Rect, tool: 'room' | 'part', rooms: Room[]): string | n
     if (overlapsRoom(r, rooms, room.id)) return t('Rooms cannot overlap.')
     return null
   }
-  if (r.w < MIN || r.d < MIN) return t('A room must be at least {size}.', { size: formatSize(MIN, MIN, currentUnits()) })
+  if (r.w < MIN_ROOM || r.d < MIN_ROOM) return t('A room must be at least {size}.', { size: formatSize(MIN_ROOM, MIN_ROOM, currentUnits()) })
   if (overlapsRoom(r, rooms)) return t('Rooms cannot overlap.')
   return null
 }
@@ -121,6 +122,12 @@ export function Ground({ y = 0, at }: { y?: number; at: { x: number; z: number; 
     drawing.current = true
     setDraft({ x0: x, z0: z, x1: x, z1: z })
     ;(e.target as unknown as Element).setPointerCapture(e.pointerId)
+    // A second finger moves the camera: nothing gets drawn
+    if (isFinger(e.nativeEvent))
+      grabHandle(e.nativeEvent, () => {
+        drawing.current = false
+        setDraft(null)
+      })
   }
 
   const onMove = (e: ThreeEvent<PointerEvent>) => {
@@ -135,6 +142,7 @@ export function Ground({ y = 0, at }: { y?: number; at: { x: number; z: number; 
     if (!drawing.current) return
     drawing.current = false
     ;(e.target as unknown as Element).releasePointerCapture(e.pointerId)
+    if (isFinger(e.nativeEvent)) dropHandle(e.nativeEvent)
     const d = draft
     setDraft(null)
     if (!d) return
@@ -216,12 +224,10 @@ export function Ground({ y = 0, at }: { y?: number; at: { x: number; z: number; 
   )
 }
 
-type Edge = 'left' | 'right' | 'back' | 'front'
-
 /** Edge handle of a part (part = -1 for the main rectangle). drop: how far below the floor the room is drawn (a flat's street) */
 function Handle({ room, part, edge, drop }: { room: Room; part: number; edge: Edge; drop: number }) {
   const [hover, setHover] = useState(false)
-  const dragging = useRef<{ blocked: boolean } | null>(null)
+  const dragging = useRef<{ blocked: boolean; started: boolean } | null>(null)
   const rect = part < 0 ? room : room.parts![part]
   const pos: [number, number, number] =
     edge === 'left'
@@ -248,38 +254,28 @@ function Handle({ room, part, edge, drop }: { room: Room; part: number; edge: Ed
       onPointerDown={(e) => {
         if (e.button !== 0 || busy()) return
         e.stopPropagation()
-        useLayout.getState().checkpoint()
-        dragging.current = { blocked: false }
+        dragging.current = { blocked: false, started: false }
         ;(e.target as unknown as Element).setPointerCapture(e.pointerId)
-        cameraApi.setEnabled(false)
+        grabHandle(e.nativeEvent, () => {
+          if (dragging.current?.started) useLayout.getState().revertCheckpoint()
+          dragging.current = null
+        })
       }}
       onPointerMove={(e) => {
-        if (!dragging.current || !e.ray.intersectPlane(edgePlane.set(UP, drop), hit)) return
-        const level = activeLevel(useLayout.getState())
-        const room0 = level?.rooms.find((x) => x.id === room.id)
-        const r = part < 0 ? room0 : room0?.parts?.[part]
-        if (!level || !room0 || !r) return
-        const min = part < 0 ? MIN : MIN_PART
-        const v = magnetEdge(snap(horizontal ? hit.z : hit.x, 0.25), level.rooms, horizontal ? 'z' : 'x', room0.id)
-        let patch: Partial<Rect> | null = null
-        if (edge === 'right' && v - r.x >= min) patch = { w: v - r.x }
-        if (edge === 'left' && r.x + r.w - v >= min) patch = { x: v, w: r.x + r.w - v }
-        if (edge === 'front' && v - r.z >= min) patch = { d: v - r.z }
-        if (edge === 'back' && r.z + r.d - v >= min) patch = { z: v, d: r.z + r.d - v }
-        if (!patch) return
-        const next = part < 0 ? { ...room0, ...patch } : { ...room0, parts: room0.parts!.map((p, i) => (i === part ? { ...p, ...patch } : p)) }
-        if (overlapsRoom(rectsOf(next), level.rooms, room0.id)) {
-          if (!dragging.current.blocked) notice(t('Rooms cannot overlap; stopped at the edge of the neighboring room.'))
-          dragging.current.blocked = true
-          return
+        const d = dragging.current
+        if (!d || !e.ray.intersectPlane(edgePlane.set(UP, drop), hit)) return
+        const started = () => {
+          if (!d.started) useLayout.getState().checkpoint()
+          d.started = true
         }
-        // Items near that wall move with the edge (resizeEdge).
-        useLayout.getState().resizeEdge(room0.id, part, edge, v, false)
+        if (moveEdgeTo(room.id, part, edge, horizontal ? hit.z : hit.x, started) || d.blocked) return
+        notice(t('Rooms cannot overlap; stopped at the edge of the neighboring room.'))
+        d.blocked = true
       }}
       onPointerUp={(e) => {
         dragging.current = null
         ;(e.target as unknown as Element).releasePointerCapture(e.pointerId)
-        cameraApi.setEnabled(true)
+        dropHandle(e.nativeEvent)
       }}
       onClick={(e) => e.stopPropagation()}
     >
@@ -289,15 +285,16 @@ function Handle({ room, part, edge, drop }: { room: Room; part: number; edge: Ed
   )
 }
 
-/** Resize handles of the selected room in edit mode. */
+/** Resize handles of the selected room in edit mode. A finger has round ones over the picture instead (ui/GripBar.tsx > EdgeGrip): these are too small for it */
 export function RoomHandles() {
+  const coarse = useCoarse()
   const room = useLayout((s) => {
     if (s.mode !== 'edit' || s.selection?.type !== 'room') return null
     const id = s.selection.id
     return activeLevel(s)?.rooms.find((r) => r.id === id) ?? null
   })
   const drop = useLayout((s) => (room ? dropFloors(s.layout, activeLevel(s), room) * FLOOR_H : 0))
-  if (!room) return null
+  if (!room || coarse) return null
   // Four edge handles for the main rectangle and for every extra part.
   const parts = [-1, ...(room.parts ?? []).map((_, i) => i)]
   return (
