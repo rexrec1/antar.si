@@ -14,12 +14,12 @@ import type { Item, ItemKind } from './types'
  * names ("Dishwasher power"), a single one has them all. lamp: the entity that drives the LED belongs to none.
  */
 export function entitiesOfUnit(want: ItemKind[], present: ItemKind[], bound: HassEntity[], lamp?: string): HassEntity[] {
-  const rest = bound.filter((e) => e.entity_id !== lamp && (domainOf(e.entity_id) !== 'light' || want.includes('rangeHood')))
+  const rest = bound.filter((e) => e.entity_id !== lamp && (domainOf(e.entity_id) !== 'light' || want.includes('cookerHood')))
   // A hood hangs there by itself: a lone machine below it keeps what has no name
-  const others = present.filter((k) => !want.includes(k) && k !== 'rangeHood')
+  const others = present.filter((k) => !want.includes(k) && k !== 'cookerHood')
   return rest.filter((e) => {
     const named = machineOf(e)
-    return named && present.includes(named) ? want.includes(named) : !others.length && !want.includes('rangeHood')
+    return named && present.includes(named) ? want.includes(named) : !others.length && !want.includes('cookerHood')
   })
 }
 

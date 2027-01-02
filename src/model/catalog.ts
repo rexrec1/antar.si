@@ -987,7 +987,17 @@ export const OPTIONS: Partial<
     topDef: '#efece7',
     topFor: 'built',
   },
-  oven: { variantLabel: t('Placement'), variants: [['under', t('Under the counter')], ['tall', t('Tall unit (eye level)')]] },
+  oven: {
+    variantLabel: t('Placement'),
+    variants: [['under', t('Under the counter')], ['tall', t('Tall unit (eye level)')]],
+    body: t('Cabinet color'),
+    bodyList: KITCHEN_COLORS,
+    bodyDef: '#e2dcd2',
+    top: t('Counter color'),
+    topList: WORKTOP_COLORS,
+    topDef: '#efece7',
+    topFor: 'under',
+  },
   tallCabinet: {
     variantLabel: t('Type'),
     variants: [
@@ -1759,7 +1769,7 @@ export const ITEM_PRESETS: ItemPreset[] = [
   { id: 'kitchenU', kind: 'kitchenCounter', label: t('U-shaped kitchen'), get sub() { return formatCardSize(3, 2.4, currentUnits()) }, extra: { variant: 'u', len: 3, len2: 2.4, kitchen: { base: ['drawers', 'sink', 'dishwasher'], wall: ['door', 'glass', 'door'], left: ['doors', 'range', 'drawers'], right: ['drawers', 'doors', 'open'] } } },
   ...(
     [
-      ['unitDrawers', t('Drawer unit, kitchen'), 0.6, 'drawers'],
+      ['unitDrawers', t('Base unit with drawers'), 0.6, 'drawers'],
       ['unitDoors', t('Base unit with doors'), 0.8, 'doors'],
       ['unitSink', t('Sink unit'), 0.8, 'sink'],
       ['unitHob', t('Hob with drawers'), 0.8, 'hob'],

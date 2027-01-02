@@ -10,6 +10,7 @@ import { deviceRoles, partsOf } from './deviceParts'
 import { connectRooms, doorAt, doorOn, foldName, keywords as kw, nameText, plainName, ROOM_WORDS, sharedWalls, thingText } from './doors'
 import { isHomeStore, powerRole } from './energy'
 import { planHouse, type FloorWish, type Wish } from './housePlan'
+import { fitUnits, kitchenRuns } from './kitchen'
 import { isSoil, plantName, potsOf } from './plants'
 import { FLOOR_HEATING, joins, namedExtra, namedKind } from './recognize'
 import { blocksDoor, CEILING, checkItem, DESK_ONLY, footprints, isWallMounted, layerOf, SURFACE_Y, surfaceAt } from './rules'
@@ -464,6 +465,67 @@ function rowAlong(room: Room, items: Item[], side: Side, kinds: ItemKind[], star
   }
 }
 
+/** Stretches along a wall where a kitchen can stand, from and to in the row's own direction: left to right as seen from its front (m) */
+function freeAlong(room: Room, items: Item[], side: Side): { a: number; b: number }[] {
+  const len = side === 'back' || side === 'front' ? room.w : room.d
+  const level = { id: 'gen', name: '', rooms: ctx?.rooms ?? [room], items }
+  const out: { a: number; b: number }[] = []
+  for (let t = WALL_IN + 0.06; t <= len - WALL_IN - 0.06 + 1e-6; t += 0.05) {
+    const cand = { id: '', kind: 'kitchenCounter' as const, entityId: null, ...rowAt(room, side, t, 'kitchenCounter'), len: 0.1 }
+    if (!checkItem(level, cand).ok || blocksDoor(items, cand)) continue
+    const last = out.at(-1)
+    if (last && t - 0.05 <= last.b + 1e-6) last.b = t + 0.05
+    else out.push({ a: t - 0.05, b: t + 0.05 })
+  }
+  return out
+}
+/** A place against a wall, t m from its left end as seen from the front */
+const rowAt = (room: Room, side: Side, t: number, kind: ItemKind) => {
+  const len = side === 'back' || side === 'front' ? room.w : room.d
+  return onWall(room, side, (side === 'back' || side === 'right' ? t : len - t) / len, kind)
+}
+
+/**
+ * A fitted kitchen along the back wall, or along the one with most room for it: fridge, worktop with the sink, dishwasher, cooker with
+ * its hood, worktop again. What HA may know is an item of its own (fridge, dishwasher, cooker, hood), everything else is the counter's
+ * (model/kitchen.ts). Short walls get less of it, long ones a tall cabinet too.
+ */
+function layKitchen(room: Room, items: Item[]) {
+  const walls = (['back', 'left', 'right', 'front'] as Side[]).flatMap((side) => freeAlong(room, items, side).map((s) => ({ side, ...s, len: s.b - s.a })))
+  const at = walls.find((s) => s.side === 'back' && s.len >= 2.6) ?? walls.sort((p, q) => q.len - p.len)[0]
+  if (!at || at.len < 1.2) return
+  const wide = (k: ItemKind) => CATALOG[k].size[0]
+  // In a big kitchen the row ends before it gets too long
+  const all = Math.floor(Math.min(at.len, 5) * 20 + 1e-6) / 20
+  let left = all
+  const take = (k: ItemKind, from: number) => (all >= from ? ((left -= wide(k)), true) : false)
+  const [cooker, fridge, dish, tall] = [take('stove', 1.5), take('fridge', 2), take('dishwasher', 3.2), take('tallCabinet', 4.8)]
+  const round = (v: number) => Math.round(v * 100) / 100
+  // The sink stands beside the dishwasher; on both sides of the cooker there is worktop where there is room for it
+  const sink = round(dish ? Math.min(1.8, Math.max(0.6, left - 0.6)) : left)
+  const rest = round(left - sink)
+  const before = rest >= 1.1 ? round(rest - 0.5) : 0
+  const counter = (len: number, base: string[], wall?: string[]): [ItemKind, number, Partial<Item>] => ['kitchenCounter', len, { len, kitchen: { base: fitUnits(base, len, base.includes('sink')), ...(wall ? { wall } : {}) } }]
+  const row: [ItemKind, number, Partial<Item>][] = [
+    ...(tall ? [['tallCabinet', wide('tallCabinet'), {}] as [ItemKind, number, Partial<Item>]] : []),
+    ...(fridge ? [['fridge', wide('fridge'), {}] as [ItemKind, number, Partial<Item>]] : []),
+    counter(sink, sink >= 1.5 ? ['drawers', 'doors', 'sink'] : sink >= 0.95 ? ['drawers', 'sink'] : ['sink']),
+    ...(dish ? [['dishwasher', wide('dishwasher'), { variant: 'built' }] as [ItemKind, number, Partial<Item>]] : []),
+    ...(before ? [counter(before, ['drawers'])] : []),
+    ...(cooker ? [['stove', wide('stove'), {}] as [ItemKind, number, Partial<Item>]] : []),
+    ...(rest - before >= 0.3 ? [counter(round(rest - before), [rest - before < 0.4 ? 'rack' : 'drawers'])] : []),
+  ]
+  let t = at.a + 0.01
+  for (const [kind, w, more] of row) {
+    const spot = rowAt(room, at.side, t + w / 2, kind)
+    place(items, kind, spot, more)
+    // The wall above goes on: a cabinet over the dishwasher, the hood over the cooker
+    if (kind === 'dishwasher') place(items, 'wallCabinet', rowAt(room, at.side, t + w / 2, 'wallCabinet'), { len: w, kitchen: { wall: ['door'] } })
+    if (kind === 'stove') place(items, 'cookerHood', rowAt(room, at.side, t + w / 2, 'cookerHood'))
+    t += w
+  }
+}
+
 function template(type: RoomType, room: Room, items: Item[]) {
   ctx ??= { room, rooms: [room] }
   switch (type) {
@@ -487,18 +549,12 @@ function template(type: RoomType, room: Room, items: Item[]) {
       break
     }
     case 'kitchen': {
-      // The worktop takes the width the others leave: 2 m, in the kitchen of a house up to 3
-      const row: ItemKind[] = ['fridge', 'sink', 'kitchenCounter', 'stove']
-      const left = room.w - 0.25 - row.reduce((sum, k) => sum + (k === 'kitchenCounter' ? 0 : CATALOG[k].size[0]) + 0.02, -0.02)
-      const top = Math.floor(Math.min(left, ctx.house ? 3 : 2) * 20 + 1e-6) / 20
-      rowAlong(room, items, 'back', row, 0.15, top === 2 || top < 0.8 ? {} : { kitchenCounter: top })
-      const counter = items.find((i) => i.kind === 'kitchenCounter' && inRoom(room, i.x, i.z))
-      if (counter) add(items, 'ledStrip', { x: counter.x, z: room.z + WALL_IN + 0.05, rot: 0 }, 1.45)
+      layKitchen(room, items)
       // With a dining room next to it an island: its cabinets face the worktop, the stools stand behind
       if (ctx.house && room.w >= 3.6 && room.d >= 3.9 && ctx.rooms.some((r) => DINING.test(nameText(r.name)))) {
         // As long as the doorways on both sides leave room
         let island: Item | null = null
-        for (const len of [2.4, 2.1, 1.8, 1.5]) for (const dx of [0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3]) island ??= place(items, 'kitchenIsland', { x: room.x + room.w / 2 + dx, z: room.z + 2.35, rot: Math.PI }, { len })
+        for (const len of [2.4, 2.1, 1.8, 1.5]) for (const dx of [0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3]) island ??= place(items, 'kitchenIsland', { x: room.x + room.w / 2 + dx, z: room.z + 2.35, rot: Math.PI }, { len, kitchen: { base: fitUnits(['drawers', 'doors', 'drawers'], len) } })
         if (island) for (let k = 0, n = Math.floor(island.len! / 0.7); k < n; k++) place(items, 'barStool', { x: island.x + (k - (n - 1) / 2) * 0.65, z: island.z + 0.6, rot: Math.PI })
         break
       }
@@ -711,8 +767,8 @@ const SIDES: Side[] = ['back', 'left', 'right', 'front']
 /** Outer walls of a room, longest usable part per side */
 const outerRuns = (room: Room, rooms: Room[]) => wallRuns(room, rooms).filter((r) => !r.interior && !r.half)
 
-/** A free place for a window of this size in an outer wall, the middle of the wall first; null if there is none */
-function windowSpot(room: Room, rooms: Room[], items: Item[], size: WindowSize, sides: Side[]): Item | null {
+/** A free place for a window of this size in an outer wall, the middle of the wall first; null if there is none. over: also above a kitchen counter, whose wall cabinets make way for it */
+function windowSpot(room: Room, rooms: Room[], items: Item[], size: WindowSize, sides: Side[], over = false): Item | null {
   const level = { id: 'gen', name: '', rooms, items }
   for (const side of sides)
     for (const run of outerRuns(room, rooms).filter((r) => r.side === side)) {
@@ -727,7 +783,7 @@ function windowSpot(room: Room, rooms: Room[], items: Item[], size: WindowSize, 
           const [hx, hz] = [Math.abs(fz) * (size.w / 2 + 0.05) + Math.abs(fx) * 0.35, Math.abs(fx) * (size.w / 2 + 0.05) + Math.abs(fz) * 0.35]
           const [cx, cz] = [at.x + fx * 0.2, at.z + fz * 0.2]
           const covered = items.some((o) => {
-            if (o.kind === 'door' || ctx?.keep?.has(o.id) || (LOW.includes(o.kind) && size.y > 0.5)) return false
+            if (o.kind === 'door' || ctx?.keep?.has(o.id) || (LOW.includes(o.kind) && size.y > 0.5) || (over && o.kind === 'kitchenCounter')) return false
             const layer = layerOf(o.kind, o.y, o.variant, o.mount)
             if (layer === 'rug' || layer === 'ceiling') return false
             return footprints(o).some((b) => b.minX < cx + hx && b.maxX > cx - hx && b.minZ < cz + hz && b.maxZ > cz - hz)
@@ -753,6 +809,9 @@ function addWindows(type: RoomType, room: Room, rooms: Room[], items: Item[]) {
       break
     }
   }
+  // A kitchen whose only outer wall is the one it stands at: a window above the worktop
+  const above = type === 'kitchen' && left === want.max ? windowSpot(room, rooms, items, { w: 0.9, h: 1, y: 1.1 }, SIDES, true) : null
+  if (above) items.push({ ...above, variant: 'none' })
 }
 
 /* ---------- entity → item kind ---------- */
@@ -992,8 +1051,11 @@ function surfaceSpot(here: Item[], kind: ItemKind, kinds: ItemKind[], fits: (c: 
   for (const k of kinds) {
     for (const s of here.filter((i) => i.kind === k)) {
       const half = Math.max(0, (s.len ?? CATALOG[k].size[0]) / 2 - half0)
+      // On a kitchen counter not in the sink and not on the hob
+      const wet = s.kitchen?.base ? kitchenRuns(here, s)[0].sections.filter((u) => u.type === 'sink' || u.type === 'hob' || u.type === 'range') : []
       for (const f of [1, -1, 0.7, -0.7, 0.35, -0.35, 0]) {
         const lx = half * f
+        if (wet.some((u) => Math.abs(lx - u.x) < u.w / 2 + half0 - 0.06)) continue
         const at = { x: s.x + lx * Math.cos(s.rot), z: s.z - lx * Math.sin(s.rot), rot: s.rot }
         const top = surfaceAt(here, at.x, at.z)
         if (!top || top.item.id !== s.id || !fits({ kind, ...at, y: top.y })) continue
@@ -1046,7 +1108,7 @@ const DOMAIN_ORDER = ['climate', 'water_heater', 'media_player', 'assist_satelli
 const HOME_OF: [ItemKind[], (RegExp | RoomType)[]][] = [
   [['boiler', 'waterHeater', 'bufferTank', 'manifold', 'waterSoftener', 'waterPump', 'flowMeter', 'ventilation', 'fuseBox', 'solarInverter', 'homeBattery', 'powerMeter', 'ups', 'serverRack', 'smartHub', 'waterValve'], [TECH_ROOM, 'garage', 'other', 'entrance', 'kitchen']],
   [['washer', 'dryer', 'ironingBoard'], [LAUNDRY, 'bathroom', TECH_ROOM, 'other', 'kitchen']],
-  [['fridge', 'freezer', 'wineFridge', 'oven', 'stove', 'rangeHood', 'dishwasher', 'microwave', 'coffeeMachine', 'kettle', 'airFryer', 'blender', 'toaster', 'multicooker', 'standMixer', 'waterDispenser', 'smartGarden'], ['kitchen']],
+  [['fridge', 'freezer', 'wineFridge', 'oven', 'stove', 'cookerHood', 'rangeHood', 'dishwasher', 'microwave', 'coffeeMachine', 'kettle', 'airFryer', 'blender', 'toaster', 'multicooker', 'standMixer', 'waterDispenser', 'smartGarden'], ['kitchen']],
   [['toothbrush', 'bathScale', 'towelWarmer', 'exhaustFan'], ['bathroom']],
   [['robotVacuum'], ['living', 'entrance', 'other']],
   [['stickVacuum'], [TECH_ROOM, LAUNDRY, 'entrance', 'other', 'kitchen']],
@@ -1447,6 +1509,8 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
   // The readings of one plant (soil, light, temperature) belong to one plant
   const pots = potsOf(candidates.filter((e) => domainOf(e.entity_id) === 'plant' || namedKind(e) === undefined), registry.entityDevice)
   const potted = new Map<string, Item>()
+  // Whether a hob or a cooker is a device of its own
+  const cookers = candidates.some((e) => (roles.get(e.entity_id)?.kind ?? kindFor(e, registry.entityModel?.[e.entity_id] ?? '')) === 'stove')
   // Doorbells outside beside the front door, and the room each has in Home Assistant
   const bells: { item: Item; own: Room }[] = []
 
@@ -1556,6 +1620,20 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
       tvHere.led = 'back'
       continue
     }
+    // An oven goes into the tall cabinet of the kitchen, else it is the one of the cooker, unless that is a device of its own
+    if (kind === 'oven') {
+      const column = here.find((i) => i.kind === 'tallCabinet' && !i.entityId) ?? (cookers ? undefined : here.find((i) => i.kind === 'stove' && !i.entityId))
+      if (column) {
+        Object.assign(column, { entityId: e.entity_id, name }, column.kind === 'tallCabinet' ? { variant: 'oven' } : {})
+        continue
+      }
+    }
+    // An LED strip of the kitchen is the one below the wall cabinets of its counter
+    const worktop = kind === 'ledStrip' ? here.filter((i) => i.kind === 'kitchenCounter' && !i.entityId).sort((a, b) => (b.len ?? 2) - (a.len ?? 2))[0] : undefined
+    if (worktop) {
+      Object.assign(worktop, { entityId: e.entity_id, name, led: 'under' })
+      continue
+    }
     // The contact of a window and its shutter or curtain are one window
     if (kind === 'window') {
       const cover = domainOf(e.entity_id) === 'cover'
@@ -1619,7 +1697,9 @@ export function generateLayout(registry: HaRegistry, entities: Entities): Genera
       y = hp.y
     } else if (atFront) {
       p = atFront
-    } else if (kind === 'rangeHood' && cooker) {
+    } else if (kind === 'cookerHood' && cooker?.kind === 'kitchenIsland') {
+      // Over a cooking island it hangs from the ceiling
+      kind = 'rangeHood'
       p = { x: cooker.x, z: cooker.z, rot: cooker.rot }
     } else if (CEILING.includes(kind)) {
       // Ceiling: the middle of the room, the next one beside it (further for fans so the blades fit)

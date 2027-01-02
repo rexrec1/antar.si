@@ -6,7 +6,7 @@ import { connectRooms } from './doors'
 import { settleCameras } from './cameraMount'
 import { areaContents, ownsItem, rectsOf, settleWallItems, shiftRoom } from './geometry'
 import { dropLoneGroups, groupMates } from './groups'
-import { splitTvUnits } from './migrate'
+import { hoodsOverCookers, splitTvUnits } from './migrate'
 import { isDefault as isDefaultDashboard } from './dashboardLayout'
 import { edgePatch, shiftItemsWithEdge, type Edge } from './resize'
 import { uid } from './ids'
@@ -50,7 +50,7 @@ const HISTORY = 60
 
 const STORE_KEY = 'homescape-layout-v1'
 /** Format of saved plans; plans in Home Assistant carry it too (ha/planSync.ts) */
-export const STORE_VERSION = 10
+export const STORE_VERSION = 11
 
 /** Writes a copy of the raw record to a separate key (silently skipped when storage is unavailable). */
 function keepCopy(key: string, raw: string | null) {
@@ -300,6 +300,8 @@ export function migrateLayout(layout: Layout, from: number): Layout {
   // 8: apartment mode (Layout.apartment), the same way: older plans are houses.
   // 9: 42 more item kinds, new floors and shades. Nothing to convert, but an older version cannot draw them at all.
   // 10: the laser projector, the same way.
+  // 11: kitchens made of sections (Item.kitchen), wall cabinets and hoods, the same way; the hood every cooker had becomes an item.
+  if (from < 11) step('hoods over the cookers', items((l) => hoodsOverCookers(l)))
   return lay
 }
 

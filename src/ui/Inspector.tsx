@@ -920,15 +920,19 @@ function HeatingKind({ item }: { item: Item }) {
 function Placement({ item }: { item: Item }) {
   const level = useLayout((s) => activeLevel(s))
   if (!level || interiorOf(item) || isWallMounted(item.kind, item.variant, item.mount)) return null
-  const box = level.items.find((c) => {
-    if (c.id === item.id || !interiorOf(c)) return false
+  const cur = containerOf(level.items, item)
+  // The cabinet it is in, else the one it stands on: a wall cabinet hangs above a counter
+  const box = cur?.box ?? level.items.find((c) => {
+    if (c.id === item.id || !interiorOf(c) || isWallMounted(c.kind, c.variant, c.mount)) return false
     const { lx, lz } = toLocal(c, item.x, item.z)
     const [w, d] = sizeOf(c.kind, c.len)
     return Math.abs(lx) < w / 2 && Math.abs(lz) < d / 2
   })
   if (!box) return null
   const comps = interiorOf(box)!
-  const cur = containerOf(level.items, item)
+  // Of a row of kitchen cabinets those of the section it is in
+  const { lx } = toLocal(box, item.x, item.z)
+  const near = (c: (typeof comps)[number]) => c.x0 == null || (lx >= c.x0 && lx < c.x1!)
   const topY = SURFACE_Y[box.kind]
   const onTop = !cur && topY != null && Math.abs((item.y ?? 0) - topY - (box.y ?? 0)) < 0.03
   const put = (i: number) => {
@@ -945,8 +949,8 @@ function Placement({ item }: { item: Item }) {
             {t('On top')}
           </button>
         )}
-        {comps.map((c, i) => (
-          <button key={c.label} type="button" data-compartment={i} className={seg(cur?.box.id === box.id && cur.index === i)} onClick={() => put(i)}>
+        {comps.map((c, i) => near(c) && (
+          <button key={i} type="button" data-compartment={i} className={seg(cur?.box.id === box.id && cur.index === i)} onClick={() => put(i)}>
             {c.label}
           </button>
         ))}

@@ -7,6 +7,7 @@ import { formatNumber } from '@/i18n'
 import { WALL_H } from '@/model/geometry'
 import { AID, atWork, bodyOf, cools, discG, entitiesOf, measured, planeG, reading, TAU, tint, torusG, useBreath, useEase, useLine, useRecent, useTremble } from './common'
 import { Airflow, Glow, Spin, useAmbient, useEased, useLitMaterial } from './effects'
+import { useCooks } from './cooking'
 import { HoodSteam } from './kitchen'
 import { C } from './palette'
 import { Box, Cyl, lathe, mat, ring, Shape, tube } from './primitives'
@@ -563,8 +564,9 @@ export function RangeHood({ v }: P) {
   const all = entitiesOf(v)
   const light = all.find((e) => domainOf(e.entity_id) === 'light')
   const fan = all.find((e) => ['fan', 'switch'].includes(domainOf(e.entity_id)))
-  const lit = light ? isActive(light) : v.on
-  const runs = fan ? isActive(fan) : v.on
+  const cooks = useCooks(v)
+  const lit = light ? isActive(light) : v.on || cooks
+  const runs = fan ? isActive(fan) : v.on || cooks
   const body = bodyOf(v, '#26282c')
   const lamp = useLitMaterial('#d8d4cb', lit, '#fff1d8', 1, 1.8)
   const led = useLitMaterial('#565b61', runs, C.cool, 1, 2)

@@ -55,7 +55,7 @@ const NAMED: Named[] = [
   { kind: 'freezer', words: /derin dondurucu|deep freez|chest freezer|gefriertruhe|gefrierschrank|congelador|congelateur|congelatore|vriezer|zamrazark|freezer|zamrzoval|skrinj[ao] (za )?zmrz|морозил|冷凍庫|냉동고|冰柜|फ्रीज़र/, domains: ['sensor', 'binary_sensor', 'switch', 'climate'], classes: MACHINE, not: /fridge|refrigerat|kuhlschrank|kuehlschrank|hladiln/, owns: true },
   { kind: 'fridge', words: /buzdolab|fridge|refrigerat|kuhlschrank|kuehlschrank|nevera|frigorific|frigider|\bfrigo\b|koelkast|lodowk|geladeira|hladilnik|холодильник|冷蔵庫|냉장고|冰箱|रेफ्रिजरेटर|फ्रिज/, domains: ['sensor', 'binary_sensor', 'switch', 'climate'], classes: MACHINE, owns: true },
   { kind: 'oven', words: /\bfirin|\boven\b|backofen|\bhorno\b|\bfour\b|\bforno\b|piekarnik|pecic[ae]|духовк|オーブン|오븐|烤箱|ओवन/, domains: ['sensor', 'binary_sensor', 'climate'], classes: MACHINE, not: /micro|mikro|pizza|микро|電子レンジ|전자레인지/, owns: true },
-  { kind: 'rangeHood', words: HOOD, domains: ['fan', 'switch', 'light'] },
+  { kind: 'cookerHood', words: HOOD, domains: ['fan', 'switch', 'light'] },
   { kind: 'stove', words: /\bocak|\bstove\b|\bhob\b|cook ?top|kochfeld|\bherd\b|vitroceramic|placa de induccion|plaque de cuisson|table de cuisson|piano cottura|kookplaat|plyta indukcyjna|kuchenka|fogao|cooktop|stedilnik|kuhaln[aeo] plosc|kuhalisc|варочн|электроплит|コンロ|인덕션|쿡탑|电磁炉|燃气灶|चूल्हा/, domains: ['switch', 'sensor', 'binary_sensor'], classes: MACHINE, not: /wood|pellet|holz|pelet/, owns: true },
   { kind: 'multicooker', words: /pilav pisir|rice cooker|multi ?cooker|slow cooker|instant pot|reiskocher|arrocera|cuiseur|robot de cocina|thermomix|cookeo|rijstkoker|multicooker|wolnowar|panela eletrica|panela de pressao|kuhalnik (riza|za riz)|multipraktik|мультивар|炊飯器|밥솥|电饭煲|राइस कुकर/, domains: ['switch', 'sensor'], classes: MACHINE, owns: true },
   { kind: 'toaster', words: /ekmek kizart|tost makin|toaster|tostador|grille pain|tostapane|broodrooster|toster|torradeira|opekac|opekalnik|тостер|トースター|토스터|烤面包机|टोस्टर/, domains: ['switch'] },
@@ -182,7 +182,7 @@ export function namedKind(e: HassEntity): ItemKind | null | undefined {
   return undefined
 }
 
-const APPLIANCES: ItemKind[] = ['dishwasher', 'dryer', 'washer', 'wineFridge', 'freezer', 'fridge', 'oven', 'rangeHood', 'stove', 'multicooker']
+const APPLIANCES: ItemKind[] = ['dishwasher', 'dryer', 'washer', 'wineFridge', 'freezer', 'fridge', 'oven', 'cookerHood', 'stove', 'multicooker']
 /** The household machine whose name the entity carries, whatever the entity is: also its lamp and its child lock (deviceParts.ts) */
 export const machineOf = (e: HassEntity): ItemKind | undefined => {
   const n = text(e)
@@ -193,17 +193,19 @@ export const machineOf = (e: HassEntity): ItemKind | undefined => {
 const GATHERS: ItemKind[] = ['pool', 'hotTub', 'fuseBox', 'powerMeter', 'bufferTank', 'manifold', 'ventilation', 'heatPump', 'beehive', 'sauna', 'greenhouse', 'homeBattery', 'irrigation']
 /** One machine with several entities (its plug, its door, its power): one of each domain, the sensors as they come */
 const MACHINES: ItemKind[] = [
-  'washer', 'dryer', 'dishwasher', 'fridge', 'freezer', 'wineFridge', 'oven', 'stove', 'rangeHood', 'multicooker', 'standMixer', 'woodStove', 'treadmill', 'exerciseBike', 'smartGarden',
+  'washer', 'dryer', 'dishwasher', 'fridge', 'freezer', 'wineFridge', 'oven', 'stove', 'rangeHood', 'cookerHood', 'multicooker', 'standMixer', 'woodStove', 'treadmill', 'exerciseBike', 'smartGarden',
   'waterSoftener', 'waterPump', 'rainBarrel', 'well', 'windTurbine', 'solarInverter', 'ups', 'generator', 'serverRack', 'satelliteDish', 'toothbrush', 'bathScale',
   'garageDoor', 'gate', 'drivewayGate', 'barrier', 'parcelBox', 'mailbox', 'safe', 'petDoor', 'chickenCoop', 'gardenShed', 'doorbell', 'intercom', 'birdFeeder',
   'car', 'caravan', 'tractor', 'eScooter', 'bicycle', 'motorcycle', 'parkingSensor',
 ]
+const HOODS: ItemKind[] = ['cookerHood', 'rangeHood']
 /** An item of the plan takes no more than this many entities by itself */
 const MAX_BOUND = 8
 
 /** Whether an entity recognized as this kind belongs to this item of the plan as one more entity (same room or same device) */
 export function joins(item: Item, e: HassEntity, kind: ItemKind) {
-  if (item.kind !== kind) return false
+  // A hood is one, on the wall or over an island
+  if (item.kind !== kind && !(HOODS.includes(item.kind) && HOODS.includes(kind))) return false
   const have = bindingsOf(item)
   if (!have.length || have.length >= MAX_BOUND) return false
   if (GATHERS.includes(kind)) return true

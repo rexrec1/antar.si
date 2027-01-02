@@ -2,7 +2,7 @@ import { t } from '@/i18n'
 import { CATALOG, stripWidth } from '@/model/catalog'
 import { APERTURE_INSET, isAperture, WALL_IN } from '@/model/geometry'
 import type { HassEntity } from '@/ha/types'
-import type { Item, ItemKind, Layout, Level, Rect, Resident, Room } from '@/model/types'
+import type { Item, ItemKind, Kitchen, Layout, Level, Rect, Resident, Room } from '@/model/types'
 
 /*
  * Sample home: an American suburban house and its street, a full demo home for testing. Hand-built plan: every item kind
@@ -205,17 +205,29 @@ function groundFloor(): Level {
   put('petToy', -3.6, 1.6, 0, { variant: 'ball' })
 
   /* --- kitchen and dining --- */
-  wall(kitchen, 'left', 0.425, 'fridge')
-  wall(kitchen, 'left', 1.45, 'stove')
-  wall(kitchen, 'left', 2.3, 'oven', { variant: 'tall' })
-  wall(kitchen, 'left', 2.9, 'tallCabinet', { variant: 'pantry', body: '#3a3f5c' })
-  wall(kitchen, 'back', 0.5, 'kitchenCounter', { ...bind('light.us_kitchen_counter_led'), len: 2.4, sink: 'center', led: 'under', top: '#ecdcc4', body: '#3a3f5c' })
-  wall(kitchen, 'back', 2, 'dishwasher', bind('switch.us_dishwasher', 'sensor.us_dishwasher_power', 'sensor.us_dishwasher_state'))
-  // The leg of the L counter reaches into the room: island / bar
-  wall(kitchen, 'back', 3.3, 'kitchenCounter', { len: 2, variant: 'lRight', len2: 2.4, sink: 'none', top: '#ecdcc4', body: '#3a3f5c' })
+  // Shaker fronts in green below and cream above, marble and brass: the same look on every piece (model/kitchen.ts > KitchenLook)
+  const look = { top: '#f1f0ed', body: '#3f5747' }
+  const fitted = (more: Kitchen = {}): Kitchen => ({ front: 'shaker', metal: 'brass', ...more })
+  const above = (wall: string[]) => ({ body: '#efe7d9', kitchen: fitted({ wall }) })
+  // Around the corner: the worktop with the sink below the window, its leg goes on to the cooker
+  wall(kitchen, 'back', 0.13, 'kitchenCounter', {
+    ...bind('light.us_kitchen_counter_led'), ...look, len: 3.14, len2: 1.15, variant: 'lLeft', led: 'under',
+    kitchen: fitted({ upper: '#efe7d9', base: ['drawers', 'sink', 'bins', 'drawers'], left: ['doors'], wall: ['glass', 'door', 'door', 'glass'] }),
+  })
+  wall(kitchen, 'left', 0.82, 'wallCabinet', { ...above(['door']), len: 0.78 })
+  wall(kitchen, 'left', 1.595, 'stove', bind('sensor.us_cooktop_power'))
+  wall(kitchen, 'left', 1.595, 'cookerHood', { ...bind('fan.us_range_hood', 'light.us_range_hood'), len: 0.75 })
+  wall(kitchen, 'left', 2.18, 'kitchenCounter', { ...look, len: 0.4, kitchen: fitted({ upper: '#efe7d9', base: ['rack'], wall: ['shelf'] }) })
+  wall(kitchen, 'left', 2.69, 'oven', { ...bind('sensor.us_oven_temperature', 'sensor.us_oven_state'), variant: 'tall', body: look.body, kitchen: fitted() })
+  wall(kitchen, 'left', 3.3, 'tallCabinet', { variant: 'pantry', body: look.body, kitchen: fitted() })
+  wall(kitchen, 'left', 3.99, 'fridge', bind('sensor.us_fridge_temperature', 'binary_sensor.us_fridge_door'))
+  wall(kitchen, 'back', 2, 'dishwasher', { ...bind('switch.us_dishwasher', 'sensor.us_dishwasher_power', 'sensor.us_dishwasher_state'), ...look, variant: 'built', kitchen: fitted() })
+  wall(kitchen, 'back', 2, 'wallCabinet', { ...above(['door']), len: 0.6 })
+  // The leg of the second one reaches into the room: a bar with room for the knees
+  wall(kitchen, 'back', 3.3, 'kitchenCounter', { ...look, len: 2, variant: 'lRight', len2: 2.4, kitchen: fitted({ upper: '#efe7d9', base: ['drawers', 'wine'], right: ['doors', 'gap', 'gap'], wall: ['door', 'door', 'glass'] }) })
   const ON_COUNTER = 0.91
   put('coffeeMachine', -0.4, 0.33, 0, { ...bind('switch.us_coffee_machine'), y: ON_COUNTER })
-  put('speaker', -0.05, 0.3, 0, { ...bind('media_player.us_kitchen_echo'), y: ON_COUNTER, variant: 'echo', body: '#f2f2ee' })
+  put('speaker', 0.64, 0.3, 0, { ...bind('media_player.us_kitchen_echo'), y: ON_COUNTER, variant: 'echo', body: '#f2f2ee' })
   put('kettle', 1.25, 0.32, 0, { ...bind('switch.us_kettle'), y: ON_COUNTER })
   put('microwave', 2.85, 0.35, 0, { ...bind('switch.us_microwave'), y: ON_COUNTER })
   put('airFryer', 3.99, 1.9, -PI / 2, { ...bind('switch.us_air_fryer'), y: ON_COUNTER })
@@ -224,7 +236,7 @@ function groundFloor(): Level {
   put('pendant', 3.99, 2.1, 0, { ...bind('light.us_kitchen_island'), group: 'us-grp-island' })
   // A prep island between the L counter and the front wall: cabinets toward the counter, a seating overhang behind. It stays
   // clear of the pantry door (front wall) and the laundry door (right wall), so people and pets still reach both rooms.
-  put('kitchenIsland', 4.75, 3.65, PI, { len: 1.6, top: '#ecdcc4', body: '#3a3f5c' })
+  put('kitchenIsland', 4.75, 3.65, PI, { ...bind('sensor.us_hob_power'), ...look, len: 1.6, kitchen: fitted({ base: ['drawers', 'hob'] }) })
   put('diningTable', 1.6, 3.6, 0)
   put('chair', 1.25, 2.95, 0)
   put('chair', 1.95, 2.95, 0)
@@ -236,6 +248,8 @@ function groundFloor(): Level {
   for (const x of [-0.2, 1.2, 2.6]) put('downlight', x, 1.15, 0, { ...bind('light.us_kitchen_downlights'), group: 'us-grp-kitchen-spots', beam: 70 })
   put('smokeDetector', -0.6, 2.2, 0, { ...bind('binary_sensor.us_kitchen_gas'), variant: 'gas' })
   wall(kitchen, 'back', 5.35, 'window', { variant: 'roller', len: 1.2 })
+  // Above the sink: the wall cabinets make way for it
+  wall(kitchen, 'back', 0.455, 'window', { variant: 'none', len: 1.1, len2: 1, y: 0.2 })
   wall(kitchen, 'front', 2.5, 'wallPanel', bind('sensor.us_kitchen_tablet_battery'))
   wall(kitchen, 'front', 1.15, 'wallSwitch', bind('light.us_kitchen_downlights'))
   wall(kitchen, 'front', -0.5, 'motionSensor', bind('binary_sensor.us_kitchen_motion'))
@@ -480,10 +494,10 @@ function groundFloor(): Level {
   /* --- media: a streaming box under the family TV, a smart display and a voice assistant in the kitchen --- */
   put('streamingBox', -4.65, 5.2, PI, { ...bind('media_player.us_family_streamer'), y: 0.5 })
   put('smartDisplay', 3.3, 0.35, 0, { ...bind('media_player.us_kitchen_display'), y: ON_COUNTER })
-  put('voiceAssistant', 1.55, 0.33, 0, { ...bind('assist_satellite.us_kitchen_voice'), y: ON_COUNTER })
+  put('voiceAssistant', -1.1, 0.4, 0.6, { ...bind('assist_satellite.us_kitchen_voice'), y: ON_COUNTER })
 
   /* --- security: a fire extinguisher in the kitchen, a doorbell chime in the foyer --- */
-  wall(kitchen, 'left', 3.4, 'fireExtinguisher')
+  wall(kitchen, 'front', 3, 'fireExtinguisher')
   wall(foyer, 'front', -1.2, 'chime', bind('event.us_doorbell_press'))
 
   /* --- sensors: a parking sensor in front of the SUV --- */
@@ -507,8 +521,8 @@ function groundFloor(): Level {
   put('sauna', 5, -11, 0, bind('climate.us_sauna'))
 
   /* --- furniture: bar stools at the kitchen counter, a pouf in the family room, a coat rack in the foyer --- */
-  put('barStool', 3.45, 1.2, PI / 2)
-  put('barStool', 3.45, 1.95, PI / 2)
+  put('barStool', 3.52, 1.58, PI / 2)
+  put('barStool', 3.52, 2.17, PI / 2)
   put('pouf', -3.4, 3.2, 0, { variant: 'pouf', body: '#8fd8bd' })
   put('coatRack', -0.85, 9.45, 0)
 
@@ -544,7 +558,7 @@ function groundFloor(): Level {
   wall(garage, 'left', 6.7, 'irrigation', bind('valve.us_zone_front', 'valve.us_zone_back', 'valve.us_zone_beds'))
   put('waterPump', 3.8, -2.4, 0, bind('switch.us_well_pump', 'sensor.us_well_pressure'))
   put('ceilingAc', 1.6, 2.05, 0, bind('climate.us_kitchen_ac'))
-  put('rangeHood', kitchen.x + WALL_IN + 0.26, 1.45, PI / 2, bind('fan.us_range_hood', 'light.us_range_hood'))
+  put('rangeHood', 4.35, 3.5, PI, { ...bind('fan.us_island_hood', 'light.us_island_hood'), body: '#b9bdc2' })
 
   /* --- the way in: a keypad by the door, an intercom in the foyer, a parcel box, gates and barriers, a carport next door --- */
   wall(porch, 'back', -0.1, 'keypad', bind('lock.us_front_door'))
@@ -565,8 +579,8 @@ function groundFloor(): Level {
   put('weightBench', 9.6, 6.7, 0)
   put('gameTable', 8.65, -5.15, 0, { variant: 'tennis', len: 2.76, len2: 1.7 })
   // On the prep island: a stand mixer and an indoor herb garden
-  put('standMixer', 4.25, 3.75, PI, { ...bind('switch.us_stand_mixer'), y: ON_COUNTER, body: '#b8423c' })
-  put('smartGarden', 5.15, 3.75, PI, { ...bind('light.us_herb_garden', 'sensor.us_herb_garden_water'), y: ON_COUNTER })
+  put('standMixer', 5.35, 3.7, PI, { ...bind('switch.us_stand_mixer'), y: ON_COUNTER, body: '#b8423c' })
+  put('smartGarden', 4.45, 3.96, PI, { ...bind('light.us_herb_garden', 'sensor.us_herb_garden_water'), y: ON_COUNTER })
 
   /* --- around the house: wind power, a pizza oven on the deck, bees, a well with a pump, a flag, a dish, a hoop, a snowman --- */
   put('windTurbine', 14, -8.6, 0, bind('sensor.us_wind_power'))
@@ -1164,6 +1178,14 @@ export function americanEntities(): HassEntity[] {
     ent('climate.us_kitchen_ac', 'off', t('Kitchen Air Conditioner'), { hvac_modes: ['off', 'cool', 'heat', 'fan_only'], current_temperature: 22, temperature: 23, supported_features: 1 }),
     ent('fan.us_range_hood', 'on', t('Range Hood'), { percentage: 50, supported_features: 1 }),
     light('us_range_hood', t('Range Hood Light'), true, warm(220, 3500), 6),
+    ent('fan.us_island_hood', 'off', t('Island Hood'), { percentage: 0, supported_features: 1 }),
+    light('us_island_hood', t('Island Hood Light'), true, warm(160, 3000), 6),
+    sensor('us_cooktop_power', t('Cooktop Power'), 1240, 'power', 'W'),
+    sensor('us_hob_power', t('Island Hob Power'), 0, 'power', 'W'),
+    sensor('us_oven_temperature', t('Oven Temperature'), 178, 'temperature', '°C'),
+    ent('sensor.us_oven_state', 'heating', t('Oven Status'), {}, 1),
+    sensor('us_fridge_temperature', t('Fridge Temperature'), 4, 'temperature', '°C'),
+    bin('us_fridge_door', t('Fridge Door'), false, 'door'),
     // the way in
     ent('event.us_intercom', ago(720), t('Intercom Ring'), { event_type: 'ring', event_types: ['ring'], device_class: 'doorbell' }),
     ent('lock.us_parcel_box', 'locked', t('Parcel Box Lock'), {}),

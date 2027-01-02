@@ -8,10 +8,10 @@ import { SINK_W } from '@/model/counter'
 import { WALL_H } from '@/model/geometry'
 import { builtIn, cabinetSections, type Run, runsOf, type Section, type Taken, UNIT_D, WALL_UNIT_Y, type WallUnit, wallSections, wallUnitHeight } from '@/model/kitchen'
 import { entitiesOfUnit, lampOfKitchen, unitState } from '@/model/kitchenMachines'
-import { activeLevel, useLayout } from '@/model/layoutStore'
 import type { Item, ItemKind, Kitchen } from '@/model/types'
 import { BLACK, Bottle, BuiltInOven, Carcass, DishRacks, Dishes, Front, FrontDoor, FrontDrawer, frontLook, type FrontLook, GlassDoor, handleless, metalOf, OvenPanel, partOpen, shade, steelBright, steelPanel, T } from './cabinet'
 import { AID, entitiesOf } from './common'
+import { useCooks } from './cooking'
 import { Glow, Mist, StripGlow, useAmbient, useEased, useLitMaterial, Wash } from './effects'
 import { C } from './palette'
 import { Ball, Box, Cyl, mat, shape, Shape } from './primitives'
@@ -239,7 +239,8 @@ function WallHood({ type, w, z, color, state }: { type: 'chimney' | 'slanted'; w
 /** Hood above the hob, on the wall: a chimney, slanted glass, or hidden in a wall cabinet (Item.variant); its width Item.len */
 export function CookerHood({ v }: P) {
   const w = v.opts.len ?? CATALOG.cookerHood.size[0]
-  const state = hoodState(entitiesOf(v), v.on)
+  const cooks = useCooks(v)
+  const state = hoodState(entitiesOf(v), v.on || cooks)
   const back = -CATALOG.cookerHood.size[1] / 2
   if (v.opts.variant === 'box') {
     const s: Section<WallUnit> = { type: 'hood', x: 0, w }
@@ -383,8 +384,17 @@ function DishwasherView({ w, color, look, state, night, channel }: { w: number; 
   const h = F1(look) - F0
   return (
     <>
-      <Carcass flush w={w} h={TOP - THICK - 0.08} d={UNIT_D} y={0.08} color="#aeb2b6" top={false} />
-      {state.open && <DishRacks w={w - 0.06} />}
+      <Carcass flush w={w} h={TOP - THICK - 0.08} d={UNIT_D} y={0.08} color={color} top={false} />
+      {state.open && (
+        <>
+          <Box size={[w - 2 * T - 0.004, 0.72, 0.01]} position={[0, 0.47, -0.27]} material={steelPanel} shadow={false} />
+          {[-1, 1].map((s) => (
+            <Box key={s} size={[0.008, 0.72, UNIT_D - 0.06]} position={[s * (w / 2 - T - 0.006), 0.47, 0]} material={steelPanel} shadow={false} />
+          ))}
+          <Box size={[w - 2 * T - 0.004, 0.008, UNIT_D - 0.06]} position={[0, 0.108, 0]} material={steelPanel} shadow={false} />
+          <DishRacks w={w - 0.06} />
+        </>
+      )}
       <group ref={door} position={[0, F0, F]}>
         <group position-y={h / 2}>
           <Front w={w} h={h} color={color} look={look} grip="top" />
@@ -603,7 +613,7 @@ function machinesOf(v: Visual, present: ItemKind[], lamp?: string): { m: Machine
   const only = (kind: ItemKind) => cooker && !of(kind).length
   return {
     m: { hob: only('stove') ? oven.on : hob.on, oven: only('oven') ? { on: hob.on, open: false } : oven, dish: { ...dish, done: Boolean(v.done) }, wine, night: v.night },
-    hood: hoodState(of('rangeHood')),
+    hood: hoodState(of('cookerHood')),
   }
 }
 
@@ -930,21 +940,12 @@ export function Fridge({ v }: P) {
   )
 }
 
-/** Hoods that take the place of the cooker's own one */
-const HOODS: ItemKind[] = ['rangeHood', 'cookerHood']
-
 /**
- * Cooker: an induction hob over an oven and a slim hood on the wall. While the bound plug, power or operation sensor is on, two
- * zones and the oven glow and steam rises from the pot.
+ * Cooker: an induction hob over an oven. While the bound plug, power or operation sensor is on, two zones and the oven glow and
+ * steam rises from the pot. Its hood is an item of its own (CookerHood).
  */
 export function Stove({ v }: P) {
-  const hood = useLitMaterial('#d8d4cb', v.on, '#fff1d8', 1, 1.6)
   const glass = useLitMaterial('#15181d', v.on, '#ff9a4a', 0.9, 1.5)
-  const ownHood = useLayout((s) => {
-    const at = v.at
-    const lv = at && (s.layout?.levels.find((l) => l.id === at.level) ?? activeLevel(s))
-    return Boolean(lv?.items.some((it) => HOODS.includes(it.kind) && Math.hypot(it.x - at!.x, it.z - at!.z) < 0.6))
-  })
   return (
     <group>
       <Box size={[0.74, 0.08, 0.52]} position={[0, 0.04, -0.03]} color={C.ink} shadow={false} />
@@ -958,14 +959,6 @@ export function Stove({ v }: P) {
       <Box size={[0.52, 0.3, 0.006]} position={[0, 0.45, 0.309]} material={glass} shadow={false} />
       <Box size={[0.56, 0.014, 0.014]} position={[0, 0.7, 0.335]} material={steelBright} shadow={false} />
       <Box size={[0.7, 0.09, 0.014]} position={[0, 0.15, 0.296]} material={steelPanel} shadow={false} />
-      {/* hood: a slim black chimney with a light underneath */}
-      {!ownHood && (
-        <>
-          <Box size={[0.75, 0.05, 0.46]} position={[0, 1.7, -0.075]} color={C.ink} radius={0.012} />
-          <Box size={[0.5, 0.008, 0.2]} position={[0, 1.672, -0.05]} material={hood} shadow={false} />
-          <Box size={[0.26, 0.85, 0.24]} position={[0, 2.15, -0.18]} color={C.ink} />
-        </>
-      )}
       {v.on && <Glow position={[0, 0.45, 0.45]} color="#ff9a4a" opacity={v.night ? 0.5 : 0.22} size={0.8} />}
     </group>
   )

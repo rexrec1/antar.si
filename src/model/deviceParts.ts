@@ -208,7 +208,7 @@ const RULES: ((d: Device) => Found | null)[] = [
       things: [{ e, kind }],
       parts: [
         ['sensor', 'enum'], ['sensor', /remaining|time left|finish|end time|restzeit|preostal|konec/], ['binary_sensor', 'running'], ['binary_sensor', 'door', 3], ['binary_sensor', 'opening', 2],
-        ['sensor', 'power'], ['sensor', 'temperature', 2], ...(kind === 'rangeHood' ? ([['light'], ['fan']] as Part[]) : []), ['binary_sensor', 'problem'], ['switch', (x) => !SETTING.test(text(x)) && !PROGRAM.test(text(x))],
+        ['sensor', 'power'], ['sensor', 'temperature', 2], ...(kind === 'cookerHood' ? ([['light'], ['fan']] as Part[]) : []), ['binary_sensor', 'problem'], ['switch', (x) => !SETTING.test(text(x)) && !PROGRAM.test(text(x))],
       ],
       own: (x) => !mine.includes(x) && (isA(x, 'light') || isA(x, 'switch')) && !featureOf(e, x) && !PROGRAM.test(text(x)),
     }

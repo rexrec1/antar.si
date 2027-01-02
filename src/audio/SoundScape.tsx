@@ -87,7 +87,7 @@ function kitchenVoice(it: Item, all: HassEntity[]): Voice | null {
   if (runs('stove')) return { voice: 'sizzle', gain: 0.7 }
   if (runs('dishwasher')) return { voice: 'dishwasher', gain: 0.7 }
   if (runs('oven')) return { voice: 'ovenFan', gain: 0.6 }
-  return has.includes('rangeHood') ? hoodVoice(entitiesInside(it, ['rangeHood'], all)) : null
+  return has.includes('cookerHood') ? hoodVoice(entitiesInside(it, ['cookerHood'], all)) : null
 }
 
 /** Continuous sound of an item: which sound, its level and parameter (null: none) */

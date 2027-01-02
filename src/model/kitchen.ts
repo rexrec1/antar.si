@@ -362,7 +362,7 @@ export const roomFor = (units: string[], length: number) => layUnits(units, 0, l
 
 /* ---------- its machines ---------- */
 
-const MACHINES: Partial<Record<string, ItemKind[]>> = { hob: ['stove'], range: ['stove', 'oven'], oven: ['oven'], dishwasher: ['dishwasher'], wine: ['wineFridge'], hood: ['rangeHood'], chimney: ['rangeHood'] }
+const MACHINES: Partial<Record<string, ItemKind[]>> = { hob: ['stove'], range: ['stove', 'oven'], oven: ['oven'], dishwasher: ['dishwasher'], wine: ['wineFridge'], hood: ['cookerHood'], chimney: ['cookerHood'] }
 
 /** Kinds of machines built into a counter, an island or a wall cabinet */
 export function builtIn(it: Piece): ItemKind[] {
@@ -377,7 +377,7 @@ export function builtIn(it: Piece): ItemKind[] {
 export const HOOD = /davlumbaz|aspirator(?!e)|range ?hood|cooker ?hood|kitchen hood|dunstabzug|abzugshaube|dunsthaube|campana extractora|\bhotte\b|cappa (aspirante|cucina)|afzuigkap|wasemkap|\bokap\b|\bcoifa\b|exaustor de cozinha|\bnapa\b|вытяжка|レンジフード|레인지 ?후드|주방 ?후드|油烟机|चिमनी/
 
 /** Whether a bound light is the lamp of the hood built into it, by its id */
-const isHoodLamp = (id: string, present: ItemKind[]) => present.includes('rangeHood') && id.startsWith('light.') && HOOD.test(id.slice(6).replace(/_/g, ' '))
+const isHoodLamp = (id: string, present: ItemKind[]) => present.includes('cookerHood') && id.startsWith('light.') && HOOD.test(id.slice(6).replace(/_/g, ' '))
 
 /**
  * Which of the bound entities lights the strip below the wall cabinets or in the plinth: the one picked on the card, else a light that
@@ -385,7 +385,7 @@ const isHoodLamp = (id: string, present: ItemKind[]) => present.includes('rangeH
  */
 export function stripLamp(ids: string[], present: ItemKind[], picked?: string): string | undefined {
   if (picked && ids.includes(picked)) return picked
-  return ids.find((id) => id.startsWith('light.') && !isHoodLamp(id, present)) ?? (present.every((k) => k === 'rangeHood') && /^(switch|input_boolean)\./.test(ids[0] ?? '') ? ids[0] : undefined)
+  return ids.find((id) => id.startsWith('light.') && !isHoodLamp(id, present)) ?? (present.every((k) => k === 'cookerHood') && /^(switch|input_boolean)\./.test(ids[0] ?? '') ? ids[0] : undefined)
 }
 /** The lamp of a hood built into it */
 export const hoodLamp = (ids: string[], present: ItemKind[]) => ids.find((id) => isHoodLamp(id, present))
@@ -410,6 +410,18 @@ export function stripsOf(items: Item[], it: Item): (Place & { half: number })[] 
 export function hoodsOf(items: Item[], it: Item): Place[] {
   const above = it.kind === 'wallCabinet' ? cabinetSections(it) : it.kind === 'kitchenCounter' ? wallSections(it, kitchenRuns(items, it)[0], wallTaken(items, it)) : []
   return above.filter((s) => s.type === 'hood' || s.type === 'chimney').map((s) => ({ x: s.x, y: 1.66, z: 0.05, turn: 0 }))
+}
+
+/** The cooker, or the counter or island with a hob, right below a hood at (x, z) */
+export function cookerBelow(items: Item[], x: number, z: number): Item | undefined {
+  const near = (px: number, pz: number) => Math.hypot(px - x, pz - z) < 0.6
+  return items.find((it) => {
+    if (it.kind === 'stove') return near(it.x, it.z)
+    if (it.kind !== 'kitchenCounter' && it.kind !== 'kitchenIsland') return false
+    if (!builtIn(it).includes('stove')) return false
+    const [cs, sn] = [Math.cos(it.rot), Math.sin(it.rot)]
+    return kitchenRuns(items, it).some((r) => r.sections.some((s) => (s.type === 'hob' || s.type === 'range') && near(...(({ x: lx, z: lz }) => [it.x + lx * cs + lz * sn, it.z - lx * sn + lz * cs] as [number, number])(fromRun(r, s.x, 0)))))
+  })
 }
 
 /* ---------- one look for the whole kitchen ---------- */
