@@ -9,7 +9,7 @@ import { WALL_H } from '@/model/geometry'
 import { builtIn, cabinetSections, type Run, runsOf, type Section, type Taken, UNIT_D, WALL_UNIT_Y, type WallUnit, wallSections, wallUnitHeight } from '@/model/kitchen'
 import { entitiesOfUnit, lampOfKitchen, unitState } from '@/model/kitchenMachines'
 import type { Item, ItemKind, Kitchen } from '@/model/types'
-import { BLACK, Bottle, BuiltInOven, Carcass, DishRacks, Dishes, Front, FrontDoor, FrontDrawer, frontLook, type FrontLook, GlassDoor, handleless, metalOf, OvenPanel, partOpen, shade, steelBright, steelPanel, T } from './cabinet'
+import { BLACK, Body, Bottle, BuiltInOven, Carcass, DishRacks, Dishes, Front, FrontDoor, FrontDrawer, frontLook, type FrontLook, GlassDoor, handleless, metalOf, OvenPanel, partOpen, shade, steelBright, steelPanel, T, useLinger } from './cabinet'
 import { AID, entitiesOf } from './common'
 import { useCooks } from './cooking'
 import { Glow, Mist, StripGlow, useAmbient, useEased, useLitMaterial, Wash } from './effects'
@@ -47,12 +47,13 @@ const steelBowl = mat('#c3c8d1', { roughness: 0.42, metalness: 0.15 })
 const BOWL = { z0: -0.18, z1: 0.22, deep: 0.19 }
 
 /**
- * Worktop from a to b, d deep around z = 0, with a hole for the bowl of every sink (its middle and width). The pieces lie in one
- * plane without an edge between them; along the free front (nose) runs a rounded one.
+ * Worktop from a to b, as deep as its cabinets and a little more, with a hole for the bowl of every sink (its middle and width);
+ * behind: how far it goes on behind them (an island). The pieces lie in one plane without an edge between them; along the free
+ * front (nose) runs a rounded one.
  */
-function Worktop({ a, b, color, sinks = [], metal, d = 0.62, nose = [a, b] }: { a: number; b: number; color: string; sinks?: [number, number][]; metal: THREE.Material; d?: number; nose?: [number, number] }) {
+function Worktop({ a, b, color, sinks = [], metal, behind = 0, nose = [a, b] }: { a: number; b: number; color: string; sinks?: [number, number][]; metal: THREE.Material; behind?: number; nose?: [number, number] }) {
   const edge = 0.016
-  const [back, front] = [-d / 2, d / 2 - edge]
+  const [back, front] = [-0.31 - behind, 0.31 - edge]
   const y = TOP - THICK / 2
   const plates: [number, number][] = []
   let from = a
@@ -66,7 +67,7 @@ function Worktop({ a, b, color, sinks = [], metal, d = 0.62, nose = [a, b] }: { 
   return (
     <group>
       {plates.map(([x0, x1]) => plate(x0, x1, back, front))}
-      <Box size={[nose[1] - nose[0], THICK, edge]} position={[(nose[0] + nose[1]) / 2, y, d / 2 - edge / 2]} color={color} />
+      <Box size={[nose[1] - nose[0], THICK, edge]} position={[(nose[0] + nose[1]) / 2, y, 0.31 - edge / 2]} color={color} />
       {sinks.map(([x, w]) => (
         <Fragment key={x}>
           {plate(x - w / 2, x + w / 2, back, BOWL.z0)}
@@ -270,8 +271,10 @@ function BaseUnitView({ s, unit, odd, color, look, open, m }: { s: Section; unit
     (two ? [-w / 4, w / 4] : [0]).map((x, i) => (
       <FrontDoor key={x} w={two ? w / 2 : w} h={top - F0} at={[x, (top + F0) / 2, F]} hinge={two ? (i ? 'r' : 'l') : odd ? 'r' : 'l'} open={o} color={color} look={look} />
     ))
-  const box = (shelves: number[] = []) => <Carcass flush w={w} h={TOP - THICK - 0.08} d={UNIT_D} y={0.08} color={color} shelves={shelves} top={false} />
-  const solid = <Box sharp size={[w, TOP - THICK - 0.08, UNIT_D - 0.01]} position={[0, (TOP - THICK + 0.08) / 2, -0.005]} color={color} />
+  const body = { w, h: TOP - THICK - 0.08, d: UNIT_D, y: 0.08, color, top: false }
+  const box = (o: number, shelves: number[] = []) => <Body {...body} shelves={shelves} open={o > 0} />
+  // Open in front: always hollow
+  const shelf = (shelves: number[]) => <Carcass flush {...body} shelves={shelves} />
   const rows = drawerRows(look)
   const drawer = (k: number, y0 = rows[k][0], y1 = rows[k][1]) => <FrontDrawer key={k} x={0} w={w} y0={y0} y1={y1} z={F} open={open(`${unit}:${k}`)} color={color} look={look} />
   let out: ReactNode
@@ -281,7 +284,7 @@ function BaseUnitView({ s, unit, odd, color, look, open, m }: { s: Section; unit
     case 'drawers':
       out = (
         <>
-          {box()}
+          {box(Math.max(...[0, 1, 2].map((k) => open(`${unit}:${k}`))))}
           {[0, 1, 2].map((k) => drawer(k))}
           {reach(0.853)}
           {reach(0.623)}
@@ -296,7 +299,7 @@ function BaseUnitView({ s, unit, odd, color, look, open, m }: { s: Section; unit
         <>
           {s.type === 'hob' ? (
             <>
-              {box()}
+              {box(Math.max(open(`${unit}:0`), open(`${unit}:1`)))}
               <group position={[0, (rows[2][0] + top) / 2, F]}>
                 <Front w={w} h={top - rows[2][0]} color={color} look={look} />
               </group>
@@ -305,8 +308,8 @@ function BaseUnitView({ s, unit, odd, color, look, open, m }: { s: Section; unit
             </>
           ) : (
             <>
-              {solid}
-              <BuiltInOven y={0.25} w={Math.min(0.594, w - 0.006)} z={F} on={m.oven.on} open={m.oven.open} night={m.night} metal={look.metal} />
+              {box(0)}
+              <BuiltInOven y={0.25} w={Math.min(0.594, w - 0.006)} z={F} on={m.oven.on} open={m.oven.open || open(unit) > 0} night={m.night} metal={look.metal} />
               <group position={[0, (F0 + 0.25) / 2, F]}>
                 <Front w={w} h={0.25 - F0} color={color} look={look} />
               </group>
@@ -318,7 +321,7 @@ function BaseUnitView({ s, unit, odd, color, look, open, m }: { s: Section; unit
       break
     }
     case 'dishwasher':
-      out = <DishwasherView w={w} color={color} look={look} state={m.dish} night={m.night} channel={reach(0.853)} />
+      out = <DishwasherView w={w} color={color} look={look} state={{ ...m.dish, open: m.dish.open || open(unit) > 0 }} night={m.night} channel={reach(0.853)} />
       break
     case 'wine':
       out = <WineView w={w} look={look} on={m.wine.on} night={m.night} color={color} />
@@ -326,7 +329,7 @@ function BaseUnitView({ s, unit, odd, color, look, open, m }: { s: Section; unit
     case 'open':
       out = (
         <>
-          {box([0.37])}
+          {shelf([0.37])}
           <Dishes w={w - 0.06} h={0.3} d={0.5} seed={Math.round(Math.abs(s.x) * 37) + 3} at={[0, 0.099, -0.02]} />
           <Dishes w={w - 0.06} h={0.3} d={0.5} seed={Math.round(Math.abs(s.x) * 53) + 11} at={[0, 0.46, -0.02]} />
         </>
@@ -337,7 +340,7 @@ function BaseUnitView({ s, unit, odd, color, look, open, m }: { s: Section; unit
       const step = (TOP - THICK - 0.1) / 6
       out = (
         <>
-          {box([1, 2, 3, 4, 5].map((k) => k * step))}
+          {shelf([1, 2, 3, 4, 5].map((k) => k * step))}
           {Array.from({ length: 6 }, (_, r) =>
             Array.from({ length: cols }, (_, c) => (r * 5 + c * 3) % 7 !== 6 && <Bottle key={`${r},${c}`} n={r * 2 + c} at={[(c - (cols - 1) / 2) * ((w - 0.04) / cols), 0.1 + r * step + 0.045, 0.13]} />),
           )}
@@ -348,7 +351,7 @@ function BaseUnitView({ s, unit, odd, color, look, open, m }: { s: Section; unit
     case 'bins':
       out = (
         <>
-          {box()}
+          {box(open(unit))}
           <FrontDrawer x={0} w={w} y0={F0} y1={top} z={F} open={open(unit)} color={color} look={look}>
             {['#4d5158', '#4f7f58'].map((c, i) => (
               <group key={c} position={[0, -0.11, -0.13 - i * 0.24]}>
@@ -364,7 +367,8 @@ function BaseUnitView({ s, unit, odd, color, look, open, m }: { s: Section; unit
     default:
       out = (
         <>
-          {box(s.type === 'sink' ? [] : [0.37])}
+          {/* (the bowl of the sink hangs into its cabinet) */}
+          {s.type === 'sink' ? shelf([]) : box(open(unit), [0.37])}
           {doors(open(unit))}
           {reach(0.853)}
           {s.type === 'doors' && open(unit) > 0 && <Dishes w={w - 0.08} h={0.3} d={0.46} seed={Math.round(Math.abs(s.x) * 41) + 5} at={[0, 0.46, -0.03]} />}
@@ -384,7 +388,7 @@ function DishwasherView({ w, color, look, state, night, channel }: { w: number; 
   const h = F1(look) - F0
   return (
     <>
-      <Carcass flush w={w} h={TOP - THICK - 0.08} d={UNIT_D} y={0.08} color={color} top={false} />
+      <Body w={w} h={TOP - THICK - 0.08} d={UNIT_D} y={0.08} color={color} top={false} open={state.open} />
       {state.open && (
         <>
           <Box size={[w - 2 * T - 0.004, 0.72, 0.01]} position={[0, 0.47, -0.27]} material={steelPanel} shadow={false} />
@@ -466,7 +470,7 @@ function WallUnitView({ s, unit, odd, back, h, color, look, open, hood, inside }
   const o = open(unit)
   return (
     <group position-x={s.x}>
-      <Carcass flush w={w} h={hh} d={d} y={y0} z={zc} color={color} shelves={s.type === 'hood' ? [] : shelves} />
+      <Body w={w} h={hh} d={d} y={y0} z={zc} color={color} shelves={s.type === 'hood' ? [] : shelves} open={s.type === 'glass' || o > 0} />
       {s.type === 'glass' && inside && <Box size={[w - 2 * T - 0.004, hh - 2 * T - 0.004, 0.006]} position={[0, y0 + hh / 2, back + 0.017]} material={inside} shadow={false} />}
       {(s.type === 'glass' || (s.type === 'door' && o > 0)) && [T, ...shelves.map((k) => k + T / 2)].map((y, i) => <Dishes key={y} w={w - 0.06} h={0.24} d={0.28} seed={seed + i * 3} at={[0, y0 + y + 0.001, zc - 0.01]} />)}
       {(two ? [-w / 4, w / 4] : [0]).map((x, i) => {
@@ -551,8 +555,8 @@ interface RowLook {
 /** Width of a sink's bowl in a section */
 const bowlOf = (s: Section): [number, number] => [s.x, Math.max(0.34, Math.min(SINK_W, s.w - 0.06))]
 
-/** A row of base cabinets with its worktop (model/kitchen.ts > Run), in its own frame. d: depth of the worktop, over: how far it sticks out at its free ends */
-function BaseRow({ run, k, plinth, d = 0.62, over = 0, worktop = true }: { run: Run; k: RowLook; plinth?: Strip; d?: number; over?: number; worktop?: boolean }) {
+/** A row of base cabinets with its worktop (model/kitchen.ts > Run), in its own frame. over: how far the worktop sticks out at its free ends, behind: and at its back */
+function BaseRow({ run, k, plinth, over = 0, behind = 0, worktop = true }: { run: Run; k: RowLook; plinth?: Strip; over?: number; behind?: number; worktop?: boolean }) {
   const [a, b] = [-run.len / 2, run.len / 2]
   const key = run.id[0]
   // The arm of an L ends at the main row's front edge
@@ -583,7 +587,7 @@ function BaseRow({ run, k, plinth, d = 0.62, over = 0, worktop = true }: { run: 
         <Worktop
           a={x0}
           b={x1}
-          d={d}
+          behind={behind}
           color={k.top}
           metal={k.tap}
           sinks={run.sections.filter((s) => s.type === 'sink').map(bowlOf)}
@@ -624,7 +628,7 @@ function opener(v: Visual, piece: Partial<Item> & Pick<Item, 'kind'>) {
   return (unit: string) => {
     if (!v.open) return 0
     const holds = filled.some((u) => u === unit || u === unit[0])
-    if (v.openUnit != null) return holds || v.openUnit === unit ? v.open : 0
+    if (v.openUnits) return (v.edit && holds) || v.openUnits.includes(unit) ? v.open : 0
     return !filled.length || holds ? v.open : 0
   }
 }
@@ -727,9 +731,8 @@ export function KitchenIsland({ v }: P) {
   return (
     <group>
       <group position={[0, 0, run.z]}>
-        <BaseRow run={{ ...run, sections: run.sections }} k={k} over={0.03} />
+        <BaseRow run={run} k={k} over={0.03} behind={Math.max(0, over - 0.01)} />
       </group>
-      {over > 0.005 && <Box sharp size={[L + 0.06, THICK, over - 0.01]} position={[0, TOP - THICK / 2, -D / 2 + (over - 0.01) / 2]} color={top} />}
       {back.map(([a, b]) => (
         <Box key={a} size={[b - a - 0.02, TOP - THICK - 0.06, 0.02]} position={[(a + b) / 2, (TOP - THICK + 0.06) / 2, run.z - UNIT_D / 2 - 0.01]} color={body} />
       ))}
@@ -779,20 +782,23 @@ export function TallCabinet({ v }: P) {
       const p = { w: two ? W / 2 : W, h: y1 - y0, at: [x, (y0 + y1) / 2, F] as [number, number, number], hinge: (two && !i ? 'l' : 'r') as 'l' | 'r', open: o, look, low }
       return glass ? <GlassDoor key={`${y0}${x}`} {...p} /> : <FrontDoor key={`${y0}${x}`} {...p} color={color} />
     })
+  // While everything is shut the column is one block, else its parts one above the other
+  const shut = !useLinger(Boolean(v.open))
+  const whole = <Box sharp size={[W, 2.2 - TC_P, UNIT_D - 0.002]} position={[0, (2.2 + TC_P) / 2, -0.001]} color={color} />
   // Cabinet on top of the machines (1.82 to 2.2 m), compartment i
   const topCabinet = (i: number) => (
     <>
-      <Carcass flush w={W} h={0.38} d={UNIT_D} y={1.82} color={color} />
+      {!shut && <Carcass flush w={W} h={0.38} d={UNIT_D} y={1.82} color={color} />}
       {doors(1.82, 2.2, partOpen(v, i), false, true)}
     </>
   )
   // The closed part around a machine 0.6 m wide
-  const around = (y0: number, y1: number) => <Box sharp size={[W, y1 - y0, UNIT_D - 0.006]} position={[0, (y0 + y1) / 2, -0.003]} color={color} />
+  const around = (y0: number, y1: number) => !shut && <Box sharp size={[W, y1 - y0, UNIT_D - 0.006]} position={[0, (y0 + y1) / 2, -0.003]} color={color} />
   if (type === 'oven')
     return (
       <group>
         {plinth}
-        <Carcass flush w={W} h={0.68} d={UNIT_D} y={TC_P} color={color} />
+        {shut ? whole : <Carcass flush w={W} h={0.68} d={UNIT_D} y={TC_P} color={color} />}
         {doors(TC_P, 0.78, partOpen(v, 0))}
         {around(0.78, 1.82)}
         <BuiltInOven y={0.79} w={Math.min(0.594, W - 0.006)} z={F} on={on} open={contactOpen(v)} night={v.night} metal={look.metal} />
@@ -804,7 +810,7 @@ export function TallCabinet({ v }: P) {
     return (
       <group>
         {plinth}
-        <Carcass flush w={W} h={0.53} d={UNIT_D} y={TC_P} color={color} />
+        {shut ? whole : <Carcass flush w={W} h={0.53} d={UNIT_D} y={TC_P} color={color} />}
         {doors(TC_P, 0.63, partOpen(v, 0))}
         {around(0.63, 1.82)}
         <BuiltInOven y={0.64} w={Math.min(0.594, W - 0.006)} z={F} on={false} open={false} night={v.night} metal={look.metal} />
@@ -826,11 +832,17 @@ export function TallCabinet({ v }: P) {
       <group>
         {plinth}
         {/* freezer (0.1 to 0.82 m) and fridge (0.83 to 1.81 m), each behind its own door, with a light inner lining */}
-        <Carcass flush w={W} h={0.72} d={UNIT_D} y={TC_P} color={color} />
-        <Box size={[W - 0.05, 0.68, 0.01]} position={[0, TC_P + 0.36, -0.28]} color="#e9eef5" shadow={false} />
+        {shut ? (
+          whole
+        ) : (
+          <>
+            <Carcass flush w={W} h={0.72} d={UNIT_D} y={TC_P} color={color} />
+            <Box size={[W - 0.05, 0.68, 0.01]} position={[0, TC_P + 0.36, -0.28]} color="#e9eef5" shadow={false} />
+            <Carcass flush w={W} h={0.98} d={UNIT_D} y={0.83} color={color} shelves={[0.33, 0.66]} />
+            <Box size={[W - 0.05, 0.94, 0.01]} position={[0, 1.32, -0.28]} material={liner} shadow={false} />
+          </>
+        )}
         {doors(TC_P, 0.826, partOpen(v, 0))}
-        <Carcass flush w={W} h={0.98} d={UNIT_D} y={0.83} color={color} shelves={[0.33, 0.66]} />
-        <Box size={[W - 0.05, 0.94, 0.01]} position={[0, 1.32, -0.28]} material={liner} shadow={false} />
         {doors(0.828, 1.816, fridgeOpen, false, true)}
         {fridgeOpen > 0.05 && <Glow position={[0, 1.45, 0.15]} color="#eef6ff" opacity={v.night ? 0.6 : 0.3} size={0.7} />}
         {topCabinet(4)}
@@ -841,7 +853,7 @@ export function TallCabinet({ v }: P) {
   return (
     <group>
       {plinth}
-      <Carcass flush w={W} h={2.1} d={UNIT_D} y={TC_P} color={color} shelves={shelves} />
+      {shut && !shown ? whole : <Carcass flush w={W} h={2.1} d={UNIT_D} y={TC_P} color={color} shelves={shelves} />}
       {type === 'glass' && <Box size={[W - 2 * T - 0.004, 2.06, 0.006]} position={[0, 1.15, -0.283]} material={on ? glow : mat(shade(color, 0.9))} shadow={false} />}
       {shown && [T, ...shelves.map((y) => y + T / 2)].map((y, i) => <Dishes key={y} w={W - 0.07} h={0.34} d={0.5} seed={i * 7 + 4} at={[0, TC_P + y + 0.001, -0.02]} />)}
       {type !== 'shelf' && doors(TC_P, 1.342, open(0, 1, 2), type === 'glass')}

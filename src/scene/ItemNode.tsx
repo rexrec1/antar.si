@@ -38,7 +38,7 @@ import { quickObjects } from './hoverTargets'
 import { ItemSelection } from './Selection'
 import { OFF_VISUAL, type Visual } from './kit/visual'
 import { useWallHeight } from './kit/wallHeight'
-import { binsDebug, useBinOpen, useBins } from './bins'
+import { binsDebug, pressBin, useBinOpen, useBins } from './bins'
 
 const UP = new THREE.Vector3(0, 1, 0)
 const plane = new THREE.Plane(UP, 0)
@@ -179,16 +179,24 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   useEffect(() => {
     if (opens) binsDebug[item.id] = open
   }, [opens, open, item.id])
+  // The doors and drawers of a kitchen that were opened one by one (view mode)
+  const units = useBins((s) => {
+    const now = opens && !edit ? s.open[item.id] : undefined
+    return Array.isArray(now) ? now : undefined
+  })
   // Sound when a door or drawer opens or closes (audio/shots.ts); not for those opened all at once on a mode switch
-  const lastOpen = useRef<{ open: boolean; edit: boolean } | null>(null)
+  const lastOpen = useRef<{ open: boolean; edit: boolean; units: string[] } | null>(null)
   useEffect(() => {
     if (!opens) return
     const prev = lastOpen.current
-    lastOpen.current = { open, edit }
-    if (!prev || prev.open === open || prev.edit !== edit) return
-    const drawer = DRAWER_KINDS.includes(item.kind)
-    play(drawer ? (open ? 'drawerOpen' : 'drawerClose') : open ? 'cabinetOpen' : 'cabinetClose', { x: item.x, y: 0.6, z: item.z }, { gain: 0.8 })
-  }, [opens, open, edit, item.kind, item.x, item.z])
+    lastOpen.current = { open, edit, units: units ?? [] }
+    if (!prev || prev.edit !== edit) return
+    const [more, less] = [units?.find((u) => !prev.units.includes(u)), prev.units.find((u) => !units?.includes(u))]
+    if (prev.open === open && !more && !less) return
+    const opened = more ? true : less ? false : open
+    const drawer = DRAWER_KINDS.includes(item.kind) || (more ?? less)?.includes(':')
+    play(drawer ? (opened ? 'drawerOpen' : 'drawerClose') : opened ? 'cabinetOpen' : 'cabinetClose', { x: item.x, y: 0.6, z: item.z }, { gain: 0.8 })
+  }, [opens, open, units, edit, item.kind, item.x, item.z])
   const partsKey = useLayout((s) => {
     if (!opens) return ''
     const lv = lvOf(s)
@@ -198,13 +206,14 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   const openParts = useMemo(() => (partsKey ? partsKey.split(',').map(Number) : undefined), [partsKey])
   // A kitchen that is being changed opens only the section that is picked (ui/KitchenEdit.tsx), not every door it has
   const pickedUnit = useKitchenPick((s) => (edit && single && HAS_UNITS.includes(item.kind) ? (s.of === item.id && s.section ? unitOf(lvOf(useLayout.getState())?.items ?? [], item, s.section) : '') : undefined))
+  const openUnits = useMemo(() => (pickedUnit === undefined ? units : pickedUnit ? [pickedUnit] : []), [pickedUnit, units])
   const inBox = useLayout((s) => {
     const lv = lvOf(s)
     const c = lv && !opens ? containerOf(lv.items, item) : null
-    return c ? `${c.box.id}|${c.comp.drawer ? 1 : 0}|${c.box.rot}` : ''
+    return c ? `${c.box.id}|${c.comp.drawer ? 1 : 0}|${c.box.rot}|${c.comp.unit ?? ''}` : ''
   })
-  const [boxId, inDrawer, boxRot] = inBox ? inBox.split('|') : [null, '0', '0']
-  const boxOpen = useBinOpen(still ? null : boxId)
+  const [boxId, inDrawer, boxRot, boxUnit] = inBox ? inBox.split('|') : [null, '0', '0', '']
+  const boxOpen = useBinOpen(still ? null : boxId, boxUnit)
   // An item in a drawer slides forward with the drawer when it opens (towards the cabinet front, in the item's own frame)
   const ride = useRef<THREE.Group>(null)
   const slide = inDrawer === '1' && boxOpen ? DRAWER_SLIDE : 0
@@ -230,7 +239,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
       // An unbound solar garden light turns on by itself at night (roomLights.ts lights the garden)
       const solar = item.kind === 'gardenLight' && opts.powerSource === 'solar' && !item.entityId && night
       const glow = solar ? { on: true, level: intensity ?? 1, color: SOLAR_LIGHT } : {}
-      return { ...OFF_VISUAL, bound: Boolean(item.entityId), night, unavailable: Boolean(item.entityId), ...opening, ...glow, open: open ? 1 : 0, openParts, openUnit: pickedUnit }
+      return { ...OFF_VISUAL, bound: Boolean(item.entityId), night, unavailable: Boolean(item.entityId), ...opening, ...glow, open: open ? 1 : 0, openParts, openUnits }
     }
     const lamp = related.find((e) => e.entity_id === lampId) ?? entity
     // A camera that films is no light
@@ -249,9 +258,9 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
       night,
       open: open ? 1 : 0,
       openParts,
-      openUnit: pickedUnit,
+      openUnits,
     }
-  }, [entity, lampId, item.entityId, item.kind, item.x, item.z, item.rot, item.y, levelId, night, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, done, intensity, open, openParts, pickedUnit, behind])
+  }, [entity, lampId, item.entityId, item.kind, item.x, item.z, item.rot, item.y, levelId, night, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, done, intensity, open, openParts, openUnits, behind])
 
   const y = item.y ?? DEFAULT_Y[item.kind] ?? 0
   // The model is not re-rendered unless its look changes (selection, hover and floor change only update this node)
@@ -348,7 +357,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
             useQuick.getState().show(item.id, true)
             return
           }
-          if (s.mode === 'view' && opens) return useBins.getState().toggle(item.id)
+          if (s.mode === 'view' && opens) return pressBin(item, e.point)
           // A camera: its live picture opens, growing out of the camera
           if (s.mode === 'view' && live) return showLive(e)
           if (s.mode === 'view' && localDomain(item)) return toggleLocal(item)

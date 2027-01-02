@@ -7,14 +7,14 @@ import type { HassEntity } from '@/ha/types'
 import { cameraIdOf } from '@/model/cameras'
 import { opensUp } from '@/model/containers'
 import { activeLevel, useLayout } from '@/model/layoutStore'
-import { useBins } from '@/scene/bins'
+import { pressBin, useBins } from '@/scene/bins'
 import { useView } from '@/scene/camera'
 import { kick } from '@/scene/frame'
 import { itemName, itemStateLabel, quickReadings } from './Bindings'
 import { t } from '@/i18n'
 import { useCameras } from './cameraState'
 import { QuickExtras, QuickMain } from './QuickActions'
-import { quickPill, quickTarget, resetPill, useQuick, useQuickId } from './quickState'
+import { quickPill, quickPoints, quickTarget, resetPill, useQuick, useQuickId } from './quickState'
 import { tintIn } from './tints'
 
 /*
@@ -149,7 +149,10 @@ function DoorsButton({ id }: { id: string }) {
       data-quick-doors
       onClick={() => {
         useQuick.getState().keep()
-        useBins.getState().toggle(id)
+        // Of a kitchen the door that was pointed at
+        const it = activeLevel(useLayout.getState())?.items.find((i) => i.id === id)
+        if (open || !it) useBins.getState().close(id)
+        else pressBin(it, quickPoints.get(id))
       }}
       className={`grid size-9 shrink-0 touch-manipulation place-items-center rounded-full hover:bg-surface-2 pointer-coarse:size-11 ${open ? 'text-brand' : 'text-ink-2'}`}
       aria-label={label}

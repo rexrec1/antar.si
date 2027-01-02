@@ -1,19 +1,22 @@
 import { create } from 'zustand'
-import { containerOf, contentsOf } from '@/model/containers'
+import { containerOf, contentsOf, toLocal } from '@/model/containers'
+import { HAS_UNITS, unitAt } from '@/model/kitchen'
 import { activeLevel, useLayout } from '@/model/layoutStore'
+import type { Item } from '@/model/types'
 
 /*
  * Openness of cabinet doors (items can be placed inside cabinets, drawers and anything that opens; model/containers.ts).
  * In edit mode a cabinet stays open when it holds items or when it or an item inside it is selected (the inside is visible,
  * items can be moved). In view mode it is closed; clicking the door opens it, clicking again closes it (not on hover;
- * useBins.toggle; in walk mode a click with the crosshair or E). A linked device inside (such as a boiler) is reachable
- * while the cabinet is open.
+ * pressBin; in walk mode a click with the crosshair or E). A linked device inside (such as a boiler) is reachable
+ * while the cabinet is open. Of a kitchen (model/kitchen.ts) only the door or the drawer opens that was pressed.
  */
 
 interface BinState {
-  /** Cabinets opened by a click in view mode */
-  open: Record<string, boolean>
-  toggle: (id: string) => void
+  /** Cabinets opened by a click in view mode; of a kitchen the doors and drawers that are open (units of kitchenInterior) */
+  open: Record<string, true | string[]>
+  /** unit: one door or drawer of a kitchen; without it the whole cabinet */
+  toggle: (id: string, unit?: string) => void
   close: (id: string) => void
 }
 
@@ -22,11 +25,12 @@ export const binsDebug: Record<string, boolean> = {}
 
 export const useBins = create<BinState>((set, get) => ({
   open: {},
-  toggle: (id) => {
-    const rest = { ...get().open }
-    if (rest[id]) delete rest[id]
-    else rest[id] = true
-    set({ open: rest })
+  toggle: (id, unit) => {
+    const { [id]: now, ...rest } = get().open
+    if (!unit) return set({ open: now ? rest : { ...rest, [id]: true } })
+    const units = Array.isArray(now) ? now : []
+    const next = units.includes(unit) ? units.filter((u) => u !== unit) : [...units, unit]
+    set({ open: next.length ? { ...rest, [id]: next } : rest })
   },
   close: (id) => {
     if (!get().open[id]) return
@@ -36,10 +40,34 @@ export const useBins = create<BinState>((set, get) => ({
   },
 }))
 
-/** Whether cabinet (id) is open now: in edit mode when it holds items or it / an item inside is selected, in view mode when clicked open. */
-export function useBinOpen(boxId: string | null) {
+type Point = { x: number; y: number; z: number }
+/** The door or drawer of a kitchen at a point in the world; null: nothing opens there, undefined: the item opens as a whole */
+function unitOn(it: Item, at: Point | undefined): string | null | undefined {
+  if (!HAS_UNITS.includes(it.kind)) return undefined
+  const items = activeLevel(useLayout.getState())?.items
+  if (!at || !items) return null
+  const { lx, lz } = toLocal(it, at.x, at.z)
+  return unitAt(items, it, lx, at.y, lz)
+}
+/** A press on a cabinet: opens it or closes it again */
+export function pressBin(it: Item, at?: Point) {
+  const unit = unitOn(it, at)
+  if (unit !== null) useBins.getState().toggle(it.id, unit)
+}
+/** Whether what one points at is open; null where nothing opens */
+export function binOpenAt(it: Item, at?: Point): boolean | null {
+  const unit = unitOn(it, at)
+  const now = useBins.getState().open[it.id]
+  return unit === null ? null : unit === undefined || now === true ? Boolean(now) : Boolean(now?.includes(unit))
+}
+
+/** Whether cabinet (id) is open now: in edit mode when it holds items or it / an item inside is selected, in view mode when clicked open. unit: that door or drawer of it */
+export function useBinOpen(boxId: string | null, unit = '') {
   const edit = useLayout((s) => s.mode === 'edit')
-  const hot = useBins((s) => (boxId ? Boolean(s.open[boxId]) : false))
+  const hot = useBins((s) => {
+    const now = boxId ? s.open[boxId] : undefined
+    return now === true || Boolean(now && (!unit || now.includes(unit)))
+  })
   const selected = useLayout((s) => {
     if (!boxId || s.selection?.type !== 'item') return false
     if (s.selection.id === boxId) return s.mode === 'edit'

@@ -2,7 +2,7 @@ import type { ThreeElements } from '@react-three/fiber'
 import { useContext } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { asUnit, BatchCtx, type Unit } from './batch'
+import { asUnit, BatchCtx, FLUSH, type Unit } from './batch'
 import { C, LOOK_OF, shadeOf } from './palette'
 import { FINISH, type Finish } from './surface'
 
@@ -77,11 +77,11 @@ const boxGeo = (s: Size) =>
     () => boxUnit('round1', s, bevelOf(...s)),
     () => new THREE.BoxGeometry(...s),
   )
-/** Sharp edges: pieces that lie in one plane and should look like one */
+/** Sharp edges: pieces next to each other (along x) that lie in one plane and should look like one. Their left and right sides count as a little deeper, or single pixels of them come through along every joint (batch.ts) */
 const sharpGeo = (s: Size) =>
   cached(
     `s${k3(s[0])},${k3(s[1])},${k3(s[2])}`,
-    () => boxUnit('box', s, 0),
+    () => ({ shape: 'box', dim: [s[0] / 2, s[1] / 2, s[2] / 2, FLUSH] }),
     () => new THREE.BoxGeometry(...s),
   )
 const roundGeo = (s: Size, r: number) => {

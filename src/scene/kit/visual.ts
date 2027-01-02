@@ -49,8 +49,8 @@ export interface Visual {
    */
   open?: number
   openParts?: number[]
-  /** A kitchen that is being changed: the only section that opens besides those that hold something (kit/kitchen.tsx > opener) */
-  openUnit?: string
+  /** Of a kitchen the doors and drawers that were pressed, or the section being changed; without it every door (kit/kitchen.tsx > opener) */
+  openUnits?: string[]
   /** A washing machine, dryer, dishwasher or 3D printer that has finished and waits to be emptied (ui/machines.ts) */
   done?: boolean
 }

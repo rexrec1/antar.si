@@ -31,6 +31,9 @@ export interface Unit {
   dim: [number, number, number, number]
 }
 
+/** The bevel of a box that stands flush beside others: none, and a sign that its left and right sides lie deeper (surface.ts > END_GLSL) */
+export const FLUSH = -1e-6
+
 /** Geometries that are a shape of their own, by key */
 const customs = new Map<string, THREE.BufferGeometry>()
 /** Lets the batch draw a shared geometry (built once, never disposed) as it is; key: unique among all of them */
@@ -146,6 +149,9 @@ function unitGeometry(shape: string) {
 const VERT_PARS = /* glsl */ `
 attribute vec4 aDim;
 attribute vec4 aSurf;
+#ifndef HS_WIRE
+  uniform float sfPixel;
+#endif
 #ifndef BATCH_DEPTH
   flat varying vec2 vSurf;
   flat varying vec3 vFinish;
@@ -164,7 +170,10 @@ vec3 objectNormal = normal;
   if ( abs( normal.y ) < 0.5 ) objectNormal = normalize( vec3( normal.x, ( aDim.y - aDim.x ) / max( 2.0 * aDim.z, 1e-4 ), normal.z ) );
 #endif
 // Finish, seed, and whether this is a top face (cut walls) or one that looks out of the house
-wallPart( objectNormal );`
+wallPart( objectNormal );
+#ifndef BATCH_CYL
+  if ( aDim.w < 0.0 && abs( normal.x ) > 0.5 ) bEnd = 2.0;
+#endif`
 const VERT_POSITION = /* glsl */ `
 #ifdef BATCH_CYL
   float bR = position.y > 0.0 ? aDim.x : aDim.y;

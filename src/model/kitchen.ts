@@ -305,6 +305,23 @@ export function unitOf(items: Item[], it: Item, p: PickedSection): string {
   const type = kitchenRuns(items, it).find((r) => r.id === p.row)?.sections[p.i]?.type
   return `${{ base: 'b', left: 'l', right: 'r' }[p.row]}${p.i}${type === 'drawers' ? ':2' : type === 'hob' ? ':1' : ''}`
 }
+/** What has a door or a drawer, and where the fronts of three drawers meet (scene/kit/kitchen.tsx) */
+const OPENING: string[] = ['doors', 'drawers', 'sink', 'hob', 'range', 'oven', 'dishwasher', 'bins', 'door', 'glass']
+const DRAWER_EDGES = [0.361, 0.645]
+/** What opens where one presses: the doors of that section, of its drawers the one at that height; null where nothing does */
+export function unitAt(items: Item[], it: Item, x: number, y: number, z: number): string | null {
+  const p = sectionAt(items, it, x, y, z)
+  if (!p) return null
+  if (p.up) {
+    const s = (it.kind === 'wallCabinet' ? cabinetSections(it) : wallSections(it, kitchenRuns(items, it)[0], wallTaken(items, it)))[p.i]
+    return s && OPENING.includes(s.type) ? `w${p.i}` : null
+  }
+  const type = kitchenRuns(items, it).find((r) => r.id === p.row)?.sections[p.i]?.type
+  if (!type || !OPENING.includes(type)) return null
+  const unit = `${{ base: 'b', left: 'l', right: 'r' }[p.row]}${p.i}`
+  const row = DRAWER_EDGES.filter((e) => y > e).length
+  return type === 'drawers' ? `${unit}:${row}` : type === 'hob' ? `${unit}:${Math.min(1, row)}` : unit
+}
 /** The space a section takes, in the item's frame: middle, size (along its row, up, deep) and how it is turned */
 export function sectionBox(items: Item[], it: Item, p: PickedSection): { x: number; y: number; z: number; size: [number, number, number]; turn: number } | null {
   const h = wallUnitHeight(it.kind === 'wallCabinet' ? it.variant : undefined)

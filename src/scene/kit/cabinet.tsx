@@ -1,5 +1,5 @@
 import { type ThreeElements, useFrame, useThree } from '@react-three/fiber'
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef } from 'react'
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { DRAWER_SLIDE } from '@/model/containers'
 import type { Kitchen } from '@/model/types'
@@ -56,6 +56,28 @@ export function Carcass({ w, h, d, y = 0, z = 0, color, shelves = [], top = true
       ))}
     </group>
   )
+}
+
+/** Stays true for a moment after something was last so: a door takes its time to close */
+export function useLinger(now: boolean, ms = 1000) {
+  const [late, setLate] = useState(now)
+  if (now && !late) setLate(true)
+  useEffect(() => {
+    if (now || !late) return
+    const id = setTimeout(() => setLate(false), ms)
+    return () => clearTimeout(id)
+  }, [now, late, ms])
+  return now || late
+}
+
+/**
+ * Body of a kitchen cabinet. While its doors are shut it is one solid block: nobody sees the inside, and its shelves do not come
+ * through its side as thin lines from afar. Hollow, with its shelves, while one of them is open.
+ */
+export function Body({ open, ...c }: Omit<Parameters<typeof Carcass>[0], 'flush'> & { open: boolean }) {
+  const hollow = useLinger(open)
+  if (hollow) return <Carcass flush {...c} />
+  return <Box sharp size={[c.w, c.h, c.d - 0.002]} position={[0, (c.y ?? 0) + c.h / 2, (c.z ?? 0) - 0.001]} color={c.color} />
 }
 
 /** Hinged door: swings about 100° on the hinge edge; handle on the free edge */
@@ -196,13 +218,19 @@ export function FrontDoor({ w, h, at, hinge, open, color, look, low = false }: {
 /** A kitchen drawer: its front from y0 to y1, the box behind it d deep */
 export function FrontDrawer({ x, w, y0, y1, z, d = 0.5, open, color, look, children }: { x: number; w: number; y0: number; y1: number; z: number; d?: number; open: number; color: string; look: FrontLook; children?: ReactNode }) {
   const h = y1 - y0
+  // Shut, only its front is there to see
+  const shown = useLinger(open > 0)
   return (
     <Slide to={open * DRAWER_SLIDE} position={[x, (y0 + y1) / 2, z]}>
       <Front w={w} h={h} color={color} look={look} grip="top" />
-      <group position-z={-d / 2}>
-        <DrawerBox w={w - 0.03} h={Math.min(h - 0.03, 0.2)} d={d} color={color} />
-      </group>
-      {children}
+      {shown && (
+        <>
+          <group position-z={-d / 2}>
+            <DrawerBox w={w - 0.03} h={Math.min(h - 0.03, 0.2)} d={d} color={color} />
+          </group>
+          {children}
+        </>
+      )}
     </Slide>
   )
 }

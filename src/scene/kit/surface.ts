@@ -158,12 +158,14 @@ void wallPart( inout vec3 n ) {
  * Vertex code after three's project_vertex: the ends of a wall count as lying a few centimeters deeper than they are. Where
  * the wall goes on, the next piece's faces run right over them, and a graphics chip that places the corners of a triangle on
  * a coarse grid let them through: a dotted line at every joint of the facade. The same goes for the dark top of a wall below
- * the next floor.
+ * the next floor. Cabinets that stand flush beside each other (batch.ts > FLUSH, bEnd 2): by three pixels, nobody may see what
+ * lies behind their sides.
  */
 export const END_GLSL = /* glsl */ `
   if ( bEnd > 0.5 ) {
     float bD = length( mvPosition.xyz );
-    vec4 bP = projectionMatrix * vec4( mvPosition.xyz * ( 1.0 + ( 0.02 + 0.001 * bD ) / max( bD, 0.01 ) ), 1.0 );
+    float bBack = bEnd > 1.5 ? 6.0 * sfPixel * bD / projectionMatrix[ 1 ][ 1 ] : 0.02 + 0.001 * bD;
+    vec4 bP = projectionMatrix * vec4( mvPosition.xyz * ( 1.0 + bBack / max( bD, 0.01 ) ), 1.0 );
     gl_Position.z = bP.z / bP.w * gl_Position.w;
   }
 `
