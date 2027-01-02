@@ -6,7 +6,7 @@ import { addWhole } from '../cameraFeed'
 import { ambientEnter, ambientLeave, markShadows } from '../frame'
 import { shadeOf } from './palette'
 import { lit } from './surface'
-import { glowTexture, lineGlowTexture, washTexture, wetTexture } from './textures'
+import { glowTexture, lineGlowTexture, puffTexture, washTexture, wetTexture } from './textures'
 
 /* Effects that make state visible: glow, light, mist, airflow, motion ripple. */
 
@@ -177,7 +177,7 @@ export function useAmbient(active: boolean, slow = false) {
 /** Mist, steam and smoke: soft puffs that rise, spread and fade. */
 export function Mist({ active, y = 0.3, color = '#ffffff', size = 1 }: { active: boolean; y?: number; color?: string; size?: number }) {
   const group = useRef<THREE.Group>(null)
-  const tex = useMemo(() => glowTexture(), [])
+  const tex = useMemo(() => puffTexture(), [])
   const seeds = useMemo(() => Array.from({ length: 9 }, (_, i) => ({ phase: (i * 0.618) % 1, dx: Math.sin(i * 2.1) * 0.05, dz: Math.cos(i * 1.7) * 0.05 })), [])
   useAmbient(active)
   useFrame(({ clock }) => {
@@ -190,7 +190,7 @@ export function Mist({ active, y = 0.3, color = '#ffffff', size = 1 }: { active:
       const t = (clock.elapsedTime * 0.3 + s.phase) % 1
       child.position.set(s.dx * size * (1 + t * 3.4), y + t * 0.75 * Math.sqrt(size), s.dz * size * (1 + t * 3.4))
       child.scale.setScalar((0.16 + t * 0.44) * size)
-      ;((child as THREE.Sprite).material as THREE.SpriteMaterial).opacity = (1 - t) ** 1.4 * Math.min(1, t * 6) * 0.5
+      ;((child as THREE.Sprite).material as THREE.SpriteMaterial).opacity = (1 - t) ** 1.4 * Math.min(1, t * 6) * 0.26
     })
   })
   return (

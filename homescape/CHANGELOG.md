@@ -21,6 +21,7 @@
 - **Better kitchens in new plans**: a plan made from your Home Assistant gets a fitted kitchen along its best wall. The kitchens you have
   stay as they are; only the hood over a stove is now an item of its own, to be moved, changed or removed.
 - **More devices are recognized** by their plain name in all languages, among them hoods, hobs, fridges, freezers and kitchen machines.
+- **Steam looks like steam**: above a pot, a kettle, a diffuser or the hot tub it is now a soft cloud instead of small bright dots.
 
 ## 0.14.0
 

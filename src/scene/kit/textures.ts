@@ -189,6 +189,14 @@ export function glowTexture() {
   })
 }
 
+/** A puff of steam or mist: soft all over, without the bright core of a light (glowTexture) */
+export function puffTexture() {
+  return alphaTexture('puff', 128, (u, v) => {
+    const r = Math.min(1, Math.hypot(u - 0.5, v - 0.5) * 2)
+    return (1 - r * r) ** 2
+  })
+}
+
 /** A wet patch on the ground: even in the middle, with a soft ragged edge */
 export function wetTexture() {
   return alphaTexture('wet', 128, (u, v) => {

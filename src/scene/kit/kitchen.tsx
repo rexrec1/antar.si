@@ -16,7 +16,7 @@ import { Glow, Mist, StripGlow, useAmbient, useEased, useLitMaterial, Wash } fro
 import { OnWall } from './OnWall'
 import { C } from './palette'
 import { Ball, Box, Cyl, mat, shape, Shape } from './primitives'
-import { softRectTexture } from './textures'
+import { puffTexture } from './textures'
 import { contactOpen, DONE_LIGHT, gainOf, type Visual, working } from './visual'
 
 /*
@@ -152,7 +152,7 @@ function Hob({ x = 0, y, w, d = 0.5, on }: { x?: number; y: number; w: number; d
 
 /* ---------- hoods ---------- */
 
-/** Steam drawn up into a hood from the hob below, its opening w wide at the height y */
+/** Steam drawn up into a hood from the hob below, its opening w wide at the height y: soft puffs, narrower the higher they are */
 export function HoodSteam({ runs, y, w = 0.52, z = 0 }: { runs: boolean; y: number; w?: number; z?: number }) {
   const steam = useRef<THREE.Group>(null)
   useAmbient(runs)
@@ -161,8 +161,8 @@ export function HoodSteam({ runs, y, w = 0.52, z = 0 }: { runs: boolean; y: numb
       const k = (clock.elapsedTime * 0.7 + i / 6) % 1
       const s = 1 - k * 0.75
       c.position.set(Math.sin(i * 2.4) * (w / 2) * s, 1.05 + k * (y - 1.1), z + Math.cos(i * 2.4) * 0.13 * s)
-      c.scale.setScalar(0.12 + 0.16 * s)
-      ;((c as THREE.Sprite).material as THREE.SpriteMaterial).opacity = Math.sin(k * Math.PI) * 0.3
+      c.scale.setScalar(0.16 + 0.24 * s)
+      ;((c as THREE.Sprite).material as THREE.SpriteMaterial).opacity = Math.sin(k * Math.PI) * 0.2
     })
   })
   if (!runs) return null
@@ -170,7 +170,7 @@ export function HoodSteam({ runs, y, w = 0.52, z = 0 }: { runs: boolean; y: numb
     <group ref={steam}>
       {Array.from({ length: 6 }, (_, i) => (
         <sprite key={i} renderOrder={8} {...AID}>
-          <spriteMaterial map={softRectTexture()} color="#ffffff" transparent opacity={0} depthWrite={false} />
+          <spriteMaterial map={puffTexture()} color="#ffffff" transparent opacity={0} depthWrite={false} />
         </sprite>
       ))}
     </group>

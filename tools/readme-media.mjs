@@ -1,8 +1,9 @@
 // Pictures of the sample home in docs/screenshots: overview.png (the Home Assistant app page shows it too,
-// homescape/README.md), night.png, evening.png, winter.png, people.png, dashboard.png, cameras.png, visitors.png and
-// clock.png (README.md) and social-preview.png (what a link to the demo page shows: og.png, vite.config.ts). Run with a dev
-// server that was just started and has no HA_URL (automated browsers use the sample data anyway): `npm run media`;
-// `npm run media -- night clock` takes only these. The README video comes from `npm run promo:x` (tools/promo-x.mjs).
+// homescape/README.md), night.png, evening.png, winter.png, kitchen.png, building.png, people.png, dashboard.png,
+// cameras.png, visitors.png and clock.png (README.md) and social-preview.png (what a link to the demo page shows: og.png,
+// vite.config.ts). Run with a dev server that was just started and has no HA_URL (automated browsers use the sample data
+// anyway): `npm run media`; `npm run media -- night clock` takes only these. The README video comes from `npm run promo:x`
+// (tools/promo-x.mjs).
 import { chromium } from 'playwright'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { errors, openStage } from './stage.mjs'
@@ -82,6 +83,20 @@ await picture('evening', { time: '2026-10-27T16:40:00', theme: 'auto', roof: 'on
   await s.look([-15, 8.5, 27, 1.2, 2.2, 4])
 })
 
+// The kitchen in the evening: what its counters are made of, light under the wall cabinets, something in both ovens
+await picture('kitchen', { time: '2026-10-27T18:45:00' }, async (s) => {
+  // The lamp over the dining table hangs right in front of the cooker
+  await s.p.evaluate(() => {
+    const plan = window.__plan.getState()
+    const lamp = plan.layout.levels.flatMap((l) => l.items).find((i) => i.kind === 'pendant' && Math.hypot(i.x - 1.6, i.z - 3.6) < 0.1)
+    plan.deleteItemAnywhere(lamp.id)
+  })
+  await s.quiet()
+  await s.wait(3)
+  await s.look([4.2, 2.4, 5.3, 0.5, 0.85, 0.7])
+  for (let i = 0; i < 40; i++) await s.step(true)
+})
+
 // What a link to the project shows: the name beside the open house
 await picture('social-preview', { width: 1280, height: 640, scale: 2 }, async (s) => {
   await s.quiet()
@@ -97,7 +112,7 @@ await picture('social-preview', { width: 1280, height: 640, scale: 2 }, async (s
 
 /* ---------- with the interface, as it is ---------- */
 
-if (only.length && !only.some((name) => ['overview', 'night', 'dashboard', 'cameras', 'visitors', 'clock'].includes(name))) {
+if (only.length && !only.some((name) => ['overview', 'night', 'building', 'dashboard', 'cameras', 'visitors', 'clock'].includes(name))) {
   await b.close()
   if (errors.length) console.log(`Page errors: ${errors.join(' | ')}`)
   process.exit()
@@ -152,6 +167,36 @@ if (wanted('night')) {
   await p.click('#roof-toggle')
   await p.keyboard.press('f')
   await lid(1)
+  await p.waitForTimeout(2000)
+}
+
+if (wanted('building')) {
+  // Edit mode in the kitchen: an element of the counter is chosen, its card says what else it could be
+  await p.evaluate(() => {
+    const h = window.__homescape
+    h.setMode('edit')
+    // By itself it is called after the light strip it has
+    h.getState().layout.updateItem('us-g-kitchenCounter-1', { name: 'Kitchen counter' })
+    h.focusRoom('us-g-kitchen')
+    h.select({ type: 'item', id: 'us-g-kitchenCounter-1' })
+  })
+  await p.click('nav[aria-label="Build bar"] button:has-text("Kitchen")')
+  await p.waitForTimeout(3000)
+  await p.mouse.move(600, 215)
+  for (let i = 0; i < 3; i++) await p.mouse.wheel(0, -120)
+  // Away from the home: what the pointer rests on is marked too
+  await p.mouse.move(700, 660)
+  // The picture of every card one sees
+  await p.waitForFunction(() => [...document.querySelectorAll('[data-wheel-row="cards"] > *')].slice(0, 14).every((card) => card.querySelector('img')), null, { timeout: 240_000 })
+  // What is selected has to be marked in the home first, or the element is let go again
+  await drawn()
+  await p.click('[data-unit="base:0"]')
+  await p.waitForSelector('[data-unit-type]')
+  await p.waitForTimeout(2000)
+  await drawn()
+  await shot('building')
+  await p.evaluate(() => window.__homescape.setMode('view'))
+  await p.keyboard.press('f')
   await p.waitForTimeout(2000)
 }
 

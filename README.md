@@ -32,6 +32,7 @@ automatically from your Home Assistant areas and devices; you shape it further d
 | | |
 | --- | --- |
 | ![The sample home at night: lamps light their rooms and shine out of the windows](docs/screenshots/night.png) | ![An evening in autumn: a low sun lights the house and the yellow trees, their shadows reach over the lawn and the walls](docs/screenshots/evening.png) |
+| ![A green kitchen in the evening: drawers, sink and dishwasher under one worktop, two ovens at work, light below the wall cabinets](docs/screenshots/kitchen.png) | ![Building the kitchen in 3D: an element of the counter is chosen, the card beside it offers what else it could be](docs/screenshots/building.png) |
 | ![A family of four with their names in front of the television, the dog beside them](docs/screenshots/people.png) | ![Dashboard with a card per room, security, timers and the calendar](docs/screenshots/dashboard.png) |
 | ![All cameras side by side](docs/screenshots/cameras.png) | ![The house log: someone rang at three o'clock, their picture hangs at the front door of the 3D home](docs/screenshots/visitors.png) |
 | ![The closed house in the evening: snow lies on the roof, the trees and the garden](docs/screenshots/winter.png) | ![The clock of a wall tablet with the weather and what needs a look](docs/screenshots/clock.png) |
