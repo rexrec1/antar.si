@@ -69,7 +69,7 @@ export function presetRects(p: RoomPreset, rot: number): Rect[] {
 }
 
 export type PlaceTarget =
-  | { type: 'item'; kind: ItemKind; entityId?: string | null; preset?: string; extra?: Partial<Pick<Item, 'len' | 'len2' | 'y' | 'variant' | 'name' | 'mount' | 'led' | 'fixed' | 'extras'>> }
+  | { type: 'item'; kind: ItemKind; entityId?: string | null; preset?: string; extra?: Partial<Omit<Item, 'id' | 'kind' | 'x' | 'z' | 'rot' | 'entityId'>> }
   | { type: 'room'; preset: RoomPreset }
 
 interface PlacementState {

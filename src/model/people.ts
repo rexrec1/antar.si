@@ -6,6 +6,7 @@ import { idName } from '@/ha/names'
 import { ofDomain } from '@/ha/states'
 import { CATALOG, sizeOf } from './catalog'
 import { counterSink } from './counter'
+import { fromRun, kitchenRuns, UNIT_D } from './kitchen'
 import { APERTURE_INSET, besideDoor, doorSides, exteriorSide, frontDoor, inRoom, isOutdoor, rectsOf, roomAt } from './geometry'
 import { buildPetGrid, findPath, gridRoom, isFree, nearestFree, openSpot, type PetGrid } from './pets'
 import type { PersonPlace } from './persons'
@@ -304,6 +305,20 @@ function toiletSpots(level: Level, room: Room): Spot[] {
     .map((it) => ({ ...local(it, 0, TOILET.z), y: (it.y ?? 0) + TOILET.y, lean: 0, rot: it.rot, pose: 'sit' as const, roomId: room.id, use: 'toilet' as const }))
 }
 
+/** Where one works in a kitchen made of sections (model/kitchen.ts): at every sink and hob, and at a free stretch of each worktop */
+function kitchenSpots(level: Level, it: Item, roomId: string): Spot[] {
+  return kitchenRuns(level.items, it).flatMap((r) => {
+    const at = (x: number, use: ItemKind): Spot => {
+      const p = fromRun(r, x, UNIT_D / 2 + 0.38)
+      return { ...local(it, p.x, p.z), y: 0, rot: it.rot + r.turn + Math.PI, pose: 'stand', roomId, use }
+    }
+    const busy = r.sections.filter((s) => s.type === 'sink' || s.type === 'hob' || s.type === 'range')
+    // The widest section to chop on, a step away from the sink and the hob
+    const free = r.sections.filter((s) => !busy.includes(s) && s.type !== 'gap' && s.w >= 0.35 && busy.every((b) => Math.abs(b.x - s.x) >= 0.55)).sort((p, q) => q.w - p.w)[0]
+    return [...busy.map((s) => at(s.x, s.type === 'sink' ? 'sink' : 'stove')), ...(free ? [at(free.x, 'kitchenCounter')] : [])]
+  })
+}
+
 /**
  * Standing work spots: in front of the counter, sink, stove, washbasin, fridge, washing machine (facing the item). A counter
  * with a built-in sink has two: in front of the sink (dishes, 'sink') and a free part of the counter away from the sink
@@ -316,6 +331,7 @@ function workSpots(level: Level, room: Room): Spot[] {
   return itemsIn(level, room)
     .filter((i) => WORK.includes(i.kind))
     .flatMap((it) => {
+      if (it.kitchen?.base?.length) return kitchenSpots(level, it, room.id)
       const sink = counterSink(level.items, it)
       const work = it.kind === 'kitchenIsland' ? 'kitchenCounter' : it.kind
       if (sink == null) return [spot(it, 0, work)]

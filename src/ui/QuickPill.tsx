@@ -5,7 +5,7 @@ import { needsCode } from '@/ha/guard'
 import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { cameraIdOf } from '@/model/cameras'
-import { OPENS } from '@/model/containers'
+import { opensUp } from '@/model/containers'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { useBins } from '@/scene/bins'
 import { useView } from '@/scene/camera'
@@ -101,7 +101,7 @@ export default function QuickPill() {
           </span>
         </div>
         {target && <QuickExtras target={target} item={item} />}
-        {OPENS(item.kind) && <DoorsButton id={item.id} />}
+        {opensUp(item) && <DoorsButton id={item.id} />}
         {cameraIdOf(item) && <CameraButton id={cameraIdOf(item)!} />}
         <button
           type="button"

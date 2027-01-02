@@ -5,7 +5,7 @@ import { isSimulated, useHa } from '@/ha/store'
 import type { Entities, HassEntity } from '@/ha/types'
 import { t } from '@/i18n'
 import { bindingsOf } from '@/model/bindings'
-import { type Cycle, machineOf, pastCycle, sightOf, stepCycle } from '@/model/machines'
+import { type Cycle, machineOf, machineParts, pastCycle, sightOf, stepCycle } from '@/model/machines'
 import { useLayout } from '@/model/layoutStore'
 import type { Item } from '@/model/types'
 import { itemName } from './Bindings'
@@ -59,7 +59,6 @@ let ahead = 0
 const clock = () => Date.now() + ahead
 
 const machines = () => (useLayout.getState().layout?.levels ?? []).flatMap((l) => l.items).filter((it) => machineOf(it) && bindingsOf(it).length > 0)
-const entitiesOf = (item: Item, entities: Entities) => bindingsOf(item).flatMap((id) => (entities[id] ? [entities[id]] : []))
 
 /** A look at every machine. tell: what has just finished is said out loud */
 function look(tell: boolean) {
@@ -69,7 +68,7 @@ function look(tell: boolean) {
   let news = false
   let latest: MachinesState['latest'] = null
   for (const item of machines()) {
-    const all = entitiesOf(item, entities)
+    const all = machineParts(item, entities)
     if (!all.length) continue
     const was = cycles[item.id]
     const sight = sightOf(machineOf(item)!, all)
@@ -95,9 +94,9 @@ function publish() {
   if (Object.keys(done).length !== Object.keys(now).length || Object.keys(done).some((id) => done[id] !== now[id])) useMachines.setState({ done })
 }
 
-/** The dishwasher in a kitchen island is called by what it is */
+/** The dishwasher in a kitchen is called by what it is */
 export function machineName(item: Item, entities: Entities) {
-  if (item.kind === 'kitchenIsland') return t('Dishwasher')
+  if (item.kind === 'kitchenIsland' || item.kind === 'kitchenCounter') return t('Dishwasher')
   return itemName(item, item.entityId ? entities[item.entityId] : undefined)
 }
 
@@ -144,7 +143,7 @@ export function startMachines() {
     if (source.kind !== 'live') return
     // Also a machine that came later: the plan of another device, one bound a moment ago
     for (const item of machines()) {
-      const power = asked.has(item.id) ? undefined : entitiesOf(item, entities).find((e) => domainOf(e.entity_id) === 'sensor' && deviceClass(e) === 'power' && !isUnavailable(e))
+      const power = asked.has(item.id) ? undefined : machineParts(item, entities).find((e) => domainOf(e.entity_id) === 'sensor' && deviceClass(e) === 'power' && !isUnavailable(e))
       if (!power || isSimulated(power.entity_id)) continue
       asked.add(item.id)
       void lookBack(item, power)

@@ -3,6 +3,8 @@ import { WAY_IN, WAY_ITEMS } from '@/ha/guard'
 import type { Entities, HassEntity } from '@/ha/types'
 import { bindingsOf, itemLightIds } from './bindings'
 import { VEHICLES } from './deviceParts'
+import { builtIn } from './kitchen'
+import { entitiesInside } from './kitchenMachines'
 import { type RoomUse, roomUseOf } from './generate'
 import { doorSides, frontDoor, isOutdoor, roomAt } from './geometry'
 import type { Item, ItemKind, Level, Room } from './types'
@@ -35,7 +37,7 @@ export interface Device {
 
 /** Fans people sit in front of; the ones that air a bathroom or a kitchen run for a reason */
 const FANS: ItemKind[] = ['fan', 'deskFan', 'wallFan', 'ceilingFan']
-const AIRING: ItemKind[] = ['exhaustFan', 'ventilation', 'rangeHood', 'airPurifier', 'heatPump']
+const AIRING: ItemKind[] = ['exhaustFan', 'ventilation', 'rangeHood', 'cookerHood', 'kitchenCounter', 'wallCabinet', 'airPurifier', 'heatPump']
 const COOLING = ['cool', 'dry', 'fan_only']
 
 /** The task a device belongs to; item: what it is bound to in the plan */
@@ -201,7 +203,9 @@ const HOT: ItemKind[] = ['stove', 'oven', 'kettle', 'coffeeMachine', 'airFryer',
 
 /** Whether something hot is on: by its power or state when it has one, else by its switch */
 export function isHot(item: Item, entities: Entities) {
-  if (!HOT.includes(item.kind)) return false
-  const all = bindingsOf(item).flatMap((id) => (entities[id] && !isUnavailable(entities[id]) ? [entities[id]] : []))
+  const inside = builtIn(item).filter((k) => k === 'stove' || k === 'oven')
+  if (!HOT.includes(item.kind) && !inside.length) return false
+  // Of a counter only what belongs to the hob and the oven in it
+  const all = entitiesInside(item, inside, bindingsOf(item).flatMap((id) => entities[id] ?? [])).filter((e) => !isUnavailable(e))
   return tellsWork(all) ? isBusy(all) : all.some((e) => !['sensor', 'binary_sensor'].includes(domainOf(e.entity_id)) && isActive(e))
 }

@@ -14,7 +14,7 @@ import { roomOf } from '@/model/geometry'
 import { rolesOf } from '@/model/generate'
 import { type LogEntry, type LogKind, logOf, type LogPlace, MAIN_KINDS } from '@/model/houseLog'
 import { activeHomeId, useLayout } from '@/model/layoutStore'
-import { machineOf } from '@/model/machines'
+import { machineOf, machineParts } from '@/model/machines'
 import { nothingMade, type PastDay, statesAt } from '@/model/pastDay'
 import type { Level } from '@/model/types'
 import { useView } from '@/scene/camera'
@@ -101,7 +101,8 @@ function rankOf(e: HassEntity, bound: boolean, machine: boolean, inRoom: boolean
 function followed(levels: Level[], registry: HaRegistry | null, entities: Entities): string[] {
   const items = levels.flatMap((l) => l.items)
   const bound = new Set(items.flatMap(bindingsOf))
-  const machines = new Set(items.filter((i) => machineOf(i)).flatMap(bindingsOf))
+  // Of a kitchen only what belongs to the dishwasher in it
+  const machines = new Set(items.filter((i) => machineOf(i)).flatMap((i) => machineParts(i, entities)).map((e) => e.entity_id))
   const areas = new Set(levels.flatMap((l) => l.rooms.flatMap((r) => (r.areaId ? [r.areaId] : []))))
   const hidden = new Set(registry?.skip)
   const roles = rolesOf(registry, entities)

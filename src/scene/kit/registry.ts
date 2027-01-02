@@ -10,6 +10,7 @@ import * as D from './devices'
 import * as E from './entrance'
 import * as F from './furniture'
 import * as H from './household'
+import * as K from './kitchen'
 import * as L from './lamps'
 import * as Ls from './leisure'
 import * as O from './outdoor'
@@ -72,12 +73,14 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   chair: F.Chair,
   gamingChair: F.GamingChair,
   diningTable: F.DiningTable,
-  kitchenCounter: F.KitchenCounter,
-  kitchenIsland: F.KitchenIsland,
+  kitchenCounter: K.KitchenCounter,
+  kitchenIsland: K.KitchenIsland,
+  wallCabinet: K.WallCabinet,
+  cookerHood: K.CookerHood,
   tvUnit: F.TvUnit,
-  fridge: F.Fridge,
-  stove: F.Stove,
-  sink: F.Sink,
+  fridge: K.Fridge,
+  stove: K.Stove,
+  sink: K.Sink,
   bathtub: F.Bathtub,
   toilet: F.Toilet,
   washbasin: F.Washbasin,
@@ -94,7 +97,7 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   dryer: A.Dryer,
   dishwasher: A.Dishwasher,
   oven: A.Oven,
-  tallCabinet: F.TallCabinet,
+  tallCabinet: K.TallCabinet,
   waterDispenser: A.WaterDispenser,
   wallFan: D.WallFan,
   deskFan: D.DeskFan,

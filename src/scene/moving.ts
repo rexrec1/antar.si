@@ -3,6 +3,7 @@ import { t } from '@/i18n'
 import { ON_FACADE, sizeOf, CATALOG } from '@/model/catalog'
 import { carryPatches, containerOf, interiorOf, shelfAt, toLocal } from '@/model/containers'
 import { isAperture, rectBounds, rectsOf, shiftRoom, snap, wallSnap } from '@/model/geometry'
+import { besideKitchen } from '@/model/kitchen'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
 import { edgePatch, edgeValue, type Edge } from '@/model/resize'
@@ -36,6 +37,7 @@ export function moveItemTo(id: string, toX: number, toZ: number) {
     const w = wallSnap(level.rooms, x, z, CATALOG[item.kind].size[1], near, sizeOf(item.kind, item.len)[0], isAperture(item.kind), item.mount === 'wall', wallTop(item), stairsWallRuns(level.items), ON_FACADE.includes(item.kind))
     if (w) ({ x, z, rot } = w)
     else onWall = false
+    ;({ x, z } = besideKitchen(level.items, { ...item, x, z, rot }, id))
   }
   // Appliance stack: after snapping to the wall it climbs onto a machine below it, if there is one.
   if (APPLIANCE_STACK.includes(item.kind)) y = surfaceAt(level.items, x, z, id, APPLIANCE_STACK)?.y
@@ -49,7 +51,7 @@ export function moveItemTo(id: string, toX: number, toZ: number) {
     const [bw, bd] = sizeOf(box.box.kind, box.box.len)
     if (Math.abs(lx) < bw / 2 - 0.03 && Math.abs(lz) < bd / 2) y = item.y
   }
-  const chk = checkItem(level, { kind: item.kind, x, z, rot, y, swing: item.swing, len: item.len, len2: item.len2, variant: item.variant, mount: item.mount, walls: item.walls }, id, onWall)
+  const chk = checkItem(level, { kind: item.kind, x, z, rot, y, swing: item.swing, len: item.len, len2: item.len2, variant: item.variant, mount: item.mount, walls: item.walls, kitchen: item.kitchen }, id, onWall)
   usePlacement.getState().setMoving({ id, ok: chk.ok, reason: chk.reason })
   if (x === item.x && z === item.z && rot === item.rot && y === item.y) return
   // Moving a cabinet carries its contents along (their local positions are kept)

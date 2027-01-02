@@ -1,6 +1,7 @@
+import { DishRacks, OvenPanel, steelPanel } from './cabinet'
 import { useEased, Glow, Spin, useLitMaterial } from './effects'
-import { OvenPanel, steelPanel } from './furniture'
 import { clearGlass } from './glass'
+import { BuiltInDishwasher } from './kitchen'
 import { C } from './palette'
 import { Ball, Box, Cyl, mat, ring, Shape } from './primitives'
 import { pane } from './surface'
@@ -93,8 +94,11 @@ export function Dryer({ v }: P) {
   return <DrumMachine v={v} dry />
 }
 
-/** Dishwasher: a flush front under a dark glass strip with its lights, a long handle; while it runs a dot of light on the floor */
-export function Dishwasher({ v }: P) {
+/** Dishwasher: freestanding, or built in behind a kitchen front under a worktop of its own (Item.variant 'built', kit/kitchen.tsx) */
+export const Dishwasher = ({ v }: P) => (v.opts.variant === 'built' ? <BuiltInDishwasher v={v} /> : <FreeDishwasher v={v} />)
+
+/** A flush front under a dark glass strip with its lights, a long handle; while it runs a dot of light on the floor */
+function FreeDishwasher({ v }: P) {
   const on = working(v)
   const open = contactOpen(v)
   const ready = Boolean(v.done) && !on
@@ -111,15 +115,7 @@ export function Dishwasher({ v }: P) {
       <Box size={[W - 0.02, 0.1, D - 0.06]} position={[0, 0.05, -0.03]} color={C.ink} shadow={false} />
       {/* steel tub with its two racks */}
       <Box size={[W - 0.03, H - 0.13, 0.008]} position={[0, 0.46, -FRONT + 0.014]} color="#aeb2b6" shadow={false} />
-      {open &&
-        [0.24, 0.52].map((y, r) => (
-          <group key={y} position={[0, y, 0.02]}>
-            <Box size={[W - 0.06, 0.006, D - 0.1]} color="#8d9197" shadow={false} />
-            {Array.from({ length: 7 }, (_, i) => (
-              <Cyl key={i} r={r ? 0.035 : 0.1} h={r ? 0.09 : 0.008} position={[-0.21 + i * 0.07, r ? 0.05 : 0.1, 0.04]} rotation={r ? [0, 0, 0] : [0, 0, Math.PI / 2 - 0.15]} color={i % 3 === 1 && r ? '#9fc3d3' : C.white} segments={20} shadow={false} />
-            ))}
-          </group>
-        ))}
+      {open && <DishRacks w={W - 0.06} d={D - 0.1} />}
       <group ref={door} position={[0, 0.1, FRONT - 0.025]}>
         <Box size={[W - 0.006, H - 0.215, 0.045]} position={[0, (H - 0.215) / 2, 0]} material={front} radius={0.006} />
         <Box size={[W - 0.006, 0.075, 0.045]} position={[0, H - 0.175, 0]} material={BLACK} radius={0.006} />
@@ -143,6 +139,7 @@ export function Dishwasher({ v }: P) {
  */
 export function Oven({ v }: P) {
   const tall = v.opts.variant === 'tall'
+  const body = v.opts.body ?? C.front
   const on = working(v)
   const open = contactOpen(v)
   const glass = useLitMaterial('#22262d', on, '#ff9a4a', 0.9, 1.3)
@@ -169,23 +166,23 @@ export function Oven({ v }: P) {
     return (
       <group>
         <Box size={[W - 0.02, 0.1, D - 0.06]} position={[0, 0.05, -0.03]} color={C.ink} shadow={false} />
-        <Box size={[W, 0.77, D - 0.02]} position={[0, 0.485, -0.01]} material={mat(C.front)} />
-        <Box size={[W + 0.02, 0.035, D + 0.03]} position={[0, 0.8925, 0.005]} color={C.worktop} />
+        <Box size={[W, 0.77, D - 0.02]} position={[0, 0.485, -0.01]} color={body} />
+        <Box size={[W + 0.02, 0.035, D + 0.03]} position={[0, 0.8925, 0.005]} color={v.opts.top ?? C.worktop} />
         {oven}
       </group>
     )
   return (
     <group>
       <Box size={[W - 0.02, 0.08, D - 0.06]} position={[0, 0.04, -0.03]} color={C.ink} shadow={false} />
-      <Box size={[W, 2.02, D - 0.02]} position={[0, 1.09, -0.01]} color={C.front} />
+      <Box size={[W, 2.02, D - 0.02]} position={[0, 1.09, -0.01]} color={body} />
       {/* bottom drawers and top door */}
       {[0.285, 0.685].map((y) => (
         <group key={y}>
-          <Box size={[W - 0.006, 0.394, 0.02]} position={[0, y, FRONT - 0.008]} color={C.front} shadow={false} />
+          <Box size={[W - 0.006, 0.394, 0.02]} position={[0, y, FRONT - 0.008]} color={body} shadow={false} />
           <Box size={[0.16, 0.01, 0.018]} position={[0, y + 0.155, FRONT + 0.01]} color={C.ink} shadow={false} />
         </group>
       ))}
-      <Box size={[W - 0.006, 0.515, 0.02]} position={[0, 1.84, FRONT - 0.008]} color={C.front} shadow={false} />
+      <Box size={[W - 0.006, 0.515, 0.02]} position={[0, 1.84, FRONT - 0.008]} color={body} shadow={false} />
       <Box size={[0.01, 0.16, 0.018]} position={[0.25, 1.7, FRONT + 0.01]} color={C.ink} shadow={false} />
       {oven}
     </group>

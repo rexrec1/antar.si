@@ -77,6 +77,13 @@ const boxGeo = (s: Size) =>
     () => boxUnit('round1', s, bevelOf(...s)),
     () => new THREE.BoxGeometry(...s),
   )
+/** Sharp edges: pieces that lie in one plane and should look like one */
+const sharpGeo = (s: Size) =>
+  cached(
+    `s${k3(s[0])},${k3(s[1])},${k3(s[2])}`,
+    () => boxUnit('box', s, 0),
+    () => new THREE.BoxGeometry(...s),
+  )
 const roundGeo = (s: Size, r: number) => {
   const rad = Math.min(r, s[0] / 2, s[1] / 2, s[2] / 2)
   return cached(
@@ -104,12 +111,13 @@ export function Box({
   size,
   color = C.white,
   radius = 0,
+  sharp = false,
   shadow = true,
   material,
   ...rest
-}: MeshProps & { size: Size; color?: string; radius?: number; shadow?: boolean; material?: THREE.Material }) {
+}: MeshProps & { size: Size; color?: string; radius?: number; sharp?: boolean; shadow?: boolean; material?: THREE.Material }) {
   const batch = useContext(BatchCtx)
-  return <mesh ref={batch?.add} castShadow={shadow} receiveShadow material={material ?? mat(color)} geometry={radius > 0 ? roundGeo(size, radius) : boxGeo(size)} {...rest} />
+  return <mesh ref={batch?.add} castShadow={shadow} receiveShadow material={material ?? mat(color)} geometry={radius > 0 ? roundGeo(size, radius) : sharp ? sharpGeo(size) : boxGeo(size)} {...rest} />
 }
 
 export function Cyl({

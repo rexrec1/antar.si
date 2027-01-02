@@ -1,10 +1,9 @@
 import { deviceClass, domainOf, isRunning, num, saysFinished } from '@/ha/derive'
 import type { Entities, HassEntity } from '@/ha/types'
 import { troubleOf } from './attention'
-import { bindingsOf } from './bindings'
 import { RINGING, type Seen, seenOf } from './cameras'
 import { isLightKind } from './catalog'
-import { machineOf, REST } from './machines'
+import { machineOf, machineParts, REST } from './machines'
 import type { PastDay, PastRow } from './pastDay'
 import type { Item, ItemKind, Level, Room } from './types'
 
@@ -109,7 +108,7 @@ export function logOf({ day, entities, place, rings }: LogInput): LogEntry[] {
     }
     const spans = (kind: LogKind, what: LogWhat, is: (r: PastRow) => boolean, gap = 0, more: Partial<LogEntry> = {}, of = rows) => spansOf(of, is, gap).forEach((s) => add(kind, what, s, more))
     const on = (r: PastRow) => r.s === 'on'
-    if (at.item && machineOf(at.item)) {
+    if (at.item && machineOf(at.item) && machineParts(at.item, entities).includes(e)) {
       machines.set(at.item.id, at.item)
       continue
     }
@@ -170,7 +169,7 @@ export function logOf({ day, entities, place, rings }: LogInput): LogEntry[] {
 
 /** What tells the work of a machine best: its state in words, else its power */
 function runOf(item: Item, day: PastDay, entities: Entities): { id: string; spans: Span[] } | null {
-  const all = bindingsOf(item).flatMap((id) => (entities[id] && day.rows.has(id) ? [entities[id]] : []))
+  const all = machineParts(item, entities).filter((e) => day.rows.has(e.entity_id))
   const rows = (e: HassEntity) => day.rows.get(e.entity_id)!
   const power = all.find((e) => domainOf(e.entity_id) === 'sensor' && deviceClass(e) === 'power' && rows(e).length > 1)
   if (power) return { id: power.entity_id, spans: runsOf(rows(power), (v) => isRunning({ ...power, state: String(v) }), REST[machineOf(item)!]) }

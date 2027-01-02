@@ -7,7 +7,7 @@ import type { Item, ItemKind } from './types'
  * smart devices; household items by room: kitchen and laundry, bath, furniture, desk and decor; outdoor and garage on
  * their own; structure (door, window, stairs).
  */
-export type KindGroup = 'light' | 'climate' | 'media' | 'security' | 'sensor' | 'device' | 'appliance' | 'bath' | 'furniture' | 'decor' | 'pet' | 'outdoor' | 'garage' | 'structure'
+export type KindGroup = 'light' | 'climate' | 'media' | 'security' | 'sensor' | 'device' | 'kitchen' | 'appliance' | 'bath' | 'furniture' | 'decor' | 'pet' | 'outdoor' | 'garage' | 'structure'
 
 export interface KindMeta {
   label: string
@@ -29,7 +29,8 @@ export const GROUP_LABEL: Record<KindGroup, string> = {
   security: t('Security'),
   sensor: t('Sensors'),
   device: t('Smart devices'),
-  appliance: t('Kitchen and appliances'),
+  kitchen: t('Kitchen'),
+  appliance: t('Appliances'),
   bath: t('Bathroom'),
   furniture: t('Furniture'),
   decor: t('Desk and decor'),
@@ -97,14 +98,28 @@ export const CATALOG: Record<ItemKind, KindMeta> = {
   gamingChair: { label: t('Gaming chair'), group: 'furniture', domains: [], size: [0.68, 0.68], labelY: 1.55 },
   diningTable: { label: t('Dining table'), group: 'furniture', domains: [], size: [1.4, 0.85], labelY: 1 },
   tvUnit: { label: t('TV unit'), group: 'furniture', domains: [], size: [1.8, 0.42], labelY: 0.8, wall: true },
-  kitchenCounter: { label: t('Kitchen counter'), group: 'appliance', domains: ['light', 'switch'], size: [2, 0.62], labelY: 1.2, wall: true },
+  // Kitchens out of elements (model/kitchen.ts): a row of sections (Item.kitchen), straight, L or U
+  kitchenCounter: { label: t('Kitchen counter'), group: 'kitchen', domains: ['light', 'switch'], size: [2, 0.62], labelY: 1.2, wall: true },
   // Freestanding island: base cabinets on the front (+z) side, a worktop overhang for bar stools at the back. Length Item.len,
-  // depth Item.len2; built-in sink (Item.sink) and dishwasher (Item.dishwasher) are optional. A bound plug or sensor drives
-  // the dishwasher's light (on while it runs).
-  kitchenIsland: { label: t('Kitchen island'), group: 'appliance', domains: ['switch', 'sensor', 'binary_sensor'], size: [1.8, 0.95], labelY: 1.2 },
-  fridge: { label: t('Fridge'), group: 'appliance', domains: ['binary_sensor', 'sensor', 'climate'], size: [0.75, 0.7], labelY: 2.1, wall: true },
-  stove: { label: t('Stove'), group: 'appliance', domains: ['switch', 'sensor', 'climate'], size: [0.75, 0.62], labelY: 1.2, wall: true },
-  sink: { label: t('Sink'), group: 'appliance', domains: [], size: [1, 0.62], labelY: 1.2, wall: true },
+  // depth Item.len2; its sections are those of a counter. A bound plug or sensor drives the machine built into it.
+  kitchenIsland: { label: t('Kitchen island'), group: 'kitchen', domains: ['switch', 'sensor', 'binary_sensor'], size: [1.8, 0.95], labelY: 1.2 },
+  // Wall cabinets by themselves: doors, glass, open shelves; the usual height or up to the ceiling
+  wallCabinet: { label: t('Wall cabinet'), group: 'kitchen', domains: ['light', 'switch'], size: [1.2, 0.36], labelY: 2.5, wall: true },
+  // Tall kitchen cabinet, a column: a pantry, a built-in oven and microwave, a built-in fridge...
+  tallCabinet: { label: t('Tall kitchen cabinet'), group: 'kitchen', domains: ['switch', 'sensor', 'climate'], size: [0.6, 0.6], labelY: 2.35, wall: true },
+  // On the wall over the hob; the other one hangs from the ceiling over a cooking island
+  cookerHood: { label: t('Cooker hood'), group: 'kitchen', domains: ['fan', 'switch', 'light'], size: [0.6, 0.5], labelY: 2.5, wall: true },
+  rangeHood: { label: t('Island hood'), group: 'kitchen', domains: ['fan', 'switch', 'light'], size: [0.9, 0.5], labelY: 2.7 },
+  stove: { label: t('Stove'), group: 'kitchen', domains: ['switch', 'sensor', 'climate'], size: [0.75, 0.62], labelY: 1.2, wall: true },
+  oven: { label: t('Oven'), group: 'kitchen', domains: ['switch', 'sensor', 'climate'], size: [0.6, 0.6], labelY: 1.15, wall: true },
+  sink: { label: t('Sink'), group: 'kitchen', domains: [], size: [1, 0.62], labelY: 1.2, wall: true },
+  dishwasher: { label: t('Dishwasher'), group: 'kitchen', domains: ['switch', 'sensor', 'binary_sensor'], size: [0.6, 0.6], labelY: 1.1, wall: true },
+  fridge: { label: t('Fridge'), group: 'kitchen', domains: ['binary_sensor', 'sensor', 'climate'], size: [0.75, 0.7], labelY: 2.1, wall: true },
+  // Wine fridge by a wall; the bottles light up while on
+  wineFridge: { label: t('Wine fridge'), group: 'kitchen', domains: ['switch', 'light', 'sensor'], size: [0.5, 0.57], labelY: 1.1, wall: true },
+  // Chest freezer: the lid opens with a bound lid sensor, a temperature on its display
+  freezer: { label: t('Chest freezer'), group: 'kitchen', domains: ['sensor', 'binary_sensor', 'switch'], size: [1.0, 0.65], labelY: 1.1 },
+  waterDispenser: { label: t('Water dispenser'), group: 'kitchen', domains: ['switch', 'sensor'], size: [0.34, 0.36], labelY: 1.6, wall: true },
   bathtub: { label: t('Bathtub'), group: 'bath', domains: [], size: [1.6, 0.75], labelY: 0.9, wall: true },
   toilet: { label: t('Toilet'), group: 'bath', domains: [], size: [0.4, 0.65], labelY: 0.9, wall: true },
   washbasin: { label: t('Washbasin'), group: 'bath', domains: [], size: [0.6, 0.45], labelY: 1.1, wall: true },
@@ -120,11 +135,6 @@ export const CATALOG: Record<ItemKind, KindMeta> = {
 
   washer: { label: t('Washing machine'), group: 'appliance', domains: ['switch', 'sensor', 'binary_sensor'], size: [0.6, 0.6], labelY: 1.1, wall: true },
   dryer: { label: t('Dryer'), group: 'appliance', domains: ['switch', 'sensor', 'binary_sensor'], size: [0.6, 0.6], labelY: 1.1, wall: true },
-  dishwasher: { label: t('Dishwasher'), group: 'appliance', domains: ['switch', 'sensor', 'binary_sensor'], size: [0.6, 0.6], labelY: 1.1, wall: true },
-  oven: { label: t('Oven'), group: 'appliance', domains: ['switch', 'sensor', 'climate'], size: [0.6, 0.6], labelY: 1.15, wall: true },
-  // Tall kitchen cabinet, a single 60 cm column: a pantry, a built-in oven and microwave, or a built-in fridge
-  tallCabinet: { label: t('Tall kitchen cabinet'), group: 'appliance', domains: ['switch', 'sensor', 'climate'], size: [0.6, 0.6], labelY: 2.35, wall: true },
-  waterDispenser: { label: t('Water dispenser'), group: 'appliance', domains: ['switch', 'sensor'], size: [0.34, 0.36], labelY: 1.6, wall: true },
 
   wallFan: { label: t('Wall fan'), group: 'climate', domains: ['fan', 'switch'], size: [0.42, 0.3], labelY: 2.4, wall: true },
   deskFan: { label: t('Desk fan'), group: 'climate', domains: ['fan', 'switch'], size: [0.26, 0.2], labelY: 0.5 },
@@ -302,10 +312,6 @@ export const CATALOG: Record<ItemKind, KindMeta> = {
   multicooker: { label: t('Multicooker'), group: 'appliance', domains: ['switch', 'sensor'], size: [0.3, 0.3], labelY: 0.4 },
   // Blender on a counter: the jar's contents spin while its plug (or fan entity) is on
   blender: { label: t('Blender'), group: 'appliance', domains: ['switch', 'fan'], size: [0.18, 0.18], labelY: 0.5 },
-  // Chest freezer: the lid opens with a bound lid sensor, a temperature on its display
-  freezer: { label: t('Chest freezer'), group: 'appliance', domains: ['sensor', 'binary_sensor', 'switch'], size: [1.0, 0.65], labelY: 1.1 },
-  // Wine fridge by a wall; the bottles light up while on
-  wineFridge: { label: t('Wine fridge'), group: 'appliance', domains: ['switch', 'light', 'sensor'], size: [0.5, 0.57], labelY: 1.1, wall: true },
   // Ironing board with an iron; with a plug bound, the iron glows and steams while on
   ironingBoard: { label: t('Ironing board'), group: 'appliance', domains: ['switch', 'sensor'], size: [1.3, 0.4], labelY: 1.05 },
   // Bathroom scale: the display shows the bound weight
@@ -398,8 +404,6 @@ export const CATALOG: Record<ItemKind, KindMeta> = {
   fuseBox: { label: t('Fuse box'), group: 'device', domains: ['switch', 'sensor', 'binary_sensor'], size: [0.5, 0.12], labelY: 2.05, wall: true },
   accessPoint: { label: t('Wi-Fi access point'), group: 'device', domains: ['device_tracker', 'binary_sensor', 'switch', 'sensor', 'update'], size: [0.2, 0.2], labelY: 2.7 },
   irrigation: { label: t('Irrigation controller'), group: 'device', domains: ['valve', 'switch', 'sensor', 'binary_sensor'], size: [0.22, 0.1], labelY: 1.65, wall: true },
-  // Hangs from the ceiling over a cooking island
-  rangeHood: { label: t('Island hood'), group: 'appliance', domains: ['fan', 'switch', 'light'], size: [0.9, 0.5], labelY: 2.7 },
 
   // The way in (kit/entrance.tsx)
   keypad: { label: t('Keypad'), group: 'security', domains: ['lock', 'alarm_control_panel', 'event', 'sensor', 'binary_sensor'], size: [0.08, 0.04], labelY: 1.6, wall: true },
@@ -467,6 +471,32 @@ export const BODY_COLORS: [string, string][] = [
   [t('Walnut'), '#8a5a3b'],
   [t('Blue'), '#3f56e0'],
   [t('Mint'), '#8fd8bd'],
+]
+
+/** Worktops of a kitchen: the colors of tables, and stone, marble, concrete and steel (scene/kit/palette.ts > LOOK_OF) */
+export const WORKTOP_COLORS: [string, string][] = [
+  [t('Light stone'), '#efece7'],
+  [t('Marble'), '#f1f0ed'],
+  [t('Gray stone'), '#a5a49f'],
+  [t('Black stone'), '#2a2c30'],
+  [t('Concrete'), '#b6b2ab'],
+  [t('Steel'), '#b9bdc2'],
+  ...TOP_COLORS,
+]
+/** Fronts of a kitchen */
+export const KITCHEN_COLORS: [string, string][] = [
+  [t('White'), '#ffffff'],
+  [t('Cream'), '#efe7d9'],
+  [t('Cashmere'), '#e2dcd2'],
+  [t('Gray'), '#c3c8dc'],
+  [t('Taupe'), '#a2968a'],
+  [t('Sage'), '#93a195'],
+  [t('Forest green'), '#3f5747'],
+  [t('Navy'), '#30405a'],
+  [t('Anthracite'), '#3b4148'],
+  [t('Black'), '#1f2440'],
+  [t('Light oak'), '#dcb98c'],
+  [t('Walnut'), '#8a5a3b'],
 ]
 
 /** Upholstery and bedding: fabrics and two leathers (scene/kit/palette.ts > LOOK_OF knows which is which) */
@@ -672,6 +702,7 @@ export const OPTIONS: Partial<
       ['straight', t('Straight')],
       ['lLeft', t('L (left corner)')],
       ['lRight', t('L (right corner)')],
+      ['u', t('U (both corners)')],
     ],
     led: [
       ['none', t('None')],
@@ -681,13 +712,53 @@ export const OPTIONS: Partial<
     ledHint: t('Pick the light or plug that drives the LED below: the LED lights up with it and takes its color.'),
     ledEntityLabel: t('Entity driving the LED'),
     top: t('Counter color'),
+    topList: WORKTOP_COLORS,
+    topDef: '#efece7',
     body: t('Cabinet color'),
+    bodyList: KITCHEN_COLORS,
+    bodyDef: '#93a195',
+    note: t('Bind an oven, a hob or a dishwasher to it and the one built in shows when it runs; with several of them their names tell which is which.'),
   },
   kitchenIsland: {
     top: t('Counter color'),
+    topList: WORKTOP_COLORS,
+    topDef: '#efece7',
     body: t('Cabinet color'),
+    bodyList: KITCHEN_COLORS,
+    bodyDef: '#93a195',
     note: t('The cabinets face the front; the worktop overhangs at the back so bar stools fit under it. Bind the dishwasher plug or sensor to show when it runs.'),
   },
+  wallCabinet: {
+    variantLabel: t('Height'),
+    variants: [
+      ['normal', t('Standard')],
+      ['high', t('Up to the ceiling')],
+    ],
+    variantDef: 'normal',
+    led: [
+      ['none', t('None')],
+      ['under', t('Below it')],
+    ],
+    ledHint: t('Pick the light or plug that drives the LED below: the LED lights up with it and takes its color.'),
+    ledEntityLabel: t('Entity driving the LED'),
+    body: t('Cabinet color'),
+    bodyList: KITCHEN_COLORS,
+    bodyDef: '#e2dcd2',
+  },
+  cookerHood: {
+    variantLabel: t('Type'),
+    variants: [
+      ['chimney', t('Chimney')],
+      ['slanted', t('Slanted glass')],
+      ['box', t('In a cabinet')],
+    ],
+    variantDef: 'chimney',
+    body: t('Color'),
+    bodyList: APPLIANCE_COLORS,
+    bodyDef: '#26282c',
+    note: t('Bind the fan and the light of the hood: steam rises into it while the fan runs, and its light shines on the hob.'),
+  },
+  sink: { top: t('Counter color'), topList: WORKTOP_COLORS, topDef: '#efece7', body: t('Cabinet color'), bodyList: KITCHEN_COLORS, bodyDef: '#93a195' },
   tv: {
     variantLabel: t('Placement'),
     variants: [
@@ -900,7 +971,22 @@ export const OPTIONS: Partial<
   },
   washer: { body: t('Color'), bodyList: APPLIANCE_COLORS, bodyDef: '#f7f5f1' },
   dryer: { body: t('Color'), bodyList: APPLIANCE_COLORS, bodyDef: '#f7f5f1' },
-  dishwasher: { body: t('Color'), bodyList: APPLIANCE_COLORS, bodyDef: '#a9adb2' },
+  dishwasher: {
+    variantLabel: t('Type'),
+    variants: [
+      ['free', t('Freestanding')],
+      ['built', t('Built-in')],
+    ],
+    variantDef: 'free',
+    body: t('Color'),
+    bodyList: APPLIANCE_COLORS,
+    bodyDef: '#a9adb2',
+    bodyBy: { built: { label: t('Cabinet color'), list: KITCHEN_COLORS, def: '#93a195' } },
+    top: t('Counter color'),
+    topList: WORKTOP_COLORS,
+    topDef: '#efece7',
+    topFor: 'built',
+  },
   oven: { variantLabel: t('Placement'), variants: [['under', t('Under the counter')], ['tall', t('Tall unit (eye level)')]] },
   tallCabinet: {
     variantLabel: t('Type'),
@@ -908,9 +994,15 @@ export const OPTIONS: Partial<
       ['pantry', t('Pantry')],
       ['oven', t('Oven and microwave')],
       ['fridge', t('Fridge')],
+      ['coffee', t('Coffee machine')],
+      ['wine', t('Wine fridge')],
+      ['glass', t('Glass door')],
+      ['shelf', t('Open shelves')],
     ],
     variantDef: 'pantry',
     body: t('Cabinet color'),
+    bodyList: KITCHEN_COLORS,
+    bodyDef: '#e2dcd2',
     note: t('Its doors open like the kitchen cabinets and things can go on its shelves. Bind the oven to see the oven column glow while it is on.'),
   },
   desk: { top: t('Top color'), topDef: '#dcb98c', body: t('Leg and drawer color'), drawers: true },
@@ -1503,8 +1595,12 @@ export const OPTIONS: Partial<
 /** Kinds with adjustable length: length (local x) limits (m); the card shows label when given */
 export const RESIZABLE: Partial<Record<ItemKind, { min: number; max: number; label?: string; def?: number }>> = {
   desk: { min: 0.8, max: 2.6 },
-  kitchenCounter: { min: 0.6, max: 4, label: t('Counter length') },
-  kitchenIsland: { min: 1.2, max: 3.6, label: t('Island length') },
+  kitchenCounter: { min: 0.3, max: 5, label: t('Counter length') },
+  kitchenIsland: { min: 0.9, max: 4, label: t('Island length') },
+  wallCabinet: { min: 0.3, max: 4, label: t('Cabinet width') },
+  tallCabinet: { min: 0.3, max: 1.2, label: t('Cabinet width') },
+  cookerHood: { min: 0.5, max: 1.2, label: t('Hood width') },
+  sink: { min: 0.6, max: 1.4, label: t('Cabinet width') },
   tvUnit: { min: 0.8, max: 3.2, label: t('Unit length') },
   window: { min: 0.5, max: 3, label: t('Window width') },
   rug: { min: 0.5, max: 5, label: t('Rug width') },
@@ -1617,7 +1713,7 @@ export const doorWidth = (it: { kind: ItemKind; variant?: string; len?: number }
 
 /** Second size (Item.len2): the arm of an L counter (L shapes only), the height of a window */
 export const RESIZABLE2: Partial<Record<ItemKind, { min: number; max: number; label: string; def: number; onlyL?: boolean }>> = {
-  kitchenCounter: { min: 1.2, max: 4, label: t('L arm length (from the corner)'), def: 1.8, onlyL: true },
+  kitchenCounter: { min: 0.9, max: 4, label: t('Arm length (from the corner)'), def: 1.8, onlyL: true },
   sofa: { min: 1.5, max: 3.2, label: t('L arm length (from the corner)'), def: 2, onlyL: true },
   window: { min: 0.5, max: 2.3, label: t('Window height'), def: 1.2 },
   rug: { min: 0.5, max: 5, label: t('Rug length'), def: 1.8 },
@@ -1637,7 +1733,7 @@ export interface ItemPreset {
   kind: ItemKind
   label: string
   sub: string
-  extra: Partial<Pick<Item, 'len' | 'len2' | 'y' | 'variant' | 'mount' | 'fixed' | 'double' | 'sink' | 'dishwasher' | 'led'>>
+  extra: Partial<Pick<Item, 'len' | 'len2' | 'y' | 'variant' | 'mount' | 'fixed' | 'double' | 'sink' | 'dishwasher' | 'led' | 'kitchen'>>
 }
 export const ITEM_PRESETS: ItemPreset[] = [
   { id: 'outdoorWallLight', kind: 'wallLight', label: t('Outdoor wall light'), sub: t('Lantern / sconce'), extra: { variant: 'traditional' } },
@@ -1658,8 +1754,39 @@ export const ITEM_PRESETS: ItemPreset[] = [
   { id: 'garageDoorDouble', kind: 'garageDoor', label: t('Double garage door'), sub: t('two cars wide'), extra: { len: 4.8 } },
   // The power strip can hang on the wall too
   { id: 'powerStripWall', kind: 'powerStrip', label: t('Wall power strip'), sub: t('wall mounted · 2-8 outlets'), extra: { mount: 'wall' } },
+  // Whole kitchens, then the elements one by one: a counter with a single section each (model/kitchen.ts)
+  { id: 'kitchenL', kind: 'kitchenCounter', label: t('L-shaped kitchen'), get sub() { return formatCardSize(3, 2.4, currentUnits()) }, extra: { variant: 'lRight', len: 3, len2: 2.4, kitchen: { base: ['doors', 'drawers', 'range', 'drawers'], wall: ['door', 'door', 'hood', 'door'], right: ['sink', 'dishwasher', 'doors'] } } },
+  { id: 'kitchenU', kind: 'kitchenCounter', label: t('U-shaped kitchen'), get sub() { return formatCardSize(3, 2.4, currentUnits()) }, extra: { variant: 'u', len: 3, len2: 2.4, kitchen: { base: ['drawers', 'sink', 'dishwasher'], wall: ['door', 'glass', 'door'], left: ['doors', 'range', 'drawers'], right: ['drawers', 'doors', 'open'] } } },
+  ...(
+    [
+      ['unitDrawers', t('Drawer unit, kitchen'), 0.6, 'drawers'],
+      ['unitDoors', t('Base unit with doors'), 0.8, 'doors'],
+      ['unitSink', t('Sink unit'), 0.8, 'sink'],
+      ['unitHob', t('Hob with drawers'), 0.8, 'hob'],
+      ['unitRange', t('Hob with oven'), 0.6, 'range'],
+      ['unitOven', t('Built-in oven'), 0.6, 'oven'],
+      ['unitDishwasher', t('Built-in dishwasher'), 0.6, 'dishwasher'],
+      ['unitOpen', t('Base unit with shelves'), 0.4, 'open'],
+      ['unitRack', t('Bottle rack'), 0.3, 'rack'],
+      ['unitWine', t('Built-in wine fridge'), 0.4, 'wine'],
+      ['unitBins', t('Waste bin unit'), 0.45, 'bins'],
+      ['unitGap', t('Worktop over an appliance'), 0.7, 'gap'],
+    ] as [string, string, number, string][]
+  ).map(([id, label, len, unit]): ItemPreset => ({ id, kind: 'kitchenCounter', label, get sub() { return formatCardSize(len, 0.6, currentUnits()) }, extra: { len, kitchen: { base: [unit], wall: ['none'] } } })),
+  { id: 'unitCorner', kind: 'kitchenCounter', label: t('Corner unit'), get sub() { return formatCardSize(1, 1, currentUnits()) }, extra: { variant: 'lLeft', len: 1, len2: 1, kitchen: { base: ['doors'], wall: ['none'], left: ['doors'] } } },
   // A longer island with the sink in the middle and the dishwasher beside it; the card changes both
-  { id: 'islandSink', kind: 'kitchenIsland', label: t('Island with sink'), sub: t('sink · dishwasher'), extra: { len: 2.4, sink: 'center', dishwasher: 'left' } },
+  { id: 'islandSink', kind: 'kitchenIsland', label: t('Island with sink'), sub: t('sink · dishwasher'), extra: { len: 2.4, kitchen: { base: ['drawers', 'dishwasher', 'sink', 'doors'] } } },
+  { id: 'islandHob', kind: 'kitchenIsland', label: t('Island with hob'), sub: t('hob · drawers'), extra: { len: 2.4, kitchen: { base: ['drawers', 'hob', 'drawers', 'doors'] } } },
+  { id: 'breakfastBar', kind: 'kitchenIsland', label: t('Breakfast bar'), sub: t('for bar stools'), extra: { len: 1.6, len2: 0.6, kitchen: { base: ['gap', 'gap'] } } },
+  { id: 'wallGlass', kind: 'wallCabinet', label: t('Glass wall cabinet'), get sub() { return formatCardSize(0.8, 0.36, currentUnits()) }, extra: { len: 0.8, kitchen: { wall: ['glass'] } } },
+  { id: 'wallShelf', kind: 'wallCabinet', label: t('Kitchen shelves'), get sub() { return formatCardSize(0.9, 0.36, currentUnits()) }, extra: { len: 0.9, kitchen: { wall: ['shelf'] } } },
+  { id: 'wallHigh', kind: 'wallCabinet', label: t('High wall cabinet'), sub: t('up to the ceiling'), extra: { len: 1.2, variant: 'high' } },
+  { id: 'tallOven', kind: 'tallCabinet', label: t('Oven column'), sub: t('oven · microwave'), extra: { variant: 'oven' } },
+  { id: 'tallFridge', kind: 'tallCabinet', label: t('Built-in fridge'), sub: t('fridge · freezer'), extra: { variant: 'fridge' } },
+  { id: 'tallCoffee', kind: 'tallCabinet', label: t('Coffee column'), sub: t('coffee machine · oven'), extra: { variant: 'coffee' } },
+  { id: 'tallWine', kind: 'tallCabinet', label: t('Wine column'), sub: t('wine fridge'), extra: { variant: 'wine' } },
+  { id: 'tallGlass', kind: 'tallCabinet', label: t('Glass cabinet'), sub: t('for glasses and plates'), extra: { variant: 'glass' } },
+  { id: 'hoodSlanted', kind: 'cookerHood', label: t('Slanted hood'), sub: t('black glass'), extra: { variant: 'slanted', len: 0.8 } },
   // Rug shapes; all the same kind, the card changes shape and size
   { id: 'rugRound', kind: 'rug', label: t('Round rug'), get sub() { return t('Ø {d} · can be oval', { d: formatLength(1.6, currentUnits(), 1) }) }, extra: { variant: 'round', len: 1.6, len2: 1.6 } },
   { id: 'rugCowhide', kind: 'rug', label: t('Cowhide'), get sub() { return formatCardSize(1.6, 2, currentUnits()) }, extra: { variant: 'cowhide', len: 1.6, len2: 2 } },
@@ -1682,6 +1809,12 @@ export const ITEM_PRESETS: ItemPreset[] = [
   { id: 'presenceSensor', kind: 'motionSensor', label: t('Presence sensor'), sub: t('radar'), extra: { variant: 'mmwave' } },
   { id: 'riceCooker', kind: 'multicooker', label: t('Rice cooker'), sub: t('goes on a counter'), extra: { variant: 'rice' } },
 ]
+
+/** What a kind comes with when its own card is dropped (the card shows it like that): a row of elements instead of plain doors */
+export const PLACED_AS: Partial<Record<ItemKind, ItemPreset['extra']>> = {
+  kitchenCounter: { kitchen: { base: ['drawers', 'sink', 'doors'], wall: ['door', 'door', 'door'] } },
+  kitchenIsland: { kitchen: { base: ['drawers', 'doors', 'drawers'] } },
+}
 
 /** Window size: width (Item.len), height (Item.len2), bottom edge 0.9 m above the floor (moves with Item.y). */
 export const WINDOW_BOTTOM = 0.9
@@ -1737,5 +1870,5 @@ export const KINDS_BY_GROUP: Record<KindGroup, ItemKind[]> = (Object.keys(CATALO
     acc[CATALOG[k].group].push(k)
     return acc
   },
-  { light: [], climate: [], media: [], security: [], sensor: [], device: [], appliance: [], bath: [], furniture: [], decor: [], pet: [], outdoor: [], garage: [], structure: [] } as Record<KindGroup, ItemKind[]>,
+  { light: [], climate: [], media: [], security: [], sensor: [], device: [], kitchen: [], appliance: [], bath: [], furniture: [], decor: [], pet: [], outdoor: [], garage: [], structure: [] } as Record<KindGroup, ItemKind[]>,
 )

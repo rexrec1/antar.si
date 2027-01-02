@@ -1,5 +1,6 @@
 import { deviceClass, domainOf, isActive, isBusy, tellsWork } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
+import type { Taken } from '@/model/kitchen'
 import type { WallBehind } from '@/model/projection'
 import type { Item } from '@/model/types'
 
@@ -48,6 +49,8 @@ export interface Visual {
    */
   open?: number
   openParts?: number[]
+  /** A kitchen that is being changed: the only section that opens besides those that hold something (kit/kitchen.tsx > opener) */
+  openUnit?: string
   /** A washing machine, dryer, dishwasher or 3D printer that has finished and waits to be emptied (ui/machines.ts) */
   done?: boolean
 }
@@ -73,6 +76,9 @@ export interface ItemOpts {
   beam?: number
   /** Built-in sink of a kitchen counter: its center on the counter's local x (omitted when there is none; model/counter.ts) */
   sinkAt?: number
+  /** Sections and fronts of a piece of a kitchen (Item.kitchen), and what else hangs on the wall above it (model/kitchen.ts > wallTaken) */
+  kitchen?: Item['kitchen']
+  taken?: Taken[]
   /** Kitchen island: built-in sink and dishwasher (Item.sink, Item.dishwasher; placed by model/counter.ts > islandParts) */
   sink?: Item['sink']
   dishwasher?: Item['dishwasher']

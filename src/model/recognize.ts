@@ -4,6 +4,7 @@ import type { HassEntity } from '@/ha/types'
 import { keyName } from '@/ha/words'
 import { bindingsOf } from './bindings'
 import { plainName, thingText } from './doors'
+import { HOOD } from './kitchen'
 import type { Item, ItemKind } from './types'
 
 /*
@@ -34,7 +35,6 @@ const CONTACT = ['door', 'opening', 'window']
 const MACHINE = [...CONTACT, 'running', 'power', 'problem', 'temperature', 'enum']
 const HEAT = ['temperature', 'power', 'heat', 'running']
 
-const HOOD = /davlumbaz|aspirator(?!e)|range ?hood|cooker ?hood|kitchen hood|dunstabzug|abzugshaube|dunsthaube|campana extractora|\bhotte\b|cappa (aspirante|cucina)|afzuigkap|wasemkap|\bokap\b|\bcoifa\b|exaustor de cozinha|\bnapa\b|вытяжка|レンジフード|레인지 ?후드|주방 ?후드|油烟机|चिमनी/
 export const FLOOR_HEATING =
   /yerden isit|underfloor|floor ?heat|fussboden ?heiz|fussbodenheiz|suelo radiante|plancher chauffant|riscaldamento a pavimento|vloerverwarming|ogrzewanie podlogow|podlogowk|piso radiante|piso aquecido|talno (gretje|ogrev)|teplyj pol|т[её]плы[йи] пол|床暖房|바닥 ?난방|地暖|अंडरफ्लोर/
 const HEAT_PUMP = /isi pompasi|heat ?pump|w(a|ae)rmepumpe|bomba de calor|aerotermia|pompe a chaleur|\bpac\b|pompa di calore|warmtepomp|pompa ciepla|toplotn[aeo] crpalk|тепловой насос|ヒートポンプ|エコキュート|히트 ?펌프|热泵|हीट पंप/

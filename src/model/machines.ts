@@ -1,5 +1,8 @@
 import { deviceClass, domainOf, isBusy, isUnavailable, saysFinished, tellsWork } from '@/ha/derive'
-import type { HassEntity } from '@/ha/types'
+import type { Entities, HassEntity } from '@/ha/types'
+import { bindingsOf } from './bindings'
+import { builtIn } from './kitchen'
+import { entitiesInside } from './kitchenMachines'
 import type { Item } from './types'
 
 /*
@@ -29,12 +32,16 @@ export function machineOf(item: Item): Machine | null {
       return item.kind
     case 'printer':
       return item.variant === '3d' ? 'printer' : null
+    case 'kitchenCounter':
     case 'kitchenIsland':
-      return item.dishwasher && item.dishwasher !== 'none' ? 'dishwasher' : null
+      return builtIn(item).includes('dishwasher') ? 'dishwasher' : null
     default:
       return null
   }
 }
+
+/** What belongs to the machine of an item: everything bound to it; of a kitchen only what the dishwasher in it has */
+export const machineParts = (item: Item, entities: Entities): HassEntity[] => entitiesInside(item, ['dishwasher'], bindingsOf(item).flatMap((id) => entities[id] ?? []))
 
 /** One run of a machine */
 export interface Cycle {

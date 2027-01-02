@@ -259,6 +259,8 @@ export const KIND_ICON: Record<ItemKind, LucideIcon> = {
   dishwasher: Microwave,
   oven: CookingPot,
   tallCabinet: PanelsTopBottom,
+  wallCabinet: PanelTop,
+  cookerHood: Wind,
   waterDispenser: GlassWater,
   wallFan: Fan,
   deskFan: Fan,

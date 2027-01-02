@@ -20,7 +20,8 @@ import { FREESTANDING, wallSpan } from '@/model/rules'
 import { stairsWallRuns } from '@/model/stairs'
 import { wallBehind, type WallBehind } from '@/model/projection'
 import { counterSink } from '@/model/counter'
-import { containerOf, contentsOf, DRAWER_SLIDE, OPENS } from '@/model/containers'
+import { HAS_UNITS, sectionAt, type Taken, unitOf, wallTaken } from '@/model/kitchen'
+import { containerOf, contentsOf, DRAWER_SLIDE, opensUp, toLocal } from '@/model/containers'
 import type { Item } from '@/model/types'
 import { cameraApi, cameraKey, clickSlop, DRAG_PX, isTouchPointer, pointerKind, useView } from './camera'
 import { DEFAULT_Y, KIT } from './kit/registry'
@@ -31,6 +32,7 @@ import { moveItemTo, settleItem } from './moving'
 import { useMachines } from '@/ui/machines'
 import { useCameras } from '@/ui/cameraState'
 import { useLog } from '@/ui/logState'
+import { useKitchenPick } from '@/ui/kitchenPick'
 import { pointAt, quickTarget, useQuick } from '@/ui/quickState'
 import { quickObjects } from './hoverTargets'
 import { ItemSelection } from './Selection'
@@ -129,7 +131,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   // Cabinets and drawers are clickable in view mode too: opens and closes the door (scene/bins.ts), and so is an unbound
   // light, plug, fan, TV or cover: it switches on and off here only (model/localDevices.ts)
   // A camera opens its live picture (ui/CameraViewer.tsx)
-  const opensKind = OPENS(item.kind)
+  const opensKind = opensUp(item)
   const live = opensCamera(item)
   const interactive = !still && (edit || isBound(item) || opensKind || live || localDomain(item) !== null)
   // On the closed house the cameras of the other floors can be pressed too (elsewhere a press there opens the room)
@@ -142,17 +144,20 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   const swingOut = item.swing === 'out'
   const fixed = item.kind === 'window' && Boolean(item.fixed)
   const double = item.kind === 'window' && !fixed && Boolean(item.double)
-  const { len, drawers, top, body, fedAt, shape, variant, cover, len2, led, ledEntity, intensity, mount, beam, sink, dishwasher, walls, tilt, powerSource } = item
+  const { len, drawers, top, body, fedAt, shape, variant, cover, len2, led, ledEntity, intensity, mount, beam, sink, dishwasher, kitchen, walls, tilt, powerSource } = item
   // Built-in sink of the kitchen counter (model/counter.ts): in the middle unless there is a separate sink next to it
   const sinkAt = useLayout((s) => (item.kind === 'kitchenCounter' ? (counterSink(lvOf(s)?.items ?? [], item) ?? undefined) : undefined))
+  // What else hangs on the wall above a counter: windows, wall cabinets, a hood (model/kitchen.ts)
+  const takenKey = useLayout((s) => (item.kind === 'kitchenCounter' ? JSON.stringify(wallTaken(lvOf(s)?.items ?? [], item)) : ''))
+  const taken = useMemo(() => (takenKey ? (JSON.parse(takenKey) as Taken[]) : undefined), [takenKey])
   // Waits to be emptied: its lights turn green
   const done = useMachines((s) => s.done[item.id] != null)
   // A doorless opening in a half wall is as high as the wall
   const halfOpening = useLayout((s) => item.kind === 'door' && item.variant === 'opening' && openingOnHalfWall(item, lvOf(s)?.rooms ?? []))
   const openingHeight = halfOpening ? HALF_WALL_H : len2
   const opts = useMemo(
-    () => ({ len, drawers, top, body, fedAt, shape, variant, cover, len2: openingHeight, led, ledEntity, intensity, mount, beam, sinkAt, sink, dishwasher, walls, tilt, powerSource }),
-    [len, drawers, top, body, fedAt, shape, variant, cover, openingHeight, led, ledEntity, intensity, mount, beam, sinkAt, sink, dishwasher, walls, tilt, powerSource],
+    () => ({ len, drawers, top, body, fedAt, shape, variant, cover, len2: openingHeight, led, ledEntity, intensity, mount, beam, sinkAt, sink, dishwasher, kitchen, taken, walls, tilt, powerSource }),
+    [len, drawers, top, body, fedAt, shape, variant, cover, openingHeight, led, ledEntity, intensity, mount, beam, sinkAt, sink, dishwasher, kitchen, taken, walls, tilt, powerSource],
   )
   useCursor(hover && interactive && !busy())
   // If the quick on/off pill opens on this item, it is placed by this group's body (scene/QuickAnchor.tsx)
@@ -169,7 +174,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   const drag = useRef<{ ox: number; oz: number; sx: number; sy: number; started: boolean; py: number } | null>(null)
   // Cabinets and drawers (model/containers.ts): whether the cabinet itself is open and which compartments hold items; if
   // the item is inside a cabinet, which one (keeps the cabinet open on hover; in a drawer it slides out with the drawer)
-  const opens = OPENS(item.kind)
+  const opens = opensUp(item)
   const open = useBinOpen(opens && !still ? item.id : null)
   useEffect(() => {
     if (opens) binsDebug[item.id] = open
@@ -191,6 +196,8 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
     return [...new Set(contentsOf(lv.items, item).map((it) => containerOf(lv.items, it)?.index ?? -1))].sort().join(',')
   })
   const openParts = useMemo(() => (partsKey ? partsKey.split(',').map(Number) : undefined), [partsKey])
+  // A kitchen that is being changed opens only the section that is picked (ui/KitchenEdit.tsx), not every door it has
+  const pickedUnit = useKitchenPick((s) => (edit && single && HAS_UNITS.includes(item.kind) ? (s.of === item.id && s.section ? unitOf(lvOf(useLayout.getState())?.items ?? [], item, s.section) : '') : undefined))
   const inBox = useLayout((s) => {
     const lv = lvOf(s)
     const c = lv && !opens ? containerOf(lv.items, item) : null
@@ -223,7 +230,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
       // An unbound solar garden light turns on by itself at night (roomLights.ts lights the garden)
       const solar = item.kind === 'gardenLight' && opts.powerSource === 'solar' && !item.entityId && night
       const glow = solar ? { on: true, level: intensity ?? 1, color: SOLAR_LIGHT } : {}
-      return { ...OFF_VISUAL, bound: Boolean(item.entityId), night, unavailable: Boolean(item.entityId), ...opening, ...glow, open: open ? 1 : 0, openParts }
+      return { ...OFF_VISUAL, bound: Boolean(item.entityId), night, unavailable: Boolean(item.entityId), ...opening, ...glow, open: open ? 1 : 0, openParts, openUnit: pickedUnit }
     }
     const lamp = related.find((e) => e.entity_id === lampId) ?? entity
     // A camera that films is no light
@@ -242,8 +249,9 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
       night,
       open: open ? 1 : 0,
       openParts,
+      openUnit: pickedUnit,
     }
-  }, [entity, lampId, item.entityId, item.kind, item.x, item.z, item.rot, item.y, levelId, night, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, done, intensity, open, openParts, behind])
+  }, [entity, lampId, item.entityId, item.kind, item.x, item.z, item.rot, item.y, levelId, night, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, done, intensity, open, openParts, pickedUnit, behind])
 
   const y = item.y ?? DEFAULT_Y[item.kind] ?? 0
   // The model is not re-rendered unless its look changes (selection, hover and floor change only update this node)
@@ -324,6 +332,12 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
           if (document.pointerLockElement) return
           if (s.tool !== 'select' || e.delta > clickSlop(pointerKind.last) || busy()) return
           e.stopPropagation()
+          // A press on a kitchen that is selected already chooses the section it meets (ui/KitchenEdit.tsx)
+          if (s.mode === 'edit' && single) {
+            const p = toLocal(item, e.point.x, e.point.z)
+            const section = lvOf(s) && HAS_UNITS.includes(item.kind) ? sectionAt(lvOf(s)!.items, item, p.lx, e.point.y, p.lz) : null
+            if (section) return useKitchenPick.getState().pick(item.id, section)
+          }
           // The house log looks back: nothing is switched, the list tells about what was pressed
           if (useLog.getState().open) return s.select({ type: 'item', id: item.id })
           // Cabinet, dresser, drawer in view mode: a click opens the door, another click closes it (no card opens).

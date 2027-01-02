@@ -1,10 +1,10 @@
-import { Bath, Car, ChevronDown, ChevronUp, DoorOpen, Keyboard, Lightbulb, PawPrint, Plug, Radar, Search, ShieldCheck, Sofa, SquareDashed, SquarePlus, Thermometer, Trees, Tv, WashingMachine, X } from 'lucide-react'
+import { Bath, Car, ChevronDown, ChevronUp, CookingPot, DoorOpen, Keyboard, Lightbulb, PawPrint, Plug, Radar, Search, ShieldCheck, Sofa, SquareDashed, SquarePlus, Thermometer, Trees, Tv, WashingMachine, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CATALOG, GROUP_LABEL, ITEM_PRESETS, KINDS_BY_GROUP, OPTIONS, type KindGroup } from '@/model/catalog'
+import { CATALOG, GROUP_LABEL, ITEM_PRESETS, KINDS_BY_GROUP, OPTIONS, PLACED_AS, type KindGroup } from '@/model/catalog'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { rectBounds } from '@/model/geometry'
 import { presetRects, ROOM_PRESETS, roomPicture, usePlacement } from '@/model/placement'
-import { DESK_ONLY, STACKABLE } from '@/model/rules'
+import { DESK_ONLY, STACKABLE, WALL_MOUNTED } from '@/model/rules'
 import type { ItemKind } from '@/model/types'
 import { english, t } from '@/i18n'
 import { formatCardSize, useUnits, type Units } from '@/model/units'
@@ -29,6 +29,7 @@ const GROUP_ICON: Record<KindGroup, typeof Sofa> = {
   security: ShieldCheck,
   sensor: Radar,
   device: Plug,
+  kitchen: CookingPot,
   appliance: WashingMachine,
   bath: Bath,
   decor: Keyboard,
@@ -37,7 +38,7 @@ const GROUP_ICON: Record<KindGroup, typeof Sofa> = {
   garage: Car,
   structure: DoorOpen,
 }
-const ORDER: KindGroup[] = ['furniture', 'light', 'climate', 'media', 'security', 'sensor', 'device', 'appliance', 'bath', 'decor', 'pet', 'outdoor', 'garage', 'structure']
+const ORDER: KindGroup[] = ['furniture', 'light', 'climate', 'media', 'security', 'sensor', 'device', 'kitchen', 'appliance', 'bath', 'decor', 'pet', 'outdoor', 'garage', 'structure']
 const TABS: { id: Tab; label: string; Icon: typeof Sofa }[] = [{ id: 'room', label: t('Rooms'), Icon: SquarePlus }, ...ORDER.map((g) => ({ id: g, label: GROUP_LABEL[g], Icon: GROUP_ICON[g] }))]
 
 const DOMAIN_LABEL: Record<string, string> = {
@@ -84,7 +85,7 @@ function caption(kind: ItemKind, units: Units) {
   const m = CATALOG[kind]
   if (DESK_ONLY.includes(kind)) return t('goes on a desk')
   if (STACKABLE.includes(kind)) return t('also fits on a desk')
-  if (m.wall && !['furniture', 'appliance', 'bath', 'garage'].includes(m.group)) return t('on the wall')
+  if (m.wall && (WALL_MOUNTED.includes(kind) || !['furniture', 'kitchen', 'appliance', 'bath', 'garage'].includes(m.group))) return t('on the wall')
   if (m.domains.length) return [...new Set(m.domains.slice(0, 2).map((d) => DOMAIN_LABEL[d] ?? d))].join(' · ')
   return formatCardSize(m.size[0], m.size[1], units)
 }
@@ -282,7 +283,7 @@ export default function BuildBar() {
                 Icon={KIND_ICON[k]}
                 label={CATALOG[k].label}
                 sub={caption(k, units)}
-                onPointerDown={(e) => beginCardDrag({ type: 'item', kind: k }, e)}
+                onPointerDown={(e) => beginCardDrag({ type: 'item', kind: k, extra: PLACED_AS[k] }, e)}
               />
             ))}
             {found.presets.map((pr) => (
@@ -331,7 +332,7 @@ export default function BuildBar() {
                 Icon={KIND_ICON[k]}
                 label={CATALOG[k].label}
                 sub={caption(k, units)}
-                onPointerDown={(e) => beginCardDrag({ type: 'item', kind: k }, e)}
+                onPointerDown={(e) => beginCardDrag({ type: 'item', kind: k, extra: PLACED_AS[k] }, e)}
               />
             ))}
             {/* Preset cards of the same kind (full-height window) */}

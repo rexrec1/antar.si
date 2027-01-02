@@ -7,6 +7,7 @@ import { formatNumber } from '@/i18n'
 import { WALL_H } from '@/model/geometry'
 import { AID, atWork, bodyOf, cools, discG, entitiesOf, measured, planeG, reading, TAU, tint, torusG, useBreath, useEase, useLine, useRecent, useTremble } from './common'
 import { Airflow, Glow, Spin, useAmbient, useEased, useLitMaterial } from './effects'
+import { HoodSteam } from './kitchen'
 import { C } from './palette'
 import { Box, Cyl, lathe, mat, ring, Shape, tube } from './primitives'
 import { pane } from './surface'
@@ -567,17 +568,6 @@ export function RangeHood({ v }: P) {
   const body = bodyOf(v, '#26282c')
   const lamp = useLitMaterial('#d8d4cb', lit, '#fff1d8', 1, 1.8)
   const led = useLitMaterial('#565b61', runs, C.cool, 1, 2)
-  const steam = useRef<THREE.Group>(null)
-  useAmbient(runs)
-  useFrame(({ clock }) => {
-    steam.current?.children.forEach((c, i) => {
-      const k = (clock.elapsedTime * 0.7 + i / 6) % 1
-      const w = 1 - k * 0.75
-      c.position.set(Math.sin(i * 2.4) * 0.26 * w, 1.05 + k * 0.62, Math.cos(i * 2.4) * 0.13 * w)
-      c.scale.setScalar(0.12 + 0.16 * w)
-      ;((c as THREE.Sprite).material as THREE.SpriteMaterial).opacity = Math.sin(k * Math.PI) * 0.3
-    })
-  })
   const y = 1.72
   return (
     <group>
@@ -588,15 +578,7 @@ export function RangeHood({ v }: P) {
         <Box key={x} size={[0.05, 0.006, 0.3]} position={[x, y - 0.03, 0]} material={lamp} shadow={false} />
       ))}
       <Box size={[0.08, 0.005, 0.003]} position={[0, y, 0.2515]} material={led} shadow={false} />
-      {runs && (
-        <group ref={steam}>
-          {Array.from({ length: 6 }, (_, i) => (
-            <sprite key={i} renderOrder={8} {...AID}>
-              <spriteMaterial map={softRectTexture()} color="#ffffff" transparent opacity={0} depthWrite={false} />
-            </sprite>
-          ))}
-        </group>
-      )}
+      <HoodSteam runs={runs} y={y} />
     </group>
   )
 }

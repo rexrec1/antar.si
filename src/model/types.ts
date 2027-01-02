@@ -220,6 +220,8 @@ export type ItemKind =
   | 'dishwasher'
   | 'oven'
   | 'tallCabinet'
+  | 'wallCabinet'
+  | 'cookerHood'
   | 'waterDispenser'
   // small devices
   | 'wallFan'
@@ -452,6 +454,8 @@ export interface Item {
    * sink), or none (when not given). Left and right as seen standing at the cabinet side (model/counter.ts > islandParts).
    */
   dishwasher?: 'none' | 'left' | 'right'
+  /** What a piece of kitchen furniture is made of: its sections and its fronts (model/kitchen.ts) */
+  kitchen?: Kitchen
   /**
    * Group id (grouped lights bind to the same entity). Bindings of items in the same group change together (layoutStore
    * bind / unbind / makeMain).
@@ -466,6 +470,26 @@ export interface Item {
    * set, or when that item is gone, it picks a bed itself (model/pets.ts > chooseGoal).
    */
   bed?: string
+}
+
+/**
+ * A kitchen counter, an island, a wall cabinet or another piece of a kitchen (model/kitchen.ts): its sections from left to right as
+ * seen standing in front of them, and how its fronts look. Missing fields: the way the kind comes.
+ */
+export interface Kitchen {
+  /** Below the worktop: 'doors', 'drawers', 'sink', 'hob', 'dishwasher'... (BaseUnit) */
+  base?: string[]
+  /** Above each of them, or what a wall cabinet is made of: 'door', 'glass', 'shelf', 'hood'... (WallUnit) */
+  wall?: string[]
+  /** Sections of the arms of an L or U counter, each as seen from its own front */
+  left?: string[]
+  right?: string[]
+  /** Fronts: without handles, the same glossy, with handles, framed */
+  front?: 'flat' | 'gloss' | 'handle' | 'shaker'
+  /** Metal of the handles, the tap and the edges */
+  metal?: 'black' | 'steel' | 'brass'
+  /** Color of the wall cabinets (the color of the others when not set) */
+  upper?: string
 }
 
 /** A level (floor). */

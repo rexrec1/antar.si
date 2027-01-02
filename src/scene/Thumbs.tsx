@@ -1,11 +1,12 @@
 import { Canvas, useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { CATALOG, isLightKind, ITEM_PRESETS } from '@/model/catalog'
+import { CATALOG, isLightKind, ITEM_PRESETS, PLACED_AS } from '@/model/catalog'
 import { wallRuns } from '@/model/geometry'
 import { presetRects, ROOM_PRESETS, roomPicture, type RoomPreset } from '@/model/placement'
 import { useThumbs } from '@/ui/thumbStore'
 import type { FloorMaterial, ItemKind, Rect } from '@/model/types'
+import { GapCtx } from './kit/cabinet'
 import { C } from './kit/palette'
 import { Box } from './kit/primitives'
 import { KIT } from './kit/registry'
@@ -49,7 +50,7 @@ function nextKey() {
 function thumbVisual(kind: ItemKind): Visual {
   // Lamps (including those in other groups, such as garden lamps and string lights) and devices with screens look on in thumbnails
   const lit = isLightKind(kind) || kind === 'tv' || kind === 'laserProjector' || kind === 'monitor' || kind === 'console'
-  return { ...OFF_VISUAL, bound: true, on: lit, level: lit ? 0.9 : 0, state: lit ? 'on' : 'off', domain: lit ? 'light' : '' }
+  return { ...OFF_VISUAL, bound: true, on: lit, level: lit ? 0.9 : 0, state: lit ? 'on' : 'off', domain: lit ? 'light' : '', opts: PLACED_AS[kind] ?? {} }
 }
 
 /** A piece of floor: its real surface on top, white sides */
@@ -196,7 +197,9 @@ export default function ThumbnailFactory() {
         <hemisphereLight args={['#ffffff', '#c6cbea', 1.4]} />
         <directionalLight position={[3, 5, 4]} intensity={2.2} />
         <SeasonsCtx value={false}>
-          <Capture />
+          <GapCtx value={0.006}>
+            <Capture />
+          </GapCtx>
         </SeasonsCtx>
       </Canvas>
     </div>

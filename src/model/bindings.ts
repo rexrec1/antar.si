@@ -2,6 +2,7 @@ import { ofDomain, sameList } from '@/ha/states'
 import type { Entities, HassEntity } from '@/ha/types'
 import { t } from '@/i18n'
 import { isLightKind } from './catalog'
+import { builtIn, hoodLamp, stripLamp } from './kitchen'
 import type { Item, ItemKind, Level } from './types'
 
 /*
@@ -128,16 +129,19 @@ export function ledOf(item: Item): NonNullable<Item['led']> {
   return 'none'
 }
 
+/** Kitchen furniture with an LED strip */
+const WITH_STRIP: ItemKind[] = ['kitchenCounter', 'wallCabinet']
+
 /**
  * Entity driving the LED feature: the one chosen on the card (Item.ledEntity), else automatic by kind: the first light on
- * a TV, a light or a switch that looks like a headboard light on a bed, the main entity on a counter (if it is a light or
- * a switch), the first light on a diffuser and a ceiling fan.
+ * a TV, a light or a switch that looks like a headboard light on a bed, the light of a counter and a wall cabinet or the plug
+ * that is their main entity (model/kitchen.ts > stripLamp), the first light on a diffuser and a ceiling fan.
  */
 export function ledSource(item: Item): string | undefined {
   if (item.ledEntity && bindingsOf(item).includes(item.ledEntity)) return item.ledEntity
   if (item.kind === 'tv' || item.kind === 'diffuser' || item.kind === 'ceilingFan') return bindingsOf(item).find((id) => id.startsWith('light.'))
   if (item.kind === 'bed') return headboardSource(item)
-  if (item.kind === 'kitchenCounter') return item.entityId && (item.entityId.startsWith('light.') || item.entityId.startsWith('switch.')) ? item.entityId : undefined
+  if (WITH_STRIP.includes(item.kind)) return stripLamp(bindingsOf(item), builtIn(item), item.ledEntity)
   return undefined
 }
 
@@ -147,6 +151,7 @@ export function ledTag(item: Item, id: string): string | null {
   if (item.kind === 'tv') return t('Backlight')
   if (item.kind === 'bed') return t('Headboard light')
   if (item.kind === 'kitchenCounter') return t('Counter LED')
+  if (item.kind === 'wallCabinet') return t('LED strip')
   if (item.kind === 'diffuser') return t('Ring light')
   if (item.kind === 'ceilingFan') return t('Fan light')
   return null
@@ -208,14 +213,14 @@ export function socketLabel(item: Item, id: string): string | null {
 const SEES = ['camera', 'binary_sensor', 'sensor', 'event']
 
 /** Devices with a lamp of their own beside their main job: the bound light lights it (scene/roomLights.ts > BUILT_IN) */
-const WITH_LAMP: ItemKind[] = ['rangeHood', 'carport', 'stairs']
+const WITH_LAMP: ItemKind[] = ['rangeHood', 'cookerHood', 'carport', 'stairs']
 /** The light of such an item; light in the stairs often hangs on a relay */
 export const lampOf = (item: Item) => bindingsOf(item).find((id) => id.startsWith('light.')) ?? (item.kind === 'stairs' ? bindingsOf(item).find((id) => id.startsWith('switch.')) : undefined)
 
 /** Whether the item lights the room ("Light intensity" slider on the card): lamps, mirror cabinet, counter, bed, TV, diffuser and ceiling fan with the LED on. */
 export function emitsLight(item: Item): boolean {
   if (isLightKind(item.kind) || item.kind === 'mirrorCabinet') return true
-  if (item.kind === 'kitchenCounter' || item.kind === 'bed' || item.kind === 'tv' || item.kind === 'diffuser' || item.kind === 'ceilingFan') return ledOf(item) !== 'none'
+  if (WITH_STRIP.includes(item.kind) || item.kind === 'bed' || item.kind === 'tv' || item.kind === 'diffuser' || item.kind === 'ceilingFan') return ledOf(item) !== 'none'
   return WITH_LAMP.includes(item.kind) && Boolean(lampOf(item))
 }
 
@@ -230,7 +235,8 @@ export function itemLightIds(item: Item): string[] {
     return id ? [id] : []
   }
   const led = ledOf(item)
-  if (item.kind === 'bed' || item.kind === 'tv' || item.kind === 'kitchenCounter' || item.kind === 'diffuser' || item.kind === 'ceilingFan') {
+  if (WITH_STRIP.includes(item.kind)) return [...new Set([led === 'none' ? undefined : ledSource(item), hoodLamp(bindingsOf(item), builtIn(item))])].filter((id) => id != null)
+  if (item.kind === 'bed' || item.kind === 'tv' || item.kind === 'diffuser' || item.kind === 'ceilingFan') {
     const id = led === 'none' ? undefined : ledSource(item)
     return id ? [id] : []
   }

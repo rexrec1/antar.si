@@ -2,6 +2,7 @@ import { deviceClass, domainOf, friendlyName, num } from '@/ha/derive'
 import type { HassEntity } from '@/ha/types'
 import { keyName } from '@/ha/words'
 import { bindingsOf } from './bindings'
+import { builtIn } from './kitchen'
 import { plainName } from './doors'
 import { namedKind } from './recognize'
 import type { Item, ItemKind } from './types'
@@ -13,7 +14,7 @@ import type { Item, ItemKind } from './types'
 
 /** Items whose sensors measure the item itself (its water, its inside, its electronics) */
 const OWN = new Set<ItemKind>([
-  'fridge', 'freezer', 'wineFridge', 'oven', 'stove', 'rangeHood', 'multicooker', 'standMixer', 'kettle', 'coffeeMachine', 'microwave', 'airFryer', 'toaster', 'blender',
+  'fridge', 'freezer', 'wineFridge', 'oven', 'stove', 'rangeHood', 'cookerHood', 'tallCabinet', 'multicooker', 'standMixer', 'kettle', 'coffeeMachine', 'microwave', 'airFryer', 'toaster', 'blender',
   'washer', 'dryer', 'dishwasher', 'waterDispenser', 'waterHeater', 'bufferTank', 'manifold', 'heatPump', 'acOutdoor', 'ventilation', 'waterSoftener', 'waterPump', 'waterValve', 'flowMeter',
   'rainBarrel', 'well', 'pool', 'hotTub', 'sauna', 'bathtub', 'shower', 'outdoorShower', 'aquarium', 'fishbowl', 'greenhouse', 'smartGarden', 'plant', 'deskPlant', 'deskPalm', 'hangingPlant', 'planter', 'flowerBed', 'beehive', 'chickenCoop', 'woodStove', 'pizzaOven', 'grill',
   'computer', 'monitor', 'monitorV', 'nas', 'serverRack', 'ups', 'router', 'accessPoint', 'smartHub', 'printer', 'tv', 'laserProjector', 'console', 'streamingBox', 'phone',
@@ -41,7 +42,11 @@ export function ownersOf(items: Item[]): Map<string, ItemKind> {
   let m = known.get(items)
   if (!m) {
     m = new Map()
-    for (const it of items) for (const id of bindingsOf(it)) if (!m.has(id) || OWN.has(it.kind)) m.set(id, it.kind)
+    for (const it of items) {
+      // A counter with machines in it: what is bound to it is theirs
+      const kind = builtIn(it)[0] ?? it.kind
+      for (const id of bindingsOf(it)) if (!m.has(id) || OWN.has(kind)) m.set(id, kind)
+    }
     known.set(items, m)
   }
   return m

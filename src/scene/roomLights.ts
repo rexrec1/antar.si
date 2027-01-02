@@ -4,6 +4,7 @@ import { ofDomain } from '@/ha/states'
 import type { HassEntity } from '@/ha/types'
 import { bindingsOf, itemLightIds, ledOf, ledSource } from '@/model/bindings'
 import { BEAM, gardenLightDimensions, gardenLightScale, isLightKind, isSlidingDoor, isWallOpening, SOLAR_LIGHT, treeScale } from '@/model/catalog'
+import { hoodsOf, type Place, stripsOf } from '@/model/kitchen'
 import { apertureOf, besideDoor, doorSides, exteriorSide, isOutdoor, rectsOf, roomAt, WALL_H, WALL_T } from '@/model/geometry'
 import type { Item, ItemKind, Level, Rect, Room } from '@/model/types'
 import { isSashMotor } from '@/model/sashes'
@@ -623,6 +624,7 @@ const SPEC: Partial<Record<ItemKind, { at: [number, number, number]; range: numb
  */
 const BUILT_IN: Partial<Record<ItemKind, { by: 'lamp' | 'work' | 'on'; at: [number, number, number]; range: number; power: number; type: 0 | 1; color: string }>> = {
   rangeHood: { by: 'lamp', at: [0, 1.68, 0], range: 2.6, power: 2.6, type: 1, color: '#ffe2b8' },
+  cookerHood: { by: 'lamp', at: [0, 1.62, 0.05], range: 2.6, power: 2.6, type: 1, color: '#ffe2b8' },
   carport: { by: 'lamp', at: [0, 2.2, 0], range: 7, power: 4, type: 0, color: '#ffdcae' },
   stairs: { by: 'lamp', at: [0, 1.4, 0.3], range: 3.4, power: 1.1, type: 0, color: '#ffd9a8' },
   smartGarden: { by: 'lamp', at: [0, 0.36, 0.05], range: 1.7, power: 0.9, type: 0, color: '#ffe6f4' },
@@ -981,11 +983,19 @@ export function computeRoomLights(level: Level, entities: Record<string, HassEnt
       if (lit) push(it, own.at, own.range, own.power, own.type, _c.set(src?.attributes.rgb_color || src?.attributes.color_temp_kelvin ? lightColor(src) : own.color).multiplyScalar(src ? Math.max(0.3, lightLevel(src)) : 1))
       continue
     }
-    // Under-counter LED: onto the front of the counter, from below the wall cabinets (source chosen on the card, or the main entity)
-    if (it.kind === 'kitchenCounter' && it.led && it.led !== 'none') {
-      const id = ledSource(it)
-      const src = id ? entities[id] : undefined
-      if (src && isActive(src)) push(it, it.led === 'under' ? [0, 1.6, 0.02] : [0, 0.05, 0.3], 3.2, 2.3, 3, _c.set(lightColor(src)).multiplyScalar(Math.max(0.4, lightLevel(src) || 1)), (it.len ?? 2) / 2 - 0.02)
+    // A kitchen: the LED strip below its wall cabinets onto the worktop, or in the plinth of every row onto the floor (source chosen on
+    // the card, or the bound light), and the lamp of a hood built into it
+    if (it.kind === 'kitchenCounter' || it.kind === 'wallCabinet') {
+      const lamps = itemLightIds(it)
+      const strip = it.led && it.led !== 'none' ? ledSource(it) : undefined
+      for (const id of lamps) {
+        const src = entities[id]
+        if (!src || !isActive(src)) continue
+        const color = _c.set(lightColor(src)).multiplyScalar(Math.max(0.4, lightLevel(src) || 1))
+        const turned = (p: Place): Item => ({ ...it, x: it.x + p.x * Math.cos(it.rot) + p.z * Math.sin(it.rot), z: it.z - p.x * Math.sin(it.rot) + p.z * Math.cos(it.rot), rot: it.rot + p.turn })
+        if (id === strip) for (const s of stripsOf(level.items, it)) push(turned(s), [0, s.y, 0], 3.2, 2.3, 3, color, s.half)
+        else for (const h of hoodsOf(level.items, it)) push(turned(h), [0, h.y, 0], 2.6, 2.6, 1, color)
+      }
       continue
     }
     // Bottom strip of the mirror cabinet: a line light towards the sink

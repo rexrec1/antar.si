@@ -5,10 +5,12 @@ import * as THREE from 'three'
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useHa } from '@/ha/store'
 import { t } from '@/i18n'
-import { useLayout } from '@/model/layoutStore'
+import { sectionBox } from '@/model/kitchen'
+import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
 import { isWallMounted, localFootprints, mountRange } from '@/model/rules'
 import { checkMount, mountY } from '@/ui/mount'
+import { useKitchenPick } from '@/ui/kitchenPick'
 import { useCoarse } from '@/ui/useWide'
 import { cameraKey } from './camera'
 import { dropHandle, grabHandle } from './carry'
@@ -240,6 +242,31 @@ function MountHandle({ item, side, mid, front }: { item: Item; side: number; mid
   )
 }
 
+/** The section of a kitchen that is being changed on its card: filled, so that it shows in the home which one it is */
+function PickedUnit({ item }: { item: Item }) {
+  const section = useKitchenPick((s) => (s.of === item.id ? s.section : null))
+  const items = useLayout((s) => activeLevel(s)?.items)
+  const box = section && items ? sectionBox(items, item, section) : null
+  // Another thing gets selected: nothing of this one is being changed any more
+  useEffect(() => () => useKitchenPick.getState().pick(null, null), [])
+  const size = box?.size.join()
+  const edges = useMemo(() => {
+    if (!size) return null
+    const [w, h, d] = size.split(',').map(Number)
+    return boxEdges(new THREE.Box3(new THREE.Vector3(-w / 2, -h / 2, -d / 2), new THREE.Vector3(w / 2, h / 2, d / 2)))
+  }, [size])
+  if (!box || !edges) return null
+  return (
+    <group position={[box.x, box.y, box.z]} rotation-y={box.turn}>
+      <mesh renderOrder={21} raycast={() => null} userData={{ selectionAid: true }}>
+        <boxGeometry args={box.size} />
+        <meshBasicMaterial color={C.brand} transparent opacity={0.28} depthWrite={false} depthTest={false} toneMapped={false} />
+      </mesh>
+      <Line points={edges} segments color="#ffffff" lineWidth={3} transparent depthTest={false} renderOrder={22} userData={{ selectionAid: true }} />
+    </group>
+  )
+}
+
 export function ItemSelection({ item, mode, bad, target, frame }: { item: Item; mode: SelectMode; bad: boolean; target: RefObject<THREE.Object3D | null>; frame: RefObject<THREE.Object3D | null> }) {
   const invalidate = useThree((s) => s.invalidate)
   const show = mode !== 'none' || bad
@@ -347,6 +374,7 @@ export function ItemSelection({ item, mode, bad, target, frame }: { item: Item; 
           userData={{ selectionAid: true }}
         />
       )}
+      {mode === 'single' && <PickedUnit item={item} />}
     </group>
   )
 }

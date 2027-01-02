@@ -105,6 +105,17 @@ export const LOOK_OF: Record<string, Look> = {
   [C.sage]: { roughness: 0.62 },
   [C.entry]: { roughness: 0.5 },
   [C.worktop]: { roughness: 0.28, finish: 'stone' },
+  // Worktops of a kitchen (model/catalog.ts > WORKTOP_COLORS): marble, gray and black stone, concrete, steel
+  '#f1f0ed': { roughness: 0.16, finish: 'marble' },
+  '#a5a49f': { roughness: 0.34, finish: 'stone' },
+  '#2a2c30': { roughness: 0.2, finish: 'stone' },
+  '#b6b2ab': { roughness: 0.66, finish: 'stone' },
+  '#b9bdc2': { roughness: 0.34, metalness: 0.5 },
+  // Lacquered fronts (KITCHEN_COLORS)
+  '#efe7d9': { roughness: 0.6 },
+  '#a2968a': { roughness: 0.6 },
+  '#3f5747': { roughness: 0.58 },
+  '#30405a': { roughness: 0.56 },
   [C.wall]: { roughness: 0.92, finish: 'wall' },
   // Lamp bodies and fittings: powder coated black, brass, copper, nickel
   '#26282c': { roughness: 0.42, metalness: 0.2 },
@@ -148,3 +159,6 @@ export function shadeOf(hex: string) {
   drawn.set(hex, out)
   return out
 }
+
+/** What a color is made of, when it says so (LOOK_OF): wood, stone... */
+export const finishOf = (hex: string) => (LOOK_OF[shadeOf(hex)] ?? LOOK_OF[hex])?.finish

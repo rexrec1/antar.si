@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useHa } from '@/ha/store'
 import { ceilingFit } from '@/model/geometry'
+import { inLook, KITCHEN_LOOK, kitchenLookAt } from '@/model/kitchen'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { presetRects, usePlacement, type PlaceTarget } from '@/model/placement'
 import { isTouchPointer } from '@/scene/camera'
@@ -75,13 +76,18 @@ function commit(keep: boolean) {
     // A ceiling strip fits the room part it is dropped on (Ghost draws it at the same spot)
     const fit = target.kind === 'ceilingStrip' ? ceilingFit(activeLevel(L)?.rooms ?? [], result.x, result.z) : null
     if (fit) L.addItem('ceilingStrip', fit.x, fit.z, 0, target.entityId ?? null, undefined, { len: fit.len, len2: fit.len2 })
-    else
+    else {
+      // A new piece of a kitchen goes with the one that is there
+      const level = activeLevel(L)
+      const look = level && KITCHEN_LOOK.includes(target.kind) ? kitchenLookAt(level.rooms, level.items, result.x, result.z) : null
       L.addItem(target.kind, result.x, result.z, result.rot, target.entityId ?? null, result.y, {
         ...target.extra,
+        ...(look ? inLook({ kind: target.kind, variant: target.extra?.variant, kitchen: target.extra?.kitchen }, look) : {}),
         // A camera dropped on a tree, a fence or a gate (scene/Ghost.tsx)
         ...(target.kind === 'camera' && result.mountTargetId ? { mountSurface: result.mountSurface, mountTargetId: result.mountTargetId, mountPoint: result.mountPoint, mountYaw: result.mountYaw, mountSide: result.mountSide } : {}),
         ...(target.kind === 'tv' ? { variant: result.y != null ? 'stand' : 'wall' } : {}),
       })
+    }
   } else {
     const n = (activeLevel(L)?.rooms.length ?? 0) + 1
     const [main, ...parts] = presetRects(target.preset, result.rot).map((r) => ({ ...r, x: r.x + result.x, z: r.z + result.z }))

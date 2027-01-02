@@ -1,6 +1,7 @@
 import { t } from '@/i18n'
 import { CATALOG, doorWidth, HINGED_DOOR, TREE_DEF_H, isSlidingDoor, isWallOpening, ON_FACADE, SLIDING_DOOR, WALL_OPENING, sizeOf, WINDOW_BOTTOM, windowSize } from './catalog'
 import { apertureOf, behindWall, inRoom, isAperture, isOutdoor, rectsOf, roomAt, wallRuns, wallSnap, WALL_H, WALL_IN, WALL_T, type WallRun } from './geometry'
+import { armLength, gapsOf, goesBelow, hasLeftArm, hasRightArm } from './kitchen'
 import { sectionalArm } from './sofa'
 import { wallSides } from './stairs'
 import type { Item, ItemKind, Level, Rect, Room } from './types'
@@ -21,7 +22,7 @@ export type Layer = 'floor' | 'wall' | 'ceiling' | 'rug' | 'top'
  * Wall-mounted items: their height is adjustable (Item.y = offset up/down from the default; for an LED strip the strip's
  * height above the floor). Items standing on the floor against a wall (cabinet, counter, fridge) are not in this list.
  */
-export const WALL_MOUNTED: ItemKind[] = ['wallLight', 'ledStrip', 'mirrorLight', 'acUnit', 'camera', 'motionSensor', 'tempSensor', 'alarmPanel', 'wallSwitch', 'plug', 'window', 'painting', 'pegboard', 'mirror', 'mirrorCabinet', 'wallFan', 'thermostat', 'waterHeater', 'boiler', 'towelWarmer', 'projectorScreen', 'wallPanel', 'doorbell', 'siren', 'powerMeter', 'waterValve', 'awning', 'evCharger', 'toolWall', 'nightLight', 'floodlight', 'lightPanels', 'neonSign', 'exhaustFan', 'fireExtinguisher', 'chime', 'parkingSensor', 'solarInverter', 'wallClock', 'wallShelf', 'whiteboard', 'petDoor', 'hoseReel', 'ventilation', 'infraredPanel', 'manifold', 'flowMeter', 'fuseBox', 'irrigation', 'keypad', 'intercom']
+export const WALL_MOUNTED: ItemKind[] = ['wallCabinet', 'cookerHood', 'wallLight', 'ledStrip', 'mirrorLight', 'acUnit', 'camera', 'motionSensor', 'tempSensor', 'alarmPanel', 'wallSwitch', 'plug', 'window', 'painting', 'pegboard', 'mirror', 'mirrorCabinet', 'wallFan', 'thermostat', 'waterHeater', 'boiler', 'towelWarmer', 'projectorScreen', 'wallPanel', 'doorbell', 'siren', 'powerMeter', 'waterValve', 'awning', 'evCharger', 'toolWall', 'nightLight', 'floodlight', 'lightPanels', 'neonSign', 'exhaustFan', 'fireExtinguisher', 'chime', 'parkingSensor', 'solarInverter', 'wallClock', 'wallShelf', 'whiteboard', 'petDoor', 'hoseReel', 'ventilation', 'infraredPanel', 'manifold', 'flowMeter', 'fuseBox', 'irrigation', 'keypad', 'intercom']
 
 /**
  * Items that can optionally hang on a wall (Item.mount 'wall', e.g. a power strip). While hung they behave like wall
@@ -96,12 +97,19 @@ const WALL_SPAN: Record<string, [number, number]> = {
   irrigation: [1.12, 1.44],
   keypad: [1.27, 1.43],
   intercom: [1.375, 1.525],
+  // Wall cabinets, and hoods: the pipe of a hood reaches up to the ceiling from any height (kit/kitchen.tsx)
+  wallCabinet: [1.64, 2.25],
+  'wallCabinet:high': [1.64, 2.55],
+  cookerHood: [1.65, 1.76],
+  'cookerHood:slanted': [1.55, 2.12],
+  'cookerHood:box': [1.65, 2.25],
 }
 function spanOf(kind: ItemKind, variant?: string, len2?: number): [number, number] {
   // An outdoor lantern is taller than the indoor wall light
   if (kind === 'wallLight' && variant && variant !== 'indoor') return [1.72, 2.28]
   // Window: bottom edge 0.9 (sill 3 cm below), curtain rail 10 cm on top; height Item.len2
   if (kind === 'window') return [WINDOW_BOTTOM - 0.03, WINDOW_BOTTOM + windowSize({ len2 }).h + 0.1]
+  if ((kind === 'wallCabinet' || kind === 'cookerHood') && variant && WALL_SPAN[`${kind}:${variant}`]) return WALL_SPAN[`${kind}:${variant}`]
   return WALL_SPAN[kind === 'mirror' ? `mirror:${variant ?? 'tall'}` : kind === 'tv' ? 'tv:wall' : kind] ?? [0, WALL_H]
 }
 
@@ -236,7 +244,7 @@ function localBox(x: number, z: number, rot: number, cx: number, cz: number, w: 
 }
 
 /** An item with a shape: kind, position, rotation and size settings (an L counter is two rectangles). */
-export type Shape = { kind: ItemKind; x: number; z: number; rot: number; len?: number; len2?: number; variant?: string; mount?: Item['mount']; walls?: Item['walls'] }
+export type Shape = { kind: ItemKind; x: number; z: number; rot: number; len?: number; len2?: number; variant?: string; mount?: Item['mount']; walls?: Item['walls']; kitchen?: Item['kitchen'] }
 
 /** Footprint rectangle in the item's own (local) frame: center (cx, cz) and w × d. The selection frame draws it too. */
 export interface LocalRect {
@@ -255,11 +263,17 @@ export function localFootprints(s: Omit<Shape, 'x' | 'z' | 'rot'>): LocalRect[] 
   const main = { cx: 0, cz: 0, w, d }
   // Stairs with walls along their sides (model/stairs.ts): each wall is a thin rectangle outside the stairs
   if (s.kind === 'stairs' && s.walls) return [main, ...wallSides(s).map((sx) => ({ cx: sx * (w / 2 + WALL_T / 2), cz: 0, w: WALL_T, d }))]
-  // L shapes: a kitchen counter or a sectional sofa (model/sofa.ts) with its second run forward from the corner
-  if ((s.kind !== 'kitchenCounter' && s.kind !== 'sofa') || (s.variant !== 'lLeft' && s.variant !== 'lRight')) return [main]
+  // A kitchen counter along two or three walls: an arm forward from the corner at either side
+  if (s.kind === 'kitchenCounter') {
+    const arm = armLength(s.len2)
+    const at = (sx: number) => ({ cx: sx * (w / 2 - d / 2), cz: d / 2 + (arm - d) / 2, w: d, d: arm - d })
+    return [main, ...(hasLeftArm(s.variant) ? [at(-1)] : []), ...(hasRightArm(s.variant) ? [at(1)] : [])]
+  }
+  // An L-shaped sectional sofa (model/sofa.ts) with its second run forward from the corner
+  if (s.kind !== 'sofa' || (s.variant !== 'lLeft' && s.variant !== 'lRight')) return [main]
   const L = s.len ?? CATALOG[s.kind].size[0]
   const D = CATALOG[s.kind].size[1]
-  const leg = s.kind === 'sofa' ? sectionalArm(s.len2) : Math.max(D + 0.2, s.len2 ?? 1.8)
+  const leg = sectionalArm(s.len2)
   const sx = s.variant === 'lRight' ? 1 : -1
   return [main, { cx: sx * (L / 2 - D / 2), cz: D / 2 + (leg - D) / 2, w: D, d: leg - D }]
 }
@@ -267,6 +281,13 @@ export function localFootprints(s: Omit<Shape, 'x' | 'z' | 'rot'>): LocalRect[] 
 /** Footprint rectangles of the item (in the world, axis-aligned boxes). */
 export function footprints(s: Shape, shrink = 0): Box2[] {
   return localFootprints(s).map((r) => localBox(s.x, s.z, s.rot, r.cx, r.cz, r.w, r.d, shrink))
+}
+
+/** A washing machine, a bin or a stool in a free place below the worktop of a counter (model/kitchen.ts > gapsOf) is no collision */
+function standsBelow(top: Cand, it: Cand) {
+  if (!goesBelow(it.kind, it.y)) return false
+  const gaps = gapsOf(top).map((g) => localBox(top.x, top.z, top.rot, g.cx, g.cz, g.w, g.d, -0.03))
+  return gaps.length > 0 && footprints(it, 0.04).every((b) => gaps.some((g) => b.minX >= g.minX && b.maxX <= g.maxX && b.minZ >= g.minZ - 0.06 && b.maxZ <= g.maxZ + 0.06))
 }
 
 /**
@@ -317,8 +338,10 @@ export function surfaceAt(items: Item[], x: number, z: number, ignoreId?: string
   let best: { item: Item; y: number } | null = null
   for (const it of items) {
     if (it.id === ignoreId || (only && !only.includes(it.kind))) continue
-    const s = SURFACE_Y[it.kind]
-    if (s == null) continue
+    // A built-in dishwasher has a worktop of its own: nothing is stacked on it
+    const built = it.kind === 'dishwasher' && it.variant === 'built'
+    const s = built ? SURFACE_Y.kitchenCounter : SURFACE_Y[it.kind]
+    if (s == null || (built && only)) continue
     // If it stands on something itself (a dryer on a washing machine), its surface is that much higher.
     const y = s + (it.kind === 'wallShelf' ? (it.y ?? 0) : it.y != null && it.y > 0.05 ? it.y : 0)
     const inside = footprints(it, 0.05).some((b) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ)
@@ -421,7 +444,7 @@ export function checkItem(level: Level, cand: Cand, ignoreId?: string, onWall = 
       if (wallOverlap(footprints(cand), footprints(it))) return { ok: false, reason: t('Too close to {name}', { name }) }
       continue
     }
-    if (anyOverlap(boxes, footprints(it, 0.04))) {
+    if (anyOverlap(boxes, footprints(it, 0.04)) && !standsBelow(it, cand) && !standsBelow(cand, it)) {
       return { ok: false, reason: t('Too close to {name}', { name }) }
     }
   }

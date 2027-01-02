@@ -17,8 +17,11 @@ import { isCoarse, useCoarse, useWide } from './useWide'
 import { checkItem, isWallMounted, MOUNTABLE, mountRange, overlapsRoom, SURFACE_Y, surfaceAt, wallTop } from '@/model/rules'
 import { stairsWallRuns } from '@/model/stairs'
 import { containerOf, interiorOf, placeInside, toLocal } from '@/model/containers'
-import { counterSink, islandParts } from '@/model/counter'
+import { fitted, HAS_UNITS, minLength, type Units, unitsOf, withUnits } from '@/model/kitchen'
+import { checkPatch, endToKeep, lengthPatch } from './itemPatch'
+import { KitchenLook, KitchenUnits } from './KitchenEdit'
 import { mountCenter, mountY, setMountY, setWallMount } from './mount'
+import { Swatches } from './Swatches'
 import type { FloorMaterial, HouseLook, Item, ItemKind, Room, RoomType } from '@/model/types'
 import { currentLang, floorNumber, lower, msg, t, tc, tn } from '@/i18n'
 import { clampFloor, DEFAULT_BUILDING_FLOOR, isApartment, MAX_BUILDING_FLOOR } from '@/model/apartment'
@@ -90,24 +93,6 @@ function GroupInfo({ item }: { item: Item }) {
           {t('Remove from group')}
         </button>
       </div>
-    </div>
-  )
-}
-
-function Swatches({ list, value, onPick }: { list: [string, string][]; value?: string; onPick: (hex: string) => void }) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {list.map(([name, hex]) => (
-        <button
-          key={hex}
-          type="button"
-          title={name}
-          aria-label={name}
-          onClick={() => onPick(hex)}
-          className={`relative size-9 touch-manipulation rounded-full before:absolute before:-inset-1 before:rounded-full ring-offset-2 ring-offset-[var(--surface-solid)] transition-shadow ${value === hex ? 'ring-2 ring-brand' : 'ring-1 ring-line hover:ring-ink-3'}`}
-          style={{ background: hex }}
-        />
-      ))}
     </div>
   )
 }
@@ -348,6 +333,9 @@ function BeamAngle({ item }: { item: Item }) {
 /** Kinds whose variant changes the footprint (an L counter has two parts, a wall TV sits on another layer). */
 const SHAPE_VARIANTS: Item['kind'][] = ['kitchenCounter', 'tv', 'wallLight']
 
+/** What stands or hangs in a row in a kitchen: it grows away from what it stands against */
+const KITCHEN_LINE: Item['kind'][] = ['kitchenCounter', 'kitchenIsland', 'wallCabinet', 'tallCabinet', 'sink']
+
 /** TV height when its placement changes: on the wall it hangs (none), on its stand it sits on the unit or table below. */
 function tvHeight(item: Item, variant: string) {
   const level = activeLevel(useLayout.getState())
@@ -357,13 +345,15 @@ function tvHeight(item: Item, variant: string) {
 /** Settings of items like desks and cabinets: length, drawers, top and body color. */
 function FurnitureOptions({ item }: { item: Item }) {
   const opt = OPTIONS[item.kind]
+  // The sections of a kitchen as they were when the slider was taken hold of: what went while it got shorter comes back when it gets longer again
+  const held = useRef<Units | null>(null)
   // Exterior shutters have colors of their own (catalog.ts > OPTIONS.window.bodyBy)
   const bodyRow = opt?.bodyBy?.[item.variant ?? opt.variantDef ?? ''] ?? { label: opt?.body, list: opt?.bodyList ?? BODY_COLORS, def: opt?.bodyDef }
   // A wall opening is no wider than the wall it is in (a short half wall leaves less room)
   const openingMax = useLayout((s) => (item.kind === 'door' ? openingMaxWidth(item, activeLevel(s)?.rooms ?? []) : undefined))
   const doorRange = isSlidingDoor(item) ? SLIDING_DOOR : isWallOpening(item) ? WALL_OPENING : HINGED_DOOR
   // Never exceed either the catalog limit or the available wall span.
-  const range = item.kind === 'door' ? { ...doorRange, max: Math.max(doorRange.min, Math.min(doorRange.max, openingMax ?? doorRange.max)) } : item.kind === 'garageDoor' ? GARAGE_DOOR : RESIZABLE[item.kind]
+  const range = item.kind === 'door' ? { ...doorRange, max: Math.max(doorRange.min, Math.min(doorRange.max, openingMax ?? doorRange.max)) } : item.kind === 'garageDoor' ? GARAGE_DOOR : item.kind === 'kitchenCounter' ? { ...RESIZABLE.kitchenCounter!, min: minLength(item.variant) } : RESIZABLE[item.kind]
   const range2 = RESIZABLE2[item.kind]
   const { updateItem, checkpoint } = useLayout.getState()
   if (!opt && !range) return null
@@ -372,7 +362,7 @@ function FurnitureOptions({ item }: { item: Item }) {
   const garden = item.kind === 'gardenLight' ? gardenLightDimensions(item.variant) : undefined
   const len = item.len ?? garden?.height ?? (item.kind === 'garageDoor' ? GARAGE_DOOR.def : undefined) ?? (range && 'def' in range ? range.def : undefined) ?? CATALOG[item.kind].size[0]
   const len2 = item.len2 ?? garden?.width ?? range2?.def ?? 0
-  const isL = item.variant === 'lLeft' || item.variant === 'lRight'
+  const isL = item.variant === 'lLeft' || item.variant === 'lRight' || item.variant === 'u'
   /**
    * Settings that change the length, shape or height go through the rules first; if the result does not fit, the reason is
    * shown. Settings that only change the look (curtain type, mirror, oven placement...) skip the rules: they apply even when
@@ -400,15 +390,31 @@ function FurnitureOptions({ item }: { item: Item }) {
       const center = Math.min(Math.max(run.horizontal ? item.x : item.z, lo), hi)
       patch = { ...patch, len: width, ...(run.horizontal ? { x: center } : { z: center }) }
     }
-    const next = { ...item, ...patch }
-    const chk = checkItem(level, { kind: next.kind, x: next.x, z: next.z, rot: next.rot, y: next.y, len: next.len, len2: next.len2, variant: next.variant, mount: next.mount, swing: next.swing, walls: next.walls }, item.id)
+    const chk = checkPatch(item, patch)
     if (!chk.ok) return useHa.setState({ notice: what ? t("{option} doesn't fit: {reason}", { option: what, reason: chk.reason ?? '' }) : t("This setting doesn't fit: {reason}", { reason: chk.reason ?? '' }) })
     updateItem(item.id, patch, record)
   }
   const clampTo = (r: { min: number; max: number }, v: number) => Math.round(Math.min(r.max, Math.max(r.min, v)) * 100) / 100
+  const sections = () => held.current ?? unitsOf(activeLevel(useLayout.getState())?.items ?? [], item)
+  const hold = () => {
+    checkpoint()
+    if (HAS_UNITS.includes(item.kind)) held.current = unitsOf(activeLevel(useLayout.getState())?.items ?? [], item)
+  }
+  const letGo = () => void (held.current = null)
+  /** A counter in another shape: long enough for its corners, its new arms as long as there is room for, up to what is usual */
+  const shaped = (variant: string): Partial<Item> => {
+    const to = Math.max(len, minLength(variant))
+    const size = to === len ? {} : lengthPatch(item, len, to, endToKeep(item, len))
+    const tries = (variant === 'straight' ? [item.len2] : [item.len2 ?? 1.8, 1.8, 1.4, 1]).map((l2): Partial<Item> => ({ ...size, len2: l2, ...withUnits(item, fitted(item, sections(), { variant, len: to, len2: l2 })) }))
+    return tries.find((patch) => checkPatch(item, { ...patch, variant }).ok) ?? tries[0]
+  }
   const tryLen = (v: number, record: boolean) => {
     if (!range) return
     let n = clampTo(range, v)
+    if (KITCHEN_LINE.includes(item.kind)) {
+      const keep = item.variant === 'lLeft' ? 'left' : item.variant === 'lRight' ? 'right' : item.variant === 'u' ? null : endToKeep(item, len)
+      return tryPatch({ ...lengthPatch(item, len, n, keep), ...(HAS_UNITS.includes(item.kind) ? withUnits(item, fitted(item, sections(), { len: n }, keep === 'right')) : {}) }, record, formatLength(n, currentUnits(), 1))
+    }
     // An LED strip is at most as long as its wall (it never pokes through the side walls)
     if (item.kind === 'ledStrip') {
       const room = roomAt(activeLevel(useLayout.getState())?.rooms ?? [], item.x, item.z)
@@ -419,6 +425,7 @@ function FurnitureOptions({ item }: { item: Item }) {
   }
   return (
     <div className="grid gap-3">
+      {HAS_UNITS.includes(item.kind) && <KitchenUnits key={item.id} item={item} />}
       {range && (
         <label className="grid gap-1.5">
           <span className="flex justify-between text-[12px] font-semibold text-ink-2">
@@ -432,7 +439,8 @@ function FurnitureOptions({ item }: { item: Item }) {
             max={range.max}
             step={0.05}
             value={len}
-            onPointerDown={() => checkpoint()}
+            onPointerDown={hold}
+            onPointerUp={letGo}
             onChange={(e) => tryLen(Number(e.target.value), false)}
           />
         </label>
@@ -486,13 +494,13 @@ function FurnitureOptions({ item }: { item: Item }) {
         <div className="grid gap-1.5">
           <span className="text-[12px] font-semibold text-ink-2">{opt.variantLabel ?? t('Type')}</span>
           {/* Five or more options (rug shape, curtain) in rows of three so the labels are not cut off */}
-          <div className={opt.variants.length > 4 ? 'grid grid-cols-3 gap-1.5' : 'flex gap-1.5'}>
+          <div className={opt.variants.length > 4 ? 'grid grid-cols-3 gap-1.5' : item.kind === 'kitchenCounter' ? 'grid grid-cols-2 gap-1.5' : 'flex gap-1.5'}>
             {opt.variants.map(([k, label]) => (
               <button
                 key={k}
                 type="button"
                 className={seg((item.variant ?? opt.variantDef ?? opt.variants![0][0]) === k)}
-                onClick={() => tryPatch({ variant: k, ...(opt.variantLen ? { len: opt.variantLen[k] } : {}), ...(opt.variantLen2 ? { len2: opt.variantLen2[k] } : {}), ...(item.kind === 'tv' ? { y: tvHeight(item, k) } : {}), ...(item.kind === 'gardenLight' ? { len: undefined, len2: undefined } : {}) }, true, label)}
+                onClick={() => tryPatch({ variant: k, ...(opt.variantLen ? { len: opt.variantLen[k] } : {}), ...(opt.variantLen2 ? { len2: opt.variantLen2[k] } : {}), ...(item.kind === 'tv' ? { y: tvHeight(item, k) } : {}), ...(item.kind === 'gardenLight' ? { len: undefined, len2: undefined } : {}), ...(item.kind === 'kitchenCounter' ? shaped(k) : {}) }, true, label)}
               >
                 {label}
               </button>
@@ -563,10 +571,11 @@ function FurnitureOptions({ item }: { item: Item }) {
             max={range2.max}
             step={0.05}
             value={len2}
-            onPointerDown={() => checkpoint()}
+            onPointerDown={hold}
+            onPointerUp={letGo}
             onChange={(e) => {
               const n = clampTo(range2, Number(e.target.value))
-              tryPatch({ len2: n }, false, formatLength(n, currentUnits(), 1))
+              tryPatch({ len2: n, ...(item.kind === 'kitchenCounter' ? withUnits(item, fitted(item, sections(), { len2: n })) : {}) }, false, formatLength(n, currentUnits(), 1))
             }}
           />
         </label>
@@ -605,71 +614,6 @@ function FurnitureOptions({ item }: { item: Item }) {
           <span className="text-[11px] text-ink-3">{t('Left and right as seen by the person sitting at the desk.')}</span>
         </div>
       )}
-      {(item.kind === 'kitchenCounter' || item.kind === 'kitchenIsland') &&
-        (() => {
-          // Built-in sink (model/counter.ts): counter: when not chosen, in the center unless a separate sink stands next to the
-          // counter; island: none when not chosen
-          const lv = activeLevel(useLayout.getState())
-          const at = lv ? counterSink(lv.items, item) : null
-          const L = item.len ?? CATALOG[item.kind].size[0]
-          const cur = item.sink ?? (at == null ? 'none' : 'center')
-          return (
-            <div className="grid gap-1.5" id="counter-sink">
-              <span className="text-[12px] font-semibold text-ink-2">{t('Sink')}</span>
-              <div className="flex gap-1.5">
-                {(
-                  [
-                    ['none', t('None')],
-                    ['left', t('On the left')],
-                    ['center', t('Center')],
-                    ['right', t('On the right')],
-                  ] as const
-                ).map(([k, label]) => (
-                  <button key={k} type="button" data-sink={k} disabled={k !== 'none' && L < 0.9} className={seg(cur === k)} onClick={() => updateItem(item.id, { sink: k })}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <span className="text-[11px] text-ink-3">
-                {L < 0.9
-                  ? t('A sink needs a counter of at least {length}.', { length: formatLength(0.9, currentUnits(), 1) })
-                  : t('The steel basin and tap are built into the counter; left and right as seen standing in front of it.')}
-              </span>
-            </div>
-          )
-        })()}
-      {item.kind === 'kitchenIsland' &&
-        (() => {
-          // Built-in dishwasher (model/counter.ts > islandParts): beside the sink, or at that end without a sink
-          const L = item.len ?? CATALOG.kitchenIsland.size[0]
-          const cur = item.dishwasher ?? 'none'
-          const fits = islandParts(L, item.sink, cur === 'none' ? 'left' : cur).dish != null
-          return (
-            <div className="grid gap-1.5" id="island-dishwasher">
-              <span className="text-[12px] font-semibold text-ink-2">{t('Dishwasher')}</span>
-              <div className="flex gap-1.5">
-                {(
-                  [
-                    ['none', t('None')],
-                    ['left', t('On the left')],
-                    ['right', t('On the right')],
-                  ] as const
-                ).map(([k, label]) => (
-                  <button key={k} type="button" data-dishwasher={k} className={seg(cur === k)} onClick={() => updateItem(item.id, { dishwasher: k })}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <span className="text-[11px] text-ink-3">
-                {!fits
-                  ? t('A sink with a dishwasher needs an island of at least {length}.', { length: formatLength(1.5, currentUnits(), 1) })
-                  : item.sink && item.sink !== 'none'
-                    ? t('Built in right beside the sink.')
-                    : t('Built in at that end of the island.')}
-              </span>
-            </div>
-          )
-        })()}
       {opt?.shape && (
         <div className="grid gap-1.5">
           <span className="text-[12px] font-semibold text-ink-2">{t('Shape')}</span>
@@ -717,6 +661,7 @@ function FurnitureOptions({ item }: { item: Item }) {
           <Swatches list={bodyRow.list} value={item.body ?? bodyRow.def} onPick={(hex) => updateItem(item.id, { body: hex })} />
         </div>
       )}
+      <KitchenLook item={item} />
       {opt?.note && <p className="text-[11px] leading-relaxed text-ink-3">{opt.note}</p>}
     </div>
   )
@@ -1086,7 +1031,7 @@ function CameraMountOptions({ item }: { item: Item }) {
                   {t('Front')}
                 </button>
                 <button type="button" className={seg(item.mountSide === 'back')} onClick={() => updateItem(item.id, { mountSide: 'back' })}>
-                  {t('Back')}
+                  {tc('side', 'Back')}
                 </button>
               </div>
             </div>

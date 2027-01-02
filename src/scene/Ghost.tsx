@@ -1,17 +1,19 @@
 import { useFrame } from '@react-three/fiber'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { t } from '@/i18n'
 import { CATALOG, ON_FACADE, sizeOf } from '@/model/catalog'
 import { ceilingFit, isAperture, rectBounds, roomAt, snap, wallRuns, wallSnap } from '@/model/geometry'
+import { besideKitchen } from '@/model/kitchen'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { dropFloors, isStreetRoom, streetFloors } from '@/model/apartment'
 import { presetRects, usePlacement, type RoomPreset } from '@/model/placement'
 import { findCameraMount } from '@/model/cameraMount'
-import { APPLIANCE_STACK, checkItem, FREE_SNAP, FREESTANDING, magnetRoom, overlapsRoom, snapsToWall, STACKABLE, surfaceAt, wallTop } from '@/model/rules'
+import { APPLIANCE_STACK, checkItem, FREE_SNAP, FREESTANDING, localFootprints, magnetRoom, overlapsRoom, snapsToWall, STACKABLE, surfaceAt, wallTop } from '@/model/rules'
 import { stairsWallRuns } from '@/model/stairs'
 import { shelfAt } from '@/model/containers'
 import type { Item, ItemKind } from '@/model/types'
+import { GapCtx } from './kit/cabinet'
 import { C } from './kit/palette'
 import { DEFAULT_Y, KIT } from './kit/registry'
 import { OFF_VISUAL, type Visual } from './kit/visual'
@@ -29,6 +31,7 @@ const hit = new THREE.Vector3()
 const low = new THREE.Vector3()
 const OK = new THREE.Color(C.ok)
 const BAD = new THREE.Color(C.alarm)
+const setColor = (m: THREE.MeshBasicMaterial, c: THREE.Color) => m.color.copy(c)
 
 const GHOST_VISUAL: Visual = { ...OFF_VISUAL, bound: true, on: true, level: 0.8, state: 'on', domain: 'light' }
 
@@ -82,17 +85,20 @@ function useGhostMaterials(ref: React.RefObject<THREE.Group | null>, key: string
 function ItemGhost({ kind, extra }: { kind: ItemKind; extra?: Partial<Item> }) {
   const outer = useRef<THREE.Group>(null)
   const inner = useRef<THREE.Group>(null)
-  const plate = useRef<THREE.MeshBasicMaterial>(null)
+  const plate = useMemo(() => new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false }), [])
+  useEffect(() => () => plate.dispose(), [plate])
   const Comp = KIT[kind]
   const meta = CATALOG[kind]
   // TV: previewed on its stand (on top) when a TV unit/table is under the pointer, else wall mounted.
   const [variant, setVariant] = useState<string | undefined>(undefined)
   // The preset card's settings (height of a full-height window, a fixed window's single pane) show in the ghost too
   const ghostV = useMemo(
-    () => (variant || extra ? { ...GHOST_VISUAL, opts: { len: extra?.len, len2: extra?.len2, variant: variant ?? extra?.variant, cover: extra?.cover, mount: extra?.mount, sink: extra?.sink, dishwasher: extra?.dishwasher }, at: { x: 0, z: 0, rot: 0, y: extra?.y }, fixed: Boolean(extra?.fixed), double: Boolean(extra?.double) } : GHOST_VISUAL),
+    () => (variant || extra ? { ...GHOST_VISUAL, opts: { len: extra?.len, len2: extra?.len2, variant: variant ?? extra?.variant, cover: extra?.cover, mount: extra?.mount, sink: extra?.sink, dishwasher: extra?.dishwasher, kitchen: extra?.kitchen, top: extra?.top, body: extra?.body }, at: { x: 0, z: 0, rot: 0, y: extra?.y }, fixed: Boolean(extra?.fixed), double: Boolean(extra?.double) } : GHOST_VISUAL),
     [variant, extra],
   )
   useGhostMaterials(inner, `${kind}-${variant ?? ''}`)
+  // The ground it takes up, one rectangle per arm of an L or a U
+  const plates = useMemo(() => localFootprints({ kind, variant: extra?.variant, len: extra?.len, len2: extra?.len2 }), [kind, extra])
 
   useFrame(({ camera, gl, clock, invalidate }) => {
     // Continuous rendering while placing, to follow the pointer (the user is interacting).
@@ -118,6 +124,7 @@ function ItemGhost({ kind, extra }: { kind: ItemKind; extra?: Partial<Item> }) {
       const w = wallSnap(level.rooms, x, z, meta.size[1], FREESTANDING.includes(kind) ? FREE_SNAP : 1, sizeOf(kind, extra?.len)[0], isAperture(kind), extra?.mount === 'wall', top, stairsWallRuns(level.items), ON_FACADE.includes(kind))
       if (w) ({ x, z, rot } = w)
       else onWall = false
+      ;({ x, z } = besideKitchen(level.items, { kind, x, z, rot, len: extra?.len, len2: extra?.len2, variant: extra?.variant, kitchen: extra?.kitchen }))
     }
     if (STACKABLE.includes(kind) && extra?.mount !== 'wall') y = surfaceAt(level.items, x, z)?.y ?? shelfAt(level.items, x, z, kind)
     else if (APPLIANCE_STACK.includes(kind)) y = surfaceAt(level.items, x, z, undefined, APPLIANCE_STACK)?.y
@@ -134,7 +141,7 @@ function ItemGhost({ kind, extra }: { kind: ItemKind; extra?: Partial<Item> }) {
     const mounted = near && (!onWall || Math.hypot(near.x - p.x, near.z - p.z) < Math.hypot(x - p.x, z - p.z)) ? near : null
     if (mounted) ({ x, z, rot, y } = mounted)
     const mount = mounted ? { mountSurface: mounted.mountSurface, mountTargetId: mounted.mountTargetId, mountPoint: mounted.mountPoint, mountYaw: mounted.mountYaw, mountSide: mounted.mountSide } : {}
-    const chk = checkItem(level, { kind, x, z, rot, y, variant: tvMode ?? extra?.variant, mount: extra?.mount, len: extra?.len, len2: extra?.len2, ...mount }, undefined, onWall)
+    const chk = checkItem(level, { kind, x, z, rot, y, variant: tvMode ?? extra?.variant, mount: extra?.mount, len: extra?.len, len2: extra?.len2, kitchen: extra?.kitchen, ...mount }, undefined, onWall)
     // A ceiling strip fits the room part under the pointer; the ghost stretches the 3 × 3 model to that size.
     const fit = kind === 'ceilingStrip' ? ceilingFit(level.rooms, x, z) : null
     if (fit) {
@@ -148,19 +155,23 @@ function ItemGhost({ kind, extra }: { kind: ItemKind; extra?: Partial<Item> }) {
     g.position.set(x, -dropFloors(useLayout.getState().layout, level, { kind, x, z }) * FLOOR_H, z)
     g.rotation.y = rot
     inner.current?.position.set(0, (y ?? DEFAULT_Y[kind] ?? 0) + Math.sin(clock.elapsedTime * 5) * 0.015 + 0.02, 0)
-    plate.current?.color.copy(chk.ok ? OK : BAD)
+    setColor(plate, chk.ok ? OK : BAD)
     usePlacement.getState().setResult({ x, z, rot, y, ok: chk.ok, reason: chk.reason, ...mount })
   })
 
   return (
     <group ref={outer} visible={false}>
       <group ref={inner}>
-        <Comp key={variant ?? ''} v={ghostV} />
+        <GapCtx value={0.005}>
+          <Comp key={variant ?? ''} v={ghostV} />
+        </GapCtx>
       </group>
-      <mesh rotation-x={-Math.PI / 2} position-y={0.03} renderOrder={8}>
-        <planeGeometry args={[meta.size[0] + 0.12, meta.size[1] + 0.12]} />
-        <meshBasicMaterial ref={plate} transparent opacity={0.4} depthWrite={false} toneMapped={false} />
-      </mesh>
+      {/* The ground it will take up: one rectangle, or one per arm of an L or a U */}
+      {plates.map((r, i) => (
+        <mesh key={i} rotation-x={-Math.PI / 2} position={[r.cx, 0.03 + i * 0.001, r.cz]} material={plate} renderOrder={8}>
+          <planeGeometry args={[r.w + 0.12, r.d + 0.12]} />
+        </mesh>
+      ))}
     </group>
   )
 }

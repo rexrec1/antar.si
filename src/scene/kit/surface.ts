@@ -41,7 +41,7 @@ vec3 sfWood( vec3 base, float g ) { return mix( base * vec3( 0.7, 0.62, 0.55 ), 
 `
 
 /** Finishes of the batched primitives (instance attribute aSurf.z) */
-export const FINISH = { plain: 0, wood: 1, fabric: 2, wall: 3, stone: 4, leaf: 5 } as const
+export const FINISH = { plain: 0, wood: 1, fabric: 2, wall: 3, stone: 4, leaf: 5, marble: 6, front: 7, woodFront: 8 } as const
 export type Finish = keyof typeof FINISH
 
 /*
@@ -267,6 +267,28 @@ if ( vFinish.x > 0.5 ) {
     float c = sfNoise( q * 5.0 + vFinish.y ) - 0.5;
     float f = sfNoise( q * 240.0 ) - 0.5;
     diffuseColor.rgb *= 1.0 + 0.05 * c + 0.16 * f * sfFade( 230.0, px );
+  } else if ( vFinish.x > 6.5 ) {
+    // Fronts of cabinets touch each other. The joint between two of them is painted, half of it on each: from afar it gets fainter,
+    // a gap would break up into dashes that flicker while the camera moves
+    if ( vFinish.x > 7.5 ) {
+      float g = sfGrain( vec2( vGrain.y, vGrain.x ), floor( vFinish.y / 4.0 ) / 31.0, length( fwidth( vGrain.xy ) ) * 0.7 );
+      diffuseColor.rgb = sfWood( diffuseColor.rgb, g );
+      sfRough = 0.08 * g;
+    }
+    if ( vFinish.z > 0.5 ) {
+      vec2 q = vec2( mod( vFinish.y, 4.0 ), vGrain.z ) - abs( vGrain.xy );
+      vec2 e = fwidth( vGrain.xy );
+      diffuseColor.rgb *= mix( 0.4, 1.0, sfJoint( q.x, 0.0017, e.x ) * sfJoint( q.y, 0.0017, e.y ) );
+    }
+  } else if ( vFinish.x > 5.5 ) {
+    // Marble: gray veins that run on from one piece to the next, so their place in the world counts
+    vec2 w = vec2( vHsWorld.x + 0.31 * vHsWorld.z, vHsWorld.z * 0.9 - 0.27 * vHsWorld.x ) + vHsWorld.yy * vec2( 0.8, 0.55 );
+    w = w * 1.5 + 0.9 * vec2( sfNoise( w * 1.9 + 3.0 ), sfNoise( w * 2.2 + 9.0 ) ) + 0.16 * vec2( sfNoise( w * 7.0 ), sfNoise( w * 7.0 + 4.0 ) );
+    float cl = sfNoise( w * 0.9 + 5.0 );
+    float v1 = abs( sfNoise( w * vec2( 1.3, 0.8 ) ) - 0.5 );
+    float v2 = abs( sfNoise( w * 3.3 + 11.0 ) - 0.5 );
+    float vein = 0.34 * smoothstep( 0.045, 0.0, v1 ) * smoothstep( 0.3, 0.75, cl ) * sfFade( 24.0, px ) + 0.14 * smoothstep( 0.03, 0.0, v2 ) * sfFade( 60.0, px );
+    diffuseColor.rgb = mix( diffuseColor.rgb * ( 1.0 - 0.09 * cl ), vec3( 0.3, 0.3, 0.315 ), vein );
   }
 }`
 

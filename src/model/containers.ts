@@ -1,12 +1,13 @@
 import { t } from '@/i18n'
 import { sizeOf } from './catalog'
+import { kitchenInterior } from './kitchen'
 import { isWallMounted, SURFACE_Y, wallSpan } from './rules'
 import type { Item, ItemKind } from './types'
 
 /*
  * Cabinet interiors: items can go inside anything that opens (cabinets, drawers, the TV unit; e.g. a boiler inside a
  * cabinet). Pure helpers: the compartments of furniture with doors or drawers, which compartment of which cabinet an item
- * is in, carrying the contents along when a cabinet moves, placing an item into a compartment. Drawn by kit/furniture.tsx
+ * is in, carrying the contents along when a cabinet moves, placing an item into a compartment. Drawn by kit/cabinet.tsx
  * (doors and drawers open with Visual.open) and ItemNode (opening, and items in a drawer sliding with it).
  */
 
@@ -19,6 +20,10 @@ export interface Compartment {
   z1: number
   /** Drawer: slides forward when opened (with its contents) */
   drawer?: boolean
+  /** Range across the cabinet (x) when it does not go from side to side, and the section of a kitchen it belongs to (model/kitchen.ts) */
+  x0?: number
+  x1?: number
+  unit?: string
 }
 
 /** How far a drawer slides forward when opened (m) */
@@ -55,12 +60,6 @@ export const INTERIOR: Partial<Record<ItemKind, Compartment[]>> = {
     { label: t('Drawer {n}', { n: 3 }), y: 0.38, h: 0.12, z0: -0.22, z1: 0.22, drawer: true },
     { label: t('Drawer {n}', { n: 4 }), y: 0.55, h: 0.12, z0: -0.22, z1: 0.22, drawer: true },
   ],
-  kitchenCounter: [
-    { label: t('Base cabinet'), y: 0.08, h: 0.34, z0: -0.27, z1: 0.26 },
-    { label: t('Base cabinet shelf'), y: 0.46, h: 0.34, z0: -0.27, z1: 0.26 },
-    { label: t('Wall cabinet'), y: 1.67, h: 0.26, z0: -0.29, z1: 0.02 },
-    { label: t('Wall cabinet shelf'), y: 1.96, h: 0.26, z0: -0.29, z1: 0.02 },
-  ],
   bookshelf: [
     { label: t('Shelf {n}', { n: 1 }), y: 0.05, h: 0.45, z0: -0.14, z1: 0.16 },
     { label: t('Shelf {n}', { n: 2 }), y: 0.545, h: 0.45, z0: -0.14, z1: 0.16 },
@@ -71,19 +70,21 @@ export const INTERIOR: Partial<Record<ItemKind, Compartment[]>> = {
 
 const side = { z0: -0.27, z1: 0.27 }
 const fridge = { z0: -0.27, z1: 0.25 }
+/** The five shelves of a tall kitchen cabinet */
+const TALL_SHELVES: Compartment[] = [
+  { label: t('Shelf {n}', { n: 1 }), y: 0.118, h: 0.39, ...side },
+  { label: t('Shelf {n}', { n: 2 }), y: 0.529, h: 0.38, ...side },
+  { label: t('Shelf {n}', { n: 3 }), y: 0.929, h: 0.4, ...side },
+  { label: t('Shelf {n}', { n: 4 }), y: 1.349, h: 0.38, ...side },
+  { label: t('Shelf {n}', { n: 5 }), y: 1.749, h: 0.43, ...side },
+]
 /**
  * Compartments that depend on the item's type (Item.variant; the first one when not set): the tall kitchen cabinet is a
- * pantry, an oven column or a fridge column (kit/furniture.tsx > TallCabinet).
+ * pantry, an oven column, a fridge column... (kit/kitchen.tsx > TallCabinet).
  */
 const INTERIOR_BY_VARIANT: Partial<Record<ItemKind, Record<string, Compartment[]>>> = {
   tallCabinet: {
-    pantry: [
-      { label: t('Shelf {n}', { n: 1 }), y: 0.118, h: 0.39, ...side },
-      { label: t('Shelf {n}', { n: 2 }), y: 0.529, h: 0.38, ...side },
-      { label: t('Shelf {n}', { n: 3 }), y: 0.929, h: 0.4, ...side },
-      { label: t('Shelf {n}', { n: 4 }), y: 1.349, h: 0.38, ...side },
-      { label: t('Shelf {n}', { n: 5 }), y: 1.749, h: 0.43, ...side },
-    ],
+    pantry: TALL_SHELVES,
     oven: [
       { label: t('Bottom compartment'), y: 0.118, h: 0.64, ...side },
       { label: t('Top compartment'), y: 1.838, h: 0.34, ...side },
@@ -95,18 +96,41 @@ const INTERIOR_BY_VARIANT: Partial<Record<ItemKind, Record<string, Compartment[]
       { label: t('Fridge, shelf {n}', { n: 3 }), y: 1.499, h: 0.29, ...fridge },
       { label: t('Top compartment'), y: 1.838, h: 0.34, ...side },
     ],
+    coffee: [
+      { label: t('Bottom compartment'), y: 0.118, h: 0.5, ...side },
+      { label: t('Top compartment'), y: 1.838, h: 0.34, ...side },
+    ],
+    wine: [{ label: t('Top compartment'), y: 1.838, h: 0.34, ...side }],
+    glass: TALL_SHELVES,
+    shelf: TALL_SHELVES,
   },
 }
 
+/** Made of sections (model/kitchen.ts): what is inside depends on each of them */
+const SECTIONS: ItemKind[] = ['kitchenCounter', 'kitchenIsland', 'wallCabinet']
+type Box = Pick<Item, 'kind' | 'variant'> & Partial<Item>
+const sectioned = new WeakMap<Box, Compartment[]>()
+
 /** Compartments of furniture that holds items (by its type where that matters); undefined for anything else */
-export function interiorOf(it: Pick<Item, 'kind' | 'variant'>): Compartment[] | undefined {
+export function interiorOf(it: Box): Compartment[] | undefined {
+  if (SECTIONS.includes(it.kind)) {
+    let all = sectioned.get(it)
+    if (!all) sectioned.set(it, (all = kitchenInterior(it)))
+    return all.length ? all : undefined
+  }
   const byVariant = INTERIOR_BY_VARIANT[it.kind]
   if (byVariant) return byVariant[it.variant ?? ''] ?? Object.values(byVariant)[0]
   return INTERIOR[it.kind]
 }
 
-/** Furniture with doors or drawers (that opens): the bookshelf has open shelves and does not open. */
-export const OPENS = (kind: ItemKind) => Boolean(INTERIOR[kind] || INTERIOR_BY_VARIANT[kind]) && kind !== 'bookshelf'
+/** Open shelves and free places hold things, but there is nothing to open */
+const openFront = (it: Box, c: Compartment) => {
+  const k = it.kitchen
+  const [row, i] = [c.unit?.[0], Number(c.unit?.slice(1))]
+  return row === 'b' ? k?.base?.[i] === 'open' || k?.base?.[i] === 'gap' : row === 'w' && it.kind === 'wallCabinet' && k?.wall?.[i] === 'shelf'
+}
+/** Furniture with doors or drawers (that opens): a bookshelf has open shelves and does not open. */
+export const opensUp = (it: Box) => it.kind !== 'bookshelf' && !(it.kind === 'tallCabinet' && it.variant === 'shelf') && Boolean(interiorOf(it)?.some((c) => !openFront(it, c)))
 
 /** Cabinet width (local x; Item.len for adjustable lengths) */
 const widthOf = (c: Item) => sizeOf(c.kind, c.len)[0]
@@ -158,7 +182,7 @@ function findContainer(items: Item[], it: Item): Hit {
     const { lx, lz } = toLocal(c, it.x, it.z)
     if (Math.abs(lx) > widthOf(c) / 2 - 0.02) continue
     const y = baseY(it) - (c.y ?? 0)
-    const index = comps.findIndex((k) => lz > k.z0 - 0.03 && lz < k.z1 + 0.03 && y > k.y - 0.03 && y < k.y + k.h - 0.02)
+    const index = comps.findIndex((k) => lz > k.z0 - 0.03 && lz < k.z1 + 0.03 && y > k.y - 0.03 && y < k.y + k.h - 0.02 && (k.x0 == null || (lx >= k.x0 && lx < k.x1!)))
     if (index >= 0) return { box: c, comp: comps[index], index }
   }
   return null
@@ -206,7 +230,8 @@ export function moveWithContents(items: Item[], id: string, patch: Partial<Item>
 export function shelfAt(items: Item[], x: number, z: number, kind: ItemKind, ignoreId?: string): number | undefined {
   const [, d] = sizeOf(kind)
   for (const c of items) {
-    if (c.id === ignoreId || SURFACE_Y[c.kind] != null) continue
+    // Under a wall cabinet the things stand on the worktop: its shelves are chosen on the card
+    if (c.id === ignoreId || SURFACE_Y[c.kind] != null || c.kind === 'wallCabinet') continue
     const comps = interiorOf(c)
     if (!comps) continue
     const { lx, lz } = toLocal(c, x, z)
@@ -228,9 +253,10 @@ export function placeInside(box: Item, index: number, it: Item): { patch: Partia
   if (!comp) return { reason: t('This cabinet has no such compartment') }
   const [w, d] = sizeOf(it.kind, it.len, it.len2)
   const hw = widthOf(box) / 2 - 0.03
-  if (w > hw * 2 || d > comp.z1 - comp.z0 + 0.01) return { reason: t('{place} is too narrow for this item', { place: comp.label }) }
+  const [x0, x1] = [Math.max(-hw, comp.x0 ?? -hw), Math.min(hw, comp.x1 ?? hw)]
+  if (w > x1 - x0 || d > comp.z1 - comp.z0 + 0.01) return { reason: t('{place} is too narrow for this item', { place: comp.label }) }
   const { lx } = toLocal(box, it.x, it.z)
-  const x = Math.max(-hw + w / 2, Math.min(hw - w / 2, lx))
+  const x = Math.max(x0 + w / 2, Math.min(x1 - w / 2, lx))
   const z = (comp.z0 + comp.z1) / 2
   const p = toWorld(box, x, z)
   return { patch: { x: p.x, z: p.z, rot: box.rot, y: (box.y ?? 0) + comp.y } }

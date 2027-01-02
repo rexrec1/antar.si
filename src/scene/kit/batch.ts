@@ -190,6 +190,11 @@ const VERT_POSITION = /* glsl */ `
     vec3 bS = aDim.xyz + aDim.w;
     vThin = thinOf( aSize.y > 0.0 ? PART_SIZE : 2.0 * bS, mat3( instanceMatrix ) );
     vGrain = bS.x >= bS.y && bS.x >= bS.z ? transformed : bS.y >= bS.z ? transformed.yxz : transformed.zyx;
+    // Fronts of cabinets (FINISH.front): where on the front this is, and how far its edges are
+    if ( aSurf.z > 6.5 ) {
+      vGrain = vec3( transformed.xy, bS.y );
+      vFinish.yz = vec2( bS.x + 4.0 * floor( 31.0 * aSurf.w ), normal.z > 0.5 ? 1.0 : 0.0 );
+    }
   #endif
 #endif
 #ifdef BATCH_LEAF

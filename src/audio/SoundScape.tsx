@@ -8,6 +8,8 @@ import { currentWeather } from '@/ha/weather'
 import { bindingsOf } from '@/model/bindings'
 import { bounds, doorSides, isAperture, isOutdoor, rectsOf, roomAt } from '@/model/geometry'
 import { isWallOpening } from '@/model/catalog'
+import { builtIn } from '@/model/kitchen'
+import { entitiesInside, unitState } from '@/model/kitchenMachines'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { machineOf } from '@/model/machines'
 import { lateNight } from '@/model/people'
@@ -42,7 +44,7 @@ import type { VoiceName } from './voices'
 const TICK_MS = 300
 
 /** Height of the sound: ceiling items 2.4 m, wall-mounted items at their own height, floor items 0.7 m */
-const CEILING: ItemKind[] = ['ceilingFan', 'ceilingLight', 'downlight', 'pendant', 'smokeDetector', 'siren', 'ceilingAc', 'ceilingSpeaker', 'rangeHood']
+const CEILING: ItemKind[] = ['ceilingFan', 'ceilingLight', 'downlight', 'pendant', 'smokeDetector', 'siren', 'ceilingAc', 'ceilingSpeaker', 'rangeHood', 'cookerHood']
 const heightOf = (it: Item) => (CEILING.includes(it.kind) ? 2.4 : it.y != null ? it.y + 0.2 : 0.7)
 
 /** 0-1 seed from the item id (each speaker a different song, each TV a different program) */
@@ -66,8 +68,30 @@ const HEAVY: ItemKind[] = ['garageDoor', 'gate', 'drivewayGate', 'barrier']
 
 const isRainy = (w?: string) => Boolean(w && /rain|pouring|lightning|hail/.test(w))
 
+interface Voice {
+  voice: VoiceName
+  gain?: number
+  p?: number
+  ref?: number
+}
+/** A cooker hood: its fan, by its speed */
+function hoodVoice(all: HassEntity[]): Voice | null {
+  const fan = all.find((e) => domainOf(e.entity_id) !== 'light' && isRunning(e))
+  return fan ? { voice: 'fan', p: (num(fan.attributes.percentage) ?? 70) / 100, gain: 0.6 } : null
+}
+/** What is heard of the machines built into a kitchen (model/kitchen.ts): the loudest one that runs */
+function kitchenVoice(it: Item, all: HassEntity[]): Voice | null {
+  if (!all.length) return null
+  const has = builtIn(it)
+  const runs = (kind: ItemKind) => has.includes(kind) && unitState(entitiesInside(it, [kind], all)).on
+  if (runs('stove')) return { voice: 'sizzle', gain: 0.7 }
+  if (runs('dishwasher')) return { voice: 'dishwasher', gain: 0.7 }
+  if (runs('oven')) return { voice: 'ovenFan', gain: 0.6 }
+  return has.includes('rangeHood') ? hoodVoice(entitiesInside(it, ['rangeHood'], all)) : null
+}
+
 /** Continuous sound of an item: which sound, its level and parameter (null: none) */
-function itemVoice(it: Item, main: HassEntity | undefined, rel: HassEntity[]): { voice: VoiceName; gain?: number; p?: number; ref?: number } | null {
+function itemVoice(it: Item, main: HassEntity | undefined, rel: HassEntity[]): Voice | null {
   const on = isRunning(main) || rel.some(isRunning)
   const all = [main, ...rel].filter(Boolean) as HassEntity[]
   // Alerting sensors (smoke, water leak): when the binary sensor is on
@@ -109,10 +133,13 @@ function itemVoice(it: Item, main: HassEntity | undefined, rel: HassEntity[]): {
       return isWorking(all) ? { voice: 'compressor', gain: 0.8 } : null
     case 'ventilation':
       return on ? { voice: 'purifier', gain: 0.45 } : null
-    case 'rangeHood': {
-      const fan = all.find((e) => domainOf(e.entity_id) !== 'light' && isRunning(e))
-      return fan ? { voice: 'fan', p: (num(fan.attributes.percentage) ?? 70) / 100, gain: 0.6 } : null
-    }
+    case 'rangeHood':
+    case 'cookerHood':
+      return hoodVoice(all)
+    case 'kitchenCounter':
+    case 'kitchenIsland':
+    case 'wallCabinet':
+      return kitchenVoice(it, all)
     case 'waterPump':
       return isWorking(all) ? { voice: 'poolPump', gain: 0.7 } : null
     case 'arcade':
@@ -138,7 +165,7 @@ function itemVoice(it: Item, main: HassEntity | undefined, rel: HassEntity[]): {
     case 'airFryer':
       return on ? { voice: 'ovenFan', gain: 0.6 } : null
     case 'tallCabinet':
-      return on && it.variant === 'oven' ? { voice: 'ovenFan', gain: 0.6 } : null
+      return !on ? (it.variant === 'fridge' ? { voice: 'fridge', gain: 0.45 } : null) : it.variant === 'coffee' ? { voice: 'coffee', gain: 0.7 } : it.variant === 'oven' ? { voice: 'ovenFan', gain: 0.6 } : it.variant === 'fridge' ? { voice: 'fridge', gain: 0.45 } : null
     case 'diffuser':
       return on ? { voice: 'diffuser', gain: 0.8 } : null
     case 'boiler':

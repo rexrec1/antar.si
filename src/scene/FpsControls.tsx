@@ -17,7 +17,7 @@ import { itemName, itemStateLabel } from '@/ui/Bindings'
 import { useCameras } from '@/ui/cameraState'
 import { cameraApi, useView } from './camera'
 import { useBins } from './bins'
-import { OPENS } from '@/model/containers'
+import { opensUp } from '@/model/containers'
 import { arrivalEdge, railEdges, stairwellsOf } from '@/model/stairwell'
 import { ACTIVE_LEVEL, buildColliders, EYE, indoorAt, resolve, RUN, spawnPoint, stairHeight, touchInput, useFps, WALK } from './fps'
 import { quickTarget } from '@/ui/quickState'
@@ -141,7 +141,7 @@ function FpsRig() {
       if (target && needsHold(target, it.kind)) details()
       else if (target) void toggle(target)
       // Cabinet, drawer: opens and closes the door
-      else if (OPENS(it.kind)) useBins.getState().toggle(it.id)
+      else if (opensUp(it)) useBins.getState().toggle(it.id)
       // An unbound light, plug, fan, TV or cover: on and off here only (model/localDevices.ts)
       else if (localDomain(it)) toggleLocal(it)
       else details()
@@ -324,7 +324,7 @@ function FpsRig() {
       const first = hits.find((h) => visibleChain(h.object))
       const id = first ? itemOf(first.object) : null
       // Nearby cabinet with doors, dresser, drawer: its name and whether it is open under the crosshair; a click or E opens and closes it (scene/bins.ts)
-      const bin = id ? lv.items.find((i) => i.id === id && OPENS(i.kind)) : undefined
+      const bin = id ? lv.items.find((i) => i.id === id && opensUp(i)) : undefined
       const it = id ? lv.items.find((i) => i.id === id) : undefined
       const ents = useHa.getState().entities
       const e = it?.entityId ? ents[it.entityId] : undefined

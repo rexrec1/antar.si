@@ -17,7 +17,7 @@ const STEP = 0.05
 const ROOM_STEP = 0.25
 
 const allowed = (level: Level, it: Item) =>
-  checkItem(level, { kind: it.kind, x: it.x, z: it.z, rot: it.rot, y: it.y, swing: it.swing, len: it.len, len2: it.len2, variant: it.variant, mount: it.mount, walls: it.walls }, it.id)
+  checkItem(level, { kind: it.kind, x: it.x, z: it.z, rot: it.rot, y: it.y, swing: it.swing, len: it.len, len2: it.len2, variant: it.variant, mount: it.mount, walls: it.walls, kitchen: it.kitchen }, it.id)
 
 export function nudge(dx: number, dz: number, far = false) {
   const s = useLayout.getState()

@@ -1,6 +1,6 @@
 import { CATALOG } from './catalog'
 import { STORE_VERSION } from './layoutStore'
-import type { FloorMaterial, Gender, HouseLook, Layout, RoofStyle, RoomType, WasteKind } from './types'
+import type { FloorMaterial, Gender, HouseLook, Kitchen, Layout, RoofStyle, RoomType, WasteKind } from './types'
 import { keyDay } from './wasteRounds'
 
 /*
@@ -100,10 +100,15 @@ function room(r: unknown) {
   )
 }
 
+const FRONTS: Record<NonNullable<Kitchen['front']>, true> = { flat: true, gloss: true, handle: true, shaker: true }
+const METALS: Record<NonNullable<Kitchen['metal']>, true> = { black: true, steel: true, brass: true }
+/** Item.kitchen: lists of sections (an unknown one is drawn as doors) and the look of the fronts */
+const kitchen = (k: unknown) => k == null || (isObj(k) && texts(k.base) && texts(k.wall) && texts(k.left) && texts(k.right) && known(FRONTS, k.front) && known(METALS, k.metal) && optColor(k.upper))
+
 function item(i: unknown) {
   if (!isObj(i) || typeof i.id !== 'string' || !has(CATALOG, i.kind) || !num(i.x) || !num(i.z) || !num(i.rot)) return false
   if (!(i.entityId == null || typeof i.entityId === 'string') || !texts(i.extras)) return false
-  return ITEM_NUMBERS.every((k) => optNum(i[k])) && ITEM_TEXTS.every((k) => optText(i[k]))
+  return ITEM_NUMBERS.every((k) => optNum(i[k])) && ITEM_TEXTS.every((k) => optText(i[k])) && kitchen(i.kitchen)
 }
 
 const level = (l: unknown) =>
