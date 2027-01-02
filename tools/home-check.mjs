@@ -617,15 +617,15 @@ await p.evaluate(() => window.__homescape.select(null))
   L = await level()
   const kit2 = L.rooms.find((r) => /kitchen/i.test(r.name))
   const spots = [[kit2.x + kit2.w - 0.35, kit2.z + kit2.d * 0.55], [kit2.x + kit2.w - 0.35, kit2.z + kit2.d * 0.75], [kit2.x + 0.35, kit2.z + kit2.d * 0.75]]
-  const w1 = await putCard('Kitchen and appliances', 'Washing machine', spots)
-  const d1 = await putCard('Kitchen and appliances', 'Dryer', [[w1.x, w1.z]])
+  const w1 = await putCard('Appliances', 'Washing machine', spots)
+  const d1 = await putCard('Appliances', 'Dryer', [[w1.x, w1.z]])
   ok(w1?.ok && d1?.ok && d1.y === 0.86, 'The dryer goes on top of the washing machine (0.86 m)')
   const basin2 = (await level()).items.find((i) => i.kind === 'washbasin')
   const rFloor = await putCard('Bathroom', 'Soap dispenser', [[kit2.x + kit2.w / 2, kit2.z + kit2.d / 2]])
   ok(rFloor?.ok === false, 'The soap dispenser cannot go on the floor')
   const rBasin = await putCard('Bathroom', 'Soap dispenser', [[basin2.x + 0.2 * Math.cos(basin2.rot), basin2.z - 0.2 * Math.sin(basin2.rot)]])
   ok(rBasin?.ok === true && rBasin.y === 0.8, 'The soap dispenser goes on top of the washbasin (0.8 m)')
-  const oven = await putCard('Kitchen and appliances', 'Oven', [[kit2.x + 0.35, kit2.z + kit2.d * 0.45], [kit2.x + 0.35, kit2.z + kit2.d * 0.6], [kit2.x + kit2.w * 0.4, kit2.z + kit2.d - 0.35]])
+  const oven = await putCard('Kitchen', 'Oven', [[kit2.x + 0.35, kit2.z + kit2.d * 0.45], [kit2.x + 0.35, kit2.z + kit2.d * 0.6], [kit2.x + kit2.w * 0.4, kit2.z + kit2.d - 0.35]])
   const ov = (await level()).items.find((i) => i.kind === 'oven')
   if (oven?.ok && ov) {
     await p.evaluate((id) => window.__homescape.select({ type: 'item', id }), ov.id)
@@ -652,7 +652,7 @@ await p.evaluate(() => window.__homescape.select(null))
 {
   L = await level()
   const kits = L.rooms.find((r) => /kitchen/i.test(r.name))
-  await p.click('nav[aria-label="Build bar"] button:has-text("Kitchen and appliances")')
+  await p.click('nav[aria-label="Build bar"] button:has-text("Kitchen")')
   const wc = p.locator('nav[aria-label="Build bar"] button:has(span:text-is("Water dispenser"))').first()
   await wc.scrollIntoViewIfNeeded()
   const wb = await wc.boundingBox()
@@ -750,7 +750,17 @@ await p.evaluate(() => window.__homescape.select(null))
 
 // --- LED strip: its length is set in the card and the strip and its light follow it (GitHub issue #4) ---
 {
-  const strip = (await level()).items.find((i) => i.kind === 'ledStrip')
+  // The automatic plan gives the strip below the wall cabinets to the kitchen counter: then one is put on a wall here
+  const own = (await level()).items.find((i) => i.kind === 'ledStrip')
+  const made = own ? null : await p.evaluate(async () => {
+    const { wallSnap } = await import('/src/model/geometry.ts')
+    const store = window.__homescape.getState().layout
+    const { rooms } = store.layout.levels[0]
+    const room = rooms.find((r) => r.name === 'Bedroom') ?? rooms[0]
+    const at = wallSnap(rooms, room.x + room.w / 2, room.z + 0.2, 0.06, 1)
+    return store.addItem('ledStrip', at.x, at.z, at.rot)
+  })
+  const strip = own ?? (await level()).items.find((i) => i.id === made)
   ok(Boolean(strip), 'The home has an LED strip')
   if (strip) {
     const mode = await p.evaluate(() => window.__homescape.getState().layout.mode)
@@ -768,12 +778,13 @@ await p.evaluate(() => window.__homescape.select(null))
     const o1 = await p.evaluate((id) => window.__homescape.itemObject(id), strip.id)
     const shrink = wide(o0) - wide(o1)
     ok(Math.abs((s1.len ?? 2) - 1.2) < 1e-6 && Math.abs(shrink - 0.8) < 0.05, `A 2 m LED strip set to 1.2 m in the card is drawn 0.8 m shorter (${shrink.toFixed(2)} m)`)
-    await p.evaluate(({ id, m }) => {
+    await p.evaluate(({ id, m, made }) => {
       const h = window.__homescape
       h.getState().layout.updateItem(id, { len: undefined })
       h.select(null)
+      if (made) h.getState().layout.deleteItem(made)
       h.setMode(m)
-    }, { id: strip.id, m: mode })
+    }, { id: strip.id, m: mode, made })
   }
 }
 
@@ -2407,7 +2418,8 @@ ok(components(L) === 1, `Inner doors are added when an old plan (without inner d
   await p.waitForTimeout(1200)
 }
 
-// Kitchen island: length and depth sliders, optional built-in sink and dishwasher (model/counter.ts > islandParts)
+// Kitchen island: length and depth sliders, its elements (check:kitchen has the rest); an island of an older version, with a sink and
+// a dishwasher at its sides (model/counter.ts > islandParts), looks as it did
 {
   const id = await p.evaluate(() => {
     const L = window.__homescape.getState().layout
@@ -2418,20 +2430,20 @@ ok(components(L) === 1, `Inner doors are added when an old plan (without inner d
     return { room, it }
   })
   const island = () => p.evaluate((id) => window.__homescape.getState().layout.layout.levels.flatMap((l) => l.items).find((i) => i.id === id), id.it)
-  await p.waitForSelector('#island-dishwasher')
+  await p.waitForSelector('#kitchen-units')
   const card = await p.textContent('#side-panel')
   ok(/Island length/.test(card) && /Island depth/.test(card) && /Counter color/.test(card) && /Cabinet color/.test(card), 'The kitchen island card has length, depth, counter and cabinet color settings')
   const fresh = await island()
-  ok(!fresh.sink && !fresh.dishwasher, 'A new kitchen island has no sink or dishwasher')
-  await p.click('#counter-sink [data-sink="center"]')
-  await p.click('#island-dishwasher [data-dishwasher="left"]')
+  ok(!fresh.sink && !fresh.dishwasher && !(await p.$('#kitchen-units [aria-label$="Sink"], #kitchen-units [aria-label$="Dishwasher"]')), 'A new kitchen island has no sink or dishwasher')
+  await p.evaluate((id) => window.__homescape.getState().layout.updateItem(id, { sink: 'center', dishwasher: 'left' }), id.it)
   await p.waitForTimeout(300)
+  const names = await p.$$eval('#kitchen-units [data-unit]', (all) => all.map((e) => e.getAttribute('aria-label').split(': ')[1]))
   const parts = await p.evaluate(async (id) => {
     const c = await import('/src/model/counter.ts')
     const it = window.__homescape.getState().layout.layout.levels.flatMap((l) => l.items).find((i) => i.id === id)
-    return { sink: it.sink, dw: it.dishwasher, at: c.islandParts(it.len ?? 1.8, it.sink, it.dishwasher) }
+    return { at: c.islandParts(it.len ?? 1.8, it.sink, it.dishwasher) }
   }, id.it)
-  ok(parts.sink === 'center' && parts.dw === 'left' && parts.at.dish != null && parts.at.sink != null && parts.at.dish < parts.at.sink && Math.abs(parts.at.sink - parts.at.dish - 0.6) < 1e-6, `The island's dishwasher sits right beside its sink, on the left (sink ${parts.at.sink?.toFixed(2)} m, dishwasher ${parts.at.dish?.toFixed(2)} m)`)
+  ok(names.includes('Dishwasher') && names.indexOf('Sink') === names.indexOf('Dishwasher') + 1 && parts.at.dish != null && parts.at.sink != null && parts.at.dish < parts.at.sink && Math.abs(parts.at.sink - parts.at.dish - 0.6) < 1e-6, `An island of an older plan keeps its dishwasher right beside its sink, on the left (elements ${names.join(", ")}; sink ${parts.at.sink?.toFixed(2)} m, dishwasher ${parts.at.dish?.toFixed(2)} m)`)
   const short = await p.evaluate(async () => (await import('/src/model/counter.ts')).islandParts(1.2, 'center', 'left'))
   ok(short.sink === 0 && short.dish === null, 'A 1.2 m island keeps its sink but has no room for a dishwasher beside it')
   await p.evaluate((id) => window.__homescape.getState().layout.updateItem(id, { len: 2.6, len2: 1.2 }), id.it)

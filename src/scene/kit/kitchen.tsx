@@ -277,7 +277,11 @@ function BaseUnitView({ s, unit, odd, color, look, open, m }: { s: Section; unit
   // Open in front: always hollow
   const shelf = (shelves: number[]) => <Carcass flush {...body} shelves={shelves} />
   const rows = drawerRows(look)
-  const drawer = (k: number, y0 = rows[k][0], y1 = rows[k][1]) => <FrontDrawer key={k} x={0} w={w} y0={y0} y1={y1} z={F} open={open(`${unit}:${k}`)} color={color} look={look} />
+  const drawer = (k: number) => (
+    <group key={k} userData={{ opens: `${unit}:${k}` }}>
+      <FrontDrawer x={0} w={w} y0={rows[k][0]} y1={rows[k][1]} z={F} open={open(`${unit}:${k}`)} color={color} look={look} />
+    </group>
+  )
   let out: ReactNode
   switch (s.type) {
     case 'gap':
@@ -376,8 +380,15 @@ function BaseUnitView({ s, unit, odd, color, look, open, m }: { s: Section; unit
         </>
       )
   }
-  return <group position-x={s.x}>{out}</group>
+  // What a press on it opens or shuts (scene/bins.ts), also where a door or a drawer stands out of the row
+  return (
+    <group position-x={s.x} userData={{ opens: DOORED.includes(s.type) ? unit : undefined }}>
+      {out}
+    </group>
+  )
 }
+/** Sections that open as one; those with drawers open one by one */
+const DOORED: string[] = ['doors', 'sink', 'range', 'oven', 'dishwasher', 'bins']
 
 /** A dishwasher behind a front like its neighbors: a light on the floor while it runs, green once it has finished; its door goes down with its contact */
 function DishwasherView({ w, color, look, state, night, channel }: { w: number; color: string; look: FrontLook; state: Machines['dish']; night: boolean; channel: ReactNode }) {
@@ -470,7 +481,7 @@ function WallUnitView({ s, unit, odd, back, h, color, look, open, hood, inside }
   const hh = WALL_UNIT_Y + h - y0
   const o = open(unit)
   return (
-    <group position-x={s.x}>
+    <group position-x={s.x} userData={{ opens: s.type === 'hood' ? undefined : unit }}>
       <Body w={w} h={hh} d={d} y={y0} z={zc} color={color} shelves={s.type === 'hood' ? [] : shelves} open={s.type === 'glass' || o > 0} />
       {s.type === 'glass' && inside && <Box size={[w - 2 * T - 0.004, hh - 2 * T - 0.004, 0.006]} position={[0, y0 + hh / 2, back + 0.017]} material={inside} shadow={false} />}
       {(s.type === 'glass' || (s.type === 'door' && o > 0)) && [T, ...shelves.map((k) => k + T / 2)].map((y, i) => <Dishes key={y} w={w - 0.06} h={0.24} d={0.28} seed={seed + i * 3} at={[0, y0 + y + 0.001, zc - 0.01]} />)}

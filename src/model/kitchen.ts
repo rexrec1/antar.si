@@ -1,4 +1,4 @@
-import { t } from '@/i18n'
+import { t, tc } from '@/i18n'
 import { CATALOG, OPTIONS, sizeOf, windowSize, WINDOW_BOTTOM } from './catalog'
 import type { Compartment } from './containers'
 import { counterSink, islandParts, SINK_W, SLOT_W } from './counter'
@@ -18,7 +18,7 @@ export type BaseUnit = 'doors' | 'drawers' | 'sink' | 'hob' | 'range' | 'oven' |
 export type WallUnit = 'door' | 'glass' | 'shelf' | 'hood' | 'chimney' | 'none'
 
 export const BASE_UNITS: [BaseUnit, string][] = [
-  ['doors', t('Doors')],
+  ['doors', tc('cabinet', 'Doors')],
   ['drawers', t('Drawers')],
   ['sink', t('Sink')],
   ['hob', t('Hob')],
@@ -32,7 +32,7 @@ export const BASE_UNITS: [BaseUnit, string][] = [
   ['gap', t('Free space')],
 ]
 export const WALL_UNITS: [WallUnit, string][] = [
-  ['door', t('Doors')],
+  ['door', tc('cabinet', 'Doors')],
   ['glass', t('Glass doors')],
   ['shelf', t('Open shelves')],
   ['hood', t('Built-in hood')],
@@ -305,6 +305,8 @@ export function unitOf(items: Item[], it: Item, p: PickedSection): string {
   const type = kitchenRuns(items, it).find((r) => r.id === p.row)?.sections[p.i]?.type
   return `${{ base: 'b', left: 'l', right: 'r' }[p.row]}${p.i}${type === 'drawers' ? ':2' : type === 'hob' ? ':1' : ''}`
 }
+/** The section a door or drawer belongs to */
+export const sectionOfUnit = (unit: string): PickedSection => ({ row: unit[0] === 'l' ? 'left' : unit[0] === 'r' ? 'right' : 'base', i: parseInt(unit.slice(1)), up: unit[0] === 'w' })
 /** What has a door or a drawer, and where the fronts of three drawers meet (scene/kit/kitchen.tsx) */
 const OPENING: string[] = ['doors', 'drawers', 'sink', 'hob', 'range', 'oven', 'dishwasher', 'bins', 'door', 'glass']
 const DRAWER_EDGES = [0.361, 0.645]
@@ -391,7 +393,7 @@ export function builtIn(it: Piece): ItemKind[] {
 }
 
 /** Words for a cooker hood (names and ids of entities, lower case) */
-export const HOOD = /davlumbaz|aspirator(?!e)|range ?hood|cooker ?hood|kitchen hood|dunstabzug|abzugshaube|dunsthaube|campana extractora|\bhotte\b|cappa (aspirante|cucina)|afzuigkap|wasemkap|\bokap\b|\bcoifa\b|exaustor de cozinha|\bnapa\b|вытяжка|レンジフード|레인지 ?후드|주방 ?후드|油烟机|चिमनी/
+export const HOOD = /davlumbaz|aspirator(?!e)|\bhood\b|rangehood|cookerhood|dunstabzug|(abzugs|dunst|insel|kamin|wand|decken|einbau)haube|campana (extractora|de (la )?(cocina|isla|pared))|\bhotte\b|\bcappa\b|(afzuig|wasem|eiland|schouw|inbouw)kap\b|\bokapu?\b|\bcoifa\b|exaustor de cozinha|\bnap[aeo]\b|вытяжк|(レンジ|アイランド|キッチン)フード|후드|油烟机|चिमनी|हुड/
 
 /** Whether a bound light is the lamp of the hood built into it, by its id */
 const isHoodLamp = (id: string, present: ItemKind[]) => present.includes('cookerHood') && id.startsWith('light.') && HOOD.test(id.slice(6).replace(/_/g, ' '))

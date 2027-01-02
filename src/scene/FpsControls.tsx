@@ -80,7 +80,7 @@ function FpsRig() {
     const wells = stairwellsOf(levels ?? [], level)
     return buildColliders(level, wells.flatMap((w) => railEdges(w, [])), flat, wells.map(arrivalEdge))
   }, [level, levels, flat])
-  const st = useRef({ x: 0, z: 0, yaw: 0, pitch: -0.05, h: 0, stride: 0, foot: 0, aimAt: 0, aimed: undefined as THREE.Vector3 | undefined, placed: false, keys: new Set<string>() })
+  const st = useRef({ x: 0, z: 0, yaw: 0, pitch: -0.05, h: 0, stride: 0, foot: 0, aimAt: 0, aimed: undefined as THREE.Intersection | undefined, placed: false, keys: new Set<string>() })
 
   // On enter: camera settings, start point; on exit the old settings come back and the pointer lock is released
   useEffect(() => {
@@ -141,7 +141,7 @@ function FpsRig() {
       if (target && needsHold(target, it.kind)) details()
       else if (target) void toggle(target)
       // Cabinet, drawer: opens and closes the door
-      else if (opensUp(it)) pressBin(it, st.current.aimed)
+      else if (opensUp(it)) pressBin(it, st.current.aimed?.point, st.current.aimed?.object)
       // An unbound light, plug, fan, TV or cover: on and off here only (model/localDevices.ts)
       else if (localDomain(it)) toggleLocal(it)
       else details()
@@ -322,7 +322,7 @@ function FpsRig() {
       const active = scene.getObjectByName(ACTIVE_LEVEL)
       const hits = ray.intersectObjects(active ? [active] : scene.children, true)
       const first = hits.find((h) => visibleChain(h.object))
-      s.aimed = first?.point
+      s.aimed = first
       const id = first ? itemOf(first.object) : null
       // Nearby cabinet with doors, dresser, drawer: its name and whether it is open under the crosshair; a click or E opens and closes it (scene/bins.ts)
       const bin = id ? lv.items.find((i) => i.id === id && opensUp(i)) : undefined
@@ -333,7 +333,7 @@ function FpsRig() {
       const shown = e ?? quickTarget(undefined, related)
       if (it && opensCamera(it)) useFps.getState().setAim({ itemId: it.id, name: itemName(it, e), state: t('Live picture'), toggle: true })
       else if (it && shown) useFps.getState().setAim({ itemId: it.id, name: itemName(it, e), state: itemStateLabel(it, shown), toggle: Boolean(quickTarget(e, related)) })
-      else if (bin && first!.distance < 2.5) useFps.getState().setAim({ itemId: bin.id, name: itemName(bin, undefined), state: binOpenAt(bin, first!.point) ? t('Open') : t('Closed'), toggle: true })
+      else if (bin && first!.distance < 2.5) useFps.getState().setAim({ itemId: bin.id, name: itemName(bin, undefined), state: binOpenAt(bin, first!.point, first!.object) ? t('Open') : t('Closed'), toggle: true })
       else if (it && localDomain(it)) useFps.getState().setAim({ itemId: it.id, name: itemName(it, undefined), state: isLocalOn(it) ? t('On') : t('Off'), toggle: true })
       else useFps.getState().setAim(null)
     }

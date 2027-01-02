@@ -387,8 +387,8 @@ export function KitchenUnits({ item }: { item: Item }) {
         </button>
         {sel && (
           <>
-            <Small id="unit-left" label={t('Move to the left')} Icon={ArrowLeft} disabled={sel.i === 0 || (sel.up && !hung)} onPress={() => move(-1)} />
-            <Small id="unit-right" label={t('Move to the right')} Icon={ArrowRight} disabled={sel.i === list.length - 1 || (sel.up && !hung)} onPress={() => move(1)} />
+            <Small id="unit-left" label={t('Move left')} Icon={ArrowLeft} disabled={sel.i === 0 || (sel.up && !hung)} onPress={() => move(-1)} />
+            <Small id="unit-right" label={t('Move right')} Icon={ArrowRight} disabled={sel.i === list.length - 1 || (sel.up && !hung)} onPress={() => move(1)} />
             <Small id="unit-remove" label={t('Remove this element')} Icon={Trash2} disabled={list.length < 2 || (sel.up && !hung)} onPress={remove} />
           </>
         )}

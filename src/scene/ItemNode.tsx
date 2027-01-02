@@ -20,7 +20,7 @@ import { FREESTANDING, wallSpan } from '@/model/rules'
 import { stairsWallRuns } from '@/model/stairs'
 import { wallBehind, type WallBehind } from '@/model/projection'
 import { counterSink } from '@/model/counter'
-import { HAS_UNITS, sectionAt, type Taken, unitOf, wallTaken } from '@/model/kitchen'
+import { HAS_UNITS, sectionAt, sectionOfUnit, type Taken, unitOf, wallTaken } from '@/model/kitchen'
 import { containerOf, contentsOf, DRAWER_SLIDE, opensUp, toLocal } from '@/model/containers'
 import type { Item } from '@/model/types'
 import { cameraApi, cameraKey, clickSlop, DRAG_PX, isTouchPointer, pointerKind, useView } from './camera'
@@ -38,7 +38,7 @@ import { quickObjects } from './hoverTargets'
 import { ItemSelection } from './Selection'
 import { OFF_VISUAL, type Visual } from './kit/visual'
 import { OnWall } from './kit/OnWall'
-import { binsDebug, pressBin, useBinOpen, useBins } from './bins'
+import { binsDebug, opensOf, pressBin, useBinOpen, useBins } from './bins'
 
 const UP = new THREE.Vector3(0, 1, 0)
 const plane = new THREE.Plane(UP, 0)
@@ -328,7 +328,8 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
           // A press on a kitchen that is selected already chooses the section it meets (ui/KitchenEdit.tsx)
           if (s.mode === 'edit' && single) {
             const p = toLocal(item, e.point.x, e.point.z)
-            const section = lvOf(s) && HAS_UNITS.includes(item.kind) ? sectionAt(lvOf(s)!.items, item, p.lx, e.point.y, p.lz) : null
+            const unit = opensOf(e.object)
+            const section = !lvOf(s) || !HAS_UNITS.includes(item.kind) ? null : unit ? sectionOfUnit(unit) : sectionAt(lvOf(s)!.items, item, p.lx, e.point.y, p.lz)
             if (section) return useKitchenPick.getState().pick(item.id, section)
           }
           // The house log looks back: nothing is switched, the list tells about what was pressed
@@ -341,7 +342,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
             useQuick.getState().show(item.id, true)
             return
           }
-          if (s.mode === 'view' && opens) return pressBin(item, e.point)
+          if (s.mode === 'view' && opens) return pressBin(item, e.point, e.object)
           // A camera: its live picture opens, growing out of the camera
           if (s.mode === 'view' && live) return showLive(e)
           if (s.mode === 'view' && localDomain(item)) return toggleLocal(item)

@@ -89,7 +89,7 @@ export function RoomPeek({ room }: { room: Room }) {
         onClick={() => (armed ? removeRoom(room.id) : setArmed(true))}
       >
         <Trash2 size={18} className="shrink-0" />
-        {armed && <span className="truncate">{n ? tn(n, 'Delete it with {count} item?', 'Delete it with {count} items?') : t('Delete it?')}</span>}
+        {armed && <span className="truncate">{n ? tn(n, 'Delete it with {count} item?', 'Delete it with {count} items?') : t('Delete?')}</span>}
       </button>
     </Peek>
   )

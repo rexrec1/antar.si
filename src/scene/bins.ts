@@ -1,3 +1,4 @@
+import type { Object3D } from 'three'
 import { create } from 'zustand'
 import { containerOf, contentsOf, toLocal } from '@/model/containers'
 import { HAS_UNITS, unitAt } from '@/model/kitchen'
@@ -41,22 +42,29 @@ export const useBins = create<BinState>((set, get) => ({
 }))
 
 type Point = { x: number; y: number; z: number }
+/** The door or drawer a pressed part belongs to (kit/kitchen.tsx): an open one stands out of its row, where its place tells nothing any more */
+export function opensOf(part?: Object3D | null): string | undefined {
+  for (let p = part; p && p.userData.itemId == null; p = p.parent) if (typeof p.userData.opens === 'string') return p.userData.opens
+  return undefined
+}
 /** The door or drawer of a kitchen at a point in the world; null: nothing opens there, undefined: the item opens as a whole */
-function unitOn(it: Item, at: Point | undefined): string | null | undefined {
+function unitOn(it: Item, at?: Point, part?: Object3D | null): string | null | undefined {
   if (!HAS_UNITS.includes(it.kind)) return undefined
+  const unit = opensOf(part)
+  if (unit) return unit
   const items = activeLevel(useLayout.getState())?.items
   if (!at || !items) return null
   const { lx, lz } = toLocal(it, at.x, at.z)
   return unitAt(items, it, lx, at.y, lz)
 }
-/** A press on a cabinet: opens it or closes it again */
-export function pressBin(it: Item, at?: Point) {
-  const unit = unitOn(it, at)
+/** A press on a cabinet: opens it or closes it again. part: what was pressed of it */
+export function pressBin(it: Item, at?: Point, part?: Object3D | null) {
+  const unit = unitOn(it, at, part)
   if (unit !== null) useBins.getState().toggle(it.id, unit)
 }
 /** Whether what one points at is open; null where nothing opens */
-export function binOpenAt(it: Item, at?: Point): boolean | null {
-  const unit = unitOn(it, at)
+export function binOpenAt(it: Item, at?: Point, part?: Object3D | null): boolean | null {
+  const unit = unitOn(it, at, part)
   const now = useBins.getState().open[it.id]
   return unit === null ? null : unit === undefined || now === true ? Boolean(now) : Boolean(now?.includes(unit))
 }
