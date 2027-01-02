@@ -13,6 +13,7 @@ import { BLACK, Body, Bottle, BuiltInOven, Carcass, DishRacks, Dishes, Front, Fr
 import { AID, entitiesOf } from './common'
 import { useCooks } from './cooking'
 import { Glow, Mist, StripGlow, useAmbient, useEased, useLitMaterial, Wash } from './effects'
+import { OnWall } from './OnWall'
 import { C } from './palette'
 import { Ball, Box, Cyl, mat, shape, Shape } from './primitives'
 import { softRectTexture } from './textures'
@@ -671,17 +672,20 @@ export function KitchenCounter({ v }: P) {
           <BaseRow run={r} k={k} plinth={led === 'plinth' ? strip : undefined} />
         </group>
       ))}
-      {wall.map((s, i) => (
-        <WallUnitView key={i} s={s} unit={`w${i}`} odd={i % 2 === 1} back={back} h={0.6} color={upper} look={look} open={open} hood={hood} inside={led === 'under' ? glow : undefined} />
-      ))}
-      {/* splashback: the worktop's stone up to the wall cabinets */}
-      {ranges(wall, (s) => s.type !== 'none').map(([a, b]) => (
-        <Box key={a} sharp size={[b - a, 0.74, 0.01]} position={[(a + b) / 2, 1.28, -0.312]} color={top} shadow={false} />
-      ))}
+      {/* What hangs on the wall goes with it when it is cut away; while the counter is being changed it is always there */}
+      <OnWall interior={v.interior} middle={1.6} always={Boolean(v.edit && v.openUnits)}>
+        {wall.map((s, i) => (
+          <WallUnitView key={i} s={s} unit={`w${i}`} odd={i % 2 === 1} back={back} h={0.6} color={upper} look={look} open={open} hood={hood} inside={led === 'under' ? glow : undefined} />
+        ))}
+        {/* splashback: the worktop's stone up to the wall cabinets */}
+        {ranges(wall, (s) => s.type !== 'none').map(([a, b]) => (
+          <Box key={a} sharp size={[b - a, 0.74, 0.01]} position={[(a + b) / 2, 1.28, -0.312]} color={top} shadow={false} />
+        ))}
+        {led === 'under' && ranges(wall, (s) => s.type === 'door' || s.type === 'glass' || s.type === 'shelf').map(([a, b]) => <UnderLight key={a} a={a} b={b} z={0} back={back} s={strip} counter />)}
+      </OnWall>
       {steps.map(([a, b]) => (
         <Box key={a} size={[b - a, 0.05, 0.014]} position={[(a + b) / 2, TOP + 0.025, -0.303]} color={top} shadow={false} />
       ))}
-      {led === 'under' && ranges(wall, (s) => s.type === 'door' || s.type === 'glass' || s.type === 'shelf').map(([a, b]) => <UnderLight key={a} a={a} b={b} z={0} back={back} s={strip} counter />)}
     </group>
   )
 }

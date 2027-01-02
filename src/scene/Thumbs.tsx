@@ -1,4 +1,4 @@
-import { Canvas, useFrame } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { CATALOG, isLightKind, ITEM_PRESETS, PLACED_AS } from '@/model/catalog'
@@ -6,7 +6,9 @@ import { wallRuns } from '@/model/geometry'
 import { presetRects, ROOM_PRESETS, roomPicture, type RoomPreset } from '@/model/placement'
 import { useThumbs } from '@/ui/thumbStore'
 import type { FloorMaterial, ItemKind, Rect } from '@/model/types'
+import { makeEnvironment } from './environment'
 import { GapCtx } from './kit/cabinet'
+import { WholeCtx } from './kit/effects'
 import { C } from './kit/palette'
 import { Box } from './kit/primitives'
 import { KIT } from './kit/registry'
@@ -178,6 +180,23 @@ function Capture() {
   )
 }
 
+/** The studio the home stands in by day (scene/environment.ts): without it steel has nothing to mirror and is a dark gray */
+function Studio() {
+  const gl = useThree((s) => s.gl)
+  const get = useThree((s) => s.get)
+  useEffect(() => {
+    const env = makeEnvironment(gl, 'day', 64)
+    const { scene } = get()
+    scene.environment = env.texture
+    scene.environmentIntensity = 0.42
+    return () => {
+      scene.environment = null
+      env.dispose()
+    }
+  }, [gl, get])
+  return null
+}
+
 /** Runs offscreen and removes itself when done (frees the WebGL context). */
 export default function ThumbnailFactory() {
   const done = useThumbs((s) => s.done)
@@ -194,11 +213,15 @@ export default function ThumbnailFactory() {
           gl.toneMapping = THREE.NeutralToneMapping
         }}
       >
-        <hemisphereLight args={['#ffffff', '#c6cbea', 1.4]} />
-        <directionalLight position={[3, 5, 4]} intensity={2.2} />
+        <Studio />
+        <hemisphereLight args={['#ffffff', '#c6cbea', 0.55]} />
+        <directionalLight position={[3, 5, 4]} intensity={1.9} />
         <SeasonsCtx value={false}>
           <GapCtx value={0.006}>
-            <Capture />
+            {/* (the plan view, or a wall that is cut away in the home, is no business of theirs) */}
+            <WholeCtx value>
+              <Capture />
+            </WholeCtx>
           </GapCtx>
         </SeasonsCtx>
       </Canvas>

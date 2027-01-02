@@ -13,7 +13,7 @@ import { isBound, itemLightIds } from '@/model/bindings'
 import { cameraIdOf, opensCamera } from '@/model/cameras'
 import { localDomain, toggleLocal } from '@/model/localDevices'
 import { isLightKind, SOLAR_LIGHT } from '@/model/catalog'
-import { backOnWall, doorSides, HALF_WALL_H, isAperture, isOutdoor, openingOnHalfWall, roomAt, WALL_H } from '@/model/geometry'
+import { backOnWall, doorSides, HALF_WALL_H, isAperture, isOutdoor, openingOnHalfWall, roomAt } from '@/model/geometry'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
 import { FREESTANDING, wallSpan } from '@/model/rules'
@@ -37,15 +37,15 @@ import { pointAt, quickTarget, useQuick } from '@/ui/quickState'
 import { quickObjects } from './hoverTargets'
 import { ItemSelection } from './Selection'
 import { OFF_VISUAL, type Visual } from './kit/visual'
-import { useWallHeight } from './kit/wallHeight'
+import { OnWall } from './kit/OnWall'
 import { binsDebug, pressBin, useBinOpen, useBins } from './bins'
 
 const UP = new THREE.Vector3(0, 1, 0)
 const plane = new THREE.Plane(UP, 0)
 /** Cabinets whose drawer slides out when opened (the others swing a door) */
 const DRAWER_KINDS: Item['kind'][] = ['dresser', 'drawerUnit', 'nightstand']
-/** Decoration on a wall: it goes with its wall when that is cut away, instead of hanging in the air with its back to the camera */
-const HUNG: Item['kind'][] = ['painting', 'mirror', 'whiteboard', 'pegboard', 'toolWall', 'wallClock']
+/** Decoration and cabinets on a wall: they go with it when it is cut away (kit/OnWall.tsx) */
+const HUNG: Item['kind'][] = ['painting', 'mirror', 'whiteboard', 'pegboard', 'toolWall', 'wallClock', 'wallCabinet', 'cookerHood']
 const hit = new THREE.Vector3()
 /** How high a finger lifts what it carries (m) */
 const LIFT = 0.07
@@ -80,25 +80,6 @@ export const ItemNode = memo(ItemNodeImpl, (a, b) => {
   return a.related.length === b.related.length && a.related.every((e, i) => e === b.related[i])
 })
 
-/** Shows what hangs on a wall as long as the wall reaches its middle */
-function OnWall({ wall, interior, middle, always, children }: { wall: React.RefObject<THREE.Group | null>; interior: boolean; middle: number; always: boolean; children: React.ReactNode }) {
-  const group = useRef<THREE.Group>(null)
-  const height = useRef(WALL_H)
-  const show = () => {
-    if (group.current) group.current.visible = always || height.current > middle
-  }
-  useEffect(show)
-  useWallHeight(wall, interior, WALL_H, (h) => {
-    height.current = h
-    show()
-  })
-  return (
-    <group ref={group} name="on-wall">
-      {children}
-    </group>
-  )
-}
-
 function ItemNodeImpl({ item, entity, related, night, levelId, still = false, drop = 0 }: Props) {
   const Comp = KIT[item.kind]
   // The item's floor (the active floor when not given)
@@ -111,17 +92,6 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   const inner = useRef<THREE.Group>(null)
   const bad = usePlacement((s) => s.moving?.id === item.id && !s.moving.ok)
   const [hover, setHover] = useState(false)
-  // Whether the door/window is in a wall between two rooms (an interior door is drawn low, with a swing arc on the floor).
-  // When an outdoor area (garden, porch) is behind it, it is in an exterior wall (same as geometry.ts > wallRuns and
-  // roomLights): when facing the camera it is cut with its wall, otherwise a garden-facing window or door would stay full
-  // height above the cut wall.
-  const hung = HUNG.includes(item.kind)
-  const interior = useLayout((s) => {
-    if (!isAperture(item.kind) && !hung) return false
-    const rooms = lvOf(s)?.rooms ?? []
-    const back = hung ? roomAt(rooms, item.x - Math.sin(item.rot) * 0.4, item.z - Math.cos(item.rot) * 0.4) : doorSides(item, rooms).back
-    return Boolean(back && !isOutdoor(back))
-  })
   // A kitchen cabinet or appliance standing away from a wall (an island): the counter draws no wall cabinets then
   const free = useLayout((s) => FREESTANDING.includes(item.kind) && !backOnWall(lvOf(s)?.rooms ?? [], item, stairsWallRuns(lvOf(s)?.items ?? [])))
   // A laser projector: the wall its picture falls on
@@ -213,6 +183,20 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
     return c ? `${c.box.id}|${c.comp.drawer ? 1 : 0}|${c.box.rot}|${c.comp.unit ?? ''}` : ''
   })
   const [boxId, inDrawer, boxRot, boxUnit] = inBox ? inBox.split('|') : [null, '0', '0', '']
+  // What hangs on a wall goes with it when it is cut away, and so does what stands in a wall cabinet
+  const inWallCabinet = boxUnit.startsWith('w')
+  const hung = HUNG.includes(item.kind) || inWallCabinet
+  // Whether the door/window is in a wall between two rooms (an interior door is drawn low, with a swing arc on the floor).
+  // When an outdoor area (garden, porch) is behind it, it is in an exterior wall (same as geometry.ts > wallRuns and
+  // roomLights): when facing the camera it is cut with its wall, otherwise a garden-facing window or door would stay full
+  // height above the cut wall. The same for what hangs on the wall, such as the wall cabinets of a kitchen counter.
+  const interior = useLayout((s) => {
+    const reach = hung ? 0.4 : item.kind === 'kitchenCounter' ? 0.5 : 0
+    if (!reach && !isAperture(item.kind)) return false
+    const rooms = lvOf(s)?.rooms ?? []
+    const back = reach ? roomAt(rooms, item.x - Math.sin(item.rot) * reach, item.z - Math.cos(item.rot) * reach) : doorSides(item, rooms).back
+    return Boolean(back && !isOutdoor(back))
+  })
   const boxOpen = useBinOpen(still ? null : boxId, boxUnit)
   // An item in a drawer slides forward with the drawer when it opens (towards the cabinet front, in the item's own frame)
   const ride = useRef<THREE.Group>(null)
@@ -417,7 +401,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
         <group ref={ride}>
           {hung ? (
             // In Edit, and with something of Home Assistant bound to it, it always shows: it can be pressed
-            <OnWall wall={outer} interior={interior} middle={(wallSpan(item)[0] + wallSpan(item)[1]) / 2} always={edit || isBound(item)}>
+            <OnWall wall={outer} interior={interior} middle={inWallCabinet ? 1.6 : (wallSpan(item)[0] + wallSpan(item)[1]) / 2} always={edit || (isBound(item) && !inWallCabinet)}>
               {model}
             </OnWall>
           ) : (

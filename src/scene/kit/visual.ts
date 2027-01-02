@@ -26,7 +26,7 @@ export interface Visual {
   main?: HassEntity
   /** Extra bound entities (lock or sensor on a door, temperature sensor next to an AC...) */
   related: HassEntity[]
-  /** Door/window sits in a (low) interior wall shared by two rooms */
+  /** The wall a door or window sits in, or that the item hangs on, is a (low) interior one shared by two rooms */
   interior: boolean
   /** Door/window: hinge on the right, opens to the other side of the wall */
   hingeRight: boolean
