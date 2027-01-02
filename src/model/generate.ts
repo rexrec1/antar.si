@@ -107,7 +107,7 @@ const STICK_VACUUM =
 const WATER_HEATER =
   kw(/şofben|sofben|termosifon|water heater|geyser|warmwasser|durchlauferhitzer|calentador|chauffe.?eau|ballon d'eau chaude|scaldabagno|scaldacqua|bojler|podgrzewacz|esquentador|termoacumulador|aquecedor de água|водонагреватель|бойлер|給湯器|温水器|온수기|热水器|गीज़र|गीजर|वॉटर हीटर|grelnik (za )?(sanitarn[ae] )?vod|sanitarna voda|topla voda/)
 const HOT_TUB = kw(/jakuzi|jacuzzi|hot ?tub|\bspa\b|джакузи|ジャグジー|자쿠지|按摩浴缸|जकूज़ी|masazn[aei] (bazen|kad)/)
-const FOUNTAIN = kw(/süs havuzu|sus havuzu|çeşme|cesme|fountain|fontan|fontaine|fontein|fuente|springbrunnen|chafariz|фонтан|噴水|분수|喷泉|फव्वारा|vodomet/)
+const FOUNTAIN = kw(/süs havuzu|sus havuzu|çeşme|cesme|fountain|fontan|fontaine(?! (a|à) eau)|fontein|fuente|springbrunnen|chafariz|фонтан|噴水|분수|喷泉|फव्वारा|vodomet/)
 /** Christmas tree (its plug or its lights), in the languages of the locales; English needs "tree", so "Xmas string lights" stay string lights */
 const XMAS_TREE =
   kw(/christmas[ _-]?tree|xmas[ _-]?tree|yılbaşı[ _]ağacı|yilbasi[ _]agaci|çam[ _]ağacı|weihnachtsbaum|tannenbaum|christbaum|árbol[ _]de[ _]navidad|arbol[ _]de[ _]navidad|sapin|arbre[ _]de[ _]noël|arbre[ _]de[ _]noel|albero[ _]di[ _]natale|kerstboom|choinka|árvore[ _]de[ _]natal|arvore[ _]de[ _]natal|arvore[ _]natal|árvore[ _]natal|pinheiro[ _]de[ _]natal|ёлк|новогодн.{0,3}[ _]ел|クリスマスツリー|크리스마스[ _]트리|圣诞树|聖誕樹|क्रिसमस[ _]ट्री|(bozicn|novoletn)[aeo] (drev|jelk|smrek)/)
@@ -115,7 +115,7 @@ const OUTDOOR_SHOWER =
   kw(/bahçe duş|bahce dus|dış duş|dis dus|outdoor shower|gartendusche|außendusche|aussendusche|ducha exterior|ducha de jard|douche extérieure|douche exterieure|douche de jardin|doccia esterna|doccia da giardino|buitendouche|tuindouche|prysznic ogrodowy|chuveiro exterior|уличный душ|летний душ|屋外シャワー|야외 샤워|户外淋浴|आउटडोर शावर|(zunanj|vrtn)[aei] (tus|prh)/)
 const SPRINKLER =
   kw(/sulama|irrigation|fıskiye|fiskiye|sprinkler|bewässerung|bewaesserung|sprenger|riego|aspersor|arrosage|arroseur|irriga|beregening|sproeier|nawadnian|zraszacz|\brega\b|полив|散水|スプリンクラー|스프링클러|灌溉|洒水|सिंचाई|स्प्रिंकलर|namak(a|u)|zaliv(a|n)|razprsil|skropil/)
-const GRILL = kw(/mangal|barbekü|barbeku|barbecue|barbacoa|parrilla|grill|griglia|churrasq|гриль|мангал|барбекю|バーベキュー|グリル|그릴|바베큐|烧烤|ग्रिल|\bzar\b|\brostilj|plinski zar/)
+const GRILL = kw(/mangal|barbekü|barbeku|barbecue|barbacoa|parrilla|grill|griglia|churrasq|(?<!аэро)гриль|мангал|барбекю|バーベキュー|グリル|그릴|바베큐|烧烤|ग्रिल|\bzar\b|\brostilj|plinski zar/)
 const EV_CHARGER =
   kw(/şarj istasyon|sarj istasyon|wallbox|ev charger|araç şarj|arac sarj|zappi|easee|ladestation|ladesäule|ladesaeule|punto de recarga|cargador de coche|borne de recharge|colonnina|ricarica auto|laadpaal|laadstation|stacja ładowania|ładowarka samochod|carregador de carro|зарядная станция|электрозарядн|充電スタンド|ev充電|전기차 충전|充电桩|चार्जिंग स्टेशन|polnilnic|polnilna postaj|polnil(ec|nik) (za )?(avto|vozil)/)
 const BOILER = kw(/kombi|boiler|heizkessel|gastherme|\btherme\b|caldera|chaudière|chaudiere|caldaia|cv-ketel|cv ketel|kocioł|kociol|caldeira|котёл|котел|ボイラー|보일러|锅炉|壁挂炉|बॉयलर|\bkotel|\bkotl[aeiou]\b|kotlovnic|\bpec\b|centralna kurjava|centralno (gretje|ogrevanje)|kurilnic/)
@@ -123,11 +123,11 @@ const RADIATOR = kw(/radyatör|petek|radiator|heizkörper|heizkoerper|radiador|r
 const THERMOSTAT = kw(/termostat|thermostat|термостат|サーモスタット|온도조절기|温控器|恒温器|थर्मोस्टेट/)
 const TOWEL_WARMER =
   kw(/havlupan|towel|handtuch|toallero|sèche-serviette|seche-serviette|sèche serviette|scaldasalviette|handdoek|suszarka na ręczniki|toalheiro|полотенцесушител|タオル|수건|毛巾|तौलिया|brisac|kopalniski radiator/)
-const COFFEE = kw(/kahve|coffee|espresso|kaffee|caf[eéè]|koffie|kawa\b|ekspres|кофе|コーヒー|커피|咖啡|कॉफ़ी|कॉफी|kav(a|n[ai]|ar|omat)\b|kavn[ai]/)
-const KETTLE = kw(/kettle|su ısıtıcı|su isitici|wasserkocher|hervidor|bouilloire|bollitore|waterkoker|czajnik|chaleira|чайник|ケトル|전기포트|电水壶|烧水壶|केतली|kuhalnik (za )?vod|\bcajnik/)
-const MICROWAVE = kw(/mikrodalga|microwave|mikrowelle|microond|micro-ondes|micro ondes|magnetron|mikrofal|микроволнов|電子レンジ|전자레인지|微波炉|माइक्रोवेव|mikrovaln/)
+const COFFEE = kw(/kahve|coffee|espresso|kaffee|caff?[eéè]|koffie|kawa\b|ekspres|кофе|コーヒー|커피|咖啡|कॉफ़ी|कॉफी|kav(a|n[ai]|ar|omat)\b|kavn[ai]/)
+const KETTLE = kw(/kettle|su ısıtıcı|su isitici|wasserkocher|hervidor|bouilloire|bollitore|waterkoker|czajnik|chaleira|чайник|ケトル|전기포트|주전자|水壶|केतली|kuhalnik (za )?vod|\bcajnik/)
+const MICROWAVE = kw(/mikrodalga|microwave|mikrowelle|micro[- ]?ond|magnetron|mikrofal|микроволнов|電子レンジ|전자레인지|微波炉|माइक्रोवेव|mikrovaln|mikrovalov/)
 const AIR_FRYER =
-  kw(/airfryer|air fryer|fritöz|fritoz|fritteuse|freidora|friteuse|friggitrice|frituurpan|frytkownica|fritadeira|фритюрниц|аэрофритюр|ノンフライヤー|에어프라이어|空气炸锅|एयर फ्रायर|fritez|cvrtnik/)
+  kw(/air ?fryer|аэрогрил|fritöz|fritoz|fritteuse|freidora|friteuse|friggitrice|frituurpan|frytkownica|fritadeira|фритюрниц|аэрофритюр|ノンフライヤー|에어프라이어|空气炸锅|एयर फ्रायर|fritez|cvrtnik/)
 const BLENDER = kw(/blender|smoothie|licuadora|liquidificador|frullatore|mixeur|standmixer|блендер|ブレンダー|블렌더|믹서기|搅拌机|破壁机|料理机|ब्लेंडर|mesalnik|smuti/)
 const ROUTER = kw(/router|routeur|modem|роутер|маршрутизатор|ルーター|공유기|路由器|राउटर|usmerjevalnik/)
 const PRINTER = kw(/yazıcı|yazici|printer|drucker|impres|imprimante|stampante|drukarka|принтер|プリンター|프린터|打印机|प्रिंटर|tiskalnik/)
@@ -139,7 +139,7 @@ const SPACE_HEATER =
   kw(/ısıtıcı|isitici|konvektör|konvektor|convector|heizlüfter|heizluefter|heizgerät|calefactor|stufa|termoventilatore|kachel|farelka|termowentylator|aquecedor|обогревател|난로|取暖器|暖风机|kalorifer|\bgrelec|\bgrelnik|elektricni radiator/)
 const HEATER = kw(/heater|ヒーター|히터|हीटर/)
 const SIREN = kw(/siren|сирена|サイレン|사이렌|警报器|सायरन/)
-const WASHER = kw(/çamaşır|camasir|washer|washing|waschmaschine|lavadora|lave-linge|lave linge|lavatrice|\bwasmachine|pralka|lavar roupa|стиральн|洗濯機|세탁기|洗衣机|वॉशिंग मशीन|pralni (stroj|avtomat)/)
+const WASHER = kw(/çamaşır|camasir|washer|washing|waschmaschine|lavadora|lave-linge|lave linge|machine a laver|lavatrice|\bwasmachine|pralka|maquina de lavar(?! lou)|lavar roupa|стиральн|洗濯機|세탁기|洗衣机|वॉशिंग मशीन|pralni (stroj|avtomat)/)
 const DRYER = kw(/kurutma|dryer|trockner|secadora|sèche-linge|seche-linge|sèche linge|asciugatrice|droger|droogtrommel|suszarka|secador|сушильн|乾燥機|건조기|烘干机|ड्रायर|susiln/)
 const DISHWASHER =
   kw(/bulaşık|bulasik|dishwasher|geschirrspüler|geschirrspueler|spülmaschine|spuelmaschine|lavavajillas|lavaplatos|lave-vaisselle|lave vaisselle|lavastoviglie|vaatwas|zmywark|lava-louça|lava-loiça|máquina de lavar louça|посудомо|食洗機|食器洗|식기세척기|洗碗机|डिशवॉशर|pomivaln/)
@@ -147,7 +147,7 @@ const OVEN = kw(/fırın|firin|oven|backofen|horno|forno|piekarnik|духовк|
 /** Numbered outlets (Outlet 1, socket_2): outlets of a smart power strip */
 const OUTLET = kw(/(?:priz|outlet|socket|soket|steckdose|enchufe|prise|presa|stopcontact|gniazd[a-z]*|tomada|розетк[а-я]*|vticnic[aei]?|vtic|コンセント|콘센트|插座|插孔|सॉकेट)[ _-]?\d\b/)
 const WATER_DISPENSER =
-  kw(/sebil|water dispenser|su makinesi|su pınarı|wasserspender|dispensador de agua|distributeur d'eau|distributore d'acqua|erogatore|waterdispenser|waterkoeler|dystrybutor wody|bebedouro|кулер|ウォーターサーバー|정수기|饮水机|वाटर डिस्पेंसर|tocilnik (za )?vod|pitnik/)
+  kw(/sebil|water dispenser|su makinesi|su pınarı|wasserspender|dispensador de agua|distributeur d'eau|distributore d'acqua|erogatore|waterdispenser|waterkoeler|dystrybutor wody|bebedouro|кулер|ウォーターサーバー|정수기|饮水机|(वाटर|वॉटर) डिस्पेंसर|fontaine (a|à) eau|avtomat za vod|tocilnik (za )?vod|pitnik/)
 const AC = kw(/klima|air ?con|airco|acondicionado|condicionado|climatiz|climatis|condizionatore|кондиционер|エアコン|에어컨|空调|एयर कंडीशनर|klimatsk/)
 const WALL_SWITCH =
   kw(/duvar anahtar|wall switch|lichtschalter|wandschalter|interruptor de pared|interruptor de parede|interrupteur mural|interruttore a muro|wandschakelaar|lichtschakelaar|włącznik światła|wlacznik swiatla|выключатель|壁スイッチ|벽 스위치|墙壁开关|दीवार स्विच|stensk[aoi] stikal|\bstikal/)
