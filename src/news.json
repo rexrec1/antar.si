@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.15.0",
+    "news": [
+      ["Build with a finger", "Your finger now only moves the camera. What you tap gets a round blue button, and only that one moves it."],
+      ["More room on a phone", "While you build, a low card with arrows for small steps keeps the home in sight."],
+      ["Kitchens out of elements", "Drawers, sink, hob, oven, dishwasher, tall cabinets, hoods, islands: more than forty cards in a tab of their own."],
+      ["Change every cabinet", "Press an element on the card of a counter to choose what it is, to move it or to take it away."]
+    ]
+  },
+  {
     "version": "0.14.0",
     "news": [
       ["Morning and evening light", "The home stands in the light of the sun outside: golden with long shadows in the morning and the evening, blue after sunset."],

@@ -170,6 +170,28 @@ for (const size of part('cards') ? [PHONE, TABLET] : []) {
     ok(there > 60 && back < there && !(await d.placing()).target && (await d.items()).length === before.length, `${name}: a finger moves the ${id} left and right (0, ${there}, ${back} of ${over} px), nothing is picked up`)
   }
 
+  // On a phone the search is a button until it is needed: the tabs have the width
+  if (size === PHONE) {
+    const look = () => d.H(() => {
+      const r = document.querySelector('#build-search').closest('label').getBoundingClientRect()
+      const row = document.querySelector('[data-wheel-row="tabs"]').getBoundingClientRect()
+      return { w: Math.round(r.width), h: Math.round(r.height), tabs: [...document.querySelectorAll('[data-build-tab]')].filter((b) => b.offsetParent && b.getBoundingClientRect().left >= row.left - 1 && b.getBoundingClientRect().right <= row.right + 1).length, on: document.activeElement?.id === 'build-search' }
+    })
+    await d.row('tabs').evaluate((el) => (el.scrollLeft = 0))
+    const shut = await look()
+    await p.locator('label:has(#build-search)').tap()
+    await p.waitForTimeout(200)
+    const wide = await look()
+    await p.keyboard.type('oven')
+    await p.waitForTimeout(300)
+    const hits = await d.row('cards').locator('button span.text-center').allInnerTexts()
+    await p.getByRole('button', { name: 'Clear search' }).tap()
+    await p.evaluate(() => document.activeElement?.blur())
+    await p.waitForTimeout(200)
+    const again = await look()
+    ok(shut.w >= 44 && shut.w <= 46 && shut.tabs >= 2 && wide.on && wide.w > 230 && !wide.tabs && hits.some((x) => /oven/i.test(x)) && again.w === shut.w && again.tabs === shut.tabs, `${name}: the search is a button beside ${shut.tabs} tabs (${shut.w} px), pressed it takes the row (${wide.w} px) and finds ${hits.length} ovens, cleared the tabs are back`)
+  }
+
   // Up and out of the row: the card comes along and stands where the finger lets go
   await p.locator('[data-build-tab="decor"]').first().evaluate((el) => el.click())
   await p.fill('#build-search', 'plant')
@@ -496,6 +518,18 @@ if (part('phone')) {
   ok(whole.h > 250 && (await p.locator('#side-panel input').count()) > 0, `phone: "More" opens the whole card (${Math.round(whole.h)} px)`)
   const grip = await d.button('[data-grip="item"]')
   ok(grip?.free, 'phone: the thing and its grip stay in sight above it')
+  // A browser brings the field one types in above the keyboard: only the card may scroll for it, never the whole page
+  const moved = await d.H(async () => {
+    const field = [...document.querySelectorAll('#side-panel input')].at(-1)
+    for (const block of ['center', 'start', 'end']) {
+      field.scrollIntoView({ block })
+      await new Promise((r) => setTimeout(r, 60))
+    }
+    const top = [document.documentElement, document.body, document.querySelector('main')].map((e) => Math.round(e.getBoundingClientRect().top))
+    document.querySelector('#side-panel input').scrollIntoView({ block: 'center' })
+    return top
+  })
+  ok(moved.every((y) => y === 0), `phone: a field that is brought into sight scrolls the card, not the page (${moved.join(', ')})`)
   await p.locator('#panel-close-sheet').tap()
   await d.settled()
   ok((await p.locator('[data-edit-peek]').count()) === 1, 'phone: its arrow goes back to the low card')

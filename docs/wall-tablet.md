@@ -6,6 +6,7 @@ part can be changed.
 
 - [Which app to open it in](#which-app-to-open-it-in)
 - [Turning the wall tablet on](#turning-the-wall-tablet-on)
+- [Building on a tablet or a phone](#building-on-a-tablet-or-a-phone)
 - [Keeping the screen on](#keeping-the-screen-on)
 - [The clock](#the-clock)
 - [Photos](#photos)
@@ -17,8 +18,9 @@ part can be changed.
 Any size works. On a tablet of 8 inches or more that hangs on its side, the card of a device or room stands beside the home;
 on an upright one it opens from below, and the home moves up.
 
-First [install Moj dom 3D in Home Assistant](home-assistant.md) and draw your home once on a computer: the plan is stored in
-Home Assistant, so the tablet has it as soon as it signs in with **the same Home Assistant user**. (Another user starts with
+First [install Moj dom 3D in Home Assistant](home-assistant.md) and draw your home, on a computer or
+[on the tablet itself](#building-on-a-tablet-or-a-phone): the plan is stored in Home Assistant, so every device has it as soon as it
+signs in with **the same Home Assistant user**. (Another user starts with
 an empty plan. To give the tablet its own user, use **Plan history > Download all homes** and open that file on the tablet in
 **Edit**.)
 
@@ -63,6 +65,25 @@ and the 3D home share one processor then: if it gets slow, see [below](#if-the-t
 
 The settings belong to the device: your phone and your computer keep their own. While someone draws the plan or watches a
 camera, the clock and the way back wait at least 15 minutes.
+
+## Building on a tablet or a phone
+
+In **Edit** your finger always moves the camera, whatever lies under it, so nothing gets moved by accident:
+
+| What you want | What you do |
+| --- | --- |
+| Look around | One finger turns the picture, two fingers zoom and move it. |
+| Add something | Tap a card at the bottom, then the place in the home. Or pull the card up into the home. |
+| Choose something | Tap it. It gets a blue outline and a pill with round buttons. |
+| Move it | Drag the **round blue button**. Or rest your finger on it until it comes along, then drag. |
+| Turn it, flip a door | The buttons beside the blue one. |
+| Change its height on a wall | Drag the arrow beside the blue button up or down. |
+| Move it by a hair | The four arrows on the card, also held down. |
+| Move a wall of a room | Tap the room, then drag the arrow beside that wall. |
+| All settings | **More** on the card (on a phone), for instance the elements of a kitchen. |
+
+A second finger always turns and zooms. If something was just being moved, it goes back to where it stood; the arrow for undo at the
+top takes back everything else. On a phone the small arrow in the corner of the cards folds them away.
 
 ## Keeping the screen on
 

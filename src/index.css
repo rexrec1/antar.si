@@ -470,6 +470,14 @@ body[data-glass='0'] .pop-in {
   #update-notice {
     anchor-name: --update-notice;
   }
+  /*
+   * The page itself never scrolls. What has slid out of it (the build bar, a closed card) would let a browser scroll it all the
+   * same, to bring the field one types in above the keyboard, and it stayed there: 'hidden' forbids only the finger to do it.
+   */
+  .still-page {
+    overflow: hidden;
+    overflow: clip;
+  }
   /* A finger carries something through the scene (scene/carry.ts): the panels make way for it */
   .makes-way {
     transition-property: right, translate, opacity, visibility;

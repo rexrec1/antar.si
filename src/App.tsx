@@ -771,7 +771,7 @@ export default function App() {
 
   const connect = () => guarded(() => setConnectOpen(true))
   return (
-    <main data-night={night} data-cinema={cinema || undefined} className="relative h-dvh w-full overflow-hidden bg-ground text-ink">
+    <main data-night={night} data-cinema={cinema || undefined} className="still-page relative h-dvh w-full bg-ground text-ink">
       <div className="absolute inset-0" data-scene>
         <Suspense fallback={<p className="grid h-full place-items-center text-[13px] font-medium text-ink-3">{t('Building the home')}</p>}>
           <Scene />

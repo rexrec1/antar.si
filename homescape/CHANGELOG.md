@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.15.0
+
+- **Build with a finger, and nothing moves by accident**: on a phone or tablet your finger now always moves the camera, whatever lies
+  under it. Tap what you want to change: beside it stands a round blue button, and only that one moves it. Next to it are the
+  buttons that turn it, flip a door or change its height on the wall. Or rest your finger on what is selected until it comes along. The
+  walls of a room move by the arrows around it. A second finger always turns and zooms the picture; what was just being moved goes back to
+  where it stood. With a mouse everything works as before.
+- **More room for the home on a phone**: what you select while building shows a low card with arrows for small steps, a copy and a bin,
+  instead of one that covers the picture. **More** opens all its settings, and the cards at the bottom can be folded away.
+- **Kitchens out of elements**: the build bar has a tab **Kitchen** with more than forty cards. Base units with drawers, doors or shelves,
+  a sink, a hob, an oven, a dishwasher, a wine fridge, a bottle rack, waste bins and a corner; wall cabinets, glass cabinets and
+  shelves; tall cabinets with an oven, a fridge, a coffee machine or wine; hoods; islands with a sink or a hob, a breakfast bar, and whole
+  kitchens in the shape of an L or a U. They stand side by side without a gap.
+- **Change every cabinet**: the card of a counter, an island or a wall cabinet shows the front of the kitchen. Press an element and choose
+  what it is, move it to the left or the right, add another or take it away. Four kinds of fronts, three kinds of handles, the wall
+  cabinets in a color of their own, and one press gives the whole kitchen the same look.
+- **A kitchen that works**: every door and drawer opens by itself when you press it. A built-in oven, hob or dishwasher shows when it runs;
+  with several in one counter their names tell which is which.
+- **Better kitchens in new plans**: a plan made from your Home Assistant gets a fitted kitchen along its best wall. The kitchens you have
+  stay as they are; only the hood over a stove is now an item of its own, to be moved, changed or removed.
+- **More devices are recognized** by their plain name in all languages, among them hoods, hobs, fridges, freezers and kitchen machines.
+
 ## 0.14.0
 
 - **The light of the morning and the evening**: until now the home knew only day and night. Now it stands in the light of the sun

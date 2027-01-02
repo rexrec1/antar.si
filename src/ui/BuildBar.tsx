@@ -145,6 +145,9 @@ export default function BuildBar() {
   // Item search across all tabs: by name, group, a device type that can be bound, a type or style option ("ottoman" finds
   // the pouf) and the preset cards, in the current language and in English (searchText)
   const [query, setQuery] = useState('')
+  /** On a phone the search is a button until it is needed, then it takes the whole row: the tabs need the width */
+  const [seeking, setSeeking] = useState(false)
+  const wideSearch = seeking || query !== ''
   const q = fold(query.trim())
   const hits = (text: string) => fold(text).includes(q)
   const found = q
@@ -204,8 +207,10 @@ export default function BuildBar() {
         <ThumbnailFactory />
       </Suspense>
       <div className={`flex items-center gap-1 px-2.5 pt-2 ${folded ? '' : 'border-b border-line'}`}>
-        <label className="mb-1.5 mr-1 flex h-8 pointer-coarse:h-10 w-40 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface px-2 focus-within:border-brand sm:w-52">
-          <Search size={14} className="shrink-0 text-ink-3" />
+        <label
+          className={`mb-1.5 mr-1 flex h-8 pointer-coarse:h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-2 focus-within:border-brand sm:w-52 sm:flex-none ${wideSearch ? 'min-w-0 flex-1' : 'w-11 shrink-0 max-sm:justify-center'}`}
+        >
+          <Search size={14} className={`shrink-0 text-ink-3 ${wideSearch ? '' : 'max-sm:size-[17px]'}`} />
           <input
             id="build-search"
             value={query}
@@ -216,8 +221,11 @@ export default function BuildBar() {
             onKeyDown={(e) => {
               if (e.key === 'Escape') setQuery('')
             }}
+            onFocus={() => setSeeking(true)}
+            onBlur={() => setSeeking(false)}
+            aria-label={t('Search items')}
             placeholder={t('Search items')}
-            className="min-w-0 flex-1 bg-transparent text-[12.5px] outline-none"
+            className={`field-bare min-w-0 bg-transparent text-[12.5px] outline-none ${wideSearch ? 'flex-1' : 'sm:flex-1 max-sm:w-px max-sm:placeholder:text-transparent'}`}
           />
           {query && (
             <button type="button" aria-label={t('Clear search')} onClick={() => setQuery('')} className="text-ink-3 hover:text-ink">
@@ -225,7 +233,7 @@ export default function BuildBar() {
             </button>
           )}
         </label>
-        <div ref={tabsRow} data-wheel-row="tabs" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+        <div ref={tabsRow} data-wheel-row="tabs" className={`${wideSearch ? 'hidden sm:flex' : 'flex'} min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]`}>
           {TABS.map(({ id, label, Icon }) => (
             <button
               key={id}

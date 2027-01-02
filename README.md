@@ -42,7 +42,7 @@ automatically from your Home Assistant areas and devices; you shape it further d
   own 3D look and movement. Real materials, soft shadows, lamps that light their rooms and shine out of the windows at
   night. The light follows the sun outside: golden with long shadows in the morning and the evening, a blue hour, then the night.
   When your weather entity says snow, it settles on the trees and the roof.
-- **293 kinds of things**, from light bulbs, blinds and heat pumps to a robot mower, a litter box and a pizza oven. They
+- **295 kinds of things**, from light bulbs, blinds and heat pumps to a robot mower, a litter box and a pizza oven. They
   show what their entities say: readings on displays, open doors and lids, turning drums, a charging car, a thirsty plant.
 - **Recognizes your devices**: names in 15 languages, one device is one item however many entities it has, and everything
   gets a sensible place.
@@ -72,8 +72,12 @@ automatically from your Home Assistant areas and devices; you shape it further d
   counter) and automations are there too, ready to be set, switched and run.
 - **Search for everything**: devices, rooms, scenes, automations and helpers, each with its button right in the list.
 - **Build your plan in 3D**: draw rooms and wall segments, add floors and roofs, place things, bind them to entities. Leave
-  walls out, make them half walls or cut doorless openings into them. Stairs, L-shaped sofas and counters, garage doors as
-  wide as two cars; facade, cladding, roof and solar panels. Several homes, each with its own floors.
+  walls out, make them half walls or cut doorless openings into them. Stairs, L-shaped sofas, garage doors as
+  wide as two cars; facade, cladding, roof and solar panels. Several homes, each with its own floors. On a phone or a tablet your
+  finger moves the camera and a round button moves what you have selected, so nothing gets moved by accident.
+- **Kitchens out of elements**: drawers, doors, sink, hob, oven, dishwasher, wine fridge, corner, wall cabinets, tall cabinets, hoods and
+  islands, side by side without a gap, or a whole kitchen in the shape of an L or a U. Press an element to change it; every door and
+  drawer opens, and the machines built in show when they run.
 - **Start from a floor plan** (beta): turn a picture, PDF or SVG of your floor plan into rooms, walls, doors and windows. You
   correct and check the result before anything is added, and the file never leaves your browser. See
   [importing a floor plan](docs/floor-plan-import.md).

@@ -142,7 +142,7 @@ const SIREN = kw(/siren|сирена|サイレン|사이렌|警报器|साय�
 const WASHER = kw(/çamaşır|camasir|washer|washing|waschmaschine|lavadora|lave-linge|lave linge|machine a laver|lavatrice|\bwasmachine|pralka|maquina de lavar(?! lou)|lavar roupa|стиральн|洗濯機|세탁기|洗衣机|वॉशिंग मशीन|pralni (stroj|avtomat)/)
 const DRYER = kw(/kurutma|dryer|trockner|secadora|sèche-linge|seche-linge|sèche linge|asciugatrice|droger|droogtrommel|suszarka|secador|сушильн|乾燥機|건조기|烘干机|ड्रायर|susiln/)
 const DISHWASHER =
-  kw(/bulaşık|bulasik|dishwasher|geschirrspüler|geschirrspueler|spülmaschine|spuelmaschine|lavavajillas|lavaplatos|lave-vaisselle|lave vaisselle|lavastoviglie|vaatwas|zmywark|lava-louça|lava-loiça|máquina de lavar louça|посудомо|食洗機|食器洗|식기세척기|洗碗机|डिशवॉशर|pomivaln/)
+  kw(/bulaşık|bulasik|dishwasher|geschirrspüler|geschirrspueler|spülmaschine|spuelmaschine|lavavajillas|lavaplatos|lave-vaisselle|lave vaisselle|laver la vaisselle|lavastoviglie|vaatwas|zmywark|lava-louça|lava-loiça|máquina de lavar louça|посудомо|食洗機|食器洗|식기세척기|洗碗机|डिशवॉशर|pomivaln/)
 const OVEN = kw(/fırın|firin|oven|backofen|horno|forno|piekarnik|духовк|オーブン|오븐|烤箱|ओवन|pecic/)
 /** Numbered outlets (Outlet 1, socket_2): outlets of a smart power strip */
 const OUTLET = kw(/(?:priz|outlet|socket|soket|steckdose|enchufe|prise|presa|stopcontact|gniazd[a-z]*|tomada|розетк[а-я]*|vticnic[aei]?|vtic|コンセント|콘센트|插座|插孔|सॉकेट)[ _-]?\d\b/)
