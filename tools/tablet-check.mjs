@@ -941,16 +941,19 @@ const stored = (key) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 
   await p.screenshot({ path: 'shots/tablet-small-edit.png' })
   ok(bar.right <= edit.left && edit.bottom - edit.top > 460, `There the build bar leaves the card its whole height (${JSON.stringify(edit)}, the bar up to ${bar.right})`)
 
-  // What is selected stays in view above the sheet; the scene goes back when nothing is selected
+  // What is selected stays in view above its low card, the scene makes room for the whole one, and goes back when nothing is selected
   await size(800, 1280)
   const at = () => p.evaluate(() => Math.round(window.__homescape.project(6.5, 1.2, 2).y))
-  const top = async () => (await box('#side-panel [id="sheet-resize"]'))?.top ?? 0
-  const above = await until(async () => (await at()) > 64 && (await at()) < (await top()), 15000)
+  const above = (card) => until(async () => (await at()) > 64 && (await at()) < ((await box(card))?.top ?? 0), 15000)
+  const low = await above('[data-edit-peek]')
+  const lowTop = (await box('[data-edit-peek]'))?.top ?? 0
+  await p.click('#edit-more')
+  const whole = await above('#side-panel [id="sheet-resize"]')
   const high = await at()
   await p.screenshot({ path: 'shots/tablet-upright-edit.png' })
   await select(null)
   const back = await until(async () => (await at()) > high + 120, 15000)
-  ok(above && back, `On an upright tablet the scene makes room above the card in Edit (${high} px, then ${await at()})`)
+  ok(low && lowTop > 900 && whole && back, `On an upright tablet a low card leaves the home ${lowTop} of 1280 px in Edit, for the whole one the scene makes room (${high} px, then ${await at()})`)
 
   await p.evaluate(() => window.__homescape.setMode('view'))
   await size(915, 412)
